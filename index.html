@@ -1185,6 +1185,52 @@ function updateTreeFade(dt){
     }
   }
 }
+/* 室内遮挡淡出: 镜头和人之间的墙/隔断/家具自动变透明, 不再糊一面墙。
+   材质是共享缓存的, 淡出前给该 mesh 换一份克隆材质, 恢复时换回原材质。 */
+var __fadedIndoor=[], __indoorFadeT=0, __raycaster=null;
+function __restoreIndoorFade(){
+  __fadedIndoor.forEach(function(m){
+    if(m.userData.__origMat){m.material=m.userData.__origMat; delete m.userData.__origMat;}
+  });
+  __fadedIndoor=[];
+}
+function updateIndoorFade(dt){
+  if(typeof indoor==="undefined"||!indoor||typeof firstPerson!=="undefined"&&firstPerson){
+    if(__fadedIndoor.length)__restoreIndoorFade();
+    return;
+  }
+  __indoorFadeT-=dt; if(__indoorFadeT>0)return; __indoorFadeT=.08;
+  if(!__raycaster)__raycaster=new THREE.Raycaster();
+  var head=new THREE.Vector3(player.position.x,player.position.y+1.45,player.position.z);
+  var dir=head.clone().sub(camera.position), dist=dir.length();
+  if(dist<.6){if(__fadedIndoor.length)__restoreIndoorFade();return}
+  __raycaster.set(camera.position,dir.normalize());
+  __raycaster.far=Math.max(.1,dist-.35);
+  var groups=[];
+  if(typeof interiorG!=="undefined"&&interiorG.visible)groups.push(interiorG);
+  if(typeof buildingG!=="undefined"&&buildingG.visible)groups.push(buildingG);
+  if(!groups.length)return;
+  var hits=__raycaster.intersectObjects(groups,true), now=[];
+  for(var i=0;i<hits.length;i++){
+    var m=hits[i].object;
+    if(!m.isMesh||Array.isArray(m.material)||now.indexOf(m)>=0)continue;
+    now.push(m);
+  }
+  __fadedIndoor.slice().forEach(function(m){
+    if(now.indexOf(m)<0){
+      if(m.userData.__origMat){m.material=m.userData.__origMat; delete m.userData.__origMat;}
+      __fadedIndoor.splice(__fadedIndoor.indexOf(m),1);
+    }
+  });
+  now.forEach(function(m){
+    if(!m.userData.__origMat){
+      m.userData.__origMat=m.material;
+      var fm=m.material.clone(); fm.transparent=true; fm.opacity=.14; fm.depthWrite=false;
+      m.material=fm;
+      __fadedIndoor.push(m);
+    }
+  });
+}
 function __posSeed(x,z){return Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5453)%1}
 /* 行政楼前造型松 (大门照片: 拧干 + 云片, 不是绿伞) */
 function pine(x,z,s,parent){
@@ -9205,7 +9251,7 @@ function frame(now){
   __adaptQuality(now);
   if(LOWGPU&&now-(window.__lastR||0)<240)return; window.__lastR=now;
   var dt=Math.min(.05,(now-last)/1000); last=now; elapsed+=dt;
-  try{ tick(dt); updateTreeFade(dt); }catch(e){ if(!window.__err){window.__err=1;console.error(e)} }
+  try{ tick(dt); updateTreeFade(dt); updateIndoorFade(dt); }catch(e){ if(!window.__err){window.__err=1;console.error(e)} }
   renderer.render(scene,camera);
 }
 function tick(dt){
