@@ -13,8 +13,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#101a2a;font-family:"P
 button{font-family:inherit;cursor:pointer;min-height:38px}
 .hidden{display:none!important}
 /* ---------- menu ---------- */
-#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;overflow-y:auto;background:linear-gradient(90deg,rgba(8,14,28,.82) 0%,rgba(8,14,28,.55) 42%,rgba(8,14,28,0) 72%)}
-.menu-in{padding:28px 22px 28px 6vw;max-width:520px}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;overflow-y:auto;background:linear-gradient(90deg,rgba(8,14,28,.82) 0%,rgba(8,14,28,.55) 42%,rgba(8,14,28,0) 72%)}
+.menu-in{padding:24px 22px 28px 6vw;max-width:520px;margin:auto 0}
 .school{font-size:13px;letter-spacing:.42em;color:#e8c07a;font-weight:600}
 h1{font-family:"Songti SC","STSong","SimSun",serif;font-size:clamp(44px,8vw,78px);line-height:1.08;margin:14px 0 6px;font-weight:900;letter-spacing:.04em;text-shadow:0 4px 30px rgba(0,0,0,.55)}
 h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;color:#f0d9a8;margin-top:10px}
@@ -186,7 +186,8 @@ body.fakeLand .sheet{max-height:94%}
     <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>先选身份和自己的班 · 6:20到班早读，15节课，22:20熄灯</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
-    <button id="btnLandMenu">横屏玩</button>
+    <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，留言会发给作者</small></span></button>
+<button id="btnLandMenu">横屏玩</button>
     <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · 拖动转视角 · E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
   </div>
 </section>
@@ -259,7 +260,8 @@ body.fakeLand .sheet{max-height:94%}
   <button class="rowbtn hidden" id="btnExitIndoor"><span>离开室内 / 下楼顶<br><small>回到这栋楼门口</small></span><span class="st">→</span></button>
   <button class="rowbtn" id="btnSavePause"><span>存档 · 同学角色<br><small>复制存档码保存进度和你的角色；发给同学，TA 能把你请进 TA 的校园</small></span><span class="st">码</span></button>
   <button class="rowbtn" id="btnQuality"><span>画质<br><small>卡了会自动降档；点这里在流畅和精细之间换</small></span><span class="st" id="qSt">自动</span></button>
-  <button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
+  <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来发给作者</small></span><span class="st">言</span></button>
+<button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
   <button class="close" data-close="pauseOverlay">继续</button>
 </div></div>
 
@@ -348,6 +350,18 @@ body.fakeLand .sheet{max-height:94%}
   <div class="chipRow"><button id="btnLoadCode">这是我的存档 · 接着玩</button><button id="btnFriendCode">这是同学 · 请 TA 进校园</button></div>
   <div class="note" id="saveNote"></div>
   <button class="close" id="btnSaveClose">好</button>
+</div></div>
+
+<div class="overlay hidden" id="msgOverlay"><div class="sheet" style="max-width:480px">
+<h2>留言箱</h2>
+<div class="note">试玩的同学直接在这儿提意见：哪栋楼不像、哪儿卡住走不动、少了什么、想加什么梗，都行。<b>留言会发给作者</b>，作者看过再决定改不改。不用注册、不用留邮箱电话；为了好定位问题，会附上你选的班级和游戏里当前位置。</div>
+<div class="secTitle">你是谁（昵称就行）</div>
+<input class="txtin" id="msgName" maxlength="24" placeholder="比如：12班的 / 小猴子 / 路过的校友">
+<div class="secTitle">留言</div>
+<textarea class="txtin" id="msgText" rows="5" maxlength="1200" placeholder="比如：浴室门口那条路其实没那么宽；三楼连廊厕所门口少个水池子；希望加个跑操方阵……"></textarea>
+<div class="note" id="msgNote"></div>
+<div class="chipRow"><button id="btnMsgSend">发给作者</button><button id="btnMsgCopy" class="hidden">没发出去？复制留言自己发</button></div>
+<button class="close" id="btnMsgClose">关上</button>
 </div></div>
 
 <div class="overlay hidden" id="endOverlay"><div class="sheet" style="max-width:460px;text-align:center">
@@ -1287,7 +1301,8 @@ function building(o){
            dorm:{base:0x7e7a74,main:0xa96657,top:0xe0d3b8},
            grey:{base:0x9a9a94,main:0xdfdacb,top:0xdfdacb},
            hall:{base:0x6d6f72,main:0x97584a,top:0x97584a},
-           canteen:{base:0x8d8578,main:0xac7260,top:0xac7260}}[style]||{base:0x8d8f91,main:0xb26e5e,top:0xe4d9c0};
+           canteen:{base:0x8d8578,main:0xac7260,top:0xac7260},
+bath:{base:0x7e7a74,main:0xd6cbb2,top:0xd6cbb2}}[style]||{base:0x8d8f91,main:0xb26e5e,top:0xe4d9c0};
   function band(y1,y2,c,proud){
     if(y2-y1<.02)return;
     var m=box(o.w+(proud||0),y2-y1,o.d+(proud||0),mat(c,.94),0,(y1+y2)/2,0,grp);
@@ -1395,11 +1410,70 @@ function building(o){
 }
 
 /* ============ ground, roads, courts ============ */
-var grassMat=new THREE.MeshStandardMaterial({map:canvasTex(256,256,function(g,W,H){
-  g.fillStyle="#5d7a44";g.fillRect(0,0,W,H);
-  for(var i=0;i<2600;i++){g.fillStyle=["#54703d","#688550","#4e6838","#71905a"][i%4];g.fillRect(Math.random()*W,Math.random()*H,3,5)}
-}),roughness:1});
-grassMat.map.wrapS=grassMat.map.wrapT=THREE.RepeatWrapping; grassMat.map.repeat.set(40,40);
+/* 草地重做 (2026-12-21 微信: 草地太假, 整片纯色平面): 一块贴图 = 4m x 4m 真草坪——
+大斑驳 (深浅绿/泛黄/踩秃露土) 先打底, 再一根根画草叶 (弯的, 深浅粗细不一),
+夹三叶草和枯叶点。色块和草叶都按九宫格回绕, 拼起来没有接缝、看不出重复格子。
+凡是草面都走 __grassMat(宽,深), 按真实米数重复, 不再整片拉伸成纯色。 */
+var __grassTex=canvasTex(512,512,function(g,W,H){
+var seed=20261221; function R(){seed=(seed*16807)%2147483647;return seed/2147483647}
+function wrap(fn){for(var a=-1;a<=1;a++)for(var b=-1;b<=1;b++)fn(a*W,b*H)}
+g.fillStyle="#4c683a"; g.fillRect(0,0,W,H);
+var patches=["#435e33","#557343","#3e5a30","#5f7d47","#4a6636","#677f45","#54683a"];
+for(var i=0;i<80;i++)(function(){ /* 生长不匀的大斑驳 */
+var x=R()*W,y=R()*H,r=26+R()*95,c=patches[(R()*patches.length)|0],a=.35+R()*.45;
+wrap(function(ox,oy){var gr=g.createRadialGradient(x+ox,y+oy,2,x+ox,y+oy,r);
+gr.addColorStop(0,c); gr.addColorStop(1,"rgba(76,104,58,0)");
+g.globalAlpha=a; g.fillStyle=gr; g.beginPath(); g.arc(x+ox,y+oy,r,0,7); g.fill(); g.globalAlpha=1});
+})();
+for(i=0;i<26;i++)(function(){ /* 泛黄枯草窝 */
+var x=R()*W,y=R()*H,r=12+R()*38;
+wrap(function(ox,oy){var gr=g.createRadialGradient(x+ox,y+oy,1,x+ox,y+oy,r);
+gr.addColorStop(0,"rgba(158,142,88,.75)"); gr.addColorStop(1,"rgba(158,142,88,0)");
+g.fillStyle=gr; g.beginPath(); g.arc(x+ox,y+oy,r,0,7); g.fill()});
+})();
+for(i=0;i<14;i++)(function(){ /* 踩秃露土的小块 */
+var x=R()*W,y=R()*H,r=5+R()*15;
+wrap(function(ox,oy){var gr=g.createRadialGradient(x+ox,y+oy,1,x+ox,y+oy,r);
+gr.addColorStop(0,"rgba(112,94,68,.9)"); gr.addColorStop(.7,"rgba(100,88,62,.55)");
+gr.addColorStop(1,"rgba(100,88,62,0)");
+g.fillStyle=gr; g.beginPath(); g.arc(x+ox,y+oy,r,0,7); g.fill()});
+})();
+var blades=["#38522a","#426030","#4e7038","#5a7f42","#678c4c","#74965a","#2f4824","#81995c"];
+g.lineCap="round";
+for(i=0;i<6500;i++){ /* 草叶: 一根根弯着画, 方向长短全乱 */
+var x=R()*W,y=R()*H,a=R()*Math.PI*2,l=4+R()*9,bend=(R()-.5)*1.1;
+g.strokeStyle=blades[(R()*blades.length)|0]; g.globalAlpha=.55+R()*.45;
+g.lineWidth=.8+R()*1.3;
+g.beginPath(); g.moveTo(x,y);
+g.quadraticCurveTo(x+Math.cos(a)*l*.55,y+Math.sin(a)*l*.55,
+x+Math.cos(a+bend)*l,y+Math.sin(a+bend)*l); g.stroke();
+}
+g.globalAlpha=1;
+for(i=0;i<900;i++){ /* 枯黄草茎 */
+var x2=R()*W,y2=R()*H,a2=R()*Math.PI*2,l2=3+R()*7;
+g.strokeStyle=R()<.5?"rgba(176,158,102,.8)":"rgba(150,132,82,.8)"; g.lineWidth=.9;
+g.beginPath(); g.moveTo(x2,y2); g.lineTo(x2+Math.cos(a2)*l2,y2+Math.sin(a2)*l2); g.stroke();
+}
+for(i=0;i<260;i++){ /* 三叶草 + 偶尔一朵小白花 */
+var x3=R()*W,y3=R()*H;
+g.fillStyle="#5d8148";
+for(var k=0;k<3;k++){g.beginPath();
+g.arc(x3+Math.cos(k*2.1)*2.4,y3+Math.sin(k*2.1)*2.4,2.2,0,7); g.fill()}
+if(R()<.14){g.fillStyle="rgba(240,238,224,.95)"; g.beginPath(); g.arc(x3,y3,1.7,0,7); g.fill();
+g.fillStyle="#d8b64a"; g.beginPath(); g.arc(x3,y3,.8,0,7); g.fill()}
+}
+for(i=0;i<500;i++){g.fillStyle=R()<.5?"rgba(60,50,36,.5)":"rgba(140,124,92,.45)"; /* 土粒枯叶渣 */
+g.fillRect(R()*W,R()*H,1.6+R()*2.4,1.2+R()*1.8)}
+});
+__grassTex.wrapS=__grassTex.wrapT=THREE.RepeatWrapping;
+function __grassMat(w,d,tint){
+var t=__grassTex.clone(); t.needsUpdate=true;
+t.wrapS=t.wrapT=THREE.RepeatWrapping;
+t.repeat.set(Math.max(.6,w/4),Math.max(.6,d/4)); /* 一格 4 米, 草叶是真草叶大小 */
+t.offset.set((Math.abs(Math.sin(w*12.9+d*7.7))%1),(Math.abs(Math.cos(w*5.3-d*11.1))%1));
+return new THREE.MeshStandardMaterial({map:t,roughness:1,color:tint||0xffffff});
+}
+var grassMat=__grassMat(1300,1200);  /* 校外大地后面换土色, 这份主要给室内楼外地面克隆用 */
 var ground=new THREE.Mesh(new THREE.PlaneGeometry(1300,1200),grassMat);
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 var snowGround=new THREE.Mesh(new THREE.PlaneGeometry(1300,1200),new THREE.MeshStandardMaterial({color:0xe8edf4,roughness:.95}));
@@ -1467,8 +1541,9 @@ arc.rotation.x=-Math.PI/2; arc.position.set(40,.03,-20);   /* 西环路弧线贴
    足球场深浅绿横条纹; 西侧露天青蓝座席看台(无顶棚)+中央肉粉色主席台;
    西南一排蓝色乒乓球台; 篮球场紧贴操场正南, 一排五块蓝边灰绿场。
    第五轮搜索的红背景板/看台棚/南小看台在航拍里都不存在, 已删除。 */
-var trackTex=canvasTex(640,1120,function(g,W,H){
-  g.clearRect(0,0,W,H);
+var trackTex=canvasTex(1280,2240,function(g,W,H){
+g.scale(2,2); W=640; H=1120; /* 双倍分辨率画, 草叶和塑胶颗粒都看得清 */
+g.clearRect(0,0,W,H);
   function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
   g.fillStyle="#b35a44"; rr(4,4,W-8,H-8,(W-8)/2); g.fill();          /* 砖红塑胶 */
   for(var n=0;n<2600;n++){g.fillStyle=n%2?"rgba(150,70,50,.35)":"rgba(200,120,95,.3)";
@@ -1477,11 +1552,51 @@ var trackTex=canvasTex(640,1120,function(g,W,H){
   g.save(); rr(82,82,W-164,H-164,(W-164)/2); g.clip();
   g.fillStyle="#6d8a4e"; g.fillRect(0,0,W,H/2);
   g.fillStyle="#ac5540"; g.fillRect(0,H/2,W,H/2);
-  for(n=0;n<1600;n++){g.fillStyle=n%2?"rgba(90,115,62,.5)":"rgba(130,155,90,.45)";
-    g.fillRect((n*67)%W,(n*131)%(H/2),4,3)}
-  g.restore();
+ (function(){ /* 北半圆天然草: 斑驳+草叶+枯黄, 不是一块绿 */
+var sd=76123; function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+for(var i=0;i<120;i++){var x=R()*W,y=R()*H/2,r=10+R()*46;
+var gr=g.createRadialGradient(x,y,1,x,y,r);
+gr.addColorStop(0,["rgba(84,108,58,.8)","rgba(122,146,82,.75)","rgba(150,140,92,.55)","rgba(70,96,52,.8)"][(R()*4)|0]);
+gr.addColorStop(1,"rgba(109,138,78,0)"); g.fillStyle=gr;
+g.beginPath(); g.arc(x,y,r,0,7); g.fill()}
+g.lineCap="round";
+for(i=0;i<3500;i++){var bx=R()*W,by=R()*H/2,a=R()*6.28,l=2+R()*4.5;
+g.strokeStyle=["#4a6536","#5a7a42","#6d8c50","#7f9c5e","#3e5a2e"][(R()*5)|0];
+g.globalAlpha=.5+R()*.5; g.lineWidth=.8;
+g.beginPath(); g.moveTo(bx,by); g.lineTo(bx+Math.cos(a)*l,by+Math.sin(a)*l); g.stroke()}
+g.globalAlpha=1;
+})();
+g.restore();
   var fx=96,fy=196,fw=W-192,fh=H-392;
-  for(var s2=0;s2<18;s2++){g.fillStyle=s2%2?"#3e7a40":"#5b9a4c";g.fillRect(fx,fy+fh*s2/18,fw,fh/18+1)}
+  for(var s2=0;s2<18;s2++){ /* 剪草条纹: 深浅交替, 每条里还有明暗过渡 */
+var _sy=fy+fh*s2/18, _sh=fh/18+1;
+var _gr=g.createLinearGradient(0,_sy,0,_sy+_sh);
+if(s2%2){_gr.addColorStop(0,"#356b38");_gr.addColorStop(.5,"#3e7a40");_gr.addColorStop(1,"#356b38")}
+else{_gr.addColorStop(0,"#4f8a44");_gr.addColorStop(.5,"#5b9a4c");_gr.addColorStop(1,"#4f8a44")}
+g.fillStyle=_gr; g.fillRect(fx,_sy,fw,_sh);
+}
+(function(){ /* 人造草也不能是纯色: 草丝+橡胶颗粒+磨损 */
+var sd=99431; function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+g.save(); g.beginPath(); g.rect(fx,fy,fw,fh); g.clip();
+for(var i=0;i<90;i++){var x=fx+R()*fw,y=fy+R()*fh,r=8+R()*40; /* 深浅不匀 */
+var gr=g.createRadialGradient(x,y,1,x,y,r);
+gr.addColorStop(0,R()<.5?"rgba(40,84,42,.35)":"rgba(116,166,92,.30)");
+gr.addColorStop(1,"rgba(80,130,70,0)"); g.fillStyle=gr;
+g.beginPath(); g.arc(x,y,r,0,7); g.fill()}
+[[W/2,H/2,52],[W/2,fy+40,44],[W/2,fy+fh-40,44],[W/2,fy+8,30],[W/2,fy+fh-8,30]].forEach(function(q){
+var gr2=g.createRadialGradient(q[0],q[1],1,q[0],q[1],q[2]); /* 中圈/门前踩磨损 */
+gr2.addColorStop(0,"rgba(146,138,96,.5)"); gr2.addColorStop(1,"rgba(146,138,96,0)");
+g.fillStyle=gr2; g.beginPath(); g.arc(q[0],q[1],q[2],0,7); g.fill()});
+g.lineCap="round";
+for(i=0;i<9000;i++){var bx=fx+R()*fw,by=fy+R()*fh,a=R()*6.28,l=1.6+R()*3.2;
+g.strokeStyle=["#2e5f30","#3a7238","#478544","#579650","#6aa860","#264f28"][(R()*6)|0];
+g.globalAlpha=.45+R()*.55; g.lineWidth=.75;
+g.beginPath(); g.moveTo(bx,by); g.lineTo(bx+Math.cos(a)*l,by+Math.sin(a)*l); g.stroke()}
+g.globalAlpha=1;
+for(i=0;i<2200;i++){g.fillStyle=R()<.6?"rgba(46,40,34,.55)":"rgba(196,184,150,.5)"; /* 黑胶粒+石英砂 */
+g.fillRect(fx+R()*fw,fy+R()*fh,1.3,1.3)}
+g.restore();
+})();
   /* 北端两条跳远助跑道+沙坑 (白色长条) */
   [W/2-104,W/2+72].forEach(function(x){
     g.fillStyle="#a34c38"; g.fillRect(x,96,30,86);
@@ -1809,6 +1924,11 @@ var canteenB=building({x:-86,z:76,w:46,d:28,floors:3,h:13.2,style:"canteen",face
 box(9,1.6,6,0xc9ced2,-6,14.6,0,canteenB);                     /* 屋顶排烟设备 */
 [-9,-6,-3].forEach(function(x){var v=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,12),mat(0xb9bec6,.4));
   v.position.set(x,15.9,0); v.castShadow=true; canteenB.add(v)});
+
+/* 浴室 (2026-12-21 用户微信标注卫星图确认): 食堂东北方向、教师公寓正北方, 三层——
+一层教师浴室、二层男生、三层女生。外观没有确证照片, 按校园同期的米白墙+灰基座+
+平屋顶中性做, 高窗磨砂玻璃 (浴室不该是大落地窗), 不编造招牌和细节。 */
+building({x:-35,z:76,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴室",flat:true,roofColor:0x51606e,eave:1.4,mapC:"#c9bda2"});
 
 /* bike sheds (green canopies between dorms) */
 [[26,100],[92,135],[-36,100],[28,48]] /* 末一处: 航拍行政楼南青绿车棚 */.forEach(function(p){
@@ -2939,7 +3059,7 @@ var places=[
  {n:"立德楼（高三）· 12班三楼",x:20,z:-66,r:24},{n:"教学楼群",x:28,z:-112,r:36},
  {n:"实验楼 · 考试时才来",x:94,z:-120,r:30},{n:"艺术馆",x:98,z:-70,r:28},
  {n:"体育馆",x:98,z:78,r:28},{n:"操场",x:-83,z:-80,r:70},
- {n:"食堂",x:-86,z:76,r:32},{n:"篮球场",x:-83,z:21,r:34},{n:"教师公寓",x:-36,z:118,r:26},
+ {n:"食堂",x:-86,z:76,r:32},{n:"浴室 · 一层教师二层男生三层女生",x:-35,z:76,r:18},{n:"篮球场",x:-83,z:21,r:34},{n:"教师公寓",x:-36,z:118,r:26},
  {n:"女生宿舍",x:26,z:100,r:34},{n:"男生宿舍",x:92,z:135,r:36}
 ];
 
@@ -3099,7 +3219,8 @@ function applySky(){
 /* ============ input ============ */
 var keys={}, joyVec={x:0,y:0};
 addEventListener("keydown",function(e){
-  keys[e.key.toLowerCase()]=true;
+if(/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||""))return; /* 留言/粘码打字时别走路 */
+keys[e.key.toLowerCase()]=true;
   if(e.key===" "){e.preventDefault();jump()}
   if(mode==="menu")return;
   var k=e.key.toLowerCase();
@@ -3248,6 +3369,7 @@ $("btnLabels").onclick=function(){
 };
 $("btnSnow").onclick=function(){
   snow=!snow; snowPts.visible=snow; snowGround.visible=snow; snowCover.visible=snow;
+ if(window.__grassTufts)__grassTufts.visible=!snow;
   (window.__treeSnow||[]).forEach(function(c){c.visible=snow});
   $("snowSt").textContent=snow?"开":"关";
   __hedges.forEach(function(h){h.material.color.setHex(snow?0xdde6ee:0x3d5c33)});
@@ -3315,7 +3437,7 @@ function drawMap(){
   [["行政楼",50,8],["立德楼·高三"+myClass+"班",28,-72],["第二栋教学楼",28,-104],["北栋教学楼",28,-136],
    ["实验楼南栋",94,-104],["实验楼北栋",94,-136],["艺术馆·报告厅",98,-70],["体育馆",98,78],
    ["男生宿舍一栋",92,118],["男生宿舍二栋",92,152],["女生宿舍一栋",26,82],["女生宿舍二栋",26,118],
-   ["教师公寓",-36,118],["食堂",-86,76],["操场",-83,-80],["篮球场",-83,21],["★ 学校大门",122,24]].forEach(function(p){
+   ["教师公寓",-36,118],["浴室",-35,76],["食堂",-86,76],["操场",-83,-80],["篮球场",-83,21],["★ 学校大门",122,24]].forEach(function(p){
     g.fillStyle="rgba(8,14,26,.78)";var w=g.measureText(p[0]).width+14;
     g.beginPath();g.roundRect(X(p[1])-w/2,Z(p[2])-15,w,30,7);g.fill();
     g.fillStyle=p[0].indexOf("大门")>=0?"#f2c94c":"#f4efe4";g.fillText(p[0],X(p[1]),Z(p[2])+7);
@@ -3934,7 +4056,23 @@ function wcSignMesh(gender){
         return;
       }
 
-      if(r.style==="grey"){
+      if(r.style==="bath"){
+/* 浴室: 每层一排高窗 (窗台 1.9m, 磨砂玻璃), 层间米白带, 墙上排气口 */
+var nb=Math.max(2,Math.round(len/3.4)), bwb=len/nb;
+for(fi=0;fi<r.floors;fi++){
+Y=fi*FH;
+F.put("cream",0,Y+FH-.07,.08,len+.12,.15,.18);
+for(c=0;c<nb;c++){
+u=-len/2+c*bwb+bwb/2;
+if(fi===0&&face===r.face&&Math.abs(u)<2.6)continue; /* 楼门 */
+win(F,u,Y+2.35,1.5,.95,{frame:"dark",glass:"glass3",mull:2,transom:0,
+lit:((fi*5+c*3)%7)<2});
+if(c%2===0)F.put("dark",u+bwb/2-.3,Y+2.9,.1,.42,.42,.1); /* 排气扇口 */
+}
+}
+return;
+}
+if(r.style==="grey"){
         /* 行政楼: 深灰竖鳍分隔 + 蓝灰窗阵列 + 层间细带 */
         var ng=Math.max(2,Math.round(len/sp.bay)), bwg=len/ng;
         for(fi=0;fi<r.floors;fi++){
@@ -4496,7 +4634,7 @@ function buildInteriorContext(b){
   var teach=!!TEACH_LINKS[b.id]||b.id==="lab"||b.id==="labW";
   var xMin=bState.xMin, xMax=bState.xMax, midX=(xMin+xMax)/2, lenX=xMax-xMin;
   /* 大地面先铺死 (旧版室内在校园地面之外, 一抬头就是蓝虚空) */
-  ctxGround(g,grassMat,340,260,midX,26,-.16,14);
+  ctxGround(g,grassMat,340,260,midX,26,-.16,5);
   /* 本楼散水 + 南院落: 灰方砖硬化 / 红砖格栅带 / 路 / 草坪带, 不填一整片草 */
   ctxGround(g,plazaMat,lenX+34,26,midX,D/2+13,-.07,5);
   ctxGround(g,paveMat,lenX+34,3.2,midX,D/2+2.4,-.045,4);
@@ -4952,7 +5090,9 @@ function teachThreshold(lx,lz,lv){
   flat(6.5,104,roadMat,60.5,109,.062);              /* 宿舍区中路 (女生/男生楼间) */
   flat(210,7,roadMat,16,100,.058);                  /* 宿舍中横路 */
   flat(7,58,roadMat,-66,128,.058);                  /* 食堂西侧南北路 */
-  flat(36,34,paveMat,-45,76,.066);                  /* 食堂东侧前场 (铃响冲刺终点) */
+flat(15,34,paveMat,-55.5,76,.066); /* 食堂东侧前场 (铃响冲刺终点, 东边是浴室) */
+flat(30,9,paveMat,-35,88.5,.064); /* 浴室南门前硬化 */
+flat(5,30,roadMat,-18.5,76,.06); /* 浴室东侧南北小路 */
   flat(112,176,mat(0xa89a84,1),-83,-80,.026);       /* 操场周边土色硬化, 不是草皮 */
   flat(72,18,mat(0xa3a09a,1),28,-88,.072);          /* 教学楼间院落水泥 */
   flat(72,18,mat(0xa3a09a,1),28,-120,.072);
@@ -4982,7 +5122,7 @@ function teachThreshold(lx,lz,lv){
   hedge2(9,71.5,20,1.2); hedge2(43,71.5,20,1.2); hedge2(76,107.5,18,1.2); hedge2(108,107.5,18,1.2);
   hedge2(94,-50,36,1.2); hedge2(-48,51,30,1.2);
   /* 路灯补齐新路 */
-  [[66,-140],[66,-100],[66,-60],[60.5,80],[60.5,130],[-18,-100],[-18,-20],[-18,30],[10,58],[90,58],[-48,76]].forEach(function(q){lamp(q[0]+4.8,q[1])});
+  [[66,-140],[66,-100],[66,-60],[60.5,80],[60.5,130],[-18,-100],[-18,-20],[-18,30],[10,58],[90,58],[-58,62],[-40,90]].forEach(function(q){lamp(q[0]+4.8,q[1])});
   /* 非机动车棚 (图纸多处): 教学楼西 / 宿舍旁青绿斜顶 */
   [[-12,-88],[-12,76],[124,112]].forEach(function(q){
     var g=new THREE.Group(); g.position.set(q[0],0,q[1]); scene.add(g);
@@ -5022,11 +5162,7 @@ function teachThreshold(lx,lz,lv){
       c.beginPath();c.moveTo(0,i*64);c.lineTo(W,i*64);c.stroke()}
     speckle(c,W,H,900,["rgba(120,116,108,.5)","rgba(180,176,168,.4)"]);
   },5,3);
-  var lawnM=texMat(function(c,W,H){              /* 只有明确绿化带才是草 */
-    c.fillStyle="#55703f";c.fillRect(0,0,W,H);
-    for(var i=0;i<2400;i++){c.fillStyle=["#4d6838","#60804a","#46602f","#6a8c52"][i%4];
-      c.fillRect((i*61)%W,(i*127)%H,3,5)}
-  },6,4,1);
+ /* 只有明确绿化带才是草; 草纹走全局 __grassMat (斑驳草叶, 按米重复) */
   var stripePave=texMat(function(c,W,H){         /* 体育馆前灰色条纹铺装 */
     c.fillStyle="#aaa9a4";c.fillRect(0,0,W,H);
     for(var y=0;y<H;y+=32){c.fillStyle=(y/32)%2?"#9d9c97":"#b2b1ab";c.fillRect(0,y,W,30);
@@ -5061,7 +5197,7 @@ function teachThreshold(lx,lz,lv){
   [[28,-152,110,8],[94,-150,60,8],
    [-40,52,30,6],
    [36,48,20,7],[86,42,36,6],[-30,-36,26,6]].forEach(function(g){  /* 只留照片里真有的绿化带, 空地不填草 */
-    if(g[2])flat(g[2],g[3],lawnM,g[0],g[1],.03);
+    if(g[2]){flat(g[2],g[3],__grassMat(g[2],g[3]),g[0],g[1],.03); (window.__lawnAreas=window.__lawnAreas||[]).push(g)}
   });
   /* 宿舍楼间硬化院子 + 车棚地面 */
   [[26,100,64,20],[92,135,64,18],[-36,100,60,20],[26,68,64,10],[92,104,58,10],
@@ -5071,11 +5207,49 @@ function teachThreshold(lx,lz,lv){
   /* 体育馆/艺术馆前条纹铺装广场 + 草坪绿篱边缘 */
   flat(22,38,stripePave,64,78,.076); flat(20,40,stripePave,65,-70,.076);
   [[60,60,18,3],[60,96,18,3],[62,-90,16,3],[62,-50,16,3]].forEach(function(g){
-    flat(g[2],g[3],lawnM,g[0],g[1],.088);
+    flat(g[2],g[3],__grassMat(g[2],g[3]),g[0],g[1],.088);
     var h=box(g[2],.85,1.1,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),g[0],.43,g[1]);
     __hedges.push(h);
   });
-  /* 行政楼广场矩形嵌线 (画面里的大方格深色分缝) */
+  /* 立体草丛: 草坪上真长着一簇簇草 (交叉卡片+手绘草叶, 一次实例化画完不卡),
+近看有高度、挡得住脚面, 不再是贴在地上的绿纸。雪天整片藏起来。 */
+(function(){
+var areas=(window.__lawnAreas||[]).concat([[60,60,18,3],[60,96,18,3],[62,-90,16,3],[62,-50,16,3]]);
+var tuftTex=canvasTex(128,128,function(c,W,H){
+c.clearRect(0,0,W,H); var sd=4177; function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+c.lineCap="round";
+for(var i=0;i<130;i++){
+var bx=14+R()*(W-28), lean=(bx-W/2)*.55+(R()-.5)*26, h=44+R()*76;
+c.strokeStyle=["#334e26","#3e5f2e","#4c7038","#5a8044","#6b9052","#7d9c5c"][(R()*6)|0];
+c.lineWidth=1.6+R()*1.8;
+c.beginPath(); c.moveTo(bx,H);
+c.quadraticCurveTo(bx+lean*.25,H-h*.62,bx+lean,H-h); c.stroke();
+}
+for(i=0;i<10;i++){var x2=16+R()*(W-32),h2=50+R()*60; /* 几根枯黄的 */
+c.strokeStyle="rgba(170,152,98,.9)"; c.lineWidth=1.4;
+c.beginPath(); c.moveTo(x2,H); c.quadraticCurveTo(x2+6,H-h2*.6,x2+16,H-h2); c.stroke()}
+});
+var geo=new THREE.PlaneGeometry(.62,.34); geo.translate(0,.15,0);
+var mat2=new THREE.MeshStandardMaterial({map:tuftTex,alphaTest:.32,side:THREE.DoubleSide,roughness:1});
+var spots=[], sd2=20261; function R2(){sd2=(sd2*16807)%2147483647;return sd2/2147483647}
+areas.forEach(function(a){
+var n=Math.round(a[2]*a[3]*(typeof LOWGPU!=="undefined"&&LOWGPU?.7:1.7));
+for(var i=0;i<n;i++)spots.push([a[0]+(R2()-.5)*(a[2]-.6),a[1]+(R2()-.5)*(a[3]-.5)]);
+});
+var inst=new THREE.InstancedMesh(geo,mat2,spots.length*2);
+var m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), v=new THREE.Vector3(), sc=new THREE.Vector3();
+spots.forEach(function(sp,i){
+var ry=R2()*Math.PI, s=.75+R2()*.9;
+[0,Math.PI/2].forEach(function(off,k){
+e.set((R2()-.5)*.16,ry+off,(R2()-.5)*.16); q.setFromEuler(e);
+v.set(sp[0],.02,sp[1]); sc.set(s,s*(.8+R2()*.55),s);
+m4.compose(v,q,sc); inst.setMatrixAt(i*2+k,m4);
+});
+});
+inst.instanceMatrix.needsUpdate=true; inst.receiveShadow=true;
+scene.add(inst); window.__grassTufts=inst;
+})();
+/* 行政楼广场矩形嵌线 (画面里的大方格深色分缝) */
   var inlayM=mat(0x5c5d5a,1);
   for(var ix=0;ix<6;ix++)flat(.42,70,inlayM,70+ix*11.5,8,.092);
   for(var iz=0;iz<6;iz++)flat(60,.42,inlayM,97,-24+iz*13,.092);
@@ -7007,7 +7181,12 @@ var BUILDINGS=[
  {id:"teacher",n:"教师公寓",x:-36,z:104,note:"食堂东南。备课桌的灯常常亮到很晚。",
   roof:{x:-36,z:118,y:23.2,w:46,d:4.4,label:"教师公寓楼顶"},
   floors:mkFloors(6,function(f){return dormRooms(f,false,true)})},
- {id:"guard",n:"保安亭",x:130.5,z:-3.5,note:"监控墙、登记本，和一整架暂存零食。亭子旁边的零食堆得跟个小山一样。",
+ {id:"bath",n:"浴室",x:-35,z:87,note:"食堂东北边、教师公寓正北，三层：一层教师浴室，二层男生，三层女生。晚自习下课到熄灯前那二十分钟，这儿最热闹。",
+floors:[
+{n:"一层",rooms:[{n:"教师浴室（一层）",type:"bath",who:"teacher"}]},
+{n:"二层",rooms:[{n:"男生浴室（二层）",type:"bath",who:"boy"}]},
+{n:"三层",rooms:[{n:"女生浴室（三层）",type:"bath",who:"girl"}]}]},
+{id:"guard",n:"保安亭",x:130.5,z:-3.5,note:"监控墙、登记本，和一整架暂存零食。亭子旁边的零食堆得跟个小山一样。",
   floors:[{n:"值班室",rooms:[{n:"保安亭值班室",type:"guard"}]}]}
 ];
 /* 入口金圈 */
@@ -7074,6 +7253,7 @@ function enterRoom(b,floor,room){
   else if(room.type==="canteen")built=buildCanteen(room);
   else if(room.type==="storage")built=buildStorage(room);
   else if(room.type==="wc")built=buildWC(room);
+ else if(room.type==="bath")built=buildBath(room);
   else built=buildHall(room);
   indoor.w=built.w; indoor.d=built.d;
   player.position.set(IN.x+(-built.w/2+2.1),0,IN.z+built.d/2-1.5);
@@ -7147,7 +7327,7 @@ function openBuilding(b,fromIndoor){
 /* ============ NPC 按真实作息全校流动 + 老师 + 夜巡 + 跑操方阵 ============ */
 var NODES={boy:[92,102],girl:[26,66],lide:[26,-57],canteen:[-54,76],track:[-42,-80],
   lab:[94,-92],gate:[124,8],tdorm:[-36,102],a:[120,104],b:[120,58],c:[120,8],d:[120,-44],
-  e:[-18,58],f:[-18,8],g:[-18,-44],h:[-14,100],i:[-45,58],j:[-45,76],k:[-30,-44],l:[66,-44],
+  e:[-18,58],f:[-18,8],g:[-18,-44],h:[-14,100],i:[-45,58],j:[-55,64],k:[-30,-44],l:[66,-44],
   m:[66,-92],n:[-34,-62],o:[60.5,58],p:[2,143],q:[-66,100]};
 var EDGES=[["boy","a"],["a","b"],["b","c"],["c","d"],["d","l"],["l","m"],["m","lab"],["gate","c"],
   ["girl","h"],["h","e"],["e","f"],["f","g"],["g","lide"],["lide","l"],["g","l"],["g","k"],
@@ -7900,6 +8080,65 @@ function openSave(){
   $("saveOverlay").classList.remove("hidden"); paused=true;
 }
 $("btnSaveMenu").onclick=openSave;
+/* ============ 留言箱 (2026-12-21 用户微信: 同学直接在游戏里提意见) ============
+纯静态页没有服务器, 留言经外部表单服务转发到作者邮箱; 邮箱不在界面和源码里
+露明文。发不出去 (没网/服务抽风) 就把留言整理好给人复制, 自己微信发也一样。 */
+(function(){
+var sending=false;
+function openMsg(){ $("msgOverlay").classList.remove("hidden"); paused=true;
+$("msgOverlay").querySelector(".sheet").scrollTop=0;}
+$("btnMsgMenu").onclick=openMsg;
+$("btnMsgPause").onclick=function(){ $("pauseOverlay").classList.add("hidden"); openMsg()};
+$("btnMsgClose").onclick=function(){ $("msgOverlay").classList.add("hidden");
+if(mode!=="menu")paused=false};
+function msgBody(){
+var name=($("msgName").value||"").trim()||"没留名";
+var text=($("msgText").value||"").trim();
+var where=($("place").textContent||"").trim();
+return {name:name,text:text,
+meta:"班级 高三"+(typeof myClass!=="undefined"?myClass:"?")+"班 · 模式 "+mode+
+(where?" · 当时在 "+where:"")+" · "+new Date().toLocaleString("zh-CN")};
+}
+$("btnMsgCopy").onclick=function(){
+var m=msgBody();
+var all=""+m.name+"\n"+m.text+"\n（"+m.meta+"）";
+function done(){$("msgNote").textContent="复制好了，粘到微信发给作者也一样。"}
+if(navigator.clipboard&&navigator.clipboard.writeText)
+navigator.clipboard.writeText(all).then(done,function(){fallback()});
+else fallback();
+function fallback(){ var t=$("msgText"); t.value=all; t.focus(); t.select();
+try{document.execCommand("copy");done()}catch(e){$("msgNote").textContent="已经全选了，长按复制就行。"}}
+};
+$("btnMsgSend").onclick=function(){
+if(sending)return;
+var m=msgBody();
+if(m.text.length<2){ $("msgNote").textContent="先写两句再发——哪儿不像、哪儿卡、想加什么都行。";
+$("msgText").focus(); return}
+sending=true; $("btnMsgSend").textContent="正在发…"; $("msgNote").textContent="";
+var to=atob("Z2Fveml6aGFuODAw"+"QGdtYWlsLmNvbQ==");
+var ctl=(typeof AbortController!=="undefined")?new AbortController():null;
+var timer=ctl?setTimeout(function(){ctl.abort()},15000):0;
+fetch("https://formsubmit.co/ajax/"+to,{
+method:"POST",
+headers:{"Content-Type":"application/json","Accept":"application/json"},
+signal:ctl?ctl.signal:undefined,
+body:JSON.stringify({_subject:"新郑二中游戏留言 · "+m.name,_template:"table",_captcha:"false",
+"昵称":m.name,"留言":m.text,"附带信息":m.meta})
+}).then(function(r){ return r.json().catch(function(){return {success:r.ok}})})
+.then(function(j){
+clearTimeout(timer); sending=false; $("btnMsgSend").textContent="发给作者";
+if(j&&(j.success===true||j.success==="true")){
+$("msgText").value=""; $("btnMsgCopy").classList.add("hidden");
+$("msgNote").textContent="发出去了，作者会看到。谢谢你认真玩——还有想说的可以再写一条。";
+if(typeof chime==="function")chime([659,880]);
+}else throw new Error("not accepted");
+}).catch(function(){
+clearTimeout(timer); sending=false; $("btnMsgSend").textContent="再发一次";
+$("btnMsgCopy").classList.remove("hidden");
+$("msgNote").textContent="没发出去（可能是网不好，或者留言服务还没开通完）。留言还在这儿没丢——点下面复制，自己微信发给作者也一样。";
+});
+};
+})();
 $("btnSavePause").onclick=openSave;
 $("btnSaveClose").onclick=function(){$("saveOverlay").classList.add("hidden"); if(mode!=="menu")paused=false};
 $("btnCopyCode").onclick=function(){
@@ -8099,6 +8338,7 @@ function renderTeleports(){
     ["学生食堂一层",function(){var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
     ["男生宿舍一间",function(){var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];enterRoom(b,b.floors[2],b.floors[2].rooms[1])}],
     ["宿舍区",function(){teleportTo(92,98,"男生宿舍",Math.PI,.1,15)}],
+["浴室",function(){teleportTo(-35,95,"浴室 · 食堂东北边三层",0,.1,15)}],
     ["特快办公室",function(){enterRoom(lide,lide.floors[0],lide.floors[0].rooms[1])}],
     ["行政楼大厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="admin"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
     ["艺术馆报告厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="art"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
@@ -8247,7 +8487,7 @@ function resetWorld(){
     labW:[94,-97.1,0,-1],lab:[94,-129.1,0,-1],admin:[62,8,-1,0],annexA:[30,18.6,0,-1],art:[72.5,-70,1,0],gym:[73.5,78,1,0],
     canteen:[-61.5,76,-1,0],boy1:[92,110.2,0,1],boy2:[92,144.2,0,1],
     girl1:[26,74.2,0,1],girl2:[26,110.2,0,1],
-    teacher:[-36,110.2,0,1],guard:[130.8,-8.5,-1,0]};
+    teacher:[-36,110.2,0,1],bath:[-35,83.8,0,-1],guard:[130.8,-8.5,-1,0]};
   BUILDINGS.forEach(function(b){
     var c=cfg[b.id]; if(!c)return;
     b.x=c[0]; b.z=c[1]; b.dir=[c[2],c[3]];
@@ -8271,7 +8511,7 @@ function clearBuilding(){
 }
 function buildingRooms(b,fl){
   var r=fl.rooms.filter(function(x){return x.type!=="corridor"});
-  if(b.id!=="guard"&&!TEACH_LINKS[b.id])r=r.concat([{n:"卫生间",type:"wc"}]);   /* 教学楼厕所在西侧连廊 */
+  if(b.id!=="guard"&&b.id!=="bath"&&!TEACH_LINKS[b.id])r=r.concat([{n:"卫生间",type:"wc"}]);   /* 教学楼厕所在西侧连廊 */
   return r;
 }
 
@@ -8380,6 +8620,141 @@ function buildWC(room){
   }
   return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
 }
+/* 浴室内里 (用户只确认了位置和楼层, 内部没照片): 按学校浴室的中性结构做——
+进门更衣区 (储物柜+长凳), 里头淋浴区 (瓷砖墙+隔断+一排花洒+地漏), 高窗磨砂玻璃。
+不编造招牌标语和收费方式; 屋里永远没人, 是没到洗澡点儿的样子。 */
+function buildBath(room){
+var w=17,d=9.5,g=interiorG;
+roomShell(w,d,{plate:room.n,floor:"dorm",low:0xb9cdd2,wall:0xe6edef,windows:false,h:3.4});
+var tileM=new THREE.MeshStandardMaterial({map:inTex("bathtile",256,256,function(c,W,H){
+c.fillStyle="#d7e4e6";c.fillRect(0,0,W,H);
+c.strokeStyle="rgba(122,144,152,.85)";c.lineWidth=2.4;
+for(var i=0;i<=4;i++){c.beginPath();c.moveTo(i*64,0);c.lineTo(i*64,H);c.stroke();
+c.beginPath();c.moveTo(0,i*64);c.lineTo(W,i*64);c.stroke()}
+c.fillStyle="rgba(255,255,255,.4)";
+for(var q=0;q<16;q++)c.fillRect((q%4)*64+7,Math.floor(q/4)*64+7,18,50);
+c.fillStyle="rgba(140,160,166,.35)"; /* 水渍 */
+for(q=0;q<40;q++)c.fillRect((q*61)%W,(q*37)%H,3,14+(q%5)*7);
+},8,2),roughness:.16});
+[[0,-d/2+.16,0],[0,d/2-.16,Math.PI]].forEach(function(q){
+var t=new THREE.Mesh(new THREE.PlaneGeometry(w,2.4),tileM);
+t.position.set(q[0],1.2,q[1]); t.rotation.y=q[2]; g.add(t)});
+/* 地面: 防滑地砖 + 排水沟 + 地漏 */
+var fl=new THREE.Mesh(new THREE.PlaneGeometry(w-.4,d-.4),new THREE.MeshStandardMaterial({
+map:inTex("bathfloor",256,256,function(c,W,H){
+c.fillStyle="#9fb2b4";c.fillRect(0,0,W,H);
+c.strokeStyle="rgba(96,112,116,.9)";c.lineWidth=3;
+for(var i=0;i<=2;i++){c.beginPath();c.moveTo(i*128,0);c.lineTo(i*128,H);c.stroke();
+c.beginPath();c.moveTo(0,i*128);c.lineTo(W,i*128);c.stroke()}
+for(var q=0;q<1600;q++){c.fillStyle=q%2?"rgba(130,148,150,.7)":"rgba(178,194,196,.6)";
+c.fillRect((q*73)%W,(q*149)%H,2.4,2.4)}
+},7,4),roughness:.32}));
+fl.rotation.x=-Math.PI/2; fl.position.y=.012; fl.receiveShadow=true; g.add(fl);
+box(w-2,.03,.22,mat(0x5c6a6e,.4),0,.02,-d/2+2.1,g).castShadow=false; /* 排水沟 */
+for(var i=0;i<6;i++){var dr=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.025,14),mat(0x8a949a,.3));
+dr.position.set(-6.5+i*2.6,.03,-d/2+1.1); g.add(dr)}
+/* 高窗: 磨砂玻璃透光不透人 (北墙一排) */
+for(i=0;i<5;i++){
+var wx=-6.4+i*3.2;
+box(1.7,1.05,.1,mat(0x2e3a36,.5),wx,2.75,-d/2+.14,g).castShadow=false;
+var gl=new THREE.Mesh(new THREE.PlaneGeometry(1.52,.88),new THREE.MeshStandardMaterial({
+color:0xdcebe8,roughness:.6,emissive:0xcfe0da,emissiveIntensity:.55}));
+gl.position.set(wx,2.75,-d/2+.2); g.add(gl);
+box(.07,.9,.06,mat(0x2e3a36,.5),wx,2.75,-d/2+.22,g).castShadow=false;
+}
+/* ---- 淋浴区 (北半边): 隔断 + 花洒 + 混水阀 + 置物台 ---- */
+var partM=mat(0xc7d3d6,.35), steel=new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.22,metalness:.8});
+box(w-1.2,.07,.07,steel,0,2.42,-d/2+.34,g).castShadow=false; /* 通长热水管 */
+box(w-1.2,.055,.055,steel,0,2.24,-d/2+.3,g).castShadow=false;
+for(i=0;i<9;i++){
+var x=-7.2+i*1.8;
+if(i<9)box(.06,2.0,1.7,partM,x-.88,1.15,-d/2+1.05,g); /* 隔断板 */
+if(i===8)box(.06,2.0,1.7,partM,x+.88,1.15,-d/2+1.05,g);
+box(.05,.85,.05,steel,x,2.0,-d/2+.32,g).castShadow=false; /* 立管 */
+var arm=box(.05,.05,.5,steel,x,2.34,-d/2+.55,g); arm.castShadow=false;
+var head=new THREE.Mesh(new THREE.CylinderGeometry(.045,.14,.11,14),steel);
+head.position.set(x,2.28,-d/2+.78); g.add(head); /* 花洒头 */
+box(.2,.13,.12,steel,x,1.18,-d/2+.3,g); /* 混水阀 */
+var knob=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.06,12),mat(0x2c3138,.4));
+knob.rotation.x=Math.PI/2; knob.position.set(x,1.18,-d/2+.42); g.add(knob);
+box(.07,.05,.07,mat(0xb03a2c,.5),x-.13,1.3,-d/2+.3,g).castShadow=false; /* 红蓝标 */
+box(.07,.05,.07,mat(0x2b5f9e,.5),x+.13,1.3,-d/2+.3,g).castShadow=false;
+box(.62,.05,.24,mat(0xdde6e8,.3),x+.5,1.02,-d/2+.32,g); /* 放洗发水的台 */
+if(i%3!==2){ /* 落下的洗发水瓶 */
+var bot=new THREE.Mesh(new THREE.CylinderGeometry(.045,.05,.2,10),
+mat([0x2b5f9e,0xe8e2d2,0x3c7a52,0xc96a8a][i%4],.4));
+bot.position.set(x+.42+(i%2)*.14,1.15,-d/2+.32); g.add(bot);
+box(.05,.06,.05,mat(0x22262c,.5),bot.position.x,1.28,-d/2+.32,g).castShadow=false;
+}
+col(x-.88,-d/2+1.05,.14,1.7);
+}
+/* ---- 更衣区 (南半边): 两排储物柜 + 长凳 + 拖鞋 ---- */
+function lockerRow(cx,cz,ry,n){
+var grp=new THREE.Group(); grp.position.set(cx,0,cz); grp.rotation.y=ry; g.add(grp);
+box(n*.42+.1,1.86,.42,mat(0x7d8a92,.45),0,.96,0,grp);
+box(n*.42+.16,.07,.48,mat(0x5c686f,.5),0,1.93,0,grp);
+for(var q=0;q<n;q++)for(var lv=0;lv<2;lv++){
+var lx=-n*.21+q*.42+.21, ly=.5+lv*.92;
+box(.38,.86,.04,mat((q+lv)%7===3?0x93a2a9:0x87959d,.42),lx,ly,.22,grp).castShadow=false;
+for(var s2=0;s2<3;s2++)box(.2,.025,.02,mat(0x4c565d,.6),lx,ly+.3-s2*.07,.25,grp).castShadow=false; /* 百叶 */
+box(.05,.13,.05,steel,lx+.13,ly-.05,.26,grp).castShadow=false; /* 锁扣 */
+if((q*3+lv)%5===1)box(.07,.09,.04,mat(0xc9a24a,.35),lx+.13,ly-.17,.27,grp).castShadow=false; /* 小挂锁 */
+box(.13,.07,.02,mat(0xe8e6dc,.6),lx,ly+.4,.25,grp).castShadow=false; /* 号牌 */
+}
+col(cx,cz,n*.42+.3,.72);
+return grp;
+}
+lockerRow(2.6,d/2-.55,Math.PI,16); /* 南墙一排 (避开门) */
+lockerRow(-1.5,1.6,0,12); /* 中间一排, 隔出更衣道 */
+[[1.2,3.1],[-2.2,3.1],[4.6,3.1]].forEach(function(q){ /* 长凳 */
+box(2.4,.09,.38,mat(0xb08a5e,.7),q[0],.46,q[1],g);
+[-1.05,0,1.05].forEach(function(o){box(.07,.44,.34,mat(0x5a6068,.5),q[0]+o,.22,q[1],g)});
+col(q[0],q[1],2.4,.44);
+});
+for(i=0;i<7;i++){ /* 凳子底下的拖鞋 */
+var sx=-3.4+i*1.35+(i%2)*.3, sc=[0x2b5f9e,0x22262c,0x3c7a52,0xc96a8a,0xe8e2d2][i%5];
+[-.09,.09].forEach(function(o){
+var sl=box(.11,.035,.29,mat(sc,.8),sx+o,.03,3.55+(i%3)*.12,g); sl.rotation.y=(i%3-1)*.3;
+box(.11,.05,.07,mat(sc,.8),sx+o,.07,3.47+(i%3)*.12,g).castShadow=false;});
+}
+/* 墙上: 大镜子 + 洗手台 (东头) + 暖气片 */
+box(2.6,.85,.6,mat(0xdde2e4,.3),w/2-1.6,.43,1.6,g);
+for(i=0;i<3;i++){
+var bs=new THREE.Mesh(new THREE.CylinderGeometry(.24,.18,.13,16),mat(0xf8fafa,.2));
+bs.position.set(w/2-2.4+i*.8,.9,1.6); g.add(bs);
+box(.06,.3,.06,steel,w/2-2.4+i*.8,1.05,1.36,g).castShadow=false;
+}
+var mir=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.0),new THREE.MeshStandardMaterial({
+color:0xbdd0de,roughness:.08,metalness:.65}));
+mir.position.set(w/2-1.6,1.9,1.28); g.add(mir);
+box(2.62,1.12,.05,mat(0x8a949a,.4),w/2-1.6,1.9,1.24,g).castShadow=false;
+col(w/2-1.6,1.6,2.7,.8);
+for(i=0;i<12;i++)box(.09,.62,.13,mat(0xe2e4e0,.4),-7.6+i*.17,.45,d/2-.32,g).castShadow=false; /* 暖气片 */
+/* 顶上排气扇 + 没散尽的水汽 */
+[-4.5,0,4.5].forEach(function(x){
+var fan=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.09,18),mat(0xd8dce0,.5));
+fan.position.set(x,3.32,-1.5); g.add(fan);
+for(var q=0;q<5;q++){var bl=box(.58,.02,.09,mat(0x9aa2a8,.5),x,3.27,-1.5,g);
+bl.rotation.y=q*Math.PI/5; bl.castShadow=false}
+});
+for(i=0;i<10;i++){
+var st=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:.10,
+depthWrite:false,color:0xe8f2f2}));
+st.scale.set(3.4,1.6,1); st.position.set(-7+i*1.55,2.5+(i%3)*.22,-d/2+1.6+(i%2)*.8); g.add(st);
+}
+var who=room.who||"boy";
+act(0,-d/2+2.6,3.2,"拧一下花洒试试水温",function(){
+chime([880,1174]);
+toast("水是热的","先放十秒凉水，然后烫得直躲。洗发水的味儿混着水汽，整层楼都是这个味儿。")});
+act(1.2,2.4,2.6,"坐在长凳上歇会儿",function(){
+stats.mood=Math.min(100,stats.mood+4); renderStats();
+toast("更衣凳",who==="teacher"?"老师这层安静得多，柜子上的锁都锁得规规矩矩。":
+"拖鞋踢得满地都是，柜门上贴着号牌。洗个澡回宿舍，卧谈会能多聊半小时。")});
+toast(room.n,who==="teacher"?"一层是教师浴室。没到点儿，屋里空着，只有水汽的味儿。":
+who==="boy"?"二层男生浴室。晚自习下课到熄灯前那二十分钟，这儿排队排到楼梯口。":
+"三层女生浴室。没到点儿，空无一人，花洒还在一滴一滴往下滴水。");
+return {w:w,d:d};
+}
 function buildBuildingInterior(b){
   clearBuilding();
   var g=buildingG;
@@ -8387,11 +8762,11 @@ function buildBuildingInterior(b){
      教室段46m + 东西楼梯间/西小厅 ≈ 64m (手册估算 58-64m); 宿舍6层层高3.3,
      行政9层3.9 食堂3层4.2 两馆4.5。走廊净宽 4.4m 含柱, 楼梯间与走廊同深。 */
   var _teach=!!TEACH_LINKS[b.id], _lab=b.id==="lab"||b.id==="labW";
-  FLOOR_H=_teach||_lab?3.7:b.id==="admin"?3.9:b.id==="canteen"?4.2:
-    (b.id==="art"||b.id==="gym")?4.5:b.id==="annexA"?3.6:3.3;
+ FLOOR_H=_teach||_lab?3.7:b.id==="admin"?3.9:b.id==="canteen"?4.2:
+(b.id==="art"||b.id==="gym")?4.5:b.id==="annexA"?3.6:b.id==="bath"?3.4:3.3;
   var S=stairSpec(FLOOR_H);
   var W=_teach?46:_lab?40:b.id==="admin"?36:b.id==="canteen"?30:b.id==="art"?34:
-    b.id==="gym"?30:b.id==="annexA"?22:b.id==="teacher"?34:36;
+    b.id==="gym"?30:b.id==="annexA"?22:b.id==="bath"?20:b.id==="teacher"?34:36;
   var D=4.4, stairW=S.len;
   var entranceX=-W/2+6.3;
   bState={b:b,W:W,D:D,stairW:stairW,stair:S,entranceX:entranceX,doors:[],stairs:[],
