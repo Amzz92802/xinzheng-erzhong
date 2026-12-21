@@ -186,7 +186,7 @@ body.fakeLand .sheet{max-height:94%}
     <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>先选身份和自己的班 · 6:20到班早读，15节课，22:20熄灯</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
-    <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，留言会发给作者</small></span></button>
+    <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
 <button id="btnLandMenu">横屏玩</button>
     <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · 拖动转视角 · E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
   </div>
@@ -260,7 +260,7 @@ body.fakeLand .sheet{max-height:94%}
   <button class="rowbtn hidden" id="btnExitIndoor"><span>离开室内 / 下楼顶<br><small>回到这栋楼门口</small></span><span class="st">→</span></button>
   <button class="rowbtn" id="btnSavePause"><span>存档 · 同学角色<br><small>复制存档码保存进度和你的角色；发给同学，TA 能把你请进 TA 的校园</small></span><span class="st">码</span></button>
   <button class="rowbtn" id="btnQuality"><span>画质<br><small>卡了会自动降档；点这里在流畅和精细之间换</small></span><span class="st" id="qSt">自动</span></button>
-  <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来发给作者</small></span><span class="st">言</span></button>
+  <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来直接发给作者</small></span><span class="st">言</span></button>
 <button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
   <button class="close" data-close="pauseOverlay">继续</button>
 </div></div>
@@ -341,7 +341,7 @@ body.fakeLand .sheet{max-height:94%}
 
 <div class="overlay hidden" id="saveOverlay"><div class="sheet" style="max-width:480px">
   <h2>存档 · 同学角色</h2>
-  <div class="note">这是个纯网页游戏，没有服务器、没有账号，所以不能像网游那样实时看见同学在线。代替办法是<b>码</b>：你的角色、班级、纪念章、好感度和进度都装在一段码里——自己存好下次粘回来接着玩；发给同学，TA 粘进来，你就会挂着名牌在 TA 的校园里逛，还能跟你说话。</div>
+  <div class="note">这是个纯网页游戏，没有联机服务器、没有账号，所以不能像网游那样实时看见同学在线。代替办法是<b>码</b>：你的角色、班级、纪念章、好感度和进度都装在一段码里——自己存好下次粘回来接着玩；发给同学，TA 粘进来，你就会挂着名牌在 TA 的校园里逛，还能跟你说话。</div>
   <div class="secTitle">我的码</div>
   <textarea class="txtin" id="saveOut" rows="3" readonly style="font-size:11.5px;word-break:break-all"></textarea>
   <div class="chipRow"><button id="btnCopyCode">复制我的码</button><button id="btnDlCode">存成文件</button></div>
@@ -354,13 +354,13 @@ body.fakeLand .sheet{max-height:94%}
 
 <div class="overlay hidden" id="msgOverlay"><div class="sheet" style="max-width:480px">
 <h2>留言箱</h2>
-<div class="note">试玩的同学直接在这儿提意见：哪栋楼不像、哪儿卡住走不动、少了什么、想加什么梗，都行。<b>留言会发给作者</b>，作者看过再决定改不改。不用注册、不用留邮箱电话；为了好定位问题，会附上你选的班级和游戏里当前位置。</div>
+<div class="note">试玩的同学直接在这儿提意见：哪栋楼不像、哪儿卡住走不动、少了什么、想加什么梗，都行。<b>不用注册、不用跳出去</b>，写完点「发给作者」就发走了，作者会定期汇总看，看过再决定改不改。为了好定位问题，会附上你选的班级、模式和游戏里当前位置；昵称不填也行。</div>
 <div class="secTitle">你是谁（昵称就行）</div>
 <input class="txtin" id="msgName" maxlength="24" placeholder="比如：12班的 / 小猴子 / 路过的校友">
 <div class="secTitle">留言</div>
 <textarea class="txtin" id="msgText" rows="5" maxlength="1200" placeholder="比如：浴室门口那条路其实没那么宽；三楼连廊厕所门口少个水池子；希望加个跑操方阵……"></textarea>
 <div class="note" id="msgNote"></div>
-<div class="chipRow"><button id="btnMsgSend">发给作者</button><button id="btnMsgCopy" class="hidden">没发出去？复制留言自己发</button></div>
+<div class="chipRow"><button id="btnMsgSend">发给作者</button><button id="btnMsgCopy">复制留言 · 微信发给作者</button></div>
 <button class="close" id="btnMsgClose">关上</button>
 </div></div>
 
@@ -8161,10 +8161,10 @@ function openSave(){
 }
 $("btnSaveMenu").onclick=openSave;
 /* ============ 留言箱 (2026-12-21 用户微信: 同学直接在游戏里提意见) ============
-纯静态页没有服务器, 留言经外部表单服务转发到作者邮箱; 邮箱不在界面和源码里
-露明文。发不出去 (没网/服务抽风) 就把留言整理好给人复制, 自己微信发也一样。 */
+2026-12-22 接作者自己的 Cloudflare 匿名留言后端: 游戏内直接 POST,
+不用注册不用跳出。前端只有公开接口地址, 没有任何口令/token/邮箱。
+发送失败 (网络拦/超时) 留言不丢, 复制微信发兜底一直在。 */
 (function(){
-var sending=false;
 function openMsg(){ $("msgOverlay").classList.remove("hidden"); paused=true;
 $("msgOverlay").querySelector(".sheet").scrollTop=0;}
 $("btnMsgMenu").onclick=openMsg;
@@ -8175,12 +8175,15 @@ function msgBody(){
 var name=($("msgName").value||"").trim()||"没留名";
 var text=($("msgText").value||"").trim();
 var where=($("place").textContent||"").trim();
-return {name:name,text:text,
-meta:"班级 高三"+(typeof myClass!=="undefined"?myClass:"?")+"班 · 模式 "+mode+
+var cls="高三"+(typeof myClass!=="undefined"?myClass:"?")+"班";
+var modeTx=mode==="gao"?"重回高三":(mode==="roam"?(snow?"雪夜校园":"漫游"):"主菜单");
+return {name:name,text:text,cls:cls,modeTx:modeTx,where:where,
+meta:"班级 "+cls+" · 模式 "+modeTx+
 (where?" · 当时在 "+where:"")+" · "+new Date().toLocaleString("zh-CN")};
 }
 $("btnMsgCopy").onclick=function(){
 var m=msgBody();
+if(m.text.length<2){ $("msgNote").textContent="先写两句再复制——哪儿不像、哪儿卡、想加什么都行。"; $("msgText").focus(); return}
 var all=""+m.name+"\n"+m.text+"\n（"+m.meta+"）";
 function done(){$("msgNote").textContent="复制好了，粘到微信发给作者也一样。"}
 if(navigator.clipboard&&navigator.clipboard.writeText)
@@ -8189,33 +8192,37 @@ else fallback();
 function fallback(){ var t=$("msgText"); t.value=all; t.focus(); t.select();
 try{document.execCommand("copy");done()}catch(e){$("msgNote").textContent="已经全选了，长按复制就行。"}}
 };
+var msgSending=false;
 $("btnMsgSend").onclick=function(){
-if(sending)return;
+if(msgSending)return;
 var m=msgBody();
 if(m.text.length<2){ $("msgNote").textContent="先写两句再发——哪儿不像、哪儿卡、想加什么都行。";
 $("msgText").focus(); return}
-sending=true; $("btnMsgSend").textContent="正在发…"; $("msgNote").textContent="";
-var to=atob("Z2Fveml6aGFuODAw"+"QGdtYWlsLmNvbQ==");
-var ctl=(typeof AbortController!=="undefined")?new AbortController():null;
-var timer=ctl?setTimeout(function(){ctl.abort()},15000):0;
-fetch("https://formsubmit.co/ajax/"+to,{
+msgSending=true;
+var btn=$("btnMsgSend"); btn.disabled=true; btn.textContent="发送中…";
+$("msgNote").textContent="正在发……";
+function finish(){msgSending=false; btn.disabled=false; btn.textContent="发给作者"}
+function fail(why){finish();
+$("msgNote").textContent=why+"留言还留在这儿没丢：再点一次「发给作者」，或者点「复制留言」粘到微信发给作者，一样算数。"}
+var ctrl=null, timer=null;
+try{ ctrl=new AbortController();
+timer=setTimeout(function(){ctrl.abort()},12000)}catch(e){}
+fetch("https://xinzheng-feedback.gaozizhan800.workers.dev/",{
 method:"POST",
-headers:{"Content-Type":"application/json","Accept":"application/json"},
-signal:ctl?ctl.signal:undefined,
-body:JSON.stringify({_subject:"新郑二中游戏留言 · "+m.name,_template:"table",_captcha:"false",
-"昵称":m.name,"留言":m.text,"附带信息":m.meta})
-}).then(function(r){ return r.json().catch(function(){return {success:r.ok}})})
-.then(function(j){
-clearTimeout(timer); sending=false; $("btnMsgSend").textContent="发给作者";
-if(j&&(j.success===true||j.success==="true")){
-$("msgText").value=""; $("btnMsgCopy").classList.add("hidden");
-$("msgNote").textContent="发出去了，作者会看到。谢谢你认真玩——还有想说的可以再写一条。";
-if(typeof chime==="function")chime([659,880]);
-}else throw new Error("not accepted");
-}).catch(function(){
-clearTimeout(timer); sending=false; $("btnMsgSend").textContent="再发一次";
-$("btnMsgCopy").classList.remove("hidden");
-$("msgNote").textContent="没发出去（可能是网不好，或者留言服务还没开通完）。留言还在这儿没丢——点下面复制，自己微信发给作者也一样。";
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({nickname:m.name,message:m.text,"class":m.cls,
+mode:m.modeTx,location:m.where,time:new Date().toISOString()}),
+signal:ctrl?ctrl.signal:undefined
+}).then(function(r){
+if(timer)clearTimeout(timer);
+if(r.ok){ finish(); $("msgText").value="";
+$("msgNote").textContent="收到了，谢谢你。作者会定期汇总看，看过再决定改不改。想再写一条直接写就行。";
+if(typeof chime==="function")chime([659,880]); return}
+if(r.status===429){ fail("发得太勤了，歇一会儿再发。"); return}
+fail("没发出去——留言箱那边回了个错（"+r.status+"）。");
+},function(){
+if(timer)clearTimeout(timer);
+fail("没发出去——网络拦了一下，或者等太久了。");
 });
 };
 })();
