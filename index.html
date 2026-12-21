@@ -243,7 +243,7 @@ body.fakeLand .sheet{max-height:94%}
   <div class="chipRow" id="weatherRow">
       <button data-w="clear">晴天</button><button data-w="dusk">粉紫黄昏</button><button data-w="snow">雪夜</button><button data-w="rain">下雨</button>
   </div>
-  <button class="rowbtn" id="btnView"><span>切换视角<br><small>第三人称 / 第一人称（V）</small></span><span class="st" id="viewSt">第三人称</span></button>
+  <button class="rowbtn" id="btnView"><span>切换视角<br><small>第三人称 / 近景过肩 / 第一人称 / 高空俯瞰（V 循环）</small></span><span class="st" id="viewSt">第三人称</span></button>
   <button class="rowbtn" id="btnLabels"><span>建筑名牌<br><small>楼顶上方的小牌子</small></span><span class="st" id="labSt">开</span></button>
   <div class="secTitle">开放世界</div>
   <button class="rowbtn" id="btnFree"><span>开放模式<br><small>一键开启飞行 / 穿墙 / 传送 / 时间天气 / 变速</small></span><span class="st" id="freeSt">关</span></button>
@@ -1163,12 +1163,13 @@ function updateTreeFade(dt){
       var dx=t.x-px, dz=t.z-pz;
       if(dx*dx+dz*dz<900){                       /* 30m 外的不用算 */
         var cx=t.x-C.x, cz=t.z-C.z, dCam=Math.hypot(cx,cz);
-        if(dCam<t.r+1.4&&Math.abs(C.y-t.cy)<t.r+1.6)want=.13;          /* 树冠贴镜头 */
+        if(dCam<t.r+2.2&&Math.abs(C.y-t.cy)<t.r+2.0)want=.10;          /* 树冠贴镜头 */
         else if(seg2>1){
           var u=(cx*sx+cz*sz)/seg2;
-          if(u>.04&&u<.99){
+          if(u>.02&&u<.99){
             var ex=C.x+sx*u-t.x, ez=C.z+sz*u-t.z, ey=C.y+(py-C.y)*u;
-            if(Math.hypot(ex,ez)<t.r*.88&&Math.abs(ey-t.cy)<t.r*.95)want=.13;  /* 正挡着人 */
+            /* 不只正挡住人才淡: 树冠压到画面边缘也淡, 不然总有一片叶子糊在眼前 */
+            if(Math.hypot(ex,ez)<t.r*1.35&&Math.abs(ey-t.cy)<t.r*1.25)want=.10;
           }
         }
         if(want===1&&Math.hypot(dx,dz)<t.r*.85&&player.position.y<t.cy)want=.34; /* 在树底下, 看得见路口和楼门 */
@@ -3178,9 +3179,15 @@ function finishDay(){
   setTimeout(function(){$("endOverlay").classList.remove("hidden");paused=true},900);
 }
 
+var camMode=0;   /* 0 第三人称 1 近景过肩 2 第一人称 3 高空俯瞰 */
+var CAM_MODES=["第三人称","近景过肩","第一人称","高空俯瞰"];
 function toggleView(){
-  firstPerson=!firstPerson; player.visible=!firstPerson;
-  $("viewSt").textContent=firstPerson?"第一人称":"第三人称";
+  camMode=(camMode+1)%4;
+  firstPerson=(camMode===2); player.visible=!firstPerson;
+  $("viewSt").textContent=CAM_MODES[camMode];
+  if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
+    camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
+    camMode===3?"拉高俯瞰，认路和看全校布局用。":"跟随视角，滚轮可缩放。");
 }
 function closeOverlays(){
   ["mapOverlay","pauseOverlay"].forEach(function(id){$(id).classList.add("hidden")});
@@ -9293,11 +9300,42 @@ function tick(dt){
     camera.position.copy(eye);
     camera.lookAt(eye.x+f.x*Math.cos(pitch-.3),eye.y-Math.sin(pitch-.3)*1.4,eye.z+f.z*Math.cos(pitch-.3));
   }else{
-    var cp=Math.cos(pitch), want=new THREE.Vector3(
-      player.position.x+Math.sin(yaw)*cp*camDist,
-      player.position.y+Math.sin(pitch)*camDist+1.5,
-      player.position.z+Math.cos(yaw)*cp*camDist);
+    var _effDist=camDist, _effPitch=pitch, _shoulder=0;
+    if(camMode===1){_effDist=3.4; _effPitch=Math.max(.02,pitch*.7); _shoulder=.85}        /* 近景过肩 */
+    else if(camMode===3){_effDist=26; _effPitch=Math.max(pitch,.92)}                      /* 高空俯瞰 */
+    var cp=Math.cos(_effPitch), want=new THREE.Vector3(
+      player.position.x+Math.sin(yaw)*cp*_effDist+Math.cos(yaw)*_shoulder,
+      player.position.y+Math.sin(_effPitch)*_effDist+1.5,
+      player.position.z+Math.cos(yaw)*cp*_effDist-Math.sin(yaw)*_shoulder);
     want.y=Math.max(1.1,want.y);
+    if(!indoor&&typeof colliders!=="undefined"){
+      /* 室外镜头避障: 人到镜头之间有楼/墙/树干就把镜头拉到障碍前面,
+         不再整面墙糊脸。低台阶/花坛(h 小)镜头在上方越过, 不拉近。 */
+      var _ox=player.position.x, _oz=player.position.z, _oy=player.position.y+1.55;
+      var _dx=want.x-_ox, _dz=want.z-_oz, _dy=want.y-_oy, _best=1;
+      for(var _ci=0;_ci<colliders.length;_ci++){
+        var _c=colliders[_ci];
+        if(_ox>_c.x1-.2&&_ox<_c.x2+.2&&_oz>_c.z1-.2&&_oz<_c.z2+.2)continue; /* 人站在其上/其内 */
+        var _t0=0,_t1=1,_ok=true;
+        if(Math.abs(_dx)<1e-6){ if(_ox<_c.x1||_ox>_c.x2)_ok=false; }
+        else{ var _ta=(_c.x1-_ox)/_dx,_tb=(_c.x2-_ox)/_dx;
+          if(_ta>_tb){var _tt=_ta;_ta=_tb;_tb=_tt;} _t0=Math.max(_t0,_ta);_t1=Math.min(_t1,_tb); }
+        if(_ok){
+          if(Math.abs(_dz)<1e-6){ if(_oz<_c.z1||_oz>_c.z2)_ok=false; }
+          else{ var _tc=(_c.z1-_oz)/_dz,_td=(_c.z2-_oz)/_dz;
+            if(_tc>_td){var _tu=_tc;_tc=_td;_td=_tu;} _t0=Math.max(_t0,_tc);_t1=Math.min(_t1,_td); }
+        }
+        if(!_ok||_t0>_t1||_t0>=_best||_t0<.03)continue;
+        var _top=(_c.h!=null?_c.h+.25:40);
+        if(_oy+_dy*_t0>_top)continue;              /* 镜头从障碍上方越过 */
+        _best=_t0;
+      }
+      if(_best<1){
+        var _pull=Math.max(_best*.9,Math.min(1,1.5/Math.max(_effDist,1)));
+        want.x=_ox+_dx*_pull; want.z=_oz+_dz*_pull;
+        want.y=Math.max(_oy+_dy*_pull,player.position.y+1.15);
+      }
+    }
     if(indoor){                                   /* 镜头留在屋里, 不被墙挡 */
       if(indoor.mode==="building"&&bState){
         var _tw=bState.teach&&(player.position.x-IN.x<-bState.W/2+1.5||Math.abs(player.position.z-IN.z)>bState.D/2);
@@ -9321,7 +9359,9 @@ function tick(dt){
     }
     var baseFov=VW()<VH()*0.8?74:58, wantFov=indoor?baseFov+7:baseFov;
     if(Math.abs(camera.fov-wantFov)>.5){camera.fov+=(wantFov-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix()}
-    camera.position.lerp(want,Math.min(1,dt*9));
+    /* 被障碍拉近时跟快一点, 免得镜头在墙里多停半秒; 拉远恢复慢一点不晃 */
+    var _camFar=camera.position.distanceTo(player.position)>want.distanceTo(player.position)+.6;
+    camera.position.lerp(want,Math.min(1,dt*(_camFar?20:9)));
     if(indoor&&indoor.mode==="building"&&bState&&
        !(bState.teach&&Math.abs(player.position.z-IN.z)>bState.D/2+.4)){
       camera.position.x=Math.max(IN.x+bState.xMin+.3,Math.min(IN.x+bState.xMax-.3,camera.position.x));
