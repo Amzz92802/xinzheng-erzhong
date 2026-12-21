@@ -1812,7 +1812,7 @@ function isMyClass(roomName){return roomName==="高三"+myClass+"班"}
   var t=canvasTex(1520,680,drawFacade);
   var plane=new THREE.Mesh(new THREE.PlaneGeometry(60,18.5),
     new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.6,polygonOffset:true,polygonOffsetFactor:-2}));
-  plane.position.set(28,9.25,-65.05); scene.add(plane);
+  plane.position.set(28,9.25,-65.12); scene.add(plane);   /* 班牌贴走廊内墙面 */
   var s=nameSprite("高三12班 · 三楼",9,"#f2c94c"); s.position.set(13,13.8,-61.5); scene.add(s); labelSprites.push(s);
   var glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex0(),transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));
   glow.scale.set(10,5.5,1); glow.position.set(13,9.6,-64.2); scene.add(glow);
@@ -1870,9 +1870,9 @@ function blueHall(x,z,name,W2,D2){
     });
     var gm=new THREE.MeshStandardMaterial({map:gt,transparent:true,roughness:.35,metalness:.45});
     var g1=new THREE.Mesh(new THREE.PlaneGeometry(1.7,6.2),gm);
-    g1.rotation.y=-Math.PI/2; g1.position.set(-W2/2-.5,6.2,D2/2-1.8); g.add(g1);   /* 西南墙角 */
+    g1.rotation.y=-Math.PI/2; g1.position.set(-W2/2-.2,6.2,D2/2-1.8); g.add(g1);   /* 西南墙角, 贴墙 */
     var g2=new THREE.Mesh(new THREE.PlaneGeometry(1.7,6.2),gm);
-    g2.position.set(-W2/2+1.8,6.2,D2/2+.5); g.add(g2);
+    g2.position.set(-W2/2+1.8,6.2,D2/2+.2); g.add(g2);
   }
   if(name==="体育馆"){
     /* 转角玻璃幕墙 + 白色腰带 + 灰色基座 + 无障碍坡道扶手 */
@@ -3560,8 +3560,8 @@ $("btnSnackHide").onclick=function(){
       new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.45,metalness:.3,polygonOffset:true,polygonOffsetFactor:-3}));
     m.position.set(x,floors*1.85,z); scene.add(m);
   }
-  slogans(28,-94.72,64,5,2); slogans(28,-126.72,64,5,5);
-  slogans(28,-62.72,64,5,12);   /* 高三楼金字错开班牌, 落在间墙上 */
+  slogans(28,-94.80,64,5,2); slogans(28,-126.80,64,5,5);
+  slogans(28,-62.80,64,5,12);   /* 高三楼金字错开班牌, 落在间墙上 */
   /* 二楼走廊栏板一排小红旗 + 楼间院落浅铺砖 + 墙脚绿篱 (教学楼院落与连廊.jpg) */
   [-72,-104,-136].forEach(function(bz){
     for(var fx=-2;fx<=58;fx+=3.4){ if(fx>16&&fx<40)continue;
@@ -3724,6 +3724,8 @@ $("btnSnackHide").onclick=function(){
         var b=new THREE.Mesh(new THREE.PlaneGeometry(.95,3.4),
           new THREE.MeshStandardMaterial({map:bannerTex,side:THREE.DoubleSide,roughness:.8}));
         b.position.set(off,4.0,0); b.castShadow=true; g.add(b);
+        box(1.0,.05,.05,mat(0x8d9299,.45),off,5.72,0,g);       /* 上下横担把牌连到灯杆上 */
+        box(1.0,.05,.05,mat(0x8d9299,.45),off,2.28,0,g);
       });
       var bulb=new THREE.Mesh(new THREE.SphereGeometry(.19,12,9),
         new THREE.MeshStandardMaterial({color:0xfff3d8,emissive:0xffc978,emissiveIntensity:0}));
@@ -3959,8 +3961,9 @@ function wcSignMesh(gender){
             for(c=0;c<units;c++){
               u=x0+c*uw+uw/2;
               var lit=((fi*3+c*2)%4)!==1;
-              door(F,u-3.25,Y,{out:.1,lit:lit});
-              win(F,u+.85,Y+sp.sill+sp.winH/2,sp.winW,sp.winH,{frame:"green",out:.1,lit:lit});
+              door(F,u-3.55,Y,{out:.1,lit:lit});   /* 后门 (西) */
+              door(F,u+3.55,Y,{out:.1,lit:lit});   /* 前门 (东): 教室前后两扇门 */
+              win(F,u,Y+sp.sill+sp.winH/2,4.4,sp.winH,{frame:"green",out:.1,lit:lit});
               F.put("lit",u,Y+FH-.34,1.25,1.3,.06,.18);                    /* 走廊吊灯 */
               if(fi>0){
                 /* 红栏板逐跨: 柱间一整块, 白压顶, 雪夜积雪 */
@@ -4214,7 +4217,7 @@ function teachBridgeExt(z1,z2,wcZ){
       box(.12,2.25,1.02,mat(0x3d2c22,.6),1.18,1.13,q[1],wc);    /* 门开向连廊 */
       box(.06,.6,.6,darkM,1.26,1.72,q[1],wc);
       var sn=wcSignMesh(q[0]); sn.rotation.y=Math.PI/2;
-      sn.position.set(1.3,2.62,q[1]); wc.add(sn);
+      sn.position.set(1.18,2.62,q[1]); wc.add(sn);   /* 贴厕所砖墙 */
     });
     /* 走廊灯 */
     for(var lz=-len/2+1.2;lz<len/2;lz+=2.6)
@@ -4554,7 +4557,7 @@ function buildStairwell(o){
     B.box(mat(0xe6dcc2,.88),.34,.5,D,X(.02),fi2*FH+FH-.25,0);
     var pl=plateMesh(o.label,false);
     pl.scale.set(.72,.8,1);
-    pl.position.set(X(-.22),fi2*FH+2.82,-.78);
+    pl.position.set(X(-.16),fi2*FH+FH-.25,-.78);   /* 贴在入口梁面上 (旧版在梁底下悬着) */
     pl.rotation.y=dir>0?-Math.PI/2:Math.PI/2; g.add(pl);
   }
   if(roof){
@@ -4567,9 +4570,11 @@ function buildStairwell(o){
     var leaf=box(.06,2.18,1.02,mat(0x3c4a58,.45),0,0,0,g);
     leaf.position.set(X(.55),ry+1.09,-.95); leaf.rotation.y=dir*.9;
     var rp=plateMesh("楼顶",false); rp.scale.set(.66,.8,1);
-    rp.position.set(X(.3),ry+2.5,0); rp.rotation.y=dir>0?Math.PI/2:-Math.PI/2; g.add(rp);
-    var ex2=exitSignMesh(); ex2.position.set(X(.3),ry+2.18,0);
+    rp.position.set(X(.17),ry+2.56,0); rp.rotation.y=dir>0?Math.PI/2:-Math.PI/2; g.add(rp);   /* 贴出屋面门上方墙面 */
+    var ex2=exitSignMesh(); ex2.position.set(X(.3),ry+2.1,0);
     ex2.rotation.y=Math.PI/2; g.add(ex2);
+    [-.26,.26].forEach(function(_o){   /* 出口灯两根吊杆连到过梁 */
+      B.tube(mat(0x6a6e74,.5),.012,X(.3),ry+2.22,_o,X(.3),ry+2.34,_o);});
   }
   B.flush();
   return o;
@@ -4765,8 +4770,10 @@ function buildInteriorContext(b){
       B.box(frameM,.07,1.78,.1,bx2+.6,Y+1.95,zF+1.8);
       B.box(frameM,.07,1.78,.1,bx2-.5,Y+1.95,zF+1.8);
       B.box(frameM,.07,1.78,.1,bx2+1.7,Y+1.95,zF+1.8);
-      B.box(mat(0x3d2c22,.6),1.05,2.25,.12,bx2-2.6,Y+1.13,zF+1.9);
-      B.box(lit?litM:winM,.62,.7,.06,bx2-2.6,Y+1.72,zF+1.82);
+      [-2.6,3.35].forEach(function(_o){   /* 后门+前门 */
+        B.box(mat(0x3d2c22,.6),1.05,2.25,.12,bx2+_o,Y+1.13,zF+1.9);
+        B.box(lit?litM:winM,.62,.7,.06,bx2+_o,Y+1.72,zF+1.82);
+      });
       B.box(litM,1.5,.07,.22,bx2,Y+3.32,zF+1.1);              /* 走廊灯 */
     }
   }
@@ -4920,7 +4927,7 @@ function buildTeachWest(b){
       litP.position.set(bridgeX+8,8.6,s*(T.end+.55)); if(s>0)litP.rotation.y=Math.PI; g.add(litP);
     }
     var dp=plateMesh(dest?dest.n.replace("（高三）",""):"教学楼",false);
-    dp.scale.set(1.4,1.1,1); dp.position.set(bridgeX,3.3,s*(T.end-.2));
+    dp.scale.set(1.4,1.1,1); dp.position.set(bridgeX,3.3,s*(T.end+.66));   /* 贴对面楼首层墙面 */
     if(s>0)dp.rotation.y=Math.PI; g.add(dp);
   });
   b.floors.forEach(function(fl,fi){
@@ -4943,7 +4950,7 @@ function buildTeachWest(b){
         box(4.3,.34,.42,colM,bridgeX,Y+3.02,s*D/2,g);
         [-2.0,2.0].forEach(function(o){box(.4,3.1,.4,colM,bridgeX+o,Y+1.55,s*D/2,g)});
         var bp=plateMesh(s<0?"西侧连廊 →":"← 西侧连廊",false);
-        bp.position.set(bridgeX,Y+2.6,s*(D/2-.35)); if(s>0)bp.rotation.y=Math.PI; g.add(bp);
+        bp.position.set(bridgeX,Y+3.02,s*(D/2-.23)); if(s>0)bp.rotation.y=Math.PI; g.add(bp);   /* 贴连廊口梁面 */
       }
     });
     box(.3,.46,D,mat(0xeae2cf,.92),bridgeX,Y+FLOOR_H-.45,0,g).castShadow=false;
@@ -4987,7 +4994,7 @@ function buildTeachWest(b){
         box(.1,2.2,.62,mat(0x2c5a8a,.45),1.86,1.1,dz-.62,wcG);   /* 蓝门半开 */
         box(.2,.18,1.44,colM,1.95,2.45,dz,wcG);
         var sn=wcSignMesh(teachWcGender(s,wq.t)); sn.rotation.y=Math.PI/2;
-        sn.position.set(2.06,2.95,dz); wcG.add(sn);
+        sn.position.set(1.94,2.95,dz); wcG.add(sn);   /* 贴厕所瓷砖墙 */
         box(.5,.1,1.3,mat(0x9a958c,.9),2.15,.05,dz,wcG);         /* 门口台阶 */
       });
       [-2.6,0,2.6].forEach(function(dz){box(.1,.66,1.0,darkM,1.94,3.05,dz,wcG)});
@@ -5313,6 +5320,8 @@ scene.add(inst); window.__grassTufts=inst;
       var b=new THREE.Mesh(new THREE.PlaneGeometry(.92,3.2),
         new THREE.MeshStandardMaterial({map:signTex,side:THREE.DoubleSide,roughness:.75}));
       b.position.set(o,3.8,0); b.castShadow=true; g.add(b);
+      box(.98,.05,.05,mat(0x8d9299,.45),o,5.42,0,g);           /* 横担连杆 */
+      box(.98,.05,.05,mat(0x8d9299,.45),o,2.18,0,g);
     });
   }
   [[-12,-30,0],[-12,24,0],[-12,84,0],[-12,140,0],[-40,-50,1.57],[80,-50,1.57],[-60,52,1.57],[84,52,1.57],
@@ -5492,8 +5501,10 @@ function roomShell(w,d,opt){
   var fl=new THREE.Mesh(new THREE.PlaneGeometry(w+3,d+3),floorMat(opt.floor||"tile"));
   fl.rotation.x=-Math.PI/2; fl.receiveShadow=true; g.add(fl);
   var wallM=mat(opt.wall||0xefe9da,.96), lowM=mat(opt.low||0xb9c4b2,.95);
-  /* 四面墙, 南墙留真实门洞 (步行进出, 不瞬移) */
-  var doorX0=-w/2+1.5;
+  /* 四面墙, 南墙留真实门洞 (步行进出, 不瞬移)。opt.doors 可给多扇门
+     (2026-12-21 用户确认: 教室有前后两个门, 都能推开进出走廊) */
+  var doorXs=(opt.doors||[-w/2+1.5]).slice().sort(function(a,b){return a-b});
+  var doorX0=doorXs[0];
   function wallSeg(x,z,ww,dd){
     if(ww<=.02||dd<=.02)return;
     box(ww,H,dd,wallM,x,H/2,z,g).castShadow=false;
@@ -5501,13 +5512,17 @@ function roomShell(w,d,opt){
     box(ww==.24?.34:ww,.09,dd==.24?.34:dd,mat(0x6d7268,.8),x,1.08,z,g).castShadow=false;
   }
   wallSeg(0,-d/2,w,.24); wallSeg(-w/2,0,.24,d); wallSeg(w/2,0,.24,d);
-  var segL=(doorX0-.62)-(-w/2), segR=w/2-(doorX0+.62);
-  wallSeg(-w/2+segL/2,d/2,segL,.24);
-  wallSeg(doorX0+.62+segR/2,d/2,segR,.24);
-  box(1.5,H-2.45,.24,wallM,doorX0,2.45+(H-2.45)/2,d/2,g).castShadow=false;  /* 门洞过梁 */
-  /* 门外一小段走廊 (推门时看得见) */
-  box(4.4,.08,3.2,mat(0xcac2b0,.9),doorX0,-.02,d/2+1.6,g).castShadow=false;
-  box(4.4,.95,.18,mat(0xe3d5b8,.9),doorX0,.48,d/2+3.1,g).castShadow=false;
+  var _edges=[-w/2];
+  doorXs.forEach(function(dx){_edges.push(dx-.62);_edges.push(dx+.62)});
+  _edges.push(w/2);
+  for(var _e=0;_e<_edges.length;_e+=2)
+    wallSeg((_edges[_e]+_edges[_e+1])/2,d/2,_edges[_e+1]-_edges[_e],.24);
+  doorXs.forEach(function(dx){
+    box(1.5,H-2.45,.24,wallM,dx,2.45+(H-2.45)/2,d/2,g).castShadow=false;  /* 门洞过梁 */
+    /* 门外一小段走廊 (推门时看得见) */
+    box(4.4,.08,3.2,mat(0xcac2b0,.9),dx,-.02,d/2+1.6,g).castShadow=false;
+    box(4.4,.95,.18,mat(0xe3d5b8,.9),dx,.48,d/2+3.1,g).castShadow=false;
+  });
   /* 梁 + 吊挂日光灯管 */
   __tubeMats=[];
   var tubeM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff4dc,emissiveIntensity:lightOn?2.2:.05});
@@ -5524,27 +5539,36 @@ function roomShell(w,d,opt){
       tube.rotation.z=Math.PI/2; tube.position.set(lx,H-.52,lz+o); g.add(tube);
     });
   }
-  /* 门 (南墙西侧) + 红底金字门牌 */
+  /* 门 (南墙, 可多扇) + 红底金字门牌 */
   var doorX=doorX0;
-  box(1.42,.14,.34,mat(0x4a3426,.8),doorX,2.48,d/2,g);
-  [-.68,.68].forEach(function(o){box(.13,2.5,.34,mat(0x4a3426,.8),doorX+o,1.25,d/2,g)});
-  var leaf=new THREE.Group(); leaf.position.set(doorX-.6,0,d/2); g.add(leaf);
-  box(1.18,2.38,.08,mat(0x3d2c22,.55),.6,1.19,0,leaf);   /* 深棕门 (确证) */
-  box(.84,.72,.05,new THREE.MeshStandardMaterial({color:0x2c3e58,roughness:.18,metalness:.25}),.6,1.76,-.05,leaf);
-  box(.94,.1,.1,mat(0x4a3426,.8),.6,1.28,0,leaf);
-  var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),
-    new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
-  knob.position.set(1.06,1.05,-.12); leaf.add(knob);
-  window.__roomDoor={g:leaf,x:doorX,z:d/2,open:0};
+  window.__roomDoors=[];
+  doorXs.forEach(function(dx,di){
+    box(1.42,.14,.34,mat(0x4a3426,.8),dx,2.48,d/2,g);
+    [-.68,.68].forEach(function(o){box(.13,2.5,.34,mat(0x4a3426,.8),dx+o,1.25,d/2,g)});
+    var leaf=new THREE.Group(); leaf.position.set(dx-.6,0,d/2); g.add(leaf);
+    box(1.18,2.38,.08,mat(0x3d2c22,.55),.6,1.19,0,leaf);   /* 深棕门 (确证) */
+    box(.84,.72,.05,new THREE.MeshStandardMaterial({color:0x2c3e58,roughness:.18,metalness:.25}),.6,1.76,-.05,leaf);
+    box(.94,.1,.1,mat(0x4a3426,.8),.6,1.28,0,leaf);
+    var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),
+      new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
+    knob.position.set(1.06,1.05,-.12); leaf.add(knob);
+    var which=opt.doorWhich?opt.doorWhich[di]:null;
+    window.__roomDoors.push({g:leaf,x:dx,z:d/2,open:0,which:which});
+    var dnm=opt.doorNames?opt.doorNames[di]:null;
+    act(dx,d/2-1.1,1.7,"往门外走 · 回走廊"+(dnm?"（"+dnm+"）":""),function(){
+      toast("推门","门已经开了，往前走就回走廊。")});
+  });
+  window.__roomDoor=window.__roomDoors[0];
   if(opt.plate){
     var pm=plateMesh(opt.plate,opt.redPlate);
-    pm.position.set(doorX+1.55,2.15,d/2-.16); pm.rotation.y=Math.PI; g.add(pm);
+    var pp=opt.platePos||[doorX,Math.min(2.86,H-.3)];
+    box(1.78,.5,.05,mat(0x4a3426,.7),pp[0],pp[1],d/2-.11,g).castShadow=false;
+    pm.position.set(pp[0],pp[1],d/2-.15); pm.rotation.y=Math.PI; g.add(pm);
   }
-  act(doorX,d/2-1.1,1.8,"往门外走 · 回走廊",function(){
-    toast("推门","门已经开了，往前走就回走廊。")});
-  /* 灯开关 */
-  box(.16,.26,.06,mat(0xf4f4f0,.5),doorX+1.0,1.35,d/2-.18,g);
-  act(doorX+1.0,d/2-1.1,1.5,"按灯开关",function(){
+  /* 灯开关 (贴在门边墙上) */
+  var switchX=opt.switchX!=null?opt.switchX:doorX-.88;
+  box(.16,.26,.06,mat(0xf4f4f0,.5),switchX,1.35,d/2-.16,g);
+  act(switchX,d/2-1.1,1.3,"按灯开关",function(){
     lightOn=!lightOn;
     indoorLight.intensity=lightOn?60:3; indoorAmb.intensity=lightOn?26:9;
     __tubeMats.forEach(function(m){m.emissiveIntensity=lightOn?2.2:.05});
@@ -5593,7 +5617,9 @@ function bookStack(g,x,y,z,n,seed){
     b.rotation.y=((i*53)%20-10)*.02; b.castShadow=false;
   }
 }
-function deskChair(g,x,z,seed,stacked){
+function deskChair(g,x,z,seed,stacked,ry){
+  if(ry){var _dg=new THREE.Group(); _dg.position.set(x,0,z); _dg.rotation.y=ry; g.add(_dg);
+    deskChair(_dg,0,0,seed,stacked); return;}
   var topM=mat(0xdec294,.55), bodyM=mat(0xb4ac9c,.6);       /* 浅木桌面+米白金属桌体蓝边 (教室高清照) */
   if(stacked){ /* 空教室: 桌椅摞起来 */
     box(.72,.06,.5,topM,x,.78,z,g); box(.66,.5,.44,bodyM,x,.48,z,g);
@@ -5733,10 +5759,15 @@ function isClassTime(){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读|周测/.test(s.n)});
 }
 function buildClassroom(room,empty){
-  var w=14.5,d=9.5,g=interiorG;
-  roomShell(w,d,{plate:room.n,floor:"tile",big:true,windows:false});
-  /* 绿黑板 + 上方圆挂钟 + 前墙彩色宣传栏 (确证) */
-  box(7.6,1.75,.12,mat(0x8a6a4a,.6),-.6,2.0,-d/2+.2,g);
+  /* 2026-12-21 用户确认朝向 (所有教室统一): 前黑板在东墙, 后黑板 (金榜题名) 在西墙,
+     座位面朝东; 南墙是走廊侧, 东头前门、西头后门, 两扇都能推开进出走廊。
+     坐标: +x 东, +z 南 (走廊在南), 教室 12m (东西) x 9m (南北) */
+  var w=12,d=9,g=interiorG;
+  roomShell(w,d,{plate:room.n,floor:"tile",big:true,windows:false,
+    doors:[-4.8,4.8],doorWhich:["back","front"],doorNames:["后门","前门"],
+    platePos:[4.8,2.86],switchX:4.08});
+  /* 前黑板 (东墙) + 上方圆挂钟 + 国旗 (确证) */
+  box(.12,1.75,7.0,mat(0x8a6a4a,.6),w/2-.2,2.0,0,g);
   var key=indoor.b.id+"|"+room.n;
   var boardCv=document.createElement("canvas"); boardCv.width=1024; boardCv.height=240;
   var boardTx=new THREE.CanvasTexture(boardCv); boardTx.colorSpace=THREE.SRGBColorSpace;
@@ -5778,15 +5809,15 @@ function buildClassroom(room,empty){
     boardTx.needsUpdate=true;
   };
   boardRedraw();
-  var board=new THREE.Mesh(new THREE.PlaneGeometry(7.3,1.62),
+  var board=new THREE.Mesh(new THREE.PlaneGeometry(6.8,1.62),
     new THREE.MeshStandardMaterial({map:boardTx,roughness:.85}));
-  board.position.set(-.6,2.0,-d/2+.28); g.add(board);
-  box(7.6,.09,.22,mat(0x6d543c,.7),-.6,1.08,-d/2+.3,g);              /* 粉笔槽 */
-  [-2.6,-2.3,1.8].forEach(function(x,i){box(.16,.035,.035,mat(i?0xf4f4f0:0xffe2a0,.9),x,1.15,-d/2+.3,g)});
+  board.rotation.y=-Math.PI/2; board.position.set(w/2-.28,2.0,0); g.add(board);
+  box(.22,.09,7.0,mat(0x6d543c,.7),w/2-.3,1.08,0,g);              /* 粉笔槽 */
+  [-2.4,-2.1,1.7].forEach(function(z,i){box(.035,.035,.16,mat(i?0xf4f4f0:0xffe2a0,.9),w/2-.3,1.15,z,g)});
   /* 中间大屏已并入三拼黑板 (照片) */
   /* 圆挂钟 */
   var clock=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.07,28),mat(0xf4f4f0,.4));
-  clock.rotation.x=Math.PI/2; clock.position.set(2.6,3.25,-d/2+.24); g.add(clock);
+  clock.rotation.z=Math.PI/2; clock.position.set(w/2-.22,3.28,2.5); g.add(clock);
   var face=new THREE.Mesh(new THREE.CircleGeometry(.3,28),new THREE.MeshBasicMaterial({
     map:canvasTex(192,192,function(c,W,H){
       c.fillStyle="#fbfaf4";c.beginPath();c.arc(96,96,94,0,7);c.fill();
@@ -5798,9 +5829,9 @@ function buildClassroom(room,empty){
       c.lineWidth=5;c.beginPath();c.moveTo(96,96);c.lineTo(96+Math.sin(m)*68,96-Math.cos(m)*68);c.stroke();
       c.strokeStyle="#c0271c";c.lineWidth=3;c.beginPath();c.moveTo(96,96);c.lineTo(96+40,96-58);c.stroke();
     })}));
-  face.position.set(2.6,3.25,-d/2+.29); g.add(face);
-  /* 前墙彩色宣传栏 + 国旗角 */
-  var pub=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.5),new THREE.MeshStandardMaterial({
+  face.rotation.y=-Math.PI/2; face.position.set(w/2-.27,3.28,2.5); g.add(face);
+  /* 北墙西头班级风采 + 黑板正上方国旗 */
+  var pub=new THREE.Mesh(new THREE.PlaneGeometry(2.0,1.17),new THREE.MeshStandardMaterial({
     map:inTex("classboard",512,300,function(c,W,H){
       c.fillStyle="#a03424";c.fillRect(0,0,W,H);
       c.fillStyle="#f6e3b0";c.font="900 40px 'Songti SC',serif";c.textAlign="center";
@@ -5811,13 +5842,14 @@ function buildClassroom(room,empty){
         c.fillStyle=cols[i];c.fillRect(x+8,y+8,130,58);
         c.fillStyle="#6a6258";for(var l=0;l<2;l++)c.fillRect(x+14,y+76+l*12,110-l*30,6);}
     }),roughness:.8}));
-  pub.position.set(-5.9,2.15,-d/2+.16); g.add(pub);
+  pub.position.set(-4.85,2.2,-d/2+.15); g.add(pub);
+  box(2.1,1.27,.05,mat(0x6a4a34,.7),-4.85,2.2,-d/2+.11,g).castShadow=false;
   var flagC=new THREE.Mesh(new THREE.PlaneGeometry(.95,.64),new THREE.MeshStandardMaterial({
     map:cnFlagTex(),roughness:.9}));
-  flagC.position.set(-.6,3.28,-d/2+.18); g.add(flagC);   /* 国旗在黑板正上方 (照片) */
+  flagC.rotation.y=-Math.PI/2; flagC.position.set(w/2-.16,3.3,0); g.add(flagC);   /* 国旗在黑板正上方 (照片) */
   /* 2026-12-21 用户新照片细节: 高考倒计时牌 / 「2026考完就去看世界」海报 / 「非本班勿入」 */
   if(!empty&&(indoor.b.id==="lide")){
-    var cd=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.05),new THREE.MeshStandardMaterial({
+    var cd=new THREE.Mesh(new THREE.PlaneGeometry(1.02,.78),new THREE.MeshStandardMaterial({
       map:inTex("countdown",360,252,function(c,W,H){
         c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
         c.strokeStyle="#9e1f14";c.lineWidth=10;c.strokeRect(6,6,W-12,H-12);
@@ -5827,12 +5859,13 @@ function buildClassroom(room,empty){
         c.fillStyle="#9e1f14";c.font="900 44px 'Songti SC',serif";c.fillText("天",W/2+108,168);
         c.fillStyle="#5a554c";c.font="600 24px sans-serif";c.fillText("一天一页, 撕一张少一张",W/2,222);
       }),roughness:.85}));
-    cd.position.set(5.9,2.5,-d/2+.16); g.add(cd);
-    act(5.9,-d/2+1.6,2.0,"看高考倒计时牌",function(){
+    cd.rotation.y=-Math.PI/2; cd.position.set(w/2-.15,2.12,3.98); g.add(cd);   /* 贴东墙南角, 黑板边上 */
+    box(.05,.88,1.12,mat(0x6a4a34,.7),w/2-.11,2.12,3.98,g).castShadow=false;
+    act(w/2-1.6,3.9,2.0,"看高考倒计时牌",function(){
       toast("距高考还有 128 天","值日生每天早读前撕一页。撕到两位数那天，全班都没说话。")});
   }
   if(!empty&&isMyClass(room.n)){
-    var poster=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.3),new THREE.MeshStandardMaterial({
+    var poster=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.5),new THREE.MeshStandardMaterial({
       map:inTex("worldposter",380,514,function(c,W,H){
         var gr=c.createLinearGradient(0,0,0,H);
         gr.addColorStop(0,"#1d3a5c");gr.addColorStop(.55,"#c96a4a");gr.addColorStop(1,"#2c2436");
@@ -5845,19 +5878,22 @@ function buildClassroom(room,empty){
         c.font="900 54px 'Songti SC','SimSun',serif";
         c.fillText("考完就去",W/2,168);c.fillText("看世界",W/2,238);
       }),roughness:.85}));
-    poster.position.set(-w/2+.17,2.05,.6); poster.rotation.y=Math.PI/2; g.add(poster);
-    var nosign=new THREE.Mesh(new THREE.PlaneGeometry(.95,.42),new THREE.MeshStandardMaterial({
+    poster.position.set(-w/2+.15,2.0,-3.98); poster.rotation.y=Math.PI/2; g.add(poster);   /* 贴西墙北角 */
+    var nosign=new THREE.Mesh(new THREE.PlaneGeometry(.82,.36),new THREE.MeshStandardMaterial({
       map:inTex("notourclass",380,168,function(c,W,H){
         c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
         c.strokeStyle="#9e1f14";c.lineWidth=8;c.strokeRect(5,5,W-10,H-10);
         c.fillStyle="#9e1f14";c.textAlign="center";
         c.font="900 66px 'Songti SC','SimSun',serif";c.fillText("非本班勿入",W/2,108);
       }),roughness:.85}));
-    nosign.position.set(-w/2+3.3,2.15,d/2-.17); nosign.rotation.y=Math.PI; g.add(nosign);
-    act(-w/2+1.7,.6,2.0,"看海报 · 2026考完就去看世界",function(){
+    /* 「非本班勿入」贴在前门门扇上, 门开它跟着门走, 不悬空 */
+    var _fd=(window.__roomDoors||[]).filter(function(q){return q.which==="front"})[0];
+    nosign.position.set(.6,1.02,-.06); nosign.rotation.y=Math.PI;
+    if(_fd)_fd.g.add(nosign); else {nosign.position.set(4.8,1.6,d/2-.16); g.add(nosign)}
+    act(-w/2+1.6,-3.9,2.0,"看海报 · 2026考完就去看世界",function(){
       toast("2026 考完就去看世界","贴了一整年，边角都卷了。每次做不出来题就抬头看一眼。");
       stats.mood=Math.min(100,stats.mood+3); renderStats()});
-    act(3.6,2.6,2.0,"和同桌小声说话",function(){
+    act(-1.3,.8,2.0,"和同桌小声说话",function(){
       /* 岳主任原话梗 (用户确认): 班里一说话他就出现, 每次说法随机、意思不变 */
       var ls=["「继续说啊咋不说了 不是可能说吗」",
         "「说啊，接着说啊。我站门口听半天了，咋我一进来没声了啊？」",
@@ -5871,14 +5907,14 @@ function buildClassroom(room,empty){
             toast("脚步声远了","同桌憋着笑把纸条推过来：刚才说到哪儿了？")}}]);
     });
   }
-  /* 前墙红色通知贴纸一排 */
-  for(var rn=0;rn<6;rn++)box(.3,.42,.03,mat(rn%2?0xc0271c:0xf0e6da,.85),-5.6+rn*.38,2.5-(rn%2)*.5,-d/2+.15,g).castShadow=false;
+  /* 北墙东头红色通知贴纸一排 (贴墙, 窗边墙垛上) */
+  for(var rn=0;rn<5;rn++)box(.24,.36,.03,mat(rn%2?0xc0271c:0xf0e6da,.85),4.35+rn*.28,2.5-(rn%2)*.44,-d/2+.14,g).castShadow=false;
   /* ---- 后墙整面绿黑板 (第五批照片): 左班级日报信息栏 + 金榜题名/签名涂鸦 ----
      真人姓名不入游戏: 签名只做粉笔连笔涂鸦和通用祝福 */
   (function(){
     var mine=isMyClass(room.n);
-    box(11.4,1.95,.12,mat(0x6d543c,.65),1.3,2.02,d/2-.18,g);
-    var bb=new THREE.Mesh(new THREE.PlaneGeometry(11.1,1.78),new THREE.MeshStandardMaterial({
+    box(.12,1.95,7.0,mat(0x6d543c,.65),-w/2+.18,2.02,0,g);   /* 后黑板整面在西墙 */
+    var bb=new THREE.Mesh(new THREE.PlaneGeometry(6.8,1.78),new THREE.MeshStandardMaterial({
       map:canvasTex(1600,260,function(c,W2,H2){
         c.fillStyle="#21473a";c.fillRect(0,0,W2,H2);
         for(var i=0;i<340;i++){c.fillStyle="rgba(220,235,225,.06)";
@@ -5943,11 +5979,11 @@ function buildClassroom(room,empty){
           c.fillStyle="rgba(255,200,200,.9)";c.fillText("高考加油",1400,70);
         }
       }),roughness:.88}));
-    bb.rotation.y=Math.PI; bb.position.set(1.3,2.02,d/2-.27); g.add(bb);
-    box(11.4,.08,.2,mat(0x6d543c,.7),1.3,1.0,d/2-.3,g);          /* 粉笔槽 */
-    [-2.2,2.8,5.4].forEach(function(x,i){box(.17,.035,.035,mat(i?0xf4f4f0:0xffe2a0,.9),x,1.07,d/2-.3,g)});
-    /* 蓝簸箕 + 扫帚靠后墙 (照片) */
-    var dp=new THREE.Group(); dp.position.set(-4.6,0,d/2-.75); dp.rotation.y=.35; g.add(dp);
+    bb.rotation.y=Math.PI/2; bb.position.set(-w/2+.27,2.02,0); g.add(bb);
+    box(.2,.08,7.0,mat(0x6d543c,.7),-w/2+.3,1.0,0,g);          /* 粉笔槽 */
+    [-2.2,.8,2.6].forEach(function(z,i){box(.035,.035,.17,mat(i?0xf4f4f0:0xffe2a0,.9),-w/2+.3,1.07,z,g)});
+    /* 蓝簸箕 + 扫帚靠后墙南角 (照片) */
+    var dp=new THREE.Group(); dp.position.set(-w/2+.7,0,3.9); dp.rotation.y=Math.PI/2+.3; g.add(dp);
     box(.42,.07,.46,mat(0x2b6fd0,.45),0,.05,0,dp);
     box(.42,.2,.06,mat(0x2b6fd0,.45),0,.14,-.22,dp);
     [-.2,.2].forEach(function(o){box(.05,.16,.46,mat(0x2b6fd0,.45),o,.12,0,dp)});
@@ -5955,32 +5991,45 @@ function buildClassroom(room,empty){
     box(.16,.09,.07,mat(0x2b6fd0,.5),0,1.16,-.4,dp);
     var brm=box(.045,1.35,.045,mat(0x8a6a4a,.8),.55,.68,-.15,dp); brm.rotation.z=.16;
     box(.3,.3,.07,mat(0xc4a06a,.95),.66,.14,-.15,dp);
-    act(1.3,d/2-1.5,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
+    act(-w/2+1.6,0,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
       toast(mine?"金榜题名":"后黑板",mine?
         "整面绿黑板写满了全班的签名，中间四个大字。左边班级日报信息栏的日期，还停在最后那天。":
         "班级日报信息栏、值日表，还有粉笔写的大字。");
       stats.mood=Math.min(100,stats.mood+4); renderStats();
     });
   })();
-  /* 侧墙深绿框大窗 (窗外开敞走廊和对面楼, 不在后墙) */
-  [-2.9,0,2.9].forEach(function(z){
-    var win2=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.9),
-      new THREE.MeshStandardMaterial({map:viewTex(),roughness:.25}));
-    win2.rotation.y=-Math.PI/2; win2.position.set(w/2-.15,2.15,z); g.add(win2);
-    box(.14,.12,2.7,mat(0x1e3a32,.45),w/2-.16,3.14,z,g);
-    box(.2,.12,2.7,mat(0x1e3a32,.45),w/2-.18,1.16,z,g);
-    [-1.3,-.43,.43,1.3].forEach(function(o){box(.12,2.0,.1,mat(0x1e3a32,.45),w/2-.17,2.15,z+o,g)});
-    box(.12,.08,2.6,mat(0x1e3a32,.45),w/2-.17,2.68,z,g);
-  });
-  /* 黑板两侧黑音箱 + 左侧白板挂图 (确证补充) */
-  [-5.15,3.95].forEach(function(x){  /* 黑板两侧黑音箱 */
-    box(.42,.72,.3,mat(0x17191d,.6),x,2.85,-d/2+.34,g);
-    [3.02,2.66].forEach(function(y,i){
-      var cone=new THREE.Mesh(new THREE.CylinderGeometry(i?.15:.1,i?.18:.12,.06,16),mat(0x2c3138,.7));
-      cone.rotation.x=Math.PI/2; cone.position.set(x,y,-d/2+.52); g.add(cone);
+  /* 深绿框大窗: 南墙走廊侧三扇 (在前门后门之间, 窗外是开敞走廊) + 北墙外窗三扇 */
+  (function(){
+    var frameM=mat(0x1e3a32,.45);
+    function classWin(x,side,ww){
+      var z=side*(d/2-.14), win=new THREE.Mesh(new THREE.PlaneGeometry(ww,1.9),
+        new THREE.MeshStandardMaterial({map:viewTex(),roughness:.25}));
+      win.position.set(x,2.15,z); if(side>0)win.rotation.y=Math.PI; g.add(win);
+      box(ww+.2,.12,.14,frameM,x,3.14,side*(d/2-.15),g);
+      box(ww+.2,.12,.2,frameM,x,1.16,side*(d/2-.17),g);          /* 窗台 */
+      [-ww/2,-ww/6,ww/6,ww/2].forEach(function(o){
+        box(.09,2.0,.12,frameM,x+o,2.15,side*(d/2-.16),g)});
+      box(ww,.08,.12,frameM,x,2.68,side*(d/2-.16),g);
+      [-ww/2-.14,ww/2+.14].forEach(function(o){                   /* 蓝灰窗帘束两侧 */
+        var cu=box(.26,2.05,.1,mat(0x5a7290,.95),x+o,2.14,side*(d/2-.3),g);
+        cu.rotation.z=o>0?.05:-.05;
+      });
+    }
+    [-2.2,0,2.2].forEach(function(x){classWin(x,1,1.8)});         /* 南: 走廊窗 */
+    [-2.5,.2,2.9].forEach(function(x){classWin(x,-1,2.3)});       /* 北: 外窗 */
+    act(0,d/2-1.2,1.9,"趴走廊窗边看看",function(){
+      toast("走廊窗","窗外就是开敞走廊和栏板, 岳主任的脚步声先从这儿传进来。");
+      stats.mood=Math.min(100,stats.mood+2); renderStats()});
+  })();
+  /* 黑板两侧黑音箱 (东墙, 挂在黑板两头上方) + 课程表 (南墙前门边墙垛) */
+  [-3.72,3.72].forEach(function(z){
+    box(.3,.66,.4,mat(0x17191d,.6),w/2-.3,3.02,z,g);
+    [3.18,2.84].forEach(function(y,i){
+      var cone=new THREE.Mesh(new THREE.CylinderGeometry(i?.14:.09,i?.17:.11,.06,16),mat(0x2c3138,.7));
+      cone.rotation.z=Math.PI/2; cone.position.set(w/2-.48,y,z); g.add(cone);
     });
   });
-  var wb=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.2),new THREE.MeshStandardMaterial({
+  var wb=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.08),new THREE.MeshStandardMaterial({
     map:inTex("whitechart",340,440,function(c,W,H){
       c.fillStyle="#f6f8f6";c.fillRect(0,0,W,H);
       c.strokeStyle="#9aa2ac";c.lineWidth=6;c.strokeRect(4,4,W-8,H-8);
@@ -5994,31 +6043,32 @@ function buildClassroom(room,empty){
         c.fillText(subs[(r*2+q)%6],45+q*50,102+r*38);
       }
     }),roughness:.35}));
-  wb.position.set(-w/2+.18,2.05,-2.4); wb.rotation.y=Math.PI/2; g.add(wb);
-  /* 讲台 */
-  box(3.4,.18,1.5,mat(0xb9a888,.8),-.6,.09,-d/2+1.15,g);
-  box(1.8,.95,.8,mat(0x7a5c40,.65),-.6,.66,-d/2+1.1,g);
-  bookStack(g,-1.15,1.14,-d/2+1.05,4,3);
-  box(.5,.06,.36,mat(0xf0ead8,.9),-.15,1.17,-d/2+1.12,g);
-  col(-.6,-d/2+1.1,2.0,1.0);
-  /* 右前角: 白色立式空调 + 桶装水饮水机 (确证) */
-  var acU=box(.62,1.95,.42,mat(0xf2f2ee,.35),w/2-.55,.98,-d/2+.75,g);
-  box(.5,.7,.05,mat(0xc9ced4,.5),w/2-.55,1.55,-d/2+.99,g);
-  for(var av=0;av<6;av++)box(.46,.035,.03,mat(0x8d9299,.6),w/2-.55,1.28+av*.11,-d/2+1.02,g);
-  box(.3,.12,.04,new THREE.MeshBasicMaterial({color:0x1d3a4c}),w/2-.55,1.02,-d/2+.98,g);
-  box(.4,1.0,.4,mat(0xe8eaec,.4),w/2-1.35,.5,-d/2+.62,g);
+  wb.position.set(3.65,2.05,d/2-.15); wb.rotation.y=Math.PI; g.add(wb);   /* 贴南墙, 前门边上 */
+  /* 讲台 (东头, 前黑板底下) */
+  box(1.5,.18,3.4,mat(0xb9a888,.8),w/2-.95,.09,0,g);
+  box(.8,.95,1.8,mat(0x7a5c40,.65),w/2-1.0,.66,0,g);
+  bookStack(g,w/2-1.05,1.14,-.55,4,3);
+  box(.36,.06,.5,mat(0xf0ead8,.9),w/2-1.0,1.17,.45,g);
+  col(w/2-1.0,0,1.0,2.0);
+  /* 东北角: 白色立式空调 + 桶装水饮水机 (确证) */
+  var acU=box(.62,1.95,.42,mat(0xf2f2ee,.35),5.35,.98,-d/2+.45,g);
+  box(.5,.7,.05,mat(0xc9ced4,.5),5.35,1.55,-d/2+.69,g);
+  for(var av=0;av<6;av++)box(.46,.035,.03,mat(0x8d9299,.6),5.35,1.28+av*.11,-d/2+.72,g);
+  box(.3,.12,.04,new THREE.MeshBasicMaterial({color:0x1d3a4c}),5.35,1.02,-d/2+.68,g);
+  box(.4,1.0,.4,mat(0xe8eaec,.4),4.72,.5,-d/2+.42,g);
   var bottle=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.46,14),
     new THREE.MeshStandardMaterial({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
-  bottle.position.set(w/2-1.35,1.26,-d/2+.62); g.add(bottle);
-  box(.07,.1,.06,mat(0xc0271c,.5),w/2-1.46,.82,-d/2+.85,g);
-  box(.07,.1,.06,mat(0x2c6aa0,.5),w/2-1.24,.82,-d/2+.85,g);
-  act(w/2-1.35,-d/2+1.6,1.7,"接一杯水",function(){
+  bottle.position.set(4.72,1.26,-d/2+.42); g.add(bottle);
+  box(.07,.1,.06,mat(0xc0271c,.5),4.61,.82,-d/2+.65,g);
+  box(.07,.1,.06,mat(0x2c6aa0,.5),4.83,.82,-d/2+.65,g);
+  col(5.1,-d/2+.45,1.4,.7);
+  act(4.72,-d/2+1.4,1.7,"接一杯水",function(){
     stats.mood=Math.min(100,stats.mood+3); chime([880]);
     toast("饮水机","咕咚咕咚。课间接水的人排成队，这桶又快见底了。")});
   /* 窗下整排白色红边储物柜 + 柜顶盆栽 (教室高清照) */
-  cabinetRow(g,w/2-.35,0,7,-Math.PI/2,true); col(w/2-.35,0,.7,8.6);   /* 窗下整排白储物柜 */
+  cabinetRow(g,.2,-d/2+.35,7,0,true); col(.2,-d/2+.35,8.6,.7);   /* 北墙窗下整排白储物柜 */
   for(var pp2=0;pp2<7;pp2++){
-    var px2=w/2-.38, pz2=-3.6+pp2*1.2;
+    var px2=-3.4+pp2*1.2, pz2=-d/2+.38;
     var pot2=new THREE.Mesh(new THREE.CylinderGeometry(.13,.1,.17,10),
       mat([0xa85a3c,0xe8e2d2,0x7a9a7a][pp2%3],.8));
     pot2.position.set(px2,1.07,pz2); g.add(pot2);
@@ -6029,35 +6079,35 @@ function buildClassroom(room,empty){
       g.add(leaf2);
     }
   }
-  /* 课桌椅: 四组 */
+  /* 课桌椅: 六排五列, 全部面朝东边前黑板 (椅子在桌西边) */
   var seed=0, seats=[];
-  [-5.2,-3.1,-.6,1.9,4.4].forEach(function(x,ci){
-    for(var r=0;r<5;r++){
-      var z=-2.2+r*1.42;
+  [-3.2,-1.6,0,1.6,3.2].forEach(function(z,ci){
+    for(var r=0;r<6;r++){
+      var x=3.3-r*1.42;
       if(empty&&((ci+r)%3===0))continue;
-      deskChair(g,x,z,seed++,empty);
+      deskChair(g,x,z,seed++,empty,-Math.PI/2);
       if(!empty)seats.push([x,z]);
     }
   });
   if(empty){
-    box(1.6,.9,.7,mat(0x8a7a62,.9),4.8,.45,3.6,g);            /* 旧纸箱 */
-    box(1.2,.7,.6,mat(0x9a8a6e,.9),4.7,1.25,3.6,g);
-    var broom=box(.05,1.5,.05,mat(0x8a6a4a,.8),-6.6,.75,3.8,g); broom.rotation.z=.24;
+    box(.7,.9,1.6,mat(0x8a7a62,.9),-5.2,.45,-3.4,g);            /* 旧纸箱靠西墙 */
+    box(.6,.7,1.2,mat(0x9a8a6e,.9),-5.2,1.25,-3.4,g);
+    var broom=box(.05,1.5,.05,mat(0x8a6a4a,.8),-5.6,.75,2.6,g); broom.rotation.z=.24;
     toast(room.n,"桌椅摞着，黑板上还有上一届擦剩的半行字。安静得能听见自己的脚步。");
   }else{
     /* 同学与老师 (上课时满座感, 课间三三两两) */
     var n=isClassTime()?11:(mode==="gao"?5:3);
     for(var i=0;i<n;i++){
       var st=seats[(i*7+3)%seats.length];
-      var p=inPerson(npcLooks[i%npcLooks.length],st[0],st[1]+.62,Math.PI);
+      var p=inPerson(npcLooks[i%npcLooks.length],st[0]-.62,st[1],Math.PI/2);   /* 坐椅子上朝东看黑板 */
       sitPose(p);
       if(i%4===2)p.userData.hips.rotation.x=.55;               /* 低头写题 */
     }
     if(isClassTime()||mode!=="gao"){
-      var tc=inPerson(teacherLooks[room.n.length%4],.9,-d/2+1.35,.25,
-        isMyClass(room.n)?"班主任":"任课老师");
+      var tc=inPerson(teacherLooks[room.n.length%4],w/2-1.75,.9,-Math.PI/2+.25,
+        isMyClass(room.n)?"班主任":"任课老师");               /* 站讲台边面朝全班 (西) */
       tc.userData.armR.rotation.x=-1.15;                       /* 指着黑板 */
-      act(.9,-d/2+2.4,2.2,"和老师说话",function(){
+      act(w/2-2.4,.9,2.2,"和老师说话",function(){
         /* 用户梗 (2026-12-21): 这位老师口头禅「继续继续」, 班里一说话他就说继续。
            第一次搭话必撞上这一幕, 之后和讲题台词随机轮换 */
         if(!window.__jixuSeen||Math.random()<.45){
@@ -6082,28 +6132,28 @@ function buildClassroom(room,empty){
     }
   }
   /* 互动: 黑板涂鸦 / 自己的座位趴桌 */
-  act(-.6,-d/2+2.2,2.4,"在黑板角落写一句",function(){
+  act(w/2-1.9,-1.2,2.4,"在黑板角落写一句",function(){
     paused=true; $("boardInput").value=boardState[key]||"";
     $("boardOverlay").classList.remove("hidden");
     window.__boardKey=key;
   });
-  var mySeat=isMyClass(room.n)?[-.6,2.04]:[1.9,2.04];
-  act(mySeat[0],mySeat[1]+.7,1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
+  var mySeat=isMyClass(room.n)?[-.96,0]:[.46,1.6];
+  act(mySeat[0]-.7,mySeat[1],1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
     if(mode==="gao"&&isClassTime()&&!empty){
       showEvent("上课趴桌","眼皮沉得像挂了铅。书立起来挡着脸，趴五分钟——老师的脚步声在过道里来来回回。",
         [{label:"趴五分钟",sub:"睡眠 +11 · 可能被发现",fn:function(){
-            setPose("nap",IN.x+mySeat[0],IN.z+mySeat[1]+.62,Math.PI);
+            setPose("nap",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
             stats.sleep=Math.min(100,stats.sleep+11); stats.fatigue=Math.max(0,stats.fatigue-6);
             if(Math.random()<.34){stats.mood=Math.max(0,stats.mood-7);
               toast("被敲桌子了","「困就站后面清醒清醒。」全班憋着笑，你耳朵发烫。");}
             else toast("睡了个整觉","五分钟像五十分钟。醒来时黑板已经换了一面。");
           }},
          {label:"撑住听课",sub:"疲劳 +4 · 这节没落下",fn:function(){
-            setPose("sit",IN.x+mySeat[0],IN.z+mySeat[1]+.62,Math.PI);
+            setPose("sit",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
             stats.fatigue=Math.min(100,stats.fatigue+4); stats.mood=Math.min(100,stats.mood+3);
             toast("撑住了","下课铃响的时候，你把最后一道也记完了。")}}]);
     }else{
-      setPose("nap",IN.x+mySeat[0],IN.z+mySeat[1]+.62,Math.PI);
+      setPose("nap",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
       stats.sleep=Math.min(100,stats.sleep+8);
       toast("趴在桌上","桌面凉凉的。挪动摇杆就能起来。");
     }
@@ -6111,7 +6161,7 @@ function buildClassroom(room,empty){
   });
   /* 偷吃同学乐事薯片 (同学提议, 用户确认): 同桌桌上一袋可见的乐事, 课间可偷吃 */
   if(!empty)(function(){
-    var bx=(isMyClass(room.n)?1.9:-.6)+.18, bz=2.04-.12, eaten=0;
+    var bx=(isMyClass(room.n)?-.96:.46)+.1, bz=(isMyClass(room.n)?1.6:0)+.15, eaten=0;   /* 同桌桌上 */
     var bagTex=canvasTex(200,260,function(c,W,H){
       c.fillStyle="#1d7a3a"; c.fillRect(0,0,W,H);
       c.fillStyle="#16602d"; for(var i=0;i<W;i+=8)c.fillRect(i,0,3,18),c.fillRect(i,H-18,3,18);
@@ -6133,7 +6183,7 @@ function buildClassroom(room,empty){
       [sideM,sideM,sideM,sideM,bagM,bagM]);
     bag.position.set(bx,.93,bz); bag.rotation.set(-.32,.5,.08);
     bag.castShadow=true; g.add(bag);
-    act(bx,bz+.5,1.7,"偷吃同学的乐事薯片",function(){
+    act(bx-.5,bz,1.7,"偷吃同学的乐事薯片",function(){
       if(mode==="gao"&&isClassTime()){
         toast("上课呢","袋子一响全班都得回头。等下课铃——它就躺在同桌书堆边上，跑不了。");
         return;
@@ -6161,7 +6211,8 @@ function buildClassroom(room,empty){
           }}]);
     });
   })();
-  return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
+  return {w:w,d:d,spawn:[4.8,d/2-1.5],
+    spawns:{front:[4.8,d/2-1.5],back:[-4.8,d/2-1.5]}};   /* 从哪扇门进就落在哪扇门里 */
 }
 
 function buildOffice(room){
@@ -6314,7 +6365,7 @@ function buildLab(room){
         c.fillText(r*5+q+1,66+q*78,84+r*38);
       }
     }),roughness:.9}));
-  chart.position.set(-4.4,2.0,d/2-.17); chart.rotation.y=Math.PI; g.add(chart);
+  chart.position.set(w/2-.15,2.0,0); chart.rotation.y=-Math.PI/2; g.add(chart);   /* 贴东墙 (旧版压着门洞) */
   cabinetRow(g,-w/2+.35,0,4,Math.PI/2);
   if(exam){
     for(var i=0;i<16;i++){
@@ -6495,24 +6546,41 @@ function buildDorm(room){
   return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.7]};
 }
 function buildCorridor(room){
-  var doors=room.doors||[], w=Math.max(16,doors.length*3.4), d=6.5,g=interiorG;
+  var doors=room.doors||[], w=Math.max(18,doors.length*5.6), d=6.5,g=interiorG;
   roomShell(w,d,{plate:room.n,floor:"tile",low:0xb9a888});
-  /* 一排门 + 红底金字门牌, 点门直接进 */
+  /* 一排门 + 红底金字门牌, 点门直接进。教室前后两扇 (东前门/西后门), 窗在两扇门之间 */
   doors.forEach(function(dr,i){
-    var x=-w/2+2.6+i*((w-5.2)/Math.max(1,doors.length-1||1));
-    box(1.2,2.4,.12,mat(dr.type==="empty"?0x4a4038:0x5a4030,.75),x,1.2,-d/2+.18,g);
-    box(.9,.75,.06,new THREE.MeshStandardMaterial({
-      color:dr.type==="empty"?0x161c24:0xffd98c,roughness:.25,
-      emissive:dr.type==="empty"?0x000000:0x8a5a10,emissiveIntensity:.55}),x,1.78,-d/2+.26,g);
-    box(1.42,.13,.18,mat(0x4a3426,.8),x,2.48,-d/2+.18,g);
-    var pm=plateMesh(dr.n); pm.position.set(x,2.82,-d/2+.2); g.add(pm);
-    var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),
-      new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
-    knob.position.set(x+.46,1.05,-d/2+.32); g.add(knob);
-    (function(target){
-      act(x,-d/2+1.3,1.75,"推门进 "+target.n,function(){
-        enterRoom(indoor.b,indoor.floor,target)});
-    })(dr);
+    var cx=doors.length===1?0:-w/2+3.2+i*((w-6.4)/Math.max(1,doors.length-1));
+    var isClass=dr.type==="class"||dr.type==="empty";
+    var list=isClass?[[cx-1.7,"back","后门"],[cx+1.7,"front","前门"]]:[[cx,null,null]];
+    if(isClass){   /* 前后门之间的走廊窗, 嵌在墙上 */
+      box(1.9,1.85,.12,mat(0x2e3a36,.5),cx,2.0,-d/2+.1,g).castShadow=false;
+      var cwin=new THREE.Mesh(new THREE.PlaneGeometry(1.72,1.68),
+        new THREE.MeshStandardMaterial({map:corridorWindowTex(true,"class"),roughness:.3}));
+      cwin.position.set(cx,2.0,-d/2+.17); g.add(cwin);
+      box(.07,1.68,.07,mat(0x2e3a36,.5),cx,2.0,-d/2+.2,g).castShadow=false;
+      box(2.0,.07,.28,mat(0xe8e0cc,.8),cx,1.02,-d/2+.16,g);
+    }
+    list.forEach(function(q){
+      var x=q[0];
+      box(1.2,2.4,.12,mat(dr.type==="empty"?0x4a4038:0x5a4030,.75),x,1.2,-d/2+.18,g);
+      box(.9,.75,.06,new THREE.MeshStandardMaterial({
+        color:dr.type==="empty"?0x161c24:0xffd98c,roughness:.25,
+        emissive:dr.type==="empty"?0x000000:0x8a5a10,emissiveIntensity:.55}),x,1.78,-d/2+.26,g);
+      box(1.42,.13,.18,mat(0x4a3426,.8),x,2.48,-d/2+.18,g);
+      if(q[1]!=="back"){
+        var pm=plateMesh(dr.n); pm.position.set(x,2.84,-d/2+.15); g.add(pm);   /* 贴墙 */
+        box(1.78,.5,.05,mat(0x4a3426,.7),x,2.84,-d/2+.11,g).castShadow=false;
+      }
+      var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),
+        new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
+      knob.position.set(x+.46,1.05,-d/2+.32); g.add(knob);
+      (function(target,which,nm){
+        act(x,-d/2+1.3,1.6,"推门进 "+target.n+(nm?" · "+nm:""),function(){
+          window.__enterDoor=which;
+          enterRoom(indoor.b,indoor.floor,target)});
+      })(dr,q[1],q[2]);
+    });
   });
   /* 栏板一侧: 白柱 + 米黄栏板 + 金字, 望出去是院落 */
   for(var i=0;i<=Math.round(w/3.4);i++)
@@ -6613,7 +6681,7 @@ function buildCanteen(room){
       c.fillStyle="#f6e3b0";c.font="900 56px 'Songti SC',serif";c.textAlign="center";c.textBaseline="middle";
       c.fillText(teacher?"教 师 食 堂":"学 生 食 堂",W/2,H/2+2);
     }),roughness:.7}));
-  hallSign.position.set(0,3.55,-d/2+.55); g.add(hallSign);
+  hallSign.position.set(0,3.55,-d/2+.15); g.add(hallSign);   /* 贴北墙 (旧版离墙半米悬着) */
   for(var wi=0;wi<nWin;wi++)(function(i){
     var x=-winSpan/2+i*winStep;
     box(.09,1.5,.09,steel,x-winStep/2,1.85,-d/2+1.15,g);             /* 档口竖框 */
@@ -6684,12 +6752,12 @@ function buildCanteen(room){
       c.font="900 76px 'Kaiti SC','KaiTi','Songti SC',serif";c.textAlign="center";c.textBaseline="middle";
       c.fillRect(80,H/2-7,W-160,14);   /* 食堂标语未确证, 只做红牌形 */
     }),roughness:.8}));
-  sl.position.set(0,3.7,d/2-.16); sl.rotation.y=Math.PI; g.add(sl);
+  sl.position.set(w/2-.15,3.4,0); sl.rotation.y=-Math.PI/2; g.add(sl);   /* 贴东墙, 不再压南窗 */
   box(3.4,.9,.7,steel,-w/2+2.2,.45,d/2-.7,g);
   for(var t=0;t<4;t++){box(.06,.36,.06,steel,-w/2+1.0+t*.85,1.08,d/2-.92,g);
     box(.06,.06,.3,steel,-w/2+1.0+t*.85,1.24,d/2-.78,g)}
   box(2.6,1.0,.9,steel,w/2-1.8,.5,d/2-.75,g);
-  var rec=plateMesh("餐具回收",false); rec.position.set(w/2-1.8,1.7,d/2-.2); rec.rotation.y=Math.PI; g.add(rec);
+  var rec=plateMesh("餐具回收",false); rec.position.set(w/2-1.8,.66,d/2-1.22); rec.rotation.y=Math.PI; g.add(rec);   /* 贴回收台正面 */
   /* 饭点人潮: 学生吃饭只在一二层学生食堂排队; 三层教师食堂是老师 */
   var meal=mode==="gao"&&((timeMin>=425&&timeMin<460)||(timeMin>=715&&timeMin<750)||(timeMin>=1055&&timeMin<1090));
   if(teacher){
@@ -6830,7 +6898,8 @@ function buildHall(room){
         c.fillText("主 队          客 队",W/2,196);
         c.fillStyle="#7ae0a8";c.font="700 30px Georgia";c.fillText("10:00",W/2,238);
       })}));
-    score.position.set(w/2-.2,5.6,0); score.rotation.y=-Math.PI/2; g.add(score);
+    box(.14,1.86,3.56,mat(0x22262c,.55),w/2-.16,5.6,0,g);          /* 记分牌箱体贴山墙 */
+    score.position.set(w/2-.24,5.6,0); score.rotation.y=-Math.PI/2; g.add(score);
     /* 边线简易长凳 + 记录台 (看台未确证, 不编造) */
     [-9,-3,3,9].forEach(function(x){
       box(4.4,.09,.42,mat(0x8a6a4a,.6),x,.46,d/2-1.3,g);
@@ -6883,7 +6952,10 @@ function buildHall(room){
         c.fillStyle="#ffe2a0";c.font="900 72px 'Songti SC',serif";c.textAlign="center";c.textBaseline="middle";
         c.fillText("新 郑 二 中",W/2,H/2+2);
       }),roughness:.8}));
-    ban.position.set(0,7.4,-d2/2+.75); g.add(ban);
+    ban.position.set(0,7.4,-d2/2+.72); g.add(ban);
+    box(9.7,.06,.06,mat(0x3a3e44,.5),0,7.96,-d2/2+.72,g);          /* 横幅横杆 */
+    [-4.2,0,4.2].forEach(function(_x){                              /* 吊绳到顶棚 */
+      box(.03,1.6,.03,mat(0x2c3138,.7),_x,8.75,-d2/2+.72,g).castShadow=false;});
     /* 钢琴 + 谱架 + 音箱 */
     var piano=new THREE.Group(); piano.position.set(-4.6,1.16,-d2/2+3.0); piano.rotation.y=.5; g.add(piano);
     box(2.5,.32,1.45,mat(0x14161a,.22),0,.68,0,piano);
@@ -6971,7 +7043,7 @@ function buildHall(room){
       }
     }
     [-1.6,1.6].forEach(function(x){box(.08,2.1,.55,mat(0x7d8288,.4),x,1.05,0,shelf)});
-    var tag=plateMesh("零食暂存",false); tag.position.set(w3/2-.3,2.45,.4); tag.rotation.y=-Math.PI/2; g.add(tag);
+    var tag=plateMesh("零食暂存",false); tag.position.set(w3/2-.15,2.45,.4); tag.rotation.y=-Math.PI/2; g.add(tag);   /* 贴东墙 */
     box(.6,.05,.44,mat(0xf0ead8,.9),.2,.88,-1.15,g);
     box(.3,.08,.2,mat(0x22262c,.5),1.3,.9,-1.2,g);
     var guard=inPerson({kind:"jacket",jacket:0x24365a,inner:0x9ec0d8,pants:0x1d2636,pack:false},
@@ -7067,7 +7139,7 @@ function buildHall(room){
       ["一楼  大厅 · 接待","二楼  行政办公室","三楼  教务 · 会议","四楼  资料 · 档案",
        "五楼以上  办公室","楼顶  看全景"].forEach(function(t,i){c.fillText(t,28,122+i*50)});
     }),roughness:.6}));
-  guide.position.set(-4.4,1.9,d4/2-.18); guide.rotation.y=Math.PI; g.add(guide);
+  guide.position.set(-8.1,1.9,-d4/2+.15); g.add(guide);   /* 贴北墙壁画边上, 不压南窗 */
   inPerson(teacherLooks[3],0,-3.6,0,"值班老师");
   act(5.2,2.6,2.2,"在沙发上坐一会儿",function(){
     setPose("sit",IN.x+5.2,IN.z+3.6,Math.PI);
@@ -7256,9 +7328,16 @@ function enterRoom(b,floor,room){
  else if(room.type==="bath")built=buildBath(room);
   else built=buildHall(room);
   indoor.w=built.w; indoor.d=built.d;
-  player.position.set(IN.x+(-built.w/2+2.1),0,IN.z+built.d/2-1.5);
-  player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
-  camDist=room.type==="gym"||room.type==="art"||room.type==="canteen"?8.5:4.8;
+  var _which=window.__enterDoor||null; window.__enterDoor=null;
+  if(built.spawns){   /* 教室: 前门进落在东头前门里, 后门进落在西头后门里 */
+    var _sp=built.spawns[_which]||built.spawns.front;
+    player.position.set(IN.x+_sp[0],0,IN.z+_sp[1]);
+    player.rotation.y=Math.PI; yaw=(_which==="back")?-.55:.55; pitch=.14;
+  }else{
+    player.position.set(IN.x+(-built.w/2+2.1),0,IN.z+built.d/2-1.5);
+    player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
+  }
+  camDist=room.type==="gym"||room.type==="art"||room.type==="canteen"?8.5:built.spawns?3.6:4.8;
   camera.position.set(player.position.x-2.2,2.4,player.position.z+3.4);
   $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
   $("btnExitIndoor").classList.remove("hidden");
@@ -7837,17 +7916,18 @@ function updateGate(dt){
 function currentAct(){
   if(indoor&&indoor.mode==="building"&&bState){
     var lx2=player.position.x-IN.x, lz2=player.position.z-IN.z, lv2=currentLevel();
-    var ds=bState.doors[lv2]||[];
-    for(var qi=0;qi<ds.length;qi++)
-      if(Math.abs(lx2-ds[qi].x)<1.9&&lz2<-0.6)
-        return (function(dr){return {label:"推门走进 "+dr.room.n,fn:function(){
+    var ds=bState.doors[lv2]||[], _near=null,_nd=1.9;
+    ds.forEach(function(dr){var dd=Math.abs(lx2-dr.x); if(dd<_nd){_nd=dd;_near=dr}});
+    if(_near&&lz2<-0.6)
+        return (function(dr){return {label:"推门走进 "+dr.room.n+(dr.which?(dr.which==="front"?" · 前门":" · 后门"):""),fn:function(){
           /* 点互动就真进门 (2026-12-21 同学: 俺那个寝室门锁了——旧版只弹一句提示,
              门洞容差又只有0.62m, 手机摇杆对不准就像锁死)。步行撞门洞照旧也能进。 */
           var b2=bState.b, fl=b2.floors[lv2];
           buildingG.visible=false;
+          window.__enterDoor=dr.which||null;
           enterRoom(b2,fl,dr.room);
-          indoor.mode="room"; indoor.ret={fi:lv2,x:dr.x};
-        }}})(ds[qi]);
+          indoor.mode="room"; indoor.ret={fi:lv2,x:dr.x,xs:dr.pair||null};
+        }}})(_near);
     if((bState.stairs||[]).some(function(q){var u=(lx2-q.x0)*q.dir;
         return u>-1.6&&u<bState.stair.len}))return {label:"楼梯间 · 走上去 / 走下来",fn:function(){
       toast("楼梯间","双跑折返，水磨石踏步带防滑条，不锈钢扶手，休息平台有大窗。东西两头各一部，顶层再上一跑就到楼顶。")}};
@@ -8400,7 +8480,7 @@ function renderTeleports(){
       c.fillStyle=gold;c.fillText(word[k],cell*(k+.5),H/2+2);
     }
   });
-  [.10,.22].forEach(function(off){
+  [.03,.07].forEach(function(off){   /* 浮雕字贴着梁面, 侧面看不悬空 */
     [1,-1].forEach(function(sd){
       var s=new THREE.Mesh(new THREE.PlaneGeometry(21.6,1.82),
         new THREE.MeshStandardMaterial({map:goldTx,transparent:true,roughness:.28,metalness:.55}));
@@ -8776,10 +8856,36 @@ function buildBuildingInterior(b){
   buildInteriorContext(b);   /* 楼外院落/对面楼/行道树: 开敞走廊看得见风景 */
   b.floors.forEach(function(fl,fi){
     var Y=fi*FLOOR_H, rooms=buildingRooms(b,fl);
-    var doors=rooms.map(function(rm,i){
-      return {room:rm,x:rooms.length===1?0:-W/2+3.4+i*((W-6.8)/(rooms.length-1)),fi:fi,open:0};
+    var _spacing=rooms.length>1?(W-6.8)/(rooms.length-1):W;
+    var doors=[];
+    rooms.forEach(function(rm,i){
+      var cx=rooms.length===1?0:-W/2+3.4+i*_spacing;
+      if(rm.type==="class"||rm.type==="empty"){
+        /* 教室前后门 (2026-12-21 用户确认): 前黑板在东, 所以东头是前门、西头是后门,
+           两扇都真开洞真推开, 走廊窗在两扇门之间 */
+        var off=Math.max(1.35,Math.min(2.35,_spacing/2-1.02));
+        var pair={back:cx-off,front:cx+off};
+        doors.push({room:rm,x:pair.back,fi:fi,open:0,which:"back",pair:pair});
+        doors.push({room:rm,x:pair.front,fi:fi,open:0,which:"front",pair:pair});
+      }else doors.push({room:rm,x:cx,fi:fi,open:0});
     });
+    doors.sort(function(a,b2){return a.x-b2.x});
     bState.doors.push(doors);
+    /* 北墙已被门洞/窗占掉的区间: 之后所有牌子/白板/消火栓只许落在真墙垛上, 不悬空不挡门窗 */
+    var wallUsed=doors.map(function(dr){return [dr.x-.78,dr.x+.78]});
+    function wallSpot(width,preferEast){
+      var segs=[], cur=-W/2;
+      wallUsed.slice().sort(function(a,b2){return a[0]-b2[0]}).forEach(function(u){
+        if(u[0]>cur)segs.push([cur,u[0]]); cur=Math.max(cur,u[1]);});
+      if(cur<W/2)segs.push([cur,W/2]);
+      var fit=segs.filter(function(q){return q[1]-q[0]>=width+.12});
+      if(!fit.length)return null;
+      var seg=preferEast?fit[fit.length-1]:fit[0];
+      var cx=preferEast?seg[1]-width/2-.06:seg[0]+width/2+.06;
+      if(seg[1]-seg[0]<width+1.2)cx=(seg[0]+seg[1])/2;   /* 窄垛居中挂 */
+      wallUsed.push([cx-width/2-.06,cx+width/2+.06]);
+      return cx;
+    }
     /* 走廊楼板只到楼梯口 (洞口由楼梯间自己收), 600 地砖真实尺度 */
     slabMesh(g,W,D,0,Y,0);
     box(W,.2,.34,mat(0xd8cfb8,.9),0,Y-.12,D/2+.14,g);              /* 板边檐口 */
@@ -8814,8 +8920,11 @@ function buildBuildingInterior(b){
         new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
       knob.position.set(1.14,1.05,.13); leaf.add(knob);
       dr.leaf=leaf;
-      var pm=plateMesh(dr.room.n); pm.position.set(dr.x,Y+2.92,-D/2+.2); g.add(pm);  /* 红底金字门牌 */
-      if(dr.room.mine){
+      if(dr.which!=="back"){   /* 班牌/门牌挂前门门楣上方, 贴在过梁墙面上 */
+        var pm=plateMesh(dr.room.n); pm.position.set(dr.x,Y+2.92,-D/2+.15); g.add(pm);
+        box(1.78,.5,.05,mat(0x4a3426,.7),dr.x,Y+2.92,-D/2+.11,g).castShadow=false;
+      }
+      if(dr.room.mine&&dr.which!=="back"){
         var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:.8,
           depthWrite:false,blending:THREE.AdditiveBlending}));
         sp.scale.set(3.2,3.2,1); sp.position.set(dr.x,Y+2.2,-D/2+.7); g.add(sp);
@@ -8825,8 +8934,12 @@ function buildBuildingInterior(b){
     (function(){
       var frameM=mat(0x2e3a36,.5), night2=(typeof snow!=="undefined"&&snow)||timeMin>1080||timeMin<380;
       var gaps=[];
-      for(var i=0;i<doors.length-1;i++)gaps.push([(doors[i].x+doors[i+1].x)/2,
-        Math.min(3.7,(doors[i+1].x-doors[i].x)-2.3),i]);
+      for(var i=0;i<doors.length-1;i++){
+        var _gap=(doors[i+1].x-.66)-(doors[i].x+.66);
+        if(_gap<2.0)continue;   /* 两间教室之间的窄垛不开窗 */
+        var _ww=Math.min(3.4,_gap-.9), _cx=(doors[i].x+doors[i+1].x)/2;
+        gaps.push([_cx,_ww,i]); wallUsed.push([_cx-_ww/2-.18,_cx+_ww/2+.18]);
+      }
       gaps.forEach(function(gp){
         var cx2=gp[0], ww=gp[1]; if(ww<1.1)return;
         var lit=!night2||((fi*3+gp[2])%4)!==1, wh=1.72, wy=Y+1.98;
@@ -8872,7 +8985,7 @@ function buildBuildingInterior(b){
       if(!_open)box(3.0,.11,1.35,mat(0x333f52,.55),entranceX,2.88,D/2+.62,g);
       box(_gap*2+.3,.18,.42,colM,entranceX,3.02,D/2,g);
       var epm=plateMesh(b.n,false); epm.scale.set(_open?1.7:1.3,1.05,1);
-      epm.position.set(entranceX,3.32,D/2+.28); g.add(epm);
+      epm.position.set(entranceX,Math.min(3.32,FLOOR_H-.24),D/2+.14); g.add(epm);   /* 贴入口过梁墙面 */
       bState.entryLeaves=[];
       (_open?[]:[-1,1]).forEach(function(sd){
         var leaf=new THREE.Group(); leaf.position.set(entranceX+sd*1.08,0,D/2); g.add(leaf);
@@ -8903,8 +9016,11 @@ function buildBuildingInterior(b){
     box(W,.09,.34,mat(0x2a2d32,.6),0,Y+FLOOR_H-.34,D/2-.85,g).castShadow=false;  /* 电缆桥架 */
     box(W,.05,.2,mat(0x1c1f24,.6),0,Y+FLOOR_H-.44,D/2-.85,g).castShadow=false;
     for(var hx=-W/2+2;hx<W/2;hx+=4.2)box(.05,.3,.05,mat(0x2a2d32,.6),hx,Y+FLOOR_H-.16,D/2-.85,g).castShadow=false;
-    [-W/4,W/4].forEach(function(sx2){
-      var sp=new THREE.Mesh(new THREE.PlaneGeometry(.62,1.05),new THREE.MeshStandardMaterial({
+    var _colXs=[];
+    for(var _cx=-W/2;_cx<=W/2+.01;_cx+=4.2)_colXs.push(Math.min(W/2,_cx));
+    [-W/4,W/4].forEach(function(want){
+      var sx2=_colXs.reduce(function(a,c){return Math.abs(c-want)<Math.abs(a-want)?c:a},_colXs[0]);
+      var sp=new THREE.Mesh(new THREE.PlaneGeometry(.40,1.12),new THREE.MeshStandardMaterial({
         map:inTex("pillarsign",220,380,function(c,W2,H2){
           c.fillStyle="#f6f4ec";c.fillRect(0,0,W2,H2);
           c.strokeStyle="#3c6b4c";c.lineWidth=5;c.strokeRect(8,8,W2-16,H2-16);
@@ -8914,10 +9030,14 @@ function buildBuildingInterior(b){
           "自成羽翼".split("").forEach(function(ch,i){c.fillText(ch,148,58+i*58)});
           "不仰云梯".split("").forEach(function(ch,i){c.fillText(ch,72,58+i*58)});
         }),roughness:.8}));
-      sp.position.set(sx2,Y+2.0,D/2-.24); sp.rotation.y=Math.PI; g.add(sp);
-      var ex2=new THREE.Mesh(new THREE.PlaneGeometry(.42,.16),new THREE.MeshStandardMaterial({
-        color:0x0d5c34,emissive:0x1ee07a,emissiveIntensity:1.1,roughness:.4}));
-      ex2.position.set(sx2+1.2,Y+.32,D/2-.16); ex2.rotation.y=Math.PI; g.add(ex2);
+      /* 挂在白柱内侧柱面上: 柱宽 .42, 牌 .40 + 背板贴死柱面, 不悬空 */
+      box(.43,1.2,.035,mat(0x3c6b4c,.6),sx2,Y+2.02,D/2-.228,g).castShadow=false;
+      sp.position.set(sx2,Y+2.02,D/2-.25); sp.rotation.y=Math.PI; g.add(sp);
+      if(!(fi===0&&Math.abs(sx2+1.2-entranceX)<_gap+.4)){   /* 安全出口灯贴栏板内侧, 不落在入口门洞里 */
+        var ex2=new THREE.Mesh(new THREE.PlaneGeometry(.42,.16),new THREE.MeshStandardMaterial({
+          color:0x0d5c34,emissive:0x1ee07a,emissiveIntensity:1.1,roughness:.4}));
+        ex2.position.set(sx2+1.2,Y+.32,D/2-.15); ex2.rotation.y=Math.PI; g.add(ex2);
+      }
     });
     /* 走廊吊灯 (吊杆+灯盘+灯管) + 班级风采 + 饮水机 + 分类垃圾桶 */
     for(var lx=-W/2+2.1;lx<W/2;lx+=4.2){
@@ -8930,22 +9050,32 @@ function buildBuildingInterior(b){
         tube.rotation.z=Math.PI/2; tube.position.set(lx,Y+FLOOR_H-.66,o); g.add(tube);
       });
     }
-    var board=new THREE.Mesh(new THREE.PlaneGeometry(2.0,1.17),new THREE.MeshStandardMaterial({
-      map:classBoardTex(),roughness:.8}));
-    board.position.set(-W/2+1.3,Y+2.02,-D/2+.17); g.add(board);
-    box(2.1,1.27,.06,mat(0x6a4a34,.7),-W/2+1.3,Y+2.02,-D/2+.12,g).castShadow=false;
-    box(.4,1.0,.4,mat(0xe8eaec,.35),W/2-2.3,Y+.5,-D/2+.42,g);
-    box(.3,.22,.06,mat(0x33424e,.4),W/2-2.3,Y+.78,-D/2+.64,g).castShadow=false;
-    var bt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.44,12),
-      new THREE.MeshStandardMaterial({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
-    bt.position.set(W/2-2.3,Y+1.24,-D/2+.42); g.add(bt);
-    [[0x1e6a44,-.3],[0x33424e,.3]].forEach(function(q){
-      box(.46,.78,.38,mat(q[0],.6),-W/2+.75+q[1],Y+.39,-D/2+.45,g);
-      box(.5,.08,.42,mat(0x2c3036,.6),-W/2+.75+q[1],Y+.82,-D/2+.45,g);
+    var _boardX=wallSpot(2.1,false), _wbXs=TEACH_LINKS[b.id]?
+      [wallSpot(1.38,false),wallSpot(1.38,true)].filter(function(q){return q!=null}):[],
+      _fhX=wallSpot(1.35,true), _fountX=wallSpot(.55,true), _trashX=wallSpot(1.1,false);
+    if(_boardX!=null){
+      var board=new THREE.Mesh(new THREE.PlaneGeometry(2.0,1.17),new THREE.MeshStandardMaterial({
+        map:classBoardTex(),roughness:.8}));
+      board.position.set(_boardX,Y+2.02,-D/2+.17); g.add(board);
+      box(2.1,1.27,.06,mat(0x6a4a34,.7),_boardX,Y+2.02,-D/2+.12,g).castShadow=false;
+    }
+    if(_fountX!=null){
+      box(.4,1.0,.4,mat(0xe8eaec,.35),_fountX,Y+.5,-D/2+.42,g);
+      box(.3,.22,.06,mat(0x33424e,.4),_fountX,Y+.78,-D/2+.64,g).castShadow=false;
+      var bt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.44,12),
+        new THREE.MeshStandardMaterial({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
+      bt.position.set(_fountX,Y+1.24,-D/2+.42); g.add(bt);
+    }
+    /* 分类垃圾桶: 北墙没空垛就靠南栏板放 (柱边), 总之有墙靠、不挡门 */
+    var _trashZ=_trashX!=null?-D/2+.45:D/2-.48;
+    if(_trashX==null)_trashX=_colXs[Math.min(2,_colXs.length-1)]+1.1;
+    [[0x1e6a44,-.28],[0x33424e,.28]].forEach(function(q){
+      box(.46,.78,.38,mat(q[0],.6),_trashX+q[1],Y+.39,_trashZ,g);
+      box(.5,.08,.42,mat(0x2c3036,.6),_trashX+q[1],Y+.82,_trashZ,g);
     });
     if(TEACH_LINKS[b.id]){ /* 走廊白板 (视频-1716); 用户更正: 走廊一般不摆课桌, 视频里是特殊情况, 不常设 */
-      [-W/4-2,W/4+1].forEach(function(bx2,bi){
-        var wb=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.05),new THREE.MeshStandardMaterial({
+      _wbXs.forEach(function(bx2,bi){
+        var wb=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.0),new THREE.MeshStandardMaterial({
           map:inTex("corrwhite",360,252,function(c,W2,H2){
             c.fillStyle="#f4f6f4";c.fillRect(0,0,W2,H2);
             c.strokeStyle="#9aa0a8";c.lineWidth=8;c.strokeRect(4,4,W2-8,H2-8);
@@ -8957,8 +9087,8 @@ function buildBuildingInterior(b){
             c.fillStyle="#c0271c";c.font="700 30px 'PingFang SC',sans-serif";
             c.fillText("今日任务",28,36);
           }),roughness:.35}));
-        wb.position.set(bx2+4.6,Y+1.95,-D/2+.18); g.add(wb);
-        box(1.58,1.13,.05,mat(0x8a8e94,.5),bx2+4.6,Y+1.95,-D/2+.13,g).castShadow=false;
+        wb.position.set(bx2,Y+1.95,-D/2+.17); g.add(wb);   /* 钉在两间教室之间的墙垛上 */
+        box(1.38,1.08,.05,mat(0x8a8e94,.5),bx2,Y+1.95,-D/2+.12,g).castShadow=false;
       });
     }
     /* 消火栓箱 (走廊照: 黄红标识 + 灭火器下层) */
@@ -8986,8 +9116,10 @@ function buildBuildingInterior(b){
           c.beginPath();c.moveTo(x+4,424);c.lineTo(x+34,404+i*8);c.lineTo(x+38,414+i*8);c.lineTo(x+6,434);c.fill();
         });
       }),roughness:.5}));
-    fh.position.set(W/2-.85,Y+1.42,-D/2+.18); g.add(fh);
-    box(1.35,2.45,.1,mat(0x8d9299,.45),W/2-.85,Y+1.42,-D/2+.1,g).castShadow=false;
+    if(_fhX!=null){
+      fh.position.set(_fhX,Y+1.42,-D/2+.17); g.add(fh);
+      box(1.35,2.45,.1,mat(0x8d9299,.45),_fhX,Y+1.42,-D/2+.1,g).castShadow=false;
+    }
   });
   /* 每栋多层楼两部楼梯 (用户 2026-12-21): 东端 + 西端, 同一套真实双跑模板,
      教学楼西楼梯在连廊小厅西边; 其余楼型两端落位为按疏散常规估算, 官方文件无详图。 */
@@ -9119,8 +9251,9 @@ function checkThresholds(dt){
         if(Math.abs(lx-doors[q].x)<.85){
           var b2=bState.b, fl=b2.floors[lv], rm=doors[q].room, dx=doors[q].x;
           buildingG.visible=false;
+          window.__enterDoor=doors[q].which||null;
           enterRoom(b2,fl,rm);
-          indoor.mode="room"; indoor.ret={fi:lv,x:dx};
+          indoor.mode="room"; indoor.ret={fi:lv,x:dx,xs:doors[q].pair||null};
           return;
         }
       }
@@ -9150,12 +9283,18 @@ function checkThresholds(dt){
     bLight.position.set(player.position.x,player.position.y+3.1,player.position.z+1);
   }else if(indoor.mode==="room"){
     bLight.intensity=0;
-    var rd=window.__roomDoor;
-    if(rd){
+    var rds=window.__roomDoors||(window.__roomDoor?[window.__roomDoor]:[]);
+    for(var _di=0;_di<rds.length;_di++){
+      var rd=rds[_di];
       var near2=Math.hypot(lx-rd.x,lz-rd.z)<3.4;
       rd.open+=((near2?1:0)-rd.open)*Math.min(1,dt*5);
       rd.g.rotation.y=-rd.open*1.85;
-      if(lz>indoor.d/2+.45&&Math.abs(lx-rd.x)<.95){backToCorridor();return}
+      if(lz>indoor.d/2+.45&&Math.abs(lx-rd.x)<.95){
+        /* 前门出回前门口, 后门出回后门口 (走廊坐标跟着门走) */
+        if(indoor.ret&&indoor.ret.xs&&rd.which&&indoor.ret.xs[rd.which]!=null)
+          indoor.ret.x=indoor.ret.xs[rd.which];
+        backToCorridor(); return;
+      }
     }
   }
 }
@@ -9177,7 +9316,8 @@ BUILDINGS.forEach(function(b){
   }
   box(_open?5.9:3.1,.2,.5,mat(0x333f52,.55),0,_open?3.42:3.12,-.2,g);
   (_open?[-2.72,2.72]:[-1.42,1.42]).forEach(function(o){box(.3,3.5,.5,mat(0xe6dcc8,.8),o,1.75,-.2,g)});
-  var pm=plateMesh(b.n,false); pm.scale.set(_open?1.9:1.35,1.1,1); pm.position.set(0,_open?3.85:3.55,.1); g.add(pm);
+  box(_open?5.74:3.14,.66,.12,mat(0x333f52,.6),0,_open?3.42:3.12,-.14,g);   /* 门头背板跨在两根门柱之间 */
+  var pm=plateMesh(b.n,false); pm.scale.set(_open?1.9:1.35,1.1,1); pm.position.set(0,_open?3.42:3.12,-.07); g.add(pm);
   for(var st=0;st<3;st++)box(_open?6.2:3.8,.15,.66,mat(0x9a958c,.9),0,.07+st*.02,.5+st*.6,g);
   b.leaves=[];
   (_open?[]:[-1,1]).forEach(function(sd){
@@ -9288,6 +9428,10 @@ function updateOutdoorDoors(dt){
         c.fillText("成 人 门",W/2,H/2+2);
       }),roughness:.8}));
     ban.position.set(-83,7.4,-80); adult.add(ban);
+    [-2.75,2.75].forEach(function(_o){   /* 系带把横幅绑到充气拱上 */
+      var _t=box(.5,.07,.07,mat(0x8e1a10,.8),-83+_o+(_o>0?.22:-.22),7.85,-80,adult); _t.rotation.z=_o>0?.5:-.5;
+      var _t2=box(.5,.07,.07,mat(0x8e1a10,.8),-83+_o+(_o>0?.22:-.22),6.95,-80,adult); _t2.rotation.z=_o>0?-.4:.4;
+    });
     for(var i=0;i<10;i++)[-87.5,-78.5].forEach(function(x){
       var pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,3.6,7),mat(0xc9ced4,.4));
       pole.position.set(x,1.8,-108+i*6); adult.add(pole);
@@ -9315,7 +9459,7 @@ function updateOutdoorDoors(dt){
       box(1.4,.3,1.4,mat(0x5f6267,.7),x,3.55,0,g);
     });
     box(9.8,.5,.7,mat(0x7a7d83,.65),0,3.9,0,g);
-    var pm=plateMesh("后勤出入口",false); pm.position.set(0,3.9,.45); g.add(pm);
+    var pm=plateMesh("后勤出入口",false); pm.position.set(0,3.9,.37); g.add(pm);   /* 贴门梁面 */
     box(7.6,1.5,.12,new THREE.MeshStandardMaterial({color:0x9aa2ac,roughness:.35,metalness:.7,
       transparent:true,opacity:.55}),0,.85,0,g);
     box(3.4,3.0,3.0,mat(0xd8d2c2,.9),7.5,1.5,-1,g);
@@ -9559,7 +9703,8 @@ function collide(p){
   if(indoor){
     if(!noclip)indoorCols.forEach(pushOut);
     p.x=Math.max(IN.x-indoor.w/2+.3,Math.min(IN.x+indoor.w/2-.3,p.x));
-    var doorGap=Math.abs((p.x-IN.x)-(-indoor.w/2+1.5))<.72;
+    var _rds=window.__roomDoors&&window.__roomDoors.length?window.__roomDoors:[{x:-indoor.w/2+1.5}];
+    var doorGap=_rds.some(function(rd){return Math.abs((p.x-IN.x)-rd.x)<.72});
     p.z=Math.max(IN.z-indoor.d/2+.3,
       Math.min(IN.z+indoor.d/2+(doorGap?1.1:-.3),p.z));
     return;
