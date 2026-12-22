@@ -226,7 +226,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 成就纪念册与成绩曲线 · 日常决定高考分</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 成就纪念册与成绩曲线 · 四季流转从初秋到高考 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -3563,6 +3563,68 @@ function applyFx(fx){
   if(typeof checkLifeGoals==="function")checkLifeGoals();
 }
 function campaignDay(){return CAMPAIGN_DAYS[Math.min(campaign?campaign.day:0,CAMPAIGN_DAYS.length-1)]}
+/* ---- 四季流转: 280天从九月初走到高考六月, 每个关键日有自己的季节天气 ----
+   倒计时280≈九月初开学, 240≈十月中, 200≈十一月下旬, 160≈十二月底,
+   110≈二月中, 100≈二月底百日誓师, 60≈四月初, 30≈五月初, 7/1/0≈六月高考。
+   天气是这一世的固定日子 (期末下雪、期中冷雨、二模春雨), 不是现实预报;
+   暂停菜单里仍可手动改天气, 下一个关键日回到季节天气。 */
+var SEASONS=[
+ {g:"autumn",name:"初秋",wx:"clear",wxName:"晴",leaf:0xc8a44e,actFx:{mood:1},
+  desc:"九月初，暑气还没退干净，红砖楼晒得发烫。倒计时牌是新的，书也是新的。",
+  tip:"秋高气爽，户外活动心情更好。"},
+ {g:"autumn",name:"深秋",wx:"clear",wxName:"晴",leaf:0xb5762e,actFx:{mood:2},
+  desc:"十月中，落叶铺满院落，晚饭后的天黑得越来越早。第一次月考，把底子摸清了。",
+  tip:"落叶季，操场散步最舒服。"},
+ {g:"winter",name:"初冬",wx:"rain",wxName:"冷雨",leaf:0x8a6a3a,actFx:{mood:-2,fatigue:2},
+  desc:"十一月下旬，冷雨下了一整天，连廊顶上全是雨声。期中考试，实验楼的灯亮得很早。",
+  tip:"冷雨天户外活动更累，能躲就躲。"},
+ {g:"winter",name:"隆冬",wx:"snow",wxName:"下雪",leaf:0xdde6ee,actFx:{mood:3,fatigue:2},
+  desc:"十二月底，下雪了。屋顶、树冠、走廊栏板上全是雪，桶装水靠着柱脚。期末考试就在雪天里。",
+  tip:"雪天活动心情好，但脚下打滑更费劲。"},
+ {g:"spring",name:"初春",wx:"clear",wxName:"晴",leaf:0x9ab86a,actFx:{mood:2},
+  desc:"二月中，风还是凉的，但天亮得早了。一模之后，倒计时只剩三位数出头。",
+  tip:"初春的太阳晒着，背书都顺一点。"},
+ {g:"spring",name:"春天",wx:"clear",wxName:"晴",leaf:0xe8b7c8,actFx:{mood:3},
+  desc:"二月底百日誓师，立德楼前的海棠快开了。剩下一百天，拼的是谁不崩。",
+  tip:"海棠季，院落里活动心情最好。"},
+ {g:"spring",name:"春雨",wx:"rain",wxName:"下雨",leaf:0x7aa85c,actFx:{mood:-2,fatigue:2},
+  desc:"四月初，春雨绵绵，操场湿漉漉的。二模的卷子一张接一张，错题本越订越薄。",
+  tip:"春雨天户外活动打折，订正错题正好。"},
+ {g:"summer",name:"初夏",wx:"clear",wxName:"晴",leaf:0x5c9a4c,actFx:{fatigue:2,hunger:2},
+  desc:"五月初，短袖穿上了，晚自习的风扇转起来。三模之后，高考的影子越来越近。",
+  tip:"天热了，活动更耗体力，记得吃饭喝水。"},
+ {g:"summer",name:"夏日",wx:"clear",wxName:"晴热",leaf:0x4c8a44,actFx:{fatigue:3,hunger:2,mood:-1},
+  desc:"五月底，蝉开始叫了。考前一周，老师说：不学新东西了，把会的守住。",
+  tip:"闷热天别硬撑，状态比多刷一套卷重要。"},
+ {g:"summer",name:"夏日",wx:"clear",wxName:"晴热",leaf:0x4c8a44,actFx:{fatigue:3,hunger:2,mood:-1},
+  desc:"高考前一天，教室空了一半。准考证、身份证、2B铅笔，一样样装进透明文件袋。",
+  tip:"今晚早点睡，明天才是正日子。"},
+ {g:"summer",name:"高考日",wx:"clear",wxName:"晴热",leaf:0x4c8a44,actFx:{fatigue:2,hunger:2},
+  desc:"六月七日，天刚亮宿舍走廊里就有人小声背古诗文。这一世的最后一张卷子。",
+  tip:"吃顿热乎的，稳住。"}];
+function seasonForDay(i){return SEASONS[Math.max(0,Math.min(i==null?0:i,SEASONS.length-1))]}
+function currentSeason(){return (mode==="gao"&&campaign)?seasonForDay(campaign.day):null}
+function applySeasonWeather(){
+  var se=currentSeason(); if(!se)return null;
+  ensureLife(); life.seasons[se.g]=1;
+  weather=se.wx;
+  if(typeof rainPts!=="undefined"&&rainPts)rainPts.visible=(se.wx==="rain");
+  if(typeof setSnow==="function")setSnow(se.wx==="snow",true);
+  if(typeof leafPts!=="undefined"&&leafPts)leafPts.material.color.setHex(se.leaf);
+  document.querySelectorAll("#weatherRow button").forEach(function(b){
+    b.classList.toggle("sel",b.dataset.w===se.wx)});
+  applySky();
+  return se;
+}
+/* 户外活动受天气影响: 季节天气 (高三) 或手动天气 (漫游) 都算 */
+function weatherActMod(){
+  var se=currentSeason();
+  if(se)return {fx:se.actFx,note:se.name+" · "+se.wxName+"："+se.tip};
+  if(typeof weather!=="undefined"&&weather==="rain")
+    return {fx:{mood:-2,fatigue:2},note:"下雨天户外活动更累。"};
+  if(snow)return {fx:{mood:3,fatigue:2},note:"雪天活动心情好，脚下小心。"};
+  return {fx:{},note:""};
+}
 function studyScore(){
   var eff=(stats.study||0)*.45+(typeof subjAvg==="function"?subjAvg():(stats.study||0))*.55;
   return Math.min(700,180+eff*5.6);
@@ -3657,16 +3719,44 @@ var DAY_EVENTS=[
    {label:"主动打招呼：「主任好」",fx:{mood:2,social:2}},
    {label:"低头快走，假装赶时间",fx:{mood:-1}},
    {label:"绕去另一栋的厕所",fx:{fatigue:3,mood:1}}]},
- {t:"海棠花开了",tx:"立德楼前那棵海棠开了，白粉一片。路过的人都慢了两步，有人掏出手机偷偷拍了一张。",ch:[
+ {t:"海棠花开了",season:"spring",tx:"立德楼前那棵海棠开了，白粉一片。路过的人都慢了两步，有人掏出手机偷偷拍了一张。",ch:[
    {label:"站着看一会儿",fx:{mood:6,sleep:1}},
    {label:"在心里许个愿：考上想去的学校",fx:{mood:4,study:1}},
    {label:"看一眼就走，卷子还没写完",fx:{study:1,mood:-1}}]}];
+var SEASON_EVENTS=[
+ {g:"autumn",t:"落叶扫不完",tx:"院落里的落叶扫了又落，值日生抱着扫帚叹气。风一吹，金黄一片全往走廊里钻。",ch:[
+   {label:"帮着扫一会儿",fx:{social:3,mood:3,fatigue:2}},
+   {label:"踩着落叶去接水",fx:{mood:4}},
+   {label:"捡一片最完整的夹进书里",fx:{mood:5,study:1}}]},
+ {g:"winter",t:"热水袋争夺战",tx:"天冷了，课间接热水的人排到走廊那头。桶装水边上全是抱着杯子哈气的人。",ch:[
+   {label:"排队接满一杯热水",fx:{mood:4,fatigue:-2}},
+   {label:"让冻得发抖的同学先接",fx:{social:4,mood:3}},
+   {label:"回座位把手揣兜里背单词",fx:{study:2,mood:1}}]},
+ {g:"winter",t:"雪地里写字",tx:"走廊栏板上的雪没人动过，白白一层。有人用手指在上面写了个「考」字，又赶紧抹掉。",ch:[
+   {label:"在旁边写上自己的目标分",fx:{mood:5,study:1}},
+   {label:"团个雪球，假装要扔同桌",fx:{mood:6,social:3,fatigue:2}},
+   {label:"看一眼就走，教室里暖和",fx:{mood:2}}]},
+ {g:"spring",t:"风把卷子吹跑了",tx:"春天的风说来就来，桌上的卷子哗啦啦飞出去两张，追到走廊那头才踩住。",ch:[
+   {label:"追回来，顺便帮同桌也捡了",fx:{social:3,mood:3,fatigue:2}},
+   {label:"拿书压住剩下的，继续写",fx:{study:2,mood:1}},
+   {label:"站在走廊里吹会儿风",fx:{mood:5,sleep:1}}]},
+ {g:"summer",t:"风扇底下的位置",tx:"天热起来了，教室风扇底下那几个位置成了香饽饽。午休趴桌，后背全是汗。",ch:[
+   {label:"去接杯凉水，洗把脸",fx:{mood:4,fatigue:-3}},
+   {label:"把风扇调到摇头，大家轮着吹",fx:{social:4,mood:3}},
+   {label:"心静自然凉，继续刷题",fx:{study:2,fatigue:2}}]},
+ {g:"summer",t:"蝉叫得人心慌",tx:"窗外蝉叫成一片，越听越热。老师把窗户关上：「听不见就不热了，继续继续。」",ch:[
+   {label:"跟着老师的节奏走",fx:{study:2,mood:2}},
+   {label:"在草稿纸上画只蝉",fx:{mood:4}},
+   {label:"默背一首古诗压压心慌",fx:{study:2,mood:3}}]}];
 function maybeDayEvent(node){
   if(mode!=="gao"||dayEventCount>=2)return false;
   if(!/早饭间|午饭间|午休|晚饭/.test(node.n))return false;
   if(Math.random()>.55)return false;
   dayEventCount++;
-  var ev=DAY_EVENTS[Math.floor(Math.random()*DAY_EVENTS.length)];
+  var se=currentSeason();
+  var pool=DAY_EVENTS.filter(function(e){return !e.season||(se&&e.season===se.g)})
+    .concat(se?SEASON_EVENTS.filter(function(e){return e.g===se.g}):[]);
+  var ev=pool[Math.floor(Math.random()*pool.length)];
   showEvent(ev.t,ev.tx+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+campaignDay().label+"</span>",
     ev.ch.map(function(c){return {label:c.label,sub:fxText(c.fx),fn:function(){
       applyFx(c.fx); toast(ev.t,fxText(c.fx));
@@ -3688,7 +3778,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0}}
+  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -3698,6 +3788,7 @@ function ensureLife(){
   if(life.noLateDays==null)life.noLateDays=0;
   if(life.daysDone==null)life.daysDone=0;
   if(life.fixed==null)life.fixed=0;
+  life.seasons=life.seasons||{}; if(life.snowDay==null)life.snowDay=0;
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
     if(life.subj[d.n]==null)life.subj[d.n]=d.base;
@@ -3821,7 +3912,9 @@ var ACH_DEFS=[
  {id:"nolate3",n:"三天没迟到",d:"3 个关键日一次都没迟到",t:function(){return life.noLateDays>=3}},
  {id:"bestday90",n:"卷王本王",d:"任意一天结算评分达到 90（S 级）",t:function(){return life.bestDay>=90}},
  {id:"money600",n:"小金库",d:"手里零花钱攒到 ¥600",t:function(){return (stats.money||0)>=600}},
- {id:"repeat1",n:"再战一年",d:"选择复读，带着底子重开高三",t:function(){return !!(campaign&&campaign.repeat>=1)}}
+ {id:"repeat1",n:"再战一年",d:"选择复读，带着底子重开高三",t:function(){return !!(campaign&&campaign.repeat>=1)}},
+ {id:"seasons4",n:"四季走完",d:"从初秋走到初夏，春夏秋冬都在这个校园里过过",t:function(){return Object.keys(life.seasons||{}).length>=4}},
+ {id:"snowday",n:"雪天上学",d:"在下雪的期末那天，把一整天作息走完",t:function(){return !!life.snowDay}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
 function checkAch(silent){
@@ -3885,6 +3978,7 @@ var LIFE_DAY_GOALS=[
 function setupLifeDay(){
   ensureLife();
   if(!campaign)return;
+  life.seasons[seasonForDay(campaign.day).g]=1;
   if(life.day===campaign.day&&life.goals.length)return;
   life.day=campaign.day;
   life.goals=(LIFE_DAY_GOALS[campaign.day]||LIFE_DAY_GOALS[0]).slice();
@@ -4022,10 +4116,15 @@ function openLifeAct(a){
   var done=!!life.acts[a.id];
   var inClass=mode==="gao"&&schedule.some(function(s){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读/.test(s.n)});
-  var desc=a.desc+(done?"<br><br><span style='color:#93a0ba'>今天已经在这里活动过了，再做不重复加状态。</span>":"")+
+  var wmod=weatherActMod();
+  var desc=a.desc+(wmod.note?"<br><br><span style='color:#a8c8e8'>"+wmod.note+"</span>":"")+
+    (done?"<br><br><span style='color:#93a0ba'>今天已经在这里活动过了，再做不重复加状态。</span>":"")+
     (inClass?"<br><br><span style='color:#e8a13a'>现在是上课时间——溜出来活动要花时间，可能错过这一节。</span>":"");
   showEvent(a.title,desc,a.choices.map(function(c){
-    var sub=c.sub||fxText(c.fx);
+    var fx=c.fx;
+    if(fx&&Object.keys(wmod.fx).length){fx={};Object.keys(c.fx).forEach(function(k){fx[k]=c.fx[k]});
+      Object.keys(wmod.fx).forEach(function(k){fx[k]=(fx[k]||0)+wmod.fx[k]})}
+    var sub=c.sub||fxText(fx);
     if(c.mins&&mode==="gao")sub+=(sub?" · ":"")+"用时 "+c.mins+" 分钟";
     if(done&&!c.special)sub="今天做过 · 不重复加状态";
     return {label:c.label,sub:sub,fn:function(){
@@ -4037,9 +4136,9 @@ function openLifeAct(a){
         stats.hunger=Math.min(100,stats.hunger+c.mins*.06);
         stats.fatigue=Math.min(100,stats.fatigue+c.mins*.03);
       }
-      applyFx(c.fx);
+      applyFx(fx);
       recordLifeActivity(a.id);
-      toast(c.label,c.msg+"（"+fxText(c.fx)+" · 生活点 +1）");
+      toast(c.label,c.msg+"（"+fxText(fx)+" · 生活点 +1）");
       renderStats(); applySky();
     }};
   }).concat([{label:"先不活动，继续赶路",sub:"",fn:function(){}}]));
@@ -4057,6 +4156,8 @@ function openLife(){
     campaignDay().label+" · 生活点 <b style='color:#f2c94c'>"+life.points+"</b>"+
     " · 考试临场加成 +"+lifeBonus()+" 分（朋友和日常状态攒的）":
     "漫游时也能和人说话、去各处活动；每日小目标在「重回高三」里刷新。")+
+    (currentSeason()?"<br><b style='color:#a8c8e8'>"+currentSeason().name+" · "+currentSeason().wxName+"</b> "+
+      currentSeason().desc+" "+currentSeason().tip:"")+
     "<br>自由活动在操场、篮球场、立德楼院落、广场、宿舍楼下，靠近会出现互动提示。";
   var html="";
   if(mode==="gao"&&life.goals.length){
@@ -4149,8 +4250,10 @@ function stageChoice(next,doneFn){
   else if(life.totalActs>=4)
     opts.push({label:"把运动排进作息，先把身体守住",fx:{study:1,mood:6,sleep:6,fatigue:-6},
       tx:"这"+gap+"天，操场和球场没白去。身体稳住了，晚自习的效率反而更高。"});
+  var seNow=seasonForDay(campaign.day), seNext=seasonForDay(campaign.day+1);
   showEvent("这 "+gap+" 天，怎么过",
-    "日子一天天撕过去，下一站是 <b style='color:#f2c94c'>"+next.label+"</b>。<br><br>"+
+    "日子一天天撕过去，从<b style='color:#a8c8e8'>"+seNow.name+"</b>走到<b style='color:#a8c8e8'>"+seNext.name+
+    "</b>，下一站是 <b style='color:#f2c94c'>"+next.label+"</b>（"+seNext.wxName+"）。<br><br>"+
     "中间这段日常，才是真正决定分数的地方——你打算怎么过？",
     opts.map(function(o){return {label:o.label,sub:fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 +4":""),fn:function(){
       applyFx(o.fx);
@@ -4169,6 +4272,9 @@ function endingSummary(extra){
     (campaign.repeat?" · 复读 "+campaign.repeat+" 次":"")+"<br>"+
     "科目掌握度："+SUBJ_DEFS.map(function(d){return d.n+" "+Math.round(life.subj[d.n])}).join(" · ")+
     " · 订正错题 "+life.fixed+" 道（还剩 "+wrongTotal()+" 道）<br>"+
+    "四季："+["autumn","winter","spring","summer"].filter(function(g){return life.seasons[g]})
+      .map(function(g){return {autumn:"秋",winter:"冬",spring:"春",summer:"夏"}[g]}).join("、")+
+    (life.snowDay?" · 雪天走完了一整天作息":"")+"<br>"+
     "校园生活：生活点 "+life.points+" · 自由活动 "+life.totalActs+" 次 · 完成小目标 "+life.goalsDone+
     " 个 · 成就纪念册 "+achCount()+"/"+ACH_DEFS.length+
     " · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
@@ -4303,6 +4409,7 @@ function restartRepeat(){
   life.rel=oldLife.rel; life.helped=oldLife.helped; life.totalTalks=oldLife.totalTalks;
   life.ach=oldLife.ach||{}; life.bestDay=oldLife.bestDay||0;
   life.noLateDays=oldLife.noLateDays||0; life.daysDone=oldLife.daysDone||0;
+  life.seasons=oldLife.seasons||{}; life.snowDay=oldLife.snowDay||0;
   ensureLife();
   SUBJ_DEFS.forEach(function(d){
     life.subj[d.n]=Math.min(88,Math.round((oldLife.subj?oldLife.subj[d.n]:d.base)*.88+6));
@@ -4653,6 +4760,7 @@ function finishDay(){
   campaign.social=stats.social; campaign.money=stats.money;
   campaign.totalDone+=doneCount; campaign.totalLate+=lateCount;
   life.daysDone=(life.daysDone||0)+1;
+  if(seasonForDay(campaign.day).wx==="snow")life.snowDay=1;
   if(!lateCount)life.noLateDays=(life.noLateDays||0)+1;
   campaign.carry={sleep:stats.sleep,mood:stats.mood};
   var who={boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
@@ -4704,7 +4812,8 @@ function finishDay(){
       "今日小目标 "+lifeGoalsDone()+"/"+life.goals.length+" · 生活点 "+life.points+
       " · 朋友 "+friendCount()+" 位（校园生活面板里能看）<br>"+
       (campaign.exams.length?"已考："+campaign.exams.map(function(e){return e.name+" "+e.score+"分"}).join(" · ")+"<br>":"")+
-      "下一站：<b style='color:#f2c94c'>"+next.label+"</b>（中间几周日常由你选怎么过）"+
+      "下一站：<b style='color:#f2c94c'>"+next.label+"</b>（"+seasonForDay(campaign.day+1).name+" · "+
+      seasonForDay(campaign.day+1).wxName+"，中间几周日常由你选怎么过）"+
       (next.exam?"，"+(next.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+next.exam.name+"——今晚早点睡，状态也是分数。":"，照常上课攒学力。");
     $("btnAgain").textContent="过完这段时间 · 进入"+next.label;
   }
@@ -4733,16 +4842,17 @@ $("btnLabels").onclick=function(){
   labelsOn=!labelsOn;
   labelSprites.forEach(function(s){s.visible=labelsOn}); $("labSt").textContent=labelsOn?"开":"关";
 };
-$("btnSnow").onclick=function(){
-  snow=!snow; snowPts.visible=snow; snowGround.visible=snow; snowCover.visible=snow;
+function setSnow(on,quiet){
+  snow=!!on; snowPts.visible=snow; snowGround.visible=snow; snowCover.visible=snow;
   (window.__barrelSnow||[]).forEach(function(c){c.visible=snow});
- if(window.__grassTufts)__grassTufts.visible=!snow;
+  if(window.__grassTufts)__grassTufts.visible=!snow;
   (window.__treeSnow||[]).forEach(function(c){c.visible=snow});
   $("snowSt").textContent=snow?"开":"关";
   __hedges.forEach(function(h){h.material.color.setHex(snow?0xdde6ee:0x3d5c33)});
-  if(snow){ if(mode==="roam")timeMin=20*60+25; toast("雪夜","就是你照片里那晚：教学楼走廊一排亮灯、院落树池积雪、双头路灯。站到走廊栏板边看看。"); }
+  if(snow&&!quiet){ if(mode==="roam")timeMin=20*60+25; toast("雪夜","就是你照片里那晚：教学楼走廊一排亮灯、院落树池积雪、双头路灯。站到走廊栏板边看看。"); }
   applySky();
-};
+}
+$("btnSnow").onclick=function(){setSnow(!snow)};
 function goMenu(){
   mode="menu"; paused=false; marker.visible=false; dayOver=false;
   $("hud").classList.add("hidden"); $("menu").classList.remove("hidden");
@@ -5333,10 +5443,10 @@ var rainPts;
 function setWeather(w,quiet){
   weather=w;
   rainPts.visible=(w==="rain");
-  if(w==="snow"){ if(!snow)$("btnSnow").onclick(); manualTime=true; timeMin=20*60+25; }
+  if(w==="snow"){ if(!snow)$("btnSnow").onclick(); if(mode!=="gao"){manualTime=true; timeMin=20*60+25;} }
   else if(snow)$("btnSnow").onclick();
-  if(w==="dusk"){manualTime=true; timeMin=sunEvent("set")-14;}
-  if(w==="clear"){manualTime=true; timeMin=10*60+20;}
+  if(w==="dusk"&&mode!=="gao"){manualTime=true; timeMin=sunEvent("set")-14;}
+  if(w==="clear"&&mode!=="gao"){manualTime=true; timeMin=10*60+20;}
   if(w==="rain"&&mode==="roam"&&!manualTime){/* 雨按现实时间下 */}
   document.querySelectorAll("#weatherRow button").forEach(function(b){
     b.classList.toggle("sel",b.dataset.w===w)});
@@ -12485,8 +12595,6 @@ $("btnRoam").onclick=function(){
 function startGao(){
   mode="gao"; resetWorld(); enterGame(); dayOver=false; taskIdx=0; doneCount=0; dayEventCount=0; dayWarned={};
   lateCount=0; leaveUntil=0; manualTime=true;
-  if(snow)$("btnSnow").onclick();
-  weather="clear"; rainPts.visible=false;
   if(campaign&&campaign.finished&&campaign.postStage!=="choose")life=newLife();
   if(!campaign||(campaign.finished&&campaign.postStage!=="choose"))campaign=newCampaign();
   ensureCampaign();
@@ -12497,6 +12605,7 @@ function startGao(){
          social:campaign.social,money:campaign.money};
   speedIdx=1; timePaused=false;
   setupExamDay(); setupLifeDay();
+  var _season=applySeasonWeather();
   $("stats").classList.remove("hidden"); renderStats();
   timeMin=345; pitch=.32;   /* 5:45睁眼: 到6:20早读有159真实秒, 从大门慢慢走到教室都够 */
   var home={boy:{x:92,z:104,p:"男生宿舍",sx:92,sz:101,ry:Math.PI},
@@ -12527,8 +12636,9 @@ function startGao(){
   npcs.forEach(function(n){n.hub=n.home;n.path=[];n.g.visible=true});
   __npcPhase=""; assignNPCPhases(true);
   var _day=campaignDay();
-  $("phase").textContent=_day.label+" · 高三"+myClass+"班 · 学力 "+Math.round(stats.study);
-  toast("5:45 · "+_day.label+(campaign.repeat?" · 复读第"+campaign.repeat+"年":""),
+  $("phase").textContent=_day.label+" · "+_season.name+" · "+_season.wxName+" · 高三"+myClass+"班 · 学力 "+Math.round(stats.study);
+  toast("5:45 · "+_day.label+" · "+_season.name+" · "+_season.wxName+(campaign.repeat?" · 复读第"+campaign.repeat+"年":""),
+    _season.desc+" "+
     (_day.exam?"今天"+(_day.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+_day.exam.name+"，别迟到、别缺考（缺考高考结算扣15分）。":"")+
     "6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
   applySky();
@@ -12910,7 +13020,8 @@ function toggleMassing(on){
       "<b>本轮教室与课间</b> 倒计时牌跟关键日天数走（不再写死128）、挂钟每分钟走字、前黑板显示本节科目、课程表与真实作息同一张表并红框标当前节（选科未知不编物化生）、后黑板班名跟所选班级；上课时走廊只剩岳主任巡楼、课间同学涌出接水，教室课间后排窗边站着聊天。<br>"+
       "<b>本轮校园生活</b> 每个关键日有3个小目标（说话/活动/上课/吃饭/状态等），操场、篮球场、立德楼院落、广场、宿舍楼下可自由活动并花游戏时间；同学、老师、岳主任和角色码同学有熟悉度与阶段，帮忙、请教、约活动影响状态，朋友与生活点给考试临场小加成并写进结局；存档码包含校园生活，旧存档兼容。室外投篮已改到操场正南五块球场的真篮筐。<br>"+
       "<b>本轮科目与错题本</b> 语数英各150、综合300分开算掌握度（选科未知不编物化生）：上课涨对应科目、状态差攒错题，考试按科目出分并指出最拖后腿的一科，错题在「校园生活」面板里花15分钟订正补短板（每科每天最多两轮）；关键日之间新增「专攻短板」过法，日常所有学力提升优先补最弱科，短板与错题写进每日结算和结局，存档码包含科目数据、旧存档自动补默认，复读保留大半掌握度。<br>"+
-      "<b>本轮成就纪念册</b> 22 个成就全部由已有计数派生（纪念章/考试分/订正错题/科目短板/小目标/自由活动/朋友/投篮/没迟到的日子/单日评分/小金库/复读），解锁弹提示、写进「校园生活」纪念册和结局回顾，存档码包含、旧存档静默补解锁、复读保留；「校园生活」新增历次考试成绩曲线（月考到高考逐场标分、缺考提醒）和这一世回顾（关键日/最高评分/没迟到天数）。<br>"+
+      "<b>本轮成就纪念册</b> 24 个成就全部由已有计数派生（纪念章/考试分/订正错题/科目短板/小目标/自由活动/朋友/投篮/没迟到的日子/单日评分/小金库/复读），解锁弹提示、写进「校园生活」纪念册和结局回顾，存档码包含、旧存档静默补解锁、复读保留；「校园生活」新增历次考试成绩曲线（月考到高考逐场标分、缺考提醒）和这一世回顾（关键日/最高评分/没迟到天数）。<br>"+
+      "<b>本轮四季流转</b> 280 天从九月初秋走到六月高考：深秋落叶、期中冷雨、期末下雪（屋顶树冠走廊积雪全开）、初春、海棠季、二模春雨、初夏闷热，每个关键日自动换季节天气和落叶颜色；季节专属随机事件（落叶/热水/雪地写字/春风/风扇/蝉鸣，海棠只在春天开）；户外自由活动受天气影响（雨天更累、雪天心情好、夏日耗体力）；阶段选择和结算显示季节推进；新增成就「四季走完」「雪天上学」，存档码包含、旧存档兼容、复读保留。暂停菜单手动改天气不再把高三作息时间拽走。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
@@ -13222,7 +13333,8 @@ function tick(dt){
     if(!indoor&&!window.__lab && Math.hypot(player.position.x-94,player.position.z+96)<18){window.__lab=1;toast("实验楼","平时没人，安安静静的——只有考试时才会来这儿。门口金圈能进楼。")}
     if(mode==="gao"){
       renderStats();
-      $("phase").textContent=campaignDay().label+" · 学力 "+Math.round(stats.study)+" · ¥"+Math.round(stats.money||0);
+      $("phase").textContent=campaignDay().label+" · "+seasonForDay(campaign.day).name+" · "+
+        seasonForDay(campaign.day).wxName+" · 学力 "+Math.round(stats.study)+" · ¥"+Math.round(stats.money||0);
       if(taskIdx<schedule.length&&!dayOver){
         var s=schedule[taskIdx];
         marker.visible=!indoor; marker.position.set(s.x,0,s.z);
