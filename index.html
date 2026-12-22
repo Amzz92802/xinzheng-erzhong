@@ -80,6 +80,14 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .fixBtn{margin-top:5px;min-height:36px;padding:6px 12px;background:rgba(122,44,32,.72);border:1px solid rgba(232,192,122,.55);color:#ffe2a0;border-radius:3px;font-size:12.5px;cursor:pointer}
 .fixBtn:disabled{opacity:.38;cursor:default}
 @media (max-width:640px){.subjRow{grid-template-columns:46px 1fr 104px;gap:8px}}
+.targetBox{border:1px solid rgba(242,201,76,.4);border-radius:4px;padding:12px 14px;background:rgba(122,44,32,.22);margin-top:4px}
+.targetBox .big{font-family:Georgia,serif;font-size:30px;color:#f2c94c;line-height:1.1}
+.targetBox .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.targetBox p{margin:8px 0 0;font-size:13px;line-height:1.75;color:#d6ddef}
+.targetBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.targetBtns button{flex:1 1 104px;min-height:42px;background:rgba(255,255,255,.07);border:1px solid rgba(232,192,122,.45);color:#f4efe4;border-radius:3px;font-size:13px;cursor:pointer;padding:6px 4px}
+.targetBtns button.sel{background:rgba(242,201,76,.9);color:#3a2408;border-color:#f2c94c;font-weight:700}
+.targetBtns button small{display:block;font-size:11px;opacity:.75;margin-top:2px}
 /* toast / prompt */
 #toast{position:absolute;left:50%;top:20%;transform:translate(-50%,-8px);background:rgba(10,18,34,.9);border:1px solid #e8c07a;border-radius:4px;padding:13px 22px;text-align:center;opacity:0;transition:opacity .25s,transform .25s;max-width:88vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
@@ -226,7 +234,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 成就纪念册与成绩曲线 · 四季流转从初秋到高考 · 日常决定高考分</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 目标分冲刺计划 · 成就纪念册与成绩曲线 · 四季流转从初秋到高考 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -3778,7 +3786,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0}}
+  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -3789,6 +3797,7 @@ function ensureLife(){
   if(life.daysDone==null)life.daysDone=0;
   if(life.fixed==null)life.fixed=0;
   life.seasons=life.seasons||{}; if(life.snowDay==null)life.snowDay=0;
+  if(life.target==null)life.target=0;
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
     if(life.subj[d.n]==null)life.subj[d.n]=d.base;
@@ -3914,7 +3923,9 @@ var ACH_DEFS=[
  {id:"money600",n:"小金库",d:"手里零花钱攒到 ¥600",t:function(){return (stats.money||0)>=600}},
  {id:"repeat1",n:"再战一年",d:"选择复读，带着底子重开高三",t:function(){return !!(campaign&&campaign.repeat>=1)}},
  {id:"seasons4",n:"四季走完",d:"从初秋走到初夏，春夏秋冬都在这个校园里过过",t:function(){return Object.keys(life.seasons||{}).length>=4}},
- {id:"snowday",n:"雪天上学",d:"在下雪的期末那天，把一整天作息走完",t:function(){return !!life.snowDay}}
+ {id:"snowday",n:"雪天上学",d:"在下雪的期末那天，把一整天作息走完",t:function(){return !!life.snowDay}},
+ {id:"target1",n:"贴在桌角",d:"在「校园生活」里给自己定一个目标分",t:function(){return !!(life.target>0)}},
+ {id:"targetreach",n:"够得着了",d:"预测分达到自己定的目标分",t:function(){return life.target>0&&predictedScore()>=life.target}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
 function checkAch(silent){
@@ -3934,6 +3945,59 @@ function checkAch(silent){
     });
   }
   return newly.length;
+}
+/* ---- 目标分与冲刺计划: 定个目标, 预测分按科目掌握度+状态算 (与考试同一套公式, 去掉随机),
+   差多少、剩多少天、该先补哪科都摆出来。目标存 life.target, 随存档码走。 ---- */
+var TARGET_DEFS=[
+ {v:450,n:"先上本科",d:"稳住基本盘"},
+ {v:540,n:"冲一本",d:"短板不能留"},
+ {v:600,n:"重点大学",d:"四科都站稳"},
+ {v:650,n:"冲刺高分",d:"状态也不能崩"}];
+function predictedScore(){
+  ensureLife(); ensureStats();
+  var stateAdj=(stats.sleep-60)*.0012+(stats.mood-60)*.0007-
+    (stats.fatigue-40)*.001-(stats.hunger-40)*.0005+lifeBonus()/750;
+  var total=SUBJ_DEFS.reduce(function(a,d){
+    var ratio=Math.max(.05,Math.min(.97,.24+life.subj[d.n]*.0072+stateAdj));
+    return a+d.max*ratio;
+  },0);
+  return Math.round(total);
+}
+function targetHtml(){
+  ensureLife();
+  var pred=predictedScore(), tgt=life.target||0, weak=weakestSubj();
+  var left=(mode==="gao"&&campaign)?campaignDay().left:null;
+  var gap=tgt?pred-tgt:0;
+  var advice="";
+  if(!tgt)advice="还没定目标。选一个贴在桌角——剩下的日子，上课、订正、睡觉，都有个奔头。";
+  else if(gap>=0)advice="按现在的掌握度和状态，预测分已经够着目标了。接下来守住：别缺考、别把睡眠熬崩，"+
+    weak.n+"（掌握度 "+Math.round(life.subj[weak.n])+"）再补一补，容错就更大。";
+  else{
+    var per=left&&left>0?Math.ceil(-gap/Math.max(1,left/30)):null;
+    advice="还差 <b style='color:#f2c94c'>"+(-gap)+" 分</b>"+
+      (left!=null?"，倒计时还有 "+left+" 天"+(per?"，约每 30 天要涨 "+per+" 分":""):"")+
+      "。最划算的是补短板："+weak.n+"掌握度 "+Math.round(life.subj[weak.n])+
+      "、错题本 "+(life.wrong[weak.n]||0)+" 道——它每涨 1 点掌握度，总分约涨 "+
+      (weak.max===300?"2.2":"1.1")+" 分。"+
+      (stats.sleep<50?"另外睡眠只有 "+Math.round(stats.sleep)+"，困着刷题，错题只会越攒越多。":
+       stats.fatigue>65?"另外疲劳已经 "+Math.round(stats.fatigue)+" 了，先把状态守住再冲。":"");
+  }
+  return "<div class='secTitle'>目标分 · 冲刺计划</div><div class='targetBox'>"+
+    "<div class='row'><span>现在去考，预测约<br><span class='big'>"+pred+"</span> 分</span>"+
+    "<span style='text-align:right'>"+(tgt?"目标 <b style='color:#f2c94c;font-size:20px'>"+tgt+"</b> 分<br>"+
+      (gap>=0?"<span style='color:#7ee2ae'>已够着 · 还多 "+gap+" 分</span>":
+              "<span style='color:#e8a13a'>还差 "+(-gap)+" 分</span>")
+      :"还没定目标")+"</span></div>"+
+    "<p>"+advice+"</p>"+
+    "<div class='targetBtns'>"+TARGET_DEFS.map(function(t){
+      return "<button data-target='"+t.v+"' class='"+(tgt===t.v?"sel":"")+"'>"+t.v+" 分 · "+t.n+
+        "<small>"+t.d+"</small></button>"}).join("")+"</div>"+
+    "<p style='color:#93a0ba;font-size:12px'>预测分按四科掌握度、睡眠/心情/疲劳/饥饿和生活点加成算，和考试同一套公式（考试当天还有临场波动）。</p></div>";
+}
+function setTarget(v){
+  ensureLife(); life.target=v;
+  lifeMsg="目标定好了："+v+" 分。贴在桌角，剩下的日子照着冲。";
+  chime([659,880]); checkAch(true); openLife();
 }
 function examCurveHtml(){
   if(!campaign||!campaign.exams||!campaign.exams.length)return "";
@@ -4169,6 +4233,7 @@ function openLife(){
         "<span class='st'>"+p+" / "+g.target+"</span></div>";
     }).join("");
   }
+  html+=targetHtml();
   var weak=weakestSubj();
   html+="<div class='secTitle'>科目掌握度 · 错题本</div>";
   html+=SUBJ_DEFS.map(function(d){
@@ -4218,6 +4283,9 @@ function openLife(){
   }
   document.querySelectorAll("[data-fix]").forEach(function(b){
     b.onclick=function(){fixWrong(b.getAttribute("data-fix"))};
+  });
+  document.querySelectorAll("[data-target]").forEach(function(b){
+    b.onclick=function(){setTarget(+b.getAttribute("data-target"))};
   });
   $("lifeOverlay").classList.remove("hidden");
   $("lifeOverlay").querySelector(".sheet").scrollTop=0;
@@ -4270,6 +4338,7 @@ function endingSummary(extra){
     " · 人缘 "+Math.round(stats.social)+" · 手里 ¥"+Math.round(stats.money)+
     " · 纪念章 "+medalCount()+"/14 · 迟到 "+campaign.totalLate+" 次"+
     (campaign.repeat?" · 复读 "+campaign.repeat+" 次":"")+"<br>"+
+    (life.target?("目标分 "+life.target+" · 高考 "+campaign.gk+" 分，"+(campaign.gk>=life.target?"够着了":"差 "+(life.target-campaign.gk)+" 分")+"<br>"):"")+
     "科目掌握度："+SUBJ_DEFS.map(function(d){return d.n+" "+Math.round(life.subj[d.n])}).join(" · ")+
     " · 订正错题 "+life.fixed+" 道（还剩 "+wrongTotal()+" 道）<br>"+
     "四季："+["autumn","winter","spring","summer"].filter(function(g){return life.seasons[g]})
