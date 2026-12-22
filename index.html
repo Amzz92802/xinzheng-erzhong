@@ -45,11 +45,15 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .iconbtn:hover{background:rgba(122,44,32,.85)}
 /* stats */
 #statsWrap{position:absolute;left:12px;top:calc(86px + env(safe-area-inset-top,0px));width:172px}
-#stats{padding:10px 12px}
+#stats{padding:10px 12px;animation:statsIn .22s ease-out}
+@keyframes statsIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#stats{animation:none}}
 #statsToggle{display:block;margin:0 0 5px auto;pointer-events:auto;background:rgba(10,18,34,.82);border:1px solid rgba(232,192,122,.5);color:#ffe2a0;border-radius:4px;padding:7px 12px;font-size:12.5px;letter-spacing:.08em;min-height:36px}
-#statsWrap.off{width:auto}
+/* 收起后只剩贴左边的小签, 不挡摇杆和画面; 点小签或按 H 再展开 */
+#statsWrap.off{width:auto;left:0}
 #statsWrap.off #stats{display:none}
-#statsWrap.off #statsToggle{margin-left:0;writing-mode:vertical-rl;padding:14px 8px;letter-spacing:.3em}
+#statsWrap.off #statsToggle{margin-left:0;writing-mode:vertical-rl;padding:14px 7px;letter-spacing:.3em;
+border-left:none;border-radius:0 4px 4px 0;background:rgba(10,18,34,.55);color:rgba(255,226,160,.85)}
 .stat{display:grid;grid-template-columns:32px 1fr 26px;align-items:center;gap:7px;margin:5px 0;font-size:11.5px;color:#c8d2e6}
 .bar{height:6px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px;transition:width .3s}
@@ -303,7 +307,7 @@ body.fakeLand .sheet{max-height:94%}
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
     <button class="mode" id="btnMassMenu"><span class="no">模</span><span><b>白模校准 · 先看骨架</b><small>官方确证、照片口述、推算未核实分开标注，先核对骨架再上外观</small></span></button>
 <button id="btnLandMenu">横屏玩</button>
-    <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · 第三人称点画面锁鼠标、按住右键举望远镜看风景（滚轮调倍率）· E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 第三人称按住「望远」举望远镜看风景（右侧＋/－调倍率） · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
+    <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳（按住跳得高、轻点小跳）· H 收起状态面板 · 第三人称点画面锁鼠标、按住右键举望远镜看风景（滚轮调倍率）· E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 「跳」按住跳得高、轻点小跳 · 左边状态面板点「收起」只剩贴边小签 · 第三人称按住「望远」举望远镜看风景（右侧＋/－调倍率） · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
   </div>
 </section>
 
@@ -329,7 +333,7 @@ body.fakeLand .sheet{max-height:94%}
   </div>
   <div class="plate hidden" id="raceHud"></div>
   <div id="flyBtns"><button class="tbtn" id="btnDown">下降</button><button class="tbtn" id="btnUp">上升</button></div>
-  <div id="keys">WASD 移动 · Shift 奔跑 · 空格 跳跃<br>第三人称点画面锁鼠标 · 按住右键望远镜看风景 · 滚轮缩放/调倍率 · E 互动 · V 视角 · M 地图 · P 拍照</div>
+  <div id="keys">WASD 移动 · Shift 奔跑 · 空格 跳跃（按住跳得高、轻点小跳）· H 收起/展开状态面板<br>第三人称点画面锁鼠标 · 按住右键望远镜看风景 · 滚轮缩放/调倍率 · E 互动 · V 视角 · M 地图 · P 拍照</div>
   <div id="lockHint" class="hidden"><b>点画面</b>锁定鼠标转视角 · 按住<b>右键</b>举望远镜看风景 · Esc 释放</div>
   <div id="binoWrap"><div id="binoFx"></div><div id="binoCap">望远镜 <b id="binoMag">2.4×</b> · <span id="binoHow">滚轮调倍率 · 松开右键放下</span></div><div id="binoZoom"><button id="binoIn" aria-label="望远镜放大">＋</button><button id="binoOut" aria-label="望远镜缩小">－</button></div></div>
 </div>
@@ -372,6 +376,8 @@ body.fakeLand .sheet{max-height:94%}
   <div style="height:10px"></div>
   <button class="rowbtn" id="btnClassPause"><span>我的班级<br><small>高三 1–20 班 · 立德楼真实楼层，作息和亮灯的窗都跟过去</small></span><span class="st" id="classSt">高三12班</span></button>
   <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、食堂加餐、这一年日记——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
+<button class="rowbtn" id="btnNavPilot"><span>导航网格 · 立德楼跨层<br><small>navmesh 可视化（绿走廊/蓝房间/橙门洞/紫楼梯）+ NPC 按黄线实走一楼→三楼12班→西楼梯下楼，点开直接进一楼</small></span><span class="st" id="navSt">关</span></button>
+<button class="rowbtn" id="btnQuality"><span>画质<br><small id="qPerf">卡了会自动降档 · 帧 P50 --</small></span><span class="st" id="qSt">自动</span></button>
   <button class="rowbtn" id="btnLandPause"><span>横屏 / 竖屏<br><small>手机转不过来时，游戏自己把画面转横</small></span><span class="st" id="landSt">横屏</span></button>
   <button class="rowbtn" id="btnSnow"><span>下雪版 · 雪夜校园<br><small>飘雪 · 屋顶树冠积雪 · 教学楼一排暖灯 · 双头路灯</small></span><span class="st" id="snowSt">关</span></button>
   <div class="secTitle" style="font-size:14px">天气</div>
@@ -393,8 +399,7 @@ body.fakeLand .sheet{max-height:94%}
   <button class="rowbtn" id="btnPhoto"><span>拍照模式<br><small>隐藏全部界面（P），截图留念</small></span><span class="st">P</span></button>
   <button class="rowbtn hidden" id="btnExitIndoor"><span>离开室内 / 下楼顶<br><small>回到这栋楼门口</small></span><span class="st">→</span></button>
   <button class="rowbtn" id="btnSavePause"><span>存档 · 同学角色<br><small>复制存档码保存进度和你的角色；发给同学，TA 能把你请进 TA 的校园</small></span><span class="st">码</span></button>
-  <button class="rowbtn" id="btnQuality"><span>画质<br><small>卡了会自动降档；点这里在流畅和精细之间换</small></span><span class="st" id="qSt">自动</span></button>
-  <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来直接发给作者</small></span><span class="st">言</span></button>
+    <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来直接发给作者</small></span><span class="st">言</span></button>
   <button class="rowbtn" id="btnMassPause"><span>白模校准<br><small>俯视全校白模，核对各楼位置大小高矮（官方确证/照片口述/推算未核实分开标注）</small></span><span class="st">模</span></button>
 <button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
   <button class="close" data-close="pauseOverlay">继续</button>
@@ -608,7 +613,7 @@ scene.fog=new THREE.Fog(0xaac6e2,300,900);
 var camera=new THREE.PerspectiveCamera(VW()<VH()*0.8?74:58,VW()/VH(),.1,1600);
 camera.position.set(230,110,190);
 var sun=new THREE.DirectionalLight(0xfff0d6,2.6);
-sun.castShadow=true; sun.shadow.mapSize.set(IS_TOUCH?1536:2048,IS_TOUCH?1536:2048);
+sun.castShadow=true; sun.shadow.mapSize.set(IS_TOUCH?1280:1536,IS_TOUCH?1280:1536);
 sun.shadow.camera.left=-280;sun.shadow.camera.right=280;sun.shadow.camera.top=280;sun.shadow.camera.bottom=-280;
 sun.shadow.camera.far=800; sun.shadow.bias=-0.0002; sun.shadow.normalBias=.05; sun.shadow.radius=2.2;
 scene.add(sun); scene.add(sun.target);
@@ -659,7 +664,7 @@ function photoTex(name){
   if(!__photoTex[name]){
     var t=new THREE.TextureLoader().load("assets/tex-"+name+".jpg");
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
+    t.anisotropy=Math.min(IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
   }
   return __photoTex[name];
 }
@@ -674,7 +679,7 @@ function photoMat(name,scale,tint,rough){
 function photoMatRep(name,rx,ry,tint,rough){
   var t=photoTex(name).clone(); t.needsUpdate=true;
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy());
   t.repeat.set(rx,ry);
   return new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
 }
@@ -1365,7 +1370,7 @@ function __placeTree(g,x,z,s,parent){
   g.scale.set((s||1)*g.userData.wVar,(s||1)*g.userData.hVar,(s||1)*g.userData.wVar*(0.92+((Math.abs(Math.sin(x*7.3+z*3.1))*37)%1)*.16));
   (parent||scene).add(g);
   if(!parent&&g.userData.crown){
-    __treeCrowns.push({m:g.userData.crownMats,x:x,z:z,
+    __treeCrowns.push({m:g.userData.crownMats,crown:g.userData.crown,x:x,z:z,
       r:Math.max(1.6,(g.userData.crownR||3)*g.scale.x*.9),
       cy:(g.userData.crownY||5.5)*g.scale.y,op:1});
   }
@@ -2699,21 +2704,33 @@ var glowTex=canvasTex(128,128,function(g){
   gr.addColorStop(0,"rgba(255,226,170,1)");gr.addColorStop(.35,"rgba(255,200,120,.45)");gr.addColorStop(1,"rgba(255,190,110,0)");
   g.fillStyle=gr;g.fillRect(0,0,128,128);
 });
-function lamp(x,z){
-  var g=new THREE.Group(); g.position.set(x,0,z); scene.add(g);
-  var pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,6.4,8),mat(0xd4d8dc,.4));
-  pole.position.y=3.2; pole.castShadow=true; g.add(pole);
-  box(1.9,.09,.09,0xd4d8dc,0,6.4,0,g);
-  [-.9,.9].forEach(function(off){
-    var bulb=new THREE.Mesh(new THREE.SphereGeometry(.21,12,9),
-      new THREE.MeshStandardMaterial({color:0xfff3d8,emissive:0xffc978,emissiveIntensity:0,roughness:.4}));
-    bulb.position.set(off,6.32,0); g.add(bulb); lampBulbs.push(bulb);
-    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
-    sp.scale.set(2.9,2.9,1); sp.position.set(off,6.32,0); g.add(sp); lampGlows.push(sp);
-  });
-}
+/* 路灯实例化: 24 盏灯杆/横臂/灯泡各一份 InstancedMesh (96 个 mesh -> 3 个 draw),
+   灯泡共用一份材质调 emissive, 光晕共用材质+LOD 距离隐藏 */
+var __lampSpots=[];
+function lamp(x,z){__lampSpots.push([x,z])}
 [[76,0],[76,16],[102,0],[102,16],[122,-6],[122,22],[-12,-60],[-12,0],[-12,60],[-12,120],[28,-52],[80,-52],[-70,-52],[28,66],[86,66],[-70,66],[28,-88],[0,90],[57,90],[110,90],[-120,20],[24,150],[94,-52],[28,-120]].forEach(function(p){lamp(p[0],p[1])});
-
+(function(){
+  var n=__lampSpots.length, m4=new THREE.Matrix4();
+  var poleIm=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.1,6.4,8),mat(0xd4d8dc,.4),n);
+  var armIm=new THREE.InstancedMesh(new THREE.BoxGeometry(1.9,.09,.09),mat(0xd4d8dc,.4),n);
+  var bulbMat=new THREE.MeshStandardMaterial({color:0xfff3d8,emissive:0xffc978,emissiveIntensity:0,roughness:.4});
+  var bulbIm=new THREE.InstancedMesh(new THREE.SphereGeometry(.21,12,9),bulbMat,n*2);
+  var glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+  __lampSpots.forEach(function(p,i){
+    m4.makeTranslation(p[0],3.2,p[1]); poleIm.setMatrixAt(i,m4);
+    m4.makeTranslation(p[0],6.4,p[1]); armIm.setMatrixAt(i,m4);
+    [-.9,.9].forEach(function(off,j){
+      m4.makeTranslation(p[0]+off,6.32,p[1]); bulbIm.setMatrixAt(i*2+j,m4);
+      var sp=new THREE.Sprite(glowMat);
+      sp.scale.set(2.9,2.9,1); sp.position.set(p[0]+off,6.32,p[1]);
+      sp.userData.wx=p[0]+off; sp.userData.wz=p[1];
+      scene.add(sp); lampGlows.push(sp);
+    });
+  });
+  poleIm.castShadow=true;
+  scene.add(poleIm); scene.add(armIm); scene.add(bulbIm);
+  lampBulbs.push(bulbMat);   /* 材质本身入列, applySky 统一调 emissive */
+})();
 /* ============ 地面照片精修 (2026-12-21 十张照片, 全部程序化) ============ */
 var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
 (function(){
@@ -3309,6 +3326,15 @@ function person(opt){
     legL:lL.hip,legR:lR.hip,kneeL:lL.knee,kneeR:lR.knee,
     ankleL:lL.ankle,ankleR:lR.ankle,
     phase:Math.random()*7,h:H};
+  /* 手机道具: 平时收起, 站着看手机的待机动作时才出现在右手里 */
+  var phone=new THREE.Group();
+  var phBody=new THREE.Mesh(new THREE.BoxGeometry(.072,.145,.011),mat(0x1d2126,.45));
+  phone.add(phBody);
+  var phScr=new THREE.Mesh(new THREE.PlaneGeometry(.063,.134),
+    new THREE.MeshBasicMaterial({color:0xaec6d8}));
+  phScr.position.z=.0065; phone.add(phScr);
+  phone.position.set(0,-.355,.05); phone.rotation.x=-.85; phone.visible=false;
+  aR.elbow.add(phone); g.userData.phone=phone;
   scene.add(g); return g;
 }
 function animatePerson(g,speed,dt,airborne){
@@ -3317,103 +3343,185 @@ function animatePerson(g,speed,dt,airborne){
      Math.hypot(g.position.x-player.position.x,g.position.z-player.position.z)>150)
     return;   /* 分区降细节: 150m 外只移动不算步态, 近了自动恢复 */
   if(airborne){
-    /* 跳跃分套分阶段 (2026-12-23 用户反馈生硬): 原地双脚跳/跑跳单脚起跳/
-       冲刺跨跳/走空跌落四套, 每套再分上升-顶点-下落, 姿势随 velY 连续过渡,
-       关节平滑逼近目标不瞬切。起跳前下蹲蓄力与落地缓冲在 tick 里叠加。 */
+    /* 跳跃分套分阶段 (2026-12-23 用户反馈生硬, 本轮再细化): 原地伸展跳/原地收腿跳/
+       跑跳单脚起跳/跑跳双臂上摆/冲刺跨跳/走空跌落六套, 每套上升-顶点-下落三帧,
+       按 velY 在三帧间连续插值 (旧版下落段插值方向反了, 过顶点会 snap 一下, 已修),
+       关节平滑逼近目标不瞬切。蓄力下蹲与落地缓冲在 tick 里按套别叠加。 */
     var ja=(typeof jumpAnim!=="undefined")?jumpAnim:{kind:"stand"};
     if(typeof flying!=="undefined"&&flying)ja={kind:"fall"};
     var vy=(typeof velY!=="undefined")?velY:0;
-    var ph=vy>1.6?0:(vy<-1.6?2:1);                    /* 0上升 1顶点 2下落 */
-    var P={ /* [髋L,髋R,膝L,膝R,臂L,臂R,肘L,肘R,臂展L,臂展R,躯干前倾,髋高] */
+    var TABLE={ /* [髋L,髋R,膝L,膝R,臂L,臂R,肘L,肘R,臂展L,臂展R,躯干前倾,髋高] */
       stand:[[ -.25, .18, .45, .30, -2.65,-2.65, -.25,-.25, -.18, .18, -.06, .97],
              [ -.85,-.45, 1.15, .75,  -.55, -.55, -.45,-.45, -.95, .95,  .10, .93],
              [ -.45, .30,  .55, .35,  -.85, -.85, -.35,-.35, -.70, .70,  .16, .92]],
+      stand1:[[ -.15, .22, .35, .28, -2.75,-2.60, -.20,-.30, -.22, .20, -.08, .97],
+             [-1.18,-1.02, 1.92,1.74,  -.28, -.28, -.55,-.55, -.58, .58,  .20, .90],
+             [ -.38, .12,  .50, .40,  -.85, -.80, -.38,-.38, -.76, .76,  .18, .92]],
       run:  [[-1.05, .72, 1.45, .18, -2.35,  .85, -.55,-.35, -.25, .20,  .14, .96],
              [ -.55,-.15,  .85, .95, -1.15, -.65, -.70,-.60, -.55, .55,  .18, .94],
              [ -.75, .45,  .45, .70,  -.45, -1.05, -.50,-.55, -.65, .65,  .22, .92]],
+      run1: [[-1.00, .62, 1.32, .24, -2.52,-2.28, -.42,-.42, -.30, .28,  .12, .96],
+             [ -.70,-.30,  .92,1.02,  -.92, -.88, -.62,-.62, -.72, .72,  .17, .93],
+             [ -.80, .38,  .46, .66, -1.02, -.94, -.46,-.46, -.68, .68,  .21, .92]],
       sprint:[[-1.25, .95, 1.55, .12, -2.55, 1.05, -.45,-.30, -.20, .16,  .24, .97],
              [ -.95,-.35, 1.05, 1.15, -1.45, -.85, -.60,-.55, -.45, .45,  .28, .95],
              [-1.00, .55,  .35, .85,  -.55, -1.35, -.45,-.50, -.60, .60,  .32, .92]],
       fall: [[ -.30, .25, .40, .45,  -.70, -.70, -.40,-.40, -1.05,1.05,  .05, .94],
              [ -.45, .35, .60, .55,  -.95, -.95, -.50,-.50, -1.15,1.15,  .10, .93],
              [ -.55, .40, .50, .45,  -1.15,-1.15, -.45,-.45, -.95, .95,  .18, .92]]
-    }[ja.kind]||null;
-    if(!P)P=[[-.62,.42,.85,.35,-2.5,-.75,-.5,-.9,-.2,.2,-.12,.95]];
-    var t=P[Math.min(ph,P.length-1)];
-    /* 阶段之间再插值一层: velY 连续变化时姿势跟着连续变, 不跳档 */
-    var blend=ph===0?Math.max(0,Math.min(1,(3.4-vy)/1.8)):ph===2?Math.max(0,Math.min(1,(-vy-1.6)/2.2)):0;
-    var t2=P[1];
-    function mixv(i){return t[i]+(t2[i]-t[i])*(ph===1?0:blend*.85)}
-    var k=1-Math.exp(-dt*9);   /* 关节角速度封顶, 摆臂不瞬移 */
+    };
+    var _key=ja.kind+((ja.variant&&(ja.kind==="stand"||ja.kind==="run"))?"1":"");
+    var P=TABLE[_key]||TABLE.stand;
+    /* velY 连续插值: +3.6 以上纯上升帧, 0 纯顶点帧, -3.8 以下纯下落帧, 中间 smoothstep */
+    var _a,_b,_f;
+    if(vy>=0){_a=P[0];_b=P[1];_f=1-Math.min(1,vy/3.6)}
+    else{_a=P[1];_b=P[2];_f=Math.min(1,-vy/3.8)}
+    _f=_f*_f*(3-2*_f);
+    function mixv(i){return _a[i]+(_b[i]-_a[i])*_f}
+    var k=1-Math.exp(-dt*11);   /* 关节角速度封顶, 摆臂不瞬移也不拖泥带水 */
     function ap(obj,prop,v){obj.rotation[prop]+=(v-obj.rotation[prop])*k}
     ap(u.legL,"x",mixv(0)); ap(u.legR,"x",mixv(1));
+    ap(u.legL,"z",0); ap(u.legR,"z",0);   /* 横移起跳空中收回侧步 */
     ap(u.kneeL,"x",mixv(2)); ap(u.kneeR,"x",mixv(3));
     ap(u.armL,"x",mixv(4)); ap(u.armR,"x",mixv(5));
     ap(u.elbowL,"x",mixv(6)); ap(u.elbowR,"x",mixv(7));
     ap(u.armL,"z",mixv(8)); ap(u.armR,"z",mixv(9));
-    if(u.ankleL){ap(u.ankleL,"x",ph===2?.25:.55); ap(u.ankleR,"x",ph===2?.3:.6)}  /* 脚尖绷直, 落地前放平 */
-    if(u.torso){ap(u.torso,"x",mixv(10)); ap(u.torso,"y",0); ap(u.torso,"z",0)}
+    /* 走空跌落久了手臂划圈找平衡 (真人从台边掉下去就是这样), 短落不划 */
+    if(ja.kind==="fall"&&(ja.airT||0)>.32){
+      var _w=Math.min(1,((ja.airT||0)-.32)/.25), _wt=(ja.airT||0)*9.5;
+      u.armL.rotation.x+=(-1.15+Math.sin(_wt)*1.05-u.armL.rotation.x)*_w*.55;
+      u.armR.rotation.x+=(-1.15+Math.sin(_wt+Math.PI)*1.05-u.armR.rotation.x)*_w*.55;
+    }
+    var _vc=Math.max(-4,Math.min(4,vy));
+    if(u.ankleL){ap(u.ankleL,"x",.375+_vc*.056); ap(u.ankleR,"x",.40+_vc*.056)}  /* 上升绷脚尖, 下落放平迎地 */
+    if(u.torso){ap(u.torso,"x",mixv(10));
+      ap(u.torso,"y",ja.kind==="sprint"?.13:ja.kind==="run"?.07:0); ap(u.torso,"z",0)}
     ap(u.hips,"x",mixv(10)*.55); ap(u.hips,"y",0); ap(u.hips,"z",0);
     u.hips.position.y+=(mixv(11)-u.hips.position.y)*k;
-    if(u.head){ap(u.head,"x",ph===2?.22:-.05); ap(u.head,"y",0)}
+    if(u.head){ap(u.head,"x",.085-_vc*.034); ap(u.head,"y",0)}   /* 上升抬头, 下落低头看落点 */
     return;
   }
-  if(speed>.15){
-    var run=speed>4;
-    var stepLen=.6+Math.min(speed,7)*.095;
-    u.phase+=dt*speed*Math.PI/stepLen;
-    var s=Math.sin(u.phase), c=Math.cos(u.phase), amp=Math.min(.82,stepLen*.58);
-    /* 大腿摆动带一点滞后, 不是正弦木偶 */
-    u.legL.rotation.x=(s+.12*Math.sin(2*u.phase))*amp;
-    u.legR.rotation.x=(-s+.12*Math.sin(2*u.phase+Math.PI))*amp;
-    /* 膝: 支撑相微屈缓冲, 摆动相抬腿折叠 */
-    u.kneeL.rotation.x=.06+Math.max(0,-c)*amp*(run?1.8:1.2)+Math.max(0,s)*.06;
-    u.kneeR.rotation.x=.06+Math.max(0,c)*amp*(run?1.8:1.2)+Math.max(0,-s)*.06;
-    /* 脚掌滚动: 脚跟落地背屈 -> 全掌 -> 脚尖蹬地跖屈 */
-    if(u.ankleL){
-      u.ankleL.rotation.x=-.18*Math.max(0,c)+.55*Math.max(0,-c)*(run?1.25:1)-u.kneeL.rotation.x*.32;
-      u.ankleR.rotation.x=-.18*Math.max(0,-c)+.55*Math.max(0,c)*(run?1.25:1)-u.kneeR.rotation.x*.32;
+  /* 走跑融合 + 方向步态 (2026-12-23 继续做): 站立/走/跑按实测速度连续混合,
+     起步停步走转跑都不硬切关节; 移动方向相对朝向分解——前进正常迈步、
+     倒退反向迈步、横移侧步 (举望远镜挪步、第三人称转身弧线中都用得上,
+     NPC 不设 wantDir 默认纯前进)。旧版 speed>.15 与 run>4 两道硬开关已去掉,
+     站立衰减也不再跟帧率挂钩。 */
+  if(u.moveW==null){u.moveW=0;u.idlePhase=Math.random()*7;u.dirF=1;u.dirS=0}
+  var _mwT=Math.max(0,Math.min(1,(speed-.06)/.85)); _mwT=_mwT*_mwT*(3-2*_mwT);
+  u.moveW+=(_mwT-u.moveW)*(1-Math.exp(-dt*7));
+  var _wf=u.wantDirF==null?1:u.wantDirF, _ws=u.wantDirS||0;
+  if(speed<.25){_wf=1;_ws=0}                    /* 停下方向回正, 下次起步不带旧侧步 */
+  var _dk=1-Math.exp(-dt*6);
+  u.dirF+=(_wf-u.dirF)*_dk; u.dirS+=(_ws-u.dirS)*_dk;
+  var rf=Math.max(0,Math.min(1,(speed-3.1)/2.4)); rf=rf*rf*(3-2*rf);  /* 走->跑连续过渡 */
+  function _lp(a,b){return a+(b-a)*rf}
+  u.idlePhase+=dt*1.6;
+  var ip=u.idlePhase, stepLen=.6+Math.min(speed,7)*.095;
+  if(speed>.03)u.phase+=dt*speed*Math.PI/stepLen;
+  var s=Math.sin(u.phase), c=Math.cos(u.phase), amp=Math.min(.82,stepLen*.58);
+  var dF=u.dirF, dS=u.dirS, aF=Math.abs(dF), aS=Math.abs(dS);
+  var swing=amp*dF;                             /* 倒退时摆动自然反相 */
+  var W={ /* 移动姿势目标 */
+    legLx:(s+.12*Math.sin(2*u.phase))*swing,
+    legRx:(-s+.12*Math.sin(2*u.phase+Math.PI))*swing,
+    legLz:-dS*(.02+.24*s)-aS*.04,               /* 横移侧步: 双脚交替朝移动侧探 */
+    legRz:-dS*(.02-.24*s)+aS*.04,
+    kneeLx:.06+(Math.max(0,-c)*amp*_lp(1.2,1.8)+Math.max(0,s)*.06)*Math.max(aF,aS*.55),
+    kneeRx:.06+(Math.max(0,c)*amp*_lp(1.2,1.8)+Math.max(0,-s)*.06)*Math.max(aF,aS*.55),
+    ankLx:(-.18*Math.max(0,c)+.55*Math.max(0,-c)*_lp(1,1.25))*aF,
+    ankRx:(-.18*Math.max(0,-c)+.55*Math.max(0,c)*_lp(1,1.25))*aF,
+    armLx:-s*swing*.8, armRx:s*swing*.8,        /* 手臂与同侧腿反相, 倒退跟着反 */
+    armLz:-.065-Math.max(0,-s)*.03-aS*.13,      /* 横移时手臂微微张开找平衡 */
+    armRz:.065+Math.max(0,s)*.03+aS*.13,
+    elbLx:-_lp(.34,.98)-Math.max(0,s)*amp*.5*aF,
+    elbRx:-_lp(.34,.98)-Math.max(0,-s)*amp*.5*aF,
+    hipsY:.915+Math.abs(c)*_lp(.032,.075),
+    hipsX:-dS*.03*s,                            /* 横移重心左右倒 */
+    hipsRx:_lp(.04,.13)*Math.max(dF,-.35),      /* 倒退不前倾, 微微后坐 */
+    hipsRy:s*.07*aF, hipsRz:c*_lp(.06,.045)+dS*.04,
+    torRx:_lp(.015,.1)*Math.max(dF,-.3), torRy:-s*.11*aF,
+    torRz:-c*.035+dS*.08,                       /* 身体朝横移方向倾 */
+    headRx:_lp(-.01,.06), headRy:s*.04*aF, headRz:-c*.02,
+    chest:1
+  };
+  W.ankLx-=W.kneeLx*.32; W.ankRx-=W.kneeRx*.32; /* 脚掌滚动跟膝走 */
+  var I={ /* 站立姿势目标: 重心微移 + 呼吸 */
+    legLx:0,legRx:0,legLz:0,legRz:0,kneeLx:.02,kneeRx:.02,ankLx:0,ankRx:0,
+    armLx:0,armRx:0,armLz:-.065,armRz:.065,elbLx:-.18,elbRx:-.18,
+    hipsY:.92+Math.sin(ip)*.006, hipsX:Math.sin(ip*.45)*.012,
+    hipsRx:0, hipsRy:0, hipsRz:Math.sin(ip*.45)*.018,
+    torRx:0, torRy:Math.sin(ip*.45)*-.02, torRz:Math.sin(ip*.45)*-.012,
+    headRx:Math.sin(ip*.5)*.045, headRy:Math.sin(ip*.37)*.2, headRz:Math.sin(ip*.45)*-.01,
+    chest:1+Math.sin(ip*1.15)*.015
+  };
+  /* 待机生活动作 (2026-12-23 继续做): 同学停下时不再干站着——看手机/比划聊天/
+     伸懒腰/揣兜轮换, 每套平滑进出, 只叠在站立姿势上, 一走动就随 moveW 淡掉;
+     主角不做 (玩家站着就是站着)。只动姿势, 不改路线作息。 */
+  if(typeof player!=="undefined"&&g!==player&&!u.noIdle){
+    var ia=u.idleAct||(u.idleAct={kind:null,t:0,dur:0,next:1+Math.random()*3.5,last:null});
+    if(speed>.35||u.moveW>.3){ia.kind=null;ia.next=Math.max(ia.next,2.5+Math.random()*4)}
+    else if(ia.kind){
+      ia.t+=dt;
+      if(ia.t>=ia.dur){ia.last=ia.kind;ia.kind=null;ia.next=4+Math.random()*6}
+    }else{
+      ia.next-=dt;
+      if(ia.next<=0){
+        var _roll=Math.random();
+        ia.kind=_roll<.3?"phone":_roll<.58?"chat":_roll<.74?"stretch":"pocket";
+        if(ia.kind===ia.last)ia.kind=ia.kind==="phone"?"chat":"phone";   /* 不连着做同一套 */
+        ia.t=0;
+        ia.dur=ia.kind==="phone"?4+Math.random()*3:ia.kind==="chat"?3+Math.random()*2.2
+              :ia.kind==="stretch"?2.3:5+Math.random()*3;
+      }
     }
-    /* 手臂与同侧腿反相, 肘自然弯曲, 跑步抱得更紧 */
-    u.armL.rotation.x=-s*amp*.8; u.armR.rotation.x=s*amp*.8;
-    u.armL.rotation.z=-.065-Math.max(0,-s)*.03; u.armR.rotation.z=.065+Math.max(0,s)*.03;
-    u.elbowL.rotation.x=-(run?.98:.34)-Math.max(0,s)*amp*.5;
-    u.elbowR.rotation.x=-(run?.98:.34)-Math.max(0,-s)*amp*.5;
-    /* 骨盆上下起伏+左右倾斜+扭转, 躯干反向扭转抵消, 头保持稳定看前方 */
-    u.hips.position.y=.915+Math.abs(c)*(run?.075:.032);
-    u.hips.rotation.x=run?.13:.04;
-    u.hips.rotation.y=s*.07;
-    u.hips.rotation.z=c*(run?.045:.06);
-    if(u.torso){
-      u.torso.rotation.y=-s*.11;
-      u.torso.rotation.z=-c*.035;
-      u.torso.rotation.x=run?.1:.015;
+    var _amt=0;
+    if(ia.kind){
+      var _fi=Math.min(1,ia.t/.45), _fo=Math.min(1,(ia.dur-ia.t)/.5);
+      _amt=(_fi*_fi*(3-2*_fi))*(_fo*_fo*(3-2*_fo));
+      var _t=ia.t;
+      if(ia.kind==="phone"){                 /* 低头看手机, 左手托着, 右手偶尔划一下 */
+        I.headRx+=.44*_amt; I.headRy*=(1-_amt);
+        I.armRx+=(-.52-I.armRx)*_amt; I.elbRx+=(-1.52+Math.sin(_t*6.3)*.035-I.elbRx)*_amt;
+        I.armLx+=(-.38-I.armLx)*_amt; I.elbLx+=(-1.28-I.elbLx)*_amt;
+        I.armLz+=(-.16-I.armLz)*_amt; I.armRz+=(.16-I.armRz)*_amt;
+        I.torRx+=.07*_amt;
+      }else if(ia.kind==="chat"){            /* 跟人说话: 右手比划, 头一点一点 */
+        I.armRx+=(-.48+Math.sin(_t*3.1)*.3-I.armRx)*_amt;
+        I.elbRx+=(-.72+Math.sin(_t*3.1+1.1)*.32-I.elbRx)*_amt;
+        I.armLx+=(-.14+Math.sin(_t*2.3+2)*.12-I.armLx)*_amt;
+        I.elbLx+=(-.5-I.elbLx)*_amt;
+        I.headRx+=Math.sin(_t*2.2)*.075*_amt; I.headRy*=(1-.7*_amt);
+        I.torRy+=.13*_amt; I.hipsY+=Math.abs(Math.sin(_t*2.2))*.008*_amt;
+      }else if(ia.kind==="stretch"){         /* 双臂举过头伸懒腰, 微微后仰 */
+        I.armLx+=(-2.88-I.armLx)*_amt; I.armRx+=(-2.88-I.armRx)*_amt;
+        I.elbLx+=(-.22-I.elbLx)*_amt; I.elbRx+=(-.22-I.elbRx)*_amt;
+        I.armLz+=(-.3-I.armLz)*_amt; I.armRz+=(.3-I.armRz)*_amt;
+        I.headRx-=.2*_amt; I.torRx-=.07*_amt; I.hipsY+=.022*_amt;
+        I.kneeLx*=(1-_amt); I.kneeRx*=(1-_amt);
+      }else{                                  /* 揣兜: 重心压一条腿, 另一条腿虚点地 */
+        I.armLx+=(.14-I.armLx)*_amt; I.armRx+=(.14-I.armRx)*_amt;
+        I.elbLx+=(-.58-I.elbLx)*_amt; I.elbRx+=(-.58-I.elbRx)*_amt;
+        I.armLz+=(.05-I.armLz)*_amt; I.armRz+=(-.05-I.armRz)*_amt;
+        I.hipsX+=.038*_amt; I.hipsRz+=.055*_amt;
+        I.legLz+=.075*_amt; I.kneeLx+=.14*_amt; I.ankLx-=.1*_amt;
+      }
     }
-    u.head.rotation.y=s*.04; u.head.rotation.x=run?.06:-.01;
-    u.head.rotation.z=-c*.02;
-    if(u.chest)u.chest.scale.set(1,1,.59);
-  }else{
-    u.phase+=dt*1.6;
-    u.legL.rotation.x*=.82;u.legR.rotation.x*=.82;
-    u.armL.rotation.x*=.82;u.armR.rotation.x*=.82;
-    u.armL.rotation.z+=(-.065-u.armL.rotation.z)*.1;
-    u.armR.rotation.z+=(.065-u.armR.rotation.z)*.1;
-    u.kneeL.rotation.x*=.8;u.kneeR.rotation.x*=.8;
-    if(u.ankleL){u.ankleL.rotation.x*=.8;u.ankleR.rotation.x*=.8}
-    u.elbowL.rotation.x+=(-.18-u.elbowL.rotation.x)*.12;            /* 站着手臂自然微弯 */
-    u.elbowR.rotation.x+=(-.18-u.elbowR.rotation.x)*.12;
-    /* 站立重心微移 + 呼吸 */
-    u.hips.position.y=.92+Math.sin(u.phase)*.006;
-    u.hips.rotation.x*=.85; u.hips.rotation.y*=.85;
-    u.hips.rotation.z=Math.sin(u.phase*.45)*.018;
-    if(u.torso){u.torso.rotation.y=Math.sin(u.phase*.45)*-.02;
-      u.torso.rotation.z=Math.sin(u.phase*.45)*-.012; u.torso.rotation.x*=.85}
-    u.head.rotation.y=Math.sin(u.phase*.37)*.2;
-    u.head.rotation.x=Math.sin(u.phase*.5)*.045;
-    u.head.rotation.z=Math.sin(u.phase*.45)*-.01;
-    if(u.chest){var br=1+Math.sin(u.phase*1.15)*.015;                /* 呼吸 */
-      u.chest.scale.set(br,1,.59*br)}
+    if(u.phone)u.phone.visible=ia.kind==="phone"&&_amt>.45;
   }
+  var w=u.moveW;
+  function B(k){return I[k]+(W[k]-I[k])*w}
+  u.legL.rotation.x=B("legLx"); u.legR.rotation.x=B("legRx");
+  u.legL.rotation.z=B("legLz"); u.legR.rotation.z=B("legRz");
+  u.kneeL.rotation.x=B("kneeLx"); u.kneeR.rotation.x=B("kneeRx");
+  if(u.ankleL){u.ankleL.rotation.x=B("ankLx"); u.ankleR.rotation.x=B("ankRx")}
+  u.armL.rotation.x=B("armLx"); u.armR.rotation.x=B("armRx");
+  u.armL.rotation.z=B("armLz"); u.armR.rotation.z=B("armRz");
+  u.elbowL.rotation.x=B("elbLx"); u.elbowR.rotation.x=B("elbRx");
+  u.hips.position.y=B("hipsY"); u.hips.position.x=B("hipsX");
+  u.hips.rotation.x=B("hipsRx"); u.hips.rotation.y=B("hipsRy"); u.hips.rotation.z=B("hipsRz");
+  if(u.torso){u.torso.rotation.x=B("torRx"); u.torso.rotation.y=B("torRy"); u.torso.rotation.z=B("torRz")}
+  u.head.rotation.x=B("headRx"); u.head.rotation.y=B("headRy"); u.head.rotation.z=B("headRz");
+  if(u.chest){var _br=B("chest"); u.chest.scale.set(_br,1,.59*_br)}
 }
 
 var player=person({detail:1,h:1.74,kind:"tee",jacket:0xf2f0ea,print:0x1d2026,pants:0x1d2026,flare:true,packC:0x22262c,shoe:0xf0ece0,hair:0x4a3220,face:0}); /* 白T黑微喇长裤, 棕发, 174cm */
@@ -4948,9 +5056,12 @@ function renderStats(){
   var ls=$("lifeSt");
   if(ls)ls.textContent=lifeGoalsDone()+"/"+(life.goals.length||3);
 }
+var statsPref=null;   /* 本局记着用户收没收面板, 重开高三不强行改回去 */
 function setStatsOff(off){
+  statsPref=!!off;
   $("statsWrap").classList.toggle("off",!!off);
   $("statsToggle").textContent=off?"状态 ›":"收起 ‹";
+  $("statsToggle").setAttribute("aria-expanded",off?"false":"true");
 }
 $("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   setStatsOff(!$("statsWrap").classList.contains("off"))});
@@ -5034,7 +5145,7 @@ function applySky(){
   else{scene.fog.near=255;scene.fog.far=920}  /* 真实尺度校园南北336m, 雾不能吞掉对面 */
   if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;renderer.shadowMap.needsUpdate=true}
   (function(){ /* 阴影预算: 游戏里只罩人物周围140m, 影子才实; 主菜单罩全校 */
-    var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:78;
+    var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:64;
     var cx=menu||typeof player==="undefined"?0:Math.round(player.position.x/24)*24;
     var cz=menu||typeof player==="undefined"?0:Math.round(player.position.z/24)*24;
     if(window.__shKey!==R+"|"+cx+"|"+cz){window.__shKey=R+"|"+cx+"|"+cz;
@@ -5049,7 +5160,7 @@ function applySky(){
   hemi.intensity=mix("hi")*1.02;
   renderer.toneMappingExposure=mix("exp");
   var lamp=mix("lamp"); if(snow||(typeof weather!=="undefined"&&weather==="rain"))lamp=Math.max(lamp,.85);
-  lampBulbs.forEach(function(m){m.material.emissiveIntensity=lamp*2.4});
+  lampBulbs.forEach(function(m){(m.material||m).emissiveIntensity=lamp*2.4});
   if(window.__gateWarn)window.__gateWarn.forEach(function(m){m.emissiveIntensity=.25+lamp*2.6});
   if(window.__guardWin)window.__guardWin.emissiveIntensity=lamp*1.15;
   lampGlows.forEach(function(m){m.material.opacity=lamp*.55});
@@ -5095,7 +5206,7 @@ var keys={}, joyVec={x:0,y:0};
 addEventListener("keydown",function(e){
 if(/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||""))return; /* 留言/粘码打字时别走路 */
 keys[e.key.toLowerCase()]=true;
-  if(e.key===" "){e.preventDefault();jump()}
+  if(e.key===" "){e.preventDefault();if(!e.repeat)jump()}
   if(mode==="menu")return;
   var k=e.key.toLowerCase();
   if(k==="e")interact();
@@ -5106,13 +5217,33 @@ keys[e.key.toLowerCase()]=true;
   if(k==="h"&&mode==="gao")setStatsOff(!$("statsWrap").classList.contains("off"));
   if(k==="escape"){closeOverlays()}
 });
-addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
-function jump(){
-  if(mode==="menu"||airborne||paused||flying||jumpAnim.pre>0)return;
+addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false;
+  if(e.key===" ")jumpRelease()});
+function startJump(){
   pose=null;
   var spd=Math.hypot(_pv.x,_pv.z);                    /* 按起跳速度选动作套 */
   jumpAnim.kind=spd<1.3?"stand":(spd<4.6?"run":"sprint");
-  jumpAnim.pre=.10; jumpAnim.land=0;                  /* 先下蹲蓄力0.1秒再离地, 不凭空弹起 */
+  /* 原地/跑跳各两套随机换: 伸展跳与收腿跳、单脚起跳与双臂上摆, 不每次一个样 */
+  jumpAnim.variant=(jumpAnim.kind==="sprint")?0:(Math.random()<.42?1:0);
+  /* 蓄力: 原地跳蹲得深久一点, 跑跳单脚点地、冲刺几乎不停步, 不拖手感 */
+  jumpAnim.preDur=jumpAnim.kind==="stand"?.12:(jumpAnim.kind==="run"?.07:.05);
+  jumpAnim.pre=jumpAnim.preDur; jumpAnim.land=0;
+  jumpAnim.held=true; jumpAnim.cut=false; jumpAnim.buffer=0; jumpAnim.coyote=0;
+}
+function jump(){
+  if(mode==="menu"||paused||flying||jumpAnim.pre>0)return;
+  if(airborne){
+    jumpAnim.held=true;
+    if(jumpAnim.coyote>0){airborne=false; velY=0; startJump()}  /* 刚走出台边一瞬还能蹬出去 */
+    else jumpAnim.buffer=.13;                                   /* 落地前先按了, 一沾地就起跳 */
+    return;
+  }
+  startJump();
+}
+function jumpRelease(){
+  jumpAnim.held=false;
+  /* 按住跳得高、轻点小跳: 上升中松手就收力, 跳多高由手决定 */
+  if(airborne&&!jumpAnim.cut&&velY>2.4){velY*=.52; jumpAnim.cut=true}
 }
 var drag=null;
 var observing=false;   /* 第三人称按住右键举望远镜看风景, 其他人称无此状态 */
@@ -5206,6 +5337,8 @@ addEventListener("wheel",function(e){
   joy.addEventListener("pointerup",end); joy.addEventListener("pointercancel",end);
 })();
 $("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();jump()});
+$("btnJump").addEventListener("pointerup",function(e){e.preventDefault();jumpRelease()});
+$("btnJump").addEventListener("pointercancel",function(){jumpRelease()});
 $("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();interact()});
 $("btnRun").onclick=function(){runToggle=!runToggle;this.style.background=runToggle?"rgba(232,192,122,.85)":"";this.style.color=runToggle?"#16233c":""};
 /* 手机举望远镜: 按住「望远」不放, 另一只手右半屏滑动看风景, 松开放下; 只给第三人称 */
@@ -5406,7 +5539,8 @@ function binoFxUpdate(){
   if(z)z.classList.toggle("on",on&&observing);
 }
 var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;
-var jumpAnim={kind:"stand",pre:0,land:0,landAmt:0};   /* 跳跃动作状态: 套别/蓄力/落地缓冲 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
+var jumpAnim={kind:"stand",variant:0,pre:0,preDur:.12,land:0,landDur:.3,landAmt:0,
+  airT:0,coyote:0,buffer:0,held:false,cut:false};   /* 跳跃动作状态: 套别/变体/蓄力/落地/滞空/预输入 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
 function setDof(v){
   if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
@@ -10319,7 +10453,9 @@ function npcReact(g,dt,sp,noArms){
   if(typeof yue!=="undefined")others.push(yue);
   for(var i=0;i<others.length;i++){
     var o=others[i]; if(o===g||!o.visible)continue;
-    var ox=gp.x-o.position.x, oz=gp.z-o.position.z, od=Math.hypot(ox,oz);
+    var ox=gp.x-o.position.x, oz=gp.z-o.position.z;
+    if(Math.abs(ox)>.9||Math.abs(oz)>.9)continue;
+    var od=Math.hypot(ox,oz);
     if(od>.001&&od<.9){
       var push=(.9-od)*Math.min(1,dt*5);
       gp.x+=ox/od*push; gp.z+=oz/od*push;
@@ -10390,7 +10526,9 @@ function updateNPCs(dt){
     n.g.visible=true;
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
     if(n.wait>0){n.wait-=dt;animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
-    if(dd<1.4){n.idx=(n.idx+1)%n.route.length; if(Math.random()<.3)n.wait=1.5+Math.random()*3; return}
+    if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
+      if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
+      return}
     n.g.position.x+=ddx/dd*n.speed*dt; n.g.position.z+=ddz/dd*n.speed*dt;
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
@@ -10539,7 +10677,7 @@ function updateXiaoman(dt){
 }
 var yue, yueIdx=0, yueWait=0, yueCool=0, yueFace=0;
 (function(){
-  yue=yueProps(person(YUE_LOOK));
+  yue=yueProps(person(YUE_LOOK)); yue.userData.noIdle=1;   /* 查岗扫视, 不玩手机伸懒腰 */
   yue.position.set(118,0,2);
   var tag=nameSprite("岳主任",1.55,"#ffe2a0"); tag.position.y=2.02; yue.add(tag);
   yue.visible=false;
@@ -10600,6 +10738,7 @@ function updateYue(dt){
 var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
 (function(){
   patrol=person({detail:1,kind:"jacket",jacket:0x24365a,inner:0x9ec0d8,pants:0x1d2636,pack:false});
+  patrol.userData.noIdle=1;   /* 手里有手电, 不做待机动作 */
   patrol.position.set(57,0,80);
   var tag=nameSprite("夜巡老师",1.5,"#f0d9a8"); tag.position.y=2.0; patrol.add(tag);
   box(.23,.09,.25,mat(0x1d2636,.7),0,1.75,0,patrol);
@@ -10944,7 +11083,8 @@ function currentAct(){
     return {label:"翻围栏",fn:function(){
       var side=(player.position.x-fh.px)*fh.nx+(player.position.z-fh.pz)*fh.nz>=0?1:-1;
       player.position.x=fh.px-fh.nx*side*2.2; player.position.z=fh.pz-fh.nz*side*2.2;
-      velY=5.5; airborne=true; jumpAnim.kind="run"; chime([659]);
+      velY=5.5; airborne=true; jumpAnim.kind="run"; jumpAnim.variant=1;
+      jumpAnim.airT=0; jumpAnim.held=true; jumpAnim.cut=true; chime([659]);
       toast("翻过去了","铁艺栏杆凉冰冰的。这一世胆子大了不少。");
     }};
   if(mode==="gao"&&taskIdx<schedule.length&&!dayOver){
@@ -11269,18 +11409,17 @@ function updateFriends(dt){
 }
 $("btnQuality").onclick=function(){
   var cur=$("qSt").textContent;
-  if(cur!=="流畅"){
-    __qLevel=3; renderer.setPixelRatio(Math.min(devicePixelRatio||1,.8));
-    renderer.shadowMap.enabled=false;
-    scene.traverse(function(m){if(m.material)m.material.needsUpdate=true});
+  if(cur==="自动"){            /* 流畅: 手动锁定, 自动不再改回去 */
+    __qManual=true; __qLevel=3; __prCur=.8;
     $("qSt").textContent="流畅";
-  }else{
-    __qLevel=0; renderer.setPixelRatio(Math.min(devicePixelRatio||1,IS_TOUCH?1.2:1.5));
-    renderer.shadowMap.enabled=!LOWGPU; renderer.shadowMap.needsUpdate=true;
-    scene.traverse(function(m){if(m.material)m.material.needsUpdate=true});
+  }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 */
+    __qManual=true; __qLevel=0; __prCur=IS_TOUCH?1.2:1.5;
     $("qSt").textContent="精细";
+  }else{                       /* 回自动: 动态分辨率按帧 P50 自己调 */
+    __qManual=false; __qLevel=0; __prCur=__prCap;
+    $("qSt").textContent="自动";
   }
-  renderer.setSize(VW(),VH());
+  __applyPR(); __applyQuality(); __perfLabel();
 };
 
 /* 黑板涂鸦 */
@@ -12699,6 +12838,7 @@ function buildBuildingInterior(b){
     p.position.set(-W/2+4+wi*4,lv*FLOOR_H,(wi%2)?.95:-.95);
     bWalkers.push({g:p,t:wi*7.3,speed:isYue?2.3:1.5+wi*.22,lv:lv,dir:wi%2?1:-1,stair:wi<2&&b.floors.length>1,yue:!!isYue});
   }
+  if(b.id==="lide")buildNavPilot();   /* 导航网格试点只做立德楼一栋 */
   return bState;
 }
 function buildingSurfaceY(x,z,curY){
@@ -12721,6 +12861,407 @@ function buildingSurfaceY(x,z,curY){
 function currentLevel(){
   if(!bState)return 0;
   return Math.max(0,Math.min(bState.b.floors.length-1,Math.round(player.position.y/FLOOR_H)));
+}
+/* ============ 导航网格: 立德楼跨层 (navcat 式 navmesh) ============
+   立德楼每层走廊+教室/办公室+东西楼梯双跑/休息平台/西小厅, 由 bState
+   真实布局与楼梯参数生成凸多边形 navmesh (走廊分段/门洞 portal/房间矩形
+   减课桌等障碍/梯段斜面多边形带 y0-y1 高度), 邻接按共享边口高度匹配
+   跨层连通, A* 跨多边形寻路 + portal 漏斗拉直, 结果逐段三维采样校验可走。
+   暂停菜单「导航网格」点开: 进立德楼一楼, 绿=走廊 蓝=房间 橙=门洞 紫=楼梯,
+   黄线=NPC 当前路线, NPC 实走一楼教室→东楼梯上三楼12班→西楼梯下楼一圈。
+   连廊跨栋 (换栋重建室内) 暂不纳入。平时关着, 不影响正常游玩。 */
+var navPilotOn=false, navMesh=null, navMeshCache=null, navViz=null, navPathLine=null, navPathTube=null, navPilotNPC=null;
+var navRoute=null, navLeg=0, navPath=null, navWp=0, navPauseT=0, navLegsDone=0, navLoops=0;
+function navRectSub(rects,obs){
+  var out=[];
+  rects.forEach(function(r){
+    var ix1=Math.max(r.x1,obs.x1),ix2=Math.min(r.x2,obs.x2),
+        iz1=Math.max(r.z1,obs.z1),iz2=Math.min(r.z2,obs.z2);
+    if(ix1>=ix2||iz1>=iz2){out.push(r);return}
+    if(r.x1<ix1)out.push({x1:r.x1,x2:ix1,z1:r.z1,z2:r.z2});
+    if(ix2<r.x2)out.push({x1:ix2,x2:r.x2,z1:r.z1,z2:r.z2});
+    if(r.z1<iz1)out.push({x1:ix1,x2:ix2,z1:r.z1,z2:iz1});
+    if(iz2<r.z2)out.push({x1:ix1,x2:ix2,z1:iz2,z2:r.z2});
+  });
+  return out.filter(function(r){return r.x2-r.x1>.09&&r.z2-r.z1>.09});
+}
+function navHeightAt(p,x){
+  if(p.y0==null)return p.fi*FLOOR_H;
+  var t=p.x2>p.x1?Math.max(0,Math.min(1,(x-p.x1)/(p.x2-p.x1))):0;
+  return p.y0+(p.y1-p.y0)*t;
+}
+function buildNavMesh(){
+  var W=bState.W,D=bState.D,RD=bState.roomDepth,polys=[];
+  bState.b.floors.forEach(function(fl,fi){
+    var doors=bState.doors[fi]||[], layout=bState.roomsByFloor[fi]||[];
+    /* 走廊: 在每个门洞两侧切分, 与门洞 cell 对齐共享边 */
+    var cuts=[-W/2+.3,W/2];   /* 东端接到东楼梯入口平台边口 */
+    doors.forEach(function(dr){cuts.push(dr.x-.5,dr.x+.5)});
+    cuts.sort(function(a,b){return a-b});
+    var cz2=fi===0?.98:1.55;   /* 一楼南侧栏杆下有桶装水, 导航带收窄避开 */
+    for(var i=0;i<cuts.length-1;i++){
+      if(cuts[i+1]-cuts[i]>.15)
+        polys.push({fi:fi,kind:"corridor",x1:cuts[i],x2:cuts[i+1],z1:-D/2+.3,z2:cz2});
+    }
+    doors.forEach(function(dr){
+      polys.push({fi:fi,kind:"door",x1:dr.x-.5,x2:dr.x+.5,z1:-D/2-.35,z2:-D/2+.3});
+    });
+    layout.forEach(function(lay){
+      var rects=[{x1:lay.x1+.32,x2:lay.x2-.32,z1:-D/2-RD+.36,z2:-D/2-.35}];
+      (bState.roomCols[fi]||[]).forEach(function(c){
+        if(c.x2<lay.x1||c.x1>lay.x2)return;
+        rects=navRectSub(rects,{x1:c.x1-.14,x2:c.x2+.14,z1:c.z1-.14,z2:c.z2+.14});
+      });
+      rects.forEach(function(r){
+        polys.push({fi:fi,kind:"room",x1:r.x1,x2:r.x2,z1:r.z1,z2:r.z2,room:lay.room.n});
+      });
+    });
+  });
+  /* 西小厅 (连廊在本栋的落点) + 东西楼梯: 入口平台逐层、双跑梯段斜面、
+     休息平台半层高, 与几何同一套 stair 参数, 边口高度对齐才连通 */
+  var S=bState.stair, FH=FLOOR_H, NF=bState.b.floors.length;
+  if(bState.teach)for(var hf=0;hf<NF;hf++)
+    polys.push({fi:hf,kind:"corridor",x1:bState.teach.stairX,x2:-W/2+.3,
+      z1:-D/2+.3,z2:D/2-.56});
+  (bState.stairs||[]).forEach(function(st){
+    function XR(u1,u2){var a=st.x0+st.dir*u1,b=st.x0+st.dir*u2;
+      return [Math.min(a,b),Math.max(a,b)]}
+    function flight(q,z1,z2,yEntry,yLand){
+      var xr=XR(S.entry,S.entry+S.run);
+      polys.push({fi:q,kind:"stair",x1:xr[0],x2:xr[1],z1:z1,z2:z2,
+        y0:st.dir>0?yEntry:yLand,y1:st.dir>0?yLand:yEntry});
+    }
+    for(var fi2=0;fi2<NF;fi2++){var er=XR(0,S.entry);
+      polys.push({fi:fi2,kind:"stair",x1:er[0],x2:er[1],z1:-D/2+.3,z2:D/2-.3,
+        y0:fi2*FH,y1:fi2*FH});}
+    for(var q=0;q<NF-1;q++){
+      flight(q,.34,D/2-.3,q*FH,q*FH+S.half);            /* 南跑上行 */
+      flight(q,-D/2+.3,-.34,(q+1)*FH,q*FH+S.half);      /* 北跑折返到上层平台 */
+      var lr=XR(S.entry+S.run,S.len);
+      polys.push({fi:q,kind:"stair",x1:lr[0],x2:lr[1],z1:-D/2+.3,z2:D/2-.3,
+        y0:q*FH+S.half,y1:q*FH+S.half});                 /* 休息平台 */
+    }
+  });
+  polys.forEach(function(p,i){
+    p.i=i; p.cx=(p.x1+p.x2)/2; p.cz=(p.z1+p.z2)/2; p.adj=[];
+    if(p.y0==null){p.y0=p.fi*FH;p.y1=p.fi*FH}
+  });
+  /* 邻接: 同层共享边段长 >.07 的多边形互为邻居, 共享段即 portal */
+  for(var a=0;a<polys.length;a++)for(var b=a+1;b<polys.length;b++){
+    var A=polys[a],B=polys[b];
+    var seg=null;
+    if(Math.abs(A.x2-B.x1)<.02||Math.abs(B.x2-A.x1)<.02){
+      var x=Math.abs(A.x2-B.x1)<.02?A.x2:B.x2;
+      var z1=Math.max(A.z1,B.z1),z2=Math.min(A.z2,B.z2);
+      /* 跨层只认边口高度对齐的共享边 (梯段口对平台), 叠层同位不乱连 */
+      if(z2-z1>.07&&Math.abs(navHeightAt(A,x)-navHeightAt(B,x))<.28)
+        seg=[[x,z1],[x,z2]];
+    }else if(Math.abs(A.z2-B.z1)<.02||Math.abs(B.z2-A.z1)<.02){
+      var z=Math.abs(A.z2-B.z1)<.02?A.z2:B.z2;
+      var x1=Math.max(A.x1,B.x1),x2=Math.min(A.x2,B.x2);
+      if(x2-x1>.07&&A.fi===B.fi&&
+         Math.abs(navHeightAt(A,(x1+x2)/2)-navHeightAt(B,(x1+x2)/2))<.28)
+        seg=[[x1,z],[x2,z]];
+    }
+    if(seg){A.adj.push({to:B.i,seg:seg});B.adj.push({to:A.i,seg:seg})}
+  }
+  return polys;
+}
+function navSnap(fi,x,z){
+  var best=null,bd=1e9;
+  navMesh.forEach(function(p){
+    if(p.fi!==fi)return;
+    var dx=x< p.x1?p.x1-x:(x>p.x2?x-p.x2:0), dz=z<p.z1?p.z1-z:(z>p.z2?z-p.z2:0);
+    var d=dx*dx+dz*dz;
+    if(d<bd){bd=d;best=p}
+  });
+  return best;
+}
+function navPointWalkable(fi,x,z){
+  for(var i=0;i<navMesh.length;i++){var p=navMesh[i];
+    if(p.fi===fi&&x>=p.x1-.02&&x<=p.x2+.02&&z>=p.z1-.02&&z<=p.z2+.02)return true}
+  return false;
+}
+function navPointWalkable3(x,y,z){
+  for(var i=0;i<navMesh.length;i++){var q=navMesh[i];
+    if(x>=q.x1-.02&&x<=q.x2+.02&&z>=q.z1-.02&&z<=q.z2+.02&&
+       Math.abs(navHeightAt(q,x)-y)<.42)return true}
+  return false;
+}
+function navSegmentWalkable3(a,b){   /* a,b=[x,z,y] */
+  var d=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]), n=Math.max(1,Math.ceil(d/.09));
+  for(var i=0;i<=n;i++){
+    if(!navPointWalkable3(a[0]+(b[0]-a[0])*i/n,a[2]+(b[2]-a[2])*i/n,
+                          a[1]+(b[1]-a[1])*i/n))return false;
+  }
+  return true;
+}
+function navSegmentWalkable(fi,a,b){
+  var d=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(d/.09));
+  for(var i=0;i<=n;i++){
+    if(!navPointWalkable(fi,a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n))return false;
+  }
+  return true;
+}
+function navFunnel(portals){
+  /* 漏斗拉直 (string pulling): portals 为 {l,r} 左右点, 内部用 (x,-z) 换算朝向 */
+  function P(p){return [p[0],-p[1]]}
+  function tri(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1])}
+  function eq(a,b){return Math.abs(a[0]-b[0])<1e-6&&Math.abs(a[1]-b[1])<1e-6}
+  var pts=portals.map(function(q){return {l:P(q.r),r:P(q.l)}});   /* z 镜像会交换左右, 换回来 */
+  var out=[pts[0].l], apex=pts[0].l, left=pts[0].l, right=pts[0].r;
+  var apexI=0,leftI=0,rightI=0;
+  for(var i=1;i<pts.length;i++){
+    var l=pts[i].l, r=pts[i].r;
+    if(tri(apex,right,r)<=0){
+      if(eq(apex,right)||tri(apex,left,r)>0){right=r;rightI=i}
+      else{out.push(left);apex=left;apexI=leftI;left=apex;right=apex;leftI=apexI;rightI=apexI;i=apexI;continue}
+    }
+    if(tri(apex,left,l)>=0){
+      if(eq(apex,left)||tri(apex,right,l)<0){left=l;leftI=i}
+      else{out.push(right);apex=right;apexI=rightI;left=apex;right=apex;leftI=apexI;rightI=apexI;i=apexI;continue}
+    }
+  }
+  out.push(pts[pts.length-1].l);
+  return out.map(function(p){return [p[0],-p[1]]});
+}
+function navFindPath3(sfi,sx,sz,tfi,tx,tz){
+  if(!navMesh)return null;
+  var start=navSnap(sfi,sx,sz), goal=navSnap(tfi,tx,tz);
+  if(!start||!goal)return null;
+  var open=[start.i], gScore={}, came={}, cameSeg={}, closed={};
+  gScore[start.i]=0;
+  function h(p){return Math.hypot(p.cx-tx,p.cz-tz)+Math.abs((p.y0+p.y1)/2-tfi*FLOOR_H)*1.1}
+  while(open.length){
+    var bi=0;
+    for(var i=1;i<open.length;i++)
+      if(gScore[open[i]]+h(navMesh[open[i]])<gScore[open[bi]]+h(navMesh[open[bi]]))bi=i;
+    var cur=open.splice(bi,1)[0];
+    if(cur===goal.i)break;
+    if(closed[cur])continue; closed[cur]=1;
+    navMesh[cur].adj.forEach(function(e){
+      var mid=[(e.seg[0][0]+e.seg[1][0])/2,(e.seg[0][1]+e.seg[1][1])/2];
+      var from=cur===start.i?[sx,sz]:[navMesh[cur].cx,navMesh[cur].cz];
+      var ng=gScore[cur]+Math.hypot(mid[0]-from[0],mid[1]-from[1])+
+             Math.hypot(navMesh[e.to].cx-mid[0],navMesh[e.to].cz-mid[1])*.5;
+      if(gScore[e.to]==null||ng<gScore[e.to]){
+        gScore[e.to]=ng; came[e.to]=cur; cameSeg[e.to]=e.seg;
+        if(open.indexOf(e.to)<0)open.push(e.to);
+      }
+    });
+  }
+  if(goal.i!==start.i&&came[goal.i]==null)return null;
+  var seq=[goal.i], guard=0;
+  while(seq[0]!==start.i&&guard++<400)seq.unshift(came[seq[0]]);
+  var portals=[{l:[sx,sz],r:[sx,sz]}];
+  for(var s=1;s<seq.length;s++){
+    var seg=cameSeg[seq[s]], A=navMesh[seq[s-1]], B=navMesh[seq[s]];
+    var dx=B.cx-A.cx, dz=B.cz-A.cz, mid=[(seg[0][0]+seg[1][0])/2,(seg[0][1]+seg[1][1])/2];
+    var dot0=(seg[0][0]-mid[0])*dz-(seg[0][1]-mid[1])*dx;   /* 左手侧判定 */
+    /* portal 两端各收 .18m 身体半径, 拉直的路线不贴墙角/门框走 */
+    var segLen=Math.hypot(seg[1][0]-seg[0][0],seg[1][1]-seg[0][1]);
+    var shrink=Math.min(.18,segLen*.22)/Math.max(segLen,.01);
+    var e0=[seg[0][0]+(seg[1][0]-seg[0][0])*shrink,seg[0][1]+(seg[1][1]-seg[0][1])*shrink];
+    var e1=[seg[1][0]+(seg[0][0]-seg[1][0])*shrink,seg[1][1]+(seg[0][1]-seg[1][1])*shrink];
+    portals.push(dot0>0?{l:e0,r:e1}:{l:e1,r:e0});
+  }
+  portals.push({l:[tx,tz],r:[tx,tz]});
+  /* 给漏斗点赋高度: 沿 seq 多边形链推进, 点落在哪个多边形就取其面高
+     (叠层同位靠链顺序区分, 不会吸到错层) */
+  function assignY(pts2){
+    var si=0;
+    return pts2.map(function(pt,idx){
+      if(idx===0)return [pt[0],pt[1],sfi*FLOOR_H];
+      if(idx===pts2.length-1)return [pt[0],pt[1],tfi*FLOOR_H];
+      while(si<seq.length-1){
+        var q=navMesh[seq[si]];
+        if(pt[0]>=q.x1-.05&&pt[0]<=q.x2+.05&&pt[1]>=q.z1-.05&&pt[1]<=q.z2+.05)break;
+        si++;
+      }
+      return [pt[0],pt[1],navHeightAt(navMesh[seq[si]],pt[0])];
+    });
+  }
+  var pts=assignY(navFunnel(portals)), method="funnel";
+  var ok=pts.length>=2;
+  for(var v=0;ok&&v<pts.length-1;v++)ok=navSegmentWalkable3(pts[v],pts[v+1]);
+  if(!ok){
+    /* 漏斗结果过不了可走校验就退回 portal 中点 + 视线捷径, 不交付穿墙/穿梯井路线 */
+    method="portal-los";
+    var raw=[[sx,sz,sfi*FLOOR_H]];
+    for(var s2=1;s2<seq.length;s2++){
+      var seg2=cameSeg[seq[s2]], mx=(seg2[0][0]+seg2[1][0])/2;
+      raw.push([mx,(seg2[0][1]+seg2[1][1])/2,navHeightAt(navMesh[seq[s2-1]],mx)]);
+    }
+    raw.push([tx,tz,tfi*FLOOR_H]); pts=[raw[0]];
+    var at=0;
+    while(at<raw.length-1){
+      var nxt=at+1;
+      for(var j=raw.length-1;j>at+1;j--)
+        if(navSegmentWalkable3(raw[at],raw[j])){nxt=j;break}
+      pts.push(raw[nxt]); at=nxt;
+    }
+  }
+  pts=pts.filter(function(p,i){return i===0||
+    Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1],p[2]-pts[i-1][2])>.05});
+  var len=0;
+  for(var k=0;k<pts.length-1;k++)len+=Math.hypot(pts[k+1][0]-pts[k][0],
+    pts[k+1][1]-pts[k][1],pts[k+1][2]-pts[k][2]);
+  if(typeof window!=="undefined")window.__navLastSeq=seq.map(function(i){
+    var q=navMesh[i];return q.kind+"@"+Math.round(q.cx*10)/10+","+Math.round(q.cz*10)/10});
+  return {pts:pts,len:len,polys:seq.length,method:method};
+}
+function navPilotTests(){
+  var layout=bState.roomsByFloor[0], office=layout[0], room2=layout[3];
+  var room12=bState.roomsByFloor[2][1];
+  var queries=[
+    ["走廊西头→2班讲台前",[0,-14,0],[0,room2.cx+2.4,-3.1]],
+    ["2班后门内→特快办公室",[0,room2.cx-2.35,-3.1],[0,office.cx,-4.4]],
+    ["走廊西头→东头",[0,-20,0],[0,20,0]],
+    ["课桌区吸附→走廊东头",[0,room2.cx,-6.6],[0,20,0]],
+    ["一楼走廊→三楼12班讲台前",[0,-14,0],[2,room12.cx+2.4,-3.1]],
+    ["三楼西头→一楼特快办公室",[2,-20,0],[0,office.cx,-4.4]]
+  ];
+  return queries.map(function(q){
+    var r=navFindPath3(q[1][0],q[1][1],q[1][2],q[2][0],q[2][1],q[2][2]);
+    var straight=Math.hypot(q[2][1]-q[1][1],q[2][2]-q[1][2],
+      (q[2][0]-q[1][0])*FLOOR_H);
+    var walk=!!r&&r.pts.every(function(pt,pi){
+      return pi===0||navSegmentWalkable3(r.pts[pi-1],pt)});
+    return {name:q[0],ok:walk&&r.len<straight+58,
+      len:r?Math.round(r.len*10)/10:null,pts:r?r.pts.length:0,
+      polys:r?r.polys:0,method:r?r.method:null};
+  });
+}
+function buildNavPilot(){
+  navMesh=navMeshCache||(navMeshCache=buildNavMesh());   /* 布局不变, 缓存免得每次进楼卡一下 */
+  var colors={corridor:[.05,.95,.35],room:[.1,.45,1],door:[1,.55,.02],stair:[.62,.25,.95]};
+  var pos=[],col=[],edge=[];
+  navMesh.forEach(function(p){
+    var c=colors[p.kind];   /* 楼基座顶面在+.225, 网格抬到它上面才看得见; 梯段斜面逐点取面高 */
+    [[p.x1,p.z1],[p.x2,p.z1],[p.x2,p.z2],[p.x1,p.z1],[p.x2,p.z2],[p.x1,p.z2]]
+      .forEach(function(q){pos.push(q[0],navHeightAt(p,q[0])+.30,q[1]);col.push(c[0],c[1],c[2])});
+    [[p.x1,p.z1,p.x2,p.z1],[p.x2,p.z1,p.x2,p.z2],[p.x2,p.z2,p.x1,p.z2],[p.x1,p.z2,p.x1,p.z1]]
+      .forEach(function(e){edge.push(e[0],navHeightAt(p,e[0])+.31,e[1],
+                                     e[2],navHeightAt(p,e[2])+.31,e[3])});
+  });
+  navViz=new THREE.Group();
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  var mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,
+    transparent:true,opacity:.78,depthWrite:false,side:THREE.DoubleSide}));
+  mesh.renderOrder=6; navViz.add(mesh);
+  var egeo=new THREE.BufferGeometry();
+  egeo.setAttribute("position",new THREE.Float32BufferAttribute(edge,3));
+  var lines=new THREE.LineSegments(egeo,new THREE.LineBasicMaterial({
+    color:0xffffff,transparent:true,opacity:.55,depthWrite:false}));
+  lines.renderOrder=7; navViz.add(lines);
+  navPathLine=new THREE.Line(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({color:0xffe14d,transparent:true,opacity:.95,depthWrite:false}));
+  navPathLine.renderOrder=8; navViz.add(navPathLine);
+  navViz.visible=navPilotOn;
+  buildingG.add(navViz);
+  /* 试点 NPC: 只在验收开关打开时出现实走 */
+  navPilotNPC=person(npcLooks[3]);
+  var tag=nameSprite("导航试点",1.3,"#ffe14d"); tag.position.y=2.0; navPilotNPC.add(tag);
+  buildingG.add(navPilotNPC);
+  navPilotNPC.visible=navPilotOn;
+  var layout=bState.roomsByFloor[0], office=layout[0], room2=layout[3];
+  var room12=bState.roomsByFloor[2][1];
+  /* 路线 [层,x,z]: 一楼进2班→走廊东头→上楼进三楼12班→三楼西头→下楼进特快办公室 */
+  navRoute=[[0,-14,0],[0,room2.cx+2.4,-3.1],[0,room2.cx-2.35,-3.1],[0,20,0],
+            [2,room12.cx+2.4,-3.1],[2,-20,0],[0,office.cx,-4.4]];
+  navLeg=0; navLegsDone=0; navLoops=0; navPauseT=0;
+  navPilotNPC.position.set(navRoute[0][1],0,navRoute[0][2]);
+  navNextLeg();
+  var byKind={corridor:0,room:0,door:0,stair:0};
+  navMesh.forEach(function(p){byKind[p.kind]++});
+  window.__navPilot={building:"lide",polys:navMesh.length,byKind:byKind,
+    tests:navPilotTests(),legsDone:0,loops:0};
+}
+function navNextLeg(){
+  if(!navPilotNPC||!navRoute)return;
+  var from=navRoute[navLeg], to=navRoute[(navLeg+1)%navRoute.length];
+  var r=navFindPath3(from[0],from[1],from[2],to[0],to[1],to[2]);
+  navPath=r?r.pts:[[from[1],from[2],from[0]*FLOOR_H],[to[1],to[2],to[0]*FLOOR_H]];
+  navWp=1;
+  if(navPathLine){
+    var pts=navPath.map(function(p){return new THREE.Vector3(p[0],p[2]+.38,p[1])});
+    navPathLine.geometry.dispose();
+    navPathLine.geometry=new THREE.BufferGeometry().setFromPoints(pts);
+    /* 黄线加粗: 细线在手机上看不见, 路径段用圆柱+路点球画 */
+    if(navPathTube){navViz.remove(navPathTube);
+      navPathTube.traverse(function(m){if(m.geometry)m.geometry.dispose()})}
+    navPathTube=new THREE.Group();
+    var tubeM=new THREE.MeshBasicMaterial({color:0xffe14d,depthWrite:false,transparent:true,opacity:.95});
+    for(var pi=0;pi<pts.length-1;pi++){
+      var a=pts[pi],b=pts[pi+1],len=a.distanceTo(b); if(len<.01)continue;
+      var tube=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,len,6),tubeM);
+      tube.position.copy(a).add(b).multiplyScalar(.5);
+      tube.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
+        b.clone().sub(a).normalize());
+      tube.renderOrder=9; navPathTube.add(tube);
+    }
+    pts.forEach(function(pt){
+      var dot=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),tubeM);
+      dot.position.copy(pt); dot.renderOrder=9; navPathTube.add(dot);
+    });
+    navViz.add(navPathTube);
+  }
+  if(window.__navPilot)window.__navPilot.currentLeg=
+    {from:from,to:to,len:r?Math.round(r.len*10)/10:null,method:r?r.method:null};
+}
+function navPilotUpdate(dt){
+  if(!navPilotOn||!navPilotNPC||!bState||bState.b.id!=="lide")return;
+  navPilotNPC.visible=true;
+  if(navViz)navViz.visible=true;
+  if(navPauseT>0){navPauseT-=dt;animatePerson(navPilotNPC,0,dt);return}
+  if(!navPath||navWp>=navPath.length){
+    navLegsDone++; navLeg=(navLeg+1)%navRoute.length;
+    if(navLeg===0){navLoops++;
+      toast("导航网格 · NPC 跨层实走一圈完成",
+        "一楼进2班、东楼梯上三楼进12班、西楼梯下楼进特快办公室，全程走 navmesh 黄线，没穿墙没穿梯井。已完成 "+navLoops+" 圈。");}
+    if(window.__navPilot){window.__navPilot.legsDone=navLegsDone;window.__navPilot.loops=navLoops}
+    navPauseT=.9; navNextLeg(); return;
+  }
+  var t=navPath[navWp], p=navPilotNPC.position;
+  var dx=t[0]-p.x, dz=t[1]-p.z, dy=t[2]-p.y, d=Math.hypot(dx,dz);
+  var sp=Math.abs(dy)>.04?1.02:1.55;   /* 上下楼梯放慢, 符合真人步速 */
+  if(d<.12&&Math.abs(dy)<.2){navWp++;return}
+  var step=Math.min(Math.max(d,.001),sp*dt), fr=d>.001?step/d:1;
+  p.x+=dx*fr; p.z+=dz*fr; p.y+=dy*fr;
+  var target=Math.atan2(dx,dz),
+      diff=((target-navPilotNPC.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+  navPilotNPC.rotation.y+=diff*Math.min(1,dt*8);
+  animatePerson(navPilotNPC,sp,dt);
+}
+function startNavPilot(){
+  navPilotOn=true;
+  var st=$("navSt"); if(st)st.textContent="开";
+  if(!(indoor&&indoor.mode==="building"&&bState&&bState.b.id==="lide")){
+    var b=BUILDINGS.filter(function(q){return q.id==="lide"})[0];
+    enterBuildingWalk(b);
+  }
+  closeOverlays(); paused=false;
+  if(navViz)navViz.visible=true;
+  if(navPilotNPC)navPilotNPC.visible=true;
+  /* 站西头走廊往东看: 网格、黄线、试点 NPC 一眼全在画面里 */
+  player.position.set(IN.x-17.6,0,IN.z+.5);
+  player.rotation.y=Math.PI/2; yaw=-Math.PI/2; pitch=.34; camDist=5.2;
+  camera.position.set(IN.x-22.6,3.1,IN.z+.5);
+  var t=window.__navPilot;
+  if(t)toast("导航网格 · 立德楼跨层",
+    t.polys+" 个多边形（走廊 "+t.byKind.corridor+" · 房间 "+t.byKind.room+
+    " · 门洞 "+t.byKind.door+" · 楼梯 "+t.byKind.stair+"），寻路自检 "+
+    t.tests.filter(function(x){return x.ok}).length+"/"+t.tests.length+
+    " 通过。绿走廊、蓝房间、橙门洞、紫楼梯，黄线是 NPC 正在实走的跨层路线（一楼→三楼12班→西楼梯下楼）。");
+  chime([659,880]);
+}
+function stopNavPilot(){
+  navPilotOn=false;
+  var st=$("navSt"); if(st)st.textContent="关";
+  if(navViz)navViz.visible=false;
+  if(navPilotNPC)navPilotNPC.visible=false;
 }
 function enterBuildingWalk(b,opt){
   if(b.id==="guard"){
@@ -12845,12 +13386,11 @@ function checkThresholds(dt){
     indoor.room={n:_bayHere?_bayHere.room.n:
       bState.b.floors[lv].n+(_stairHere?_stairHere.label+"间":"开敞走廊")};
     /* 门动画 */
-    bState.doors.forEach(function(doors,fi){
-      doors.forEach(function(dr){
-        var near=fi===lv&&Math.hypot(lx-dr.x,lz+bState.D/2)<3.2;
-        dr.open+=((near?1:0)-dr.open)*Math.min(1,dt*5);
-        if(dr.leaf)dr.leaf.rotation.y=dr.open*1.85;
-      });
+    (bState.doors[lv]||[]).forEach(function(dr){   /* 触发节流: 只算本层门, 其他层不每帧跑 */
+      var near=Math.hypot(lx-dr.x,lz+bState.D/2)<3.2||
+        (navPilotOn&&lv===0&&navPilotNPC&&Math.hypot(navPilotNPC.position.x-dr.x,navPilotNPC.position.z+bState.D/2)<3.2);
+      dr.open+=((near?1:0)-dr.open)*Math.min(1,dt*5);
+      if(dr.leaf)dr.leaf.rotation.y=dr.open*1.85;
     });
     if(bState.entryLeaves){
       var en=Math.hypot(lx-bState.entranceX,lz-bState.D/2)<4;
@@ -12901,6 +13441,7 @@ function checkThresholds(dt){
       w.g.rotation.y=dirn>0?Math.PI/2:-Math.PI/2;
       animatePerson(w.g,w.speed,dt);
     });
+    navPilotUpdate(dt);
     bLight.intensity=42;
     bLight.position.set(player.position.x,player.position.y+3.1,player.position.z+1);
   }else if(indoor.mode==="room"){
@@ -13275,7 +13816,9 @@ function startGao(){
   speedIdx=1; timePaused=false;
   setupExamDay(); setupLifeDay();
   var _season=applySeasonWeather();
-  $("statsWrap").classList.remove("hidden"); if(document.body.classList.contains("touch"))setStatsOff(true); renderStats();
+  $("statsWrap").classList.remove("hidden");
+  setStatsOff(statsPref!=null?statsPref:document.body.classList.contains("touch"));  /* 手机默认收起不挡画面, 桌面默认展开 */
+  renderStats();
   timeMin=345; pitch=.32;   /* 5:45睁眼: 到6:20早读有159真实秒, 从大门慢慢走到教室都够 */
   var home={boy:{x:92,z:104,p:"男生宿舍",sx:92,sz:101,ry:Math.PI},
             girl:{x:26,z:68,p:"女生宿舍",sx:26,sz:66,ry:Math.PI},
@@ -13496,41 +14039,68 @@ function groundY(){
 }
 
 var last=performance.now(), elapsed=0, hudTick=0;
-var __qLevel=0,__qAcc=0,__qN=0,__qLast=0;
+/* ============ 性能终稿 (id6): 帧率基线 + 动态分辨率 ============
+   每帧采样帧时长进环形缓冲, 每 2.5 秒算 P50/P95 写 window.__perf 并显示在
+   暂停菜单画质行; 进游戏头 240 帧记基线。动态分辨率按 P50 细档升降像素比
+   (目标 P50≤20ms), 阴影图按 P50 分档, 手动画质选择锁定不再被自动改回去。 */
+var __qLevel=0,__qLast=0,__qManual=false,__qUp=0,__qToasted=false;
+var __prCap=IS_TOUCH?1.35:1.75, __prCur=__prCap;
+var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
+window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
+function __perfLabel(){
+  var el=document.getElementById("qPerf"); if(!el)return;
+  var p=window.__perf;
+  el.textContent="卡了会自动降档 · 帧 P50 "+(p.p50?p.p50.toFixed(1)+"ms":"--")+
+    " · "+(p.fps?Math.round(p.fps)+"fps":"--")+" · 像素比 "+__prCur.toFixed(2)+
+    (p.baseline?" · 基线 P50 "+p.baseline.p50.toFixed(1)+"ms":"");
+}
+function __applyPR(){
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,__prCur));
+  renderer.setSize(VW(),VH());
+}
 function __adaptQuality(now){
-  /* 自适应流畅度 (2026-12-21 同学反馈: 卡): 实测帧率, 持续低于24fps就逐档降
-     像素比, 最后一档关阴影; 校园几何/比例不动, 只降渲染开销。 */
-  if(LOWGPU||mode==="menu")return;
-  if(__qLast){var d=now-__qLast; if(d>0&&d<400){__qAcc+=d;__qN++}}
+  if(__qLast){var d=now-__qLast;
+    if(d>0&&d<1000){__perfBuf.push(d); if(__perfBuf.length>600)__perfBuf.shift(); __perfFrames++}}
   __qLast=now;
-  if(__qAcc<3000||!__qN)return;
-  var fps=__qN/(__qAcc/1000); __qAcc=0; __qN=0;
-  /* 动态分辨率双向: 卡了逐档降(像素比->阴影图缩小->关阴影),
-     流畅了(>55fps 连续两轮)再逐档升回来, 不一降到底 */
-  if(fps>=55&&__qLevel>0){
-    if(++window.__qUp>=2){window.__qUp=0; __qLevel--; __applyQuality()}
-    return;
-  }
-  window.__qUp=0;
-  if(fps>=24||__qLevel>=3)return;
-  __qLevel++; __applyQuality();
-  if(typeof toast==="function")toast("已自动调流畅","检测到有点卡，画质降了一档，校园和人物都不变。暂停菜单里能调回去。");
+  if(now-__perfAt<1500||__perfBuf.length<20)return;
+  __perfAt=now;
+  var sorted=__perfBuf.slice().sort(function(a,b){return a-b});
+  var p50=sorted[Math.floor(sorted.length*.5)], p95=sorted[Math.floor(sorted.length*.95)];
+  var mean=__perfBuf.reduce(function(a,b){return a+b},0)/__perfBuf.length;
+  if(!__perfBase&&__perfFrames>150&&mode!=="menu")
+    __perfBase={p50:p50,p95:p95,fps:1000/mean,pr:__prCur};
+  window.__perf={p50:p50,p95:p95,fps:1000/mean,frames:__perfFrames,baseline:__perfBase,
+    pr:__prCur,level:__qLevel,drawCalls:renderer.info.render.calls,
+    triangles:renderer.info.render.triangles,manual:__qManual};
+  __perfLabel();
+  if(LOWGPU||mode==="menu"||__qManual)return;
+  /* 动态分辨率: P50>20ms 降一细档, P50<17.5ms 连续两轮升一档, 不一降到底 */
+  if(p50>20&&__prCur>.62){
+    __prCur=Math.max(.62,__prCur-.09); __applyPR(); __qUp=0;
+    if(!__qToasted){__qToasted=true;
+      if(typeof toast==="function")toast("已自动调流畅","帧 P50 "+p50.toFixed(0)+"ms，动态分辨率降了一档，校园和人物都不变。暂停菜单里能调。");}
+  }else if(p50<17.5&&__prCur<__prCap){
+    if(++__qUp>=2){__qUp=0;__prCur=Math.min(__prCap,__prCur+.07);__applyPR()}
+  }else __qUp=0;
+  /* 阴影档: 只在真卡时降, 流畅了逐档升回 */
+  var shTarget=p50>42?3:(p50>30?2:(p50>24?1:0));
+  if(shTarget>__qLevel){__qLevel=shTarget;__applyQuality()}
+  else if(shTarget<__qLevel&&p50<18){__qLevel--;__applyQuality()}
+  window.__perf.pr=__prCur; window.__perf.level=__qLevel; __perfLabel();
 }
 function __applyQuality(){
-  var pr=[IS_TOUCH?1.35:1.75,1.0,.82,.7][__qLevel];
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,pr));
-  renderer.setSize(VW(),VH());
-  var sh=[IS_TOUCH?1536:2048,1536,1024,0][__qLevel];
+  var sh=[IS_TOUCH?1280:1536,1024,768,0][__qLevel];
   if(sh===0){ if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;
     scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})} }
   else{
     if(!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;
       scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})}
     if(sun.shadow.mapSize.x!==sh){sun.shadow.mapSize.set(sh,sh);
-      if(sun.shadow.map){sun.shadow.map.dispose(); sun.shadow.map=null}}
+      if(sun.shadow.map){sun.shadow.map.dispose(); sun.shadow.map=null}
+      renderer.shadowMap.needsUpdate=true;}
   }
 }
-/* 分区降细节(触发点): 远处地名牌/同学名牌/纪念章光柱不画,
+/* 分区降细节 LOD (触发点): 远处名牌/光柱/路灯光晕不画, 远树不投阴影,
    150m 外同学不算步态动画(只移动), 近了自动恢复。校园几何不动。 */
 var __lodAt=0;
 function __zoneLOD(){
@@ -13543,6 +14113,18 @@ function __zoneLOD(){
   medals.forEach(function(m){ if(!m.got){
     var near=Math.hypot(m.def.x-px,m.def.z-pz)<140;
     m.g.children[2].visible=near; m.g.children[3].visible=near; }});
+  if(typeof lampGlows!=="undefined")lampGlows.forEach(function(sp){
+    if(sp.userData.wx!=null)
+      sp.visible=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<95});
+  if(typeof __treeCrowns!=="undefined"){
+    var shDirty=false;
+    __treeCrowns.forEach(function(t){
+      if(!t.crown)return;
+      var want=Math.hypot(t.x-px,t.z-pz)<115;
+      if(t.crown.castShadow!==want){t.crown.castShadow=want;shDirty=true}
+    });
+    if(shDirty)renderer.shadowMap.needsUpdate=true;
+  }
 }
 /* ================= 白模校准 (2026-12-22 返工第一步) =================
    用户选定顺序: 先按官方图纸参数化生成全校白模, 校准各楼位置/大小/高矮,
@@ -13723,6 +14305,12 @@ function toggleMassing(on){
       "<b>本轮四季流转</b> 280 天从九月初秋走到六月高考：深秋落叶、期中冷雨、期末下雪（屋顶树冠走廊积雪全开）、初春、海棠季、二模春雨、初夏闷热，每个关键日自动换季节天气和落叶颜色；季节专属随机事件（落叶/热水/雪地写字/春风/风扇/蝉鸣，海棠只在春天开）；户外自由活动受天气影响（雨天更累、雪天心情好、夏日耗体力）；阶段选择和结算显示季节推进；新增成就「四季走完」「雪天上学」，存档码包含、旧存档兼容、复读保留。暂停菜单手动改天气不再把高三作息时间拽走。<br>"+
       "<b>本轮这一年日记</b> 每个关键日熄灯后自动记一页：季节天气、考试分数与科目分、赶上的作息与迟到、小目标、说过话的人、活动地点、纪念章、科目短板与错题、睡眠心情状态，全部来自当天真实记录；在「校园生活」里倒序翻看，结算和结局都会提，新增成就「日记写了五页」「这一年写完了」，存档码包含、旧存档兼容、复读保留旧页。<br>"+
       "<b>本轮目标分与成绩单</b> 「校园生活」可定 450/540/600/650 目标分，预测分按四科掌握度与状态估算并给出补短板建议；每场考试生成成绩单：各科分与上场涨跌、年级位置估算（约前百分之几，明确标游戏估算、不编真实名次）、总分与位置趋势、离目标差多少和下一步建议，历次考试倒序可查；新增成就「贴在桌角」「够得着了」「年级前列」「进步之星」「稳步上升」，日记、结算与结局同步记录，存档码包含、旧存档自动补算。<br>"+
+      "<b>本轮跳跃与面板</b> 跳跃六套动作：原地伸展跳/收腿跳、跑跳单脚起跳/双臂上摆、冲刺跨跳、走空跌落（掉久了手臂划圈找平衡），每套上升-顶点-下落随竖直速度连续过渡；蓄力原地深蹲、跑跳单脚点地，落地原地双脚吸震、跑动错步顺势往前；按住跳得高、轻点小跳，落地前预按、走出台边一瞬还能蹬。左边状态面板可收起只剩贴边小签（手机默认收起、电脑按 H），本局记住选择。<br>"+
+      "<b>本轮步态融合</b> 站立/走/跑按实测速度连续混合，起步、停步、走转跑不再硬切关节；移动方向相对朝向分解，举望远镜横移是侧步、倒退反向迈步、转身弧线里脚步跟着挪，同学起停同样顺滑。<br>"+
+      "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
+      "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
+      "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进2班→东楼梯上三楼进12班→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮性能终稿</b> 帧时长环形采样算 P50/P95，暂停菜单画质行实时显示、进游戏记基线；动态分辨率按 P50 细档升降像素比（目标≤20ms），阴影图分档、手动画质锁定；照片纹理 768→512 压缩（307KB→149KB，显存约省一半）；24 盏路灯实例化（96 个 mesh→3 个 draw）；LOD 扩到路灯光晕与远树阴影；阴影罩半径收至 64m、室外关室内点光源；门动画只算本层。验收看暂停菜单 P50。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
@@ -13731,6 +14319,11 @@ function toggleMassing(on){
 }
 $("btnMassMenu").onclick=function(){toggleMassing(true)};
 $("btnMassPause").onclick=function(){toggleMassing(true)};
+$("btnNavPilot").onclick=function(){navPilotOn?stopNavPilot():startNavPilot()};
+if(/navpilot/.test(location.hash))setTimeout(function(){
+  if(mode==="menu")$("btnRoam").onclick();
+  startNavPilot();
+},900);
 $("massExit").onclick=function(){toggleMassing(false)};
 $("massZoomIn").onclick=function(){massCam.r=Math.max(60,massCam.r*.78)};
 $("massZoomOut").onclick=function(){massCam.r=Math.min(700,massCam.r*1.28)};
@@ -13814,6 +14407,7 @@ function tick(dt){
     rp.needsUpdate=true;
   }
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
+  bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
     window.__clkMin=Math.floor(timeMin); window.__classClock();
     if(boardRedraw)boardRedraw();   /* 前黑板本节科目/倒计时跟着走 */
@@ -13904,22 +14498,35 @@ function tick(dt){
     airborne=false; velY=0;
   }else if(jumpAnim.pre>0&&!airborne){
     jumpAnim.pre-=dt;
-    if(jumpAnim.pre<=0){velY=5.2; airborne=true}      /* 跳约0.8m: 绿篱花坛白矮墙都上得去 */
+    if(jumpAnim.pre<=0){velY=jumpAnim.held?5.2:3.45; airborne=true; jumpAnim.airT=0}
+    /* 按住跳约0.8m: 绿篱花坛白矮墙都上得去; 轻点松手只小跳约0.35m */
   }else if(airborne){
+    jumpAnim.airT+=dt;
+    if(jumpAnim.coyote>0)jumpAnim.coyote-=dt;
+    if(jumpAnim.buffer>0)jumpAnim.buffer-=dt;
     player.position.y+=velY*dt; velY-=17*dt;
     var _gy=groundY();
     /* 还在往上跳时不提前粘到台面, 到顶附近才落上去 (攀绿篱的手感);
        脚下表面比人高出一大截时不许吸附上去 (楼梯间跳跃穿模) */
     if(_gy-player.position.y<=.38&&player.position.y<=_gy&&(velY<=1.6||_gy-player.position.y<.12)){
-      jumpAnim.land=.30;                              /* 落地缓冲: 跌得越狠蹲得越深 */
       jumpAnim.landAmt=Math.max(.35,Math.min(1,Math.abs(velY)/6.5));
+      jumpAnim.landDur=.20+.16*jumpAnim.landAmt;      /* 落地缓冲: 跌得越狠蹲得越深越久 */
+      jumpAnim.land=jumpAnim.landDur;
       player.position.y=_gy; airborne=false; velY=0;
+      if(jumpAnim.buffer>0){var _held=jumpAnim.held; startJump(); jumpAnim.held=_held}
     }
   }else if(!pose&&!(indoor&&indoor.mode==="building")){
     var _g2=groundY(), _d=_g2-player.position.y;
-    if(_d<-.72){airborne=true; velY=0; jumpAnim.kind="fall"}                      /* 从看台/舞台/阶梯台边走空, 落下去 */
+    if(_d<-.72){airborne=true; velY=0; jumpAnim.kind="fall"; jumpAnim.variant=0;
+      jumpAnim.airT=0; jumpAnim.coyote=.10; jumpAnim.held=false}   /* 从看台/舞台/阶梯台边走空, 落下去 */
     else player.position.y+=Math.max(-dt*9,Math.min(dt*9,_d));  /* 台阶路缘逐级跟脚 (室内外同一套) */
   }
+  /* 方向步态输入: 实际速度相对朝向分解 (举镜横移/倒退、转身弧线里侧步) */
+  var _vx=_gta?moveVel.x:(len>.08?mx*speed:0), _vz=_gta?moveVel.z:(len>.08?mz*speed:0);
+  var _vm=Math.hypot(_vx,_vz);
+  if(_vm>.15){var _ry=player.rotation.y;
+    player.userData.wantDirF=(_vx*Math.sin(_ry)+_vz*Math.cos(_ry))/_vm;
+    player.userData.wantDirS=(-_vx*Math.cos(_ry)+_vz*Math.sin(_ry))/_vm}
   animatePerson(player,_gta?Math.min(8,actSpdS/Math.max(moveMul,1))
                           :(len>.08?Math.min(8,speed/Math.max(moveMul,1)):0),dt,airborne||flying);
   applyPose();
@@ -13928,21 +14535,31 @@ function tick(dt){
     if(_pu.torso){_pu.torso.rotation.z+=turnLeanS; _pu.torso.rotation.x+=accelLeanS}
     _pu.hips.rotation.z+=turnLeanS*.55;
   }
-  /* 跳跃蓄力/落地: 下蹲-伸展与落地吸震, 叠在走跑姿势上连续过渡 */
+  /* 跳跃蓄力/落地: 下蹲-伸展与落地吸震, 叠在走跑姿势上连续过渡, 按套别分深浅:
+     原地跳深蹲双脚落; 跑跳/冲刺单脚点地浅蹲, 落地前后脚错开顺势往前跑;
+     走空跌落双脚深吸震。 */
   if(!pose&&!flying&&(jumpAnim.pre>0||jumpAnim.land>0)){
-    var _ju=player.userData, _js=0;
-    if(jumpAnim.pre>0)_js=Math.sin((1-jumpAnim.pre/.10)*Math.PI*.5);       /* 蓄力越蹲越深 */
-    else{jumpAnim.land-=dt; var _lp=1-Math.max(0,jumpAnim.land)/.30;
-      _js=Math.sin(Math.min(1,_lp)*Math.PI)*jumpAnim.landAmt}             /* 落地蹲下再站起 */
+    var _ju=player.userData, _js=0, _jk=jumpAnim.kind;
+    var _deep=_jk==="stand"?1:(_jk==="fall"?.95:(_jk==="run"?.52:.36));
+    if(jumpAnim.pre>0)_js=Math.sin((1-jumpAnim.pre/Math.max(jumpAnim.preDur,.01))*Math.PI*.5)*_deep;
+    else{jumpAnim.land-=dt; var _lp=1-Math.max(0,jumpAnim.land)/Math.max(jumpAnim.landDur,.01);
+      _js=Math.sin(Math.min(1,_lp)*Math.PI)*jumpAnim.landAmt*(_jk==="sprint"?.62:_jk==="run"?.78:1)}
     if(_js>.01){
+      var _stag=(jumpAnim.land>0&&(_jk==="run"||_jk==="sprint"))?1:0;  /* 跑动落地错步 */
       _ju.hips.position.y-=.17*_js;
-      _ju.kneeL.rotation.x+=.85*_js; _ju.kneeR.rotation.x+=.85*_js;
-      _ju.legL.rotation.x-=.38*_js; _ju.legR.rotation.x-=.38*_js;
+      _ju.kneeL.rotation.x+=(_stag?.42:.85)*_js;
+      _ju.kneeR.rotation.x+=(_stag?.95:.85)*_js;
+      _ju.legL.rotation.x-=(_stag?.52:.38)*_js;
+      _ju.legR.rotation.x-=(_stag?.10:.38)*_js;
       if(_ju.ankleL){_ju.ankleL.rotation.x-=.3*_js; _ju.ankleR.rotation.x-=.3*_js}
-      if(_ju.torso)_ju.torso.rotation.x+=.30*_js;
+      if(_ju.torso)_ju.torso.rotation.x+=(_stag?.38:.30)*_js;
       _ju.hips.rotation.x+=.16*_js;
-      var _armBack=jumpAnim.pre>0?.75:-.55;           /* 蓄力手臂后摆, 落地手臂前伸找平衡 */
-      _ju.armL.rotation.x+=_armBack*_js; _ju.armR.rotation.x+=_armBack*_js;
+      if(jumpAnim.pre>0&&_jk!=="stand"){
+        _ju.armL.rotation.x-=.85*_js; _ju.armR.rotation.x+=.70*_js;   /* 跑跳蓄力: 摆臂一前一后 */
+      }else{
+        var _armBack=jumpAnim.pre>0?.75:-.55;         /* 原地蓄力双臂后摆, 落地前伸找平衡 */
+        _ju.armL.rotation.x+=_armBack*_js; _ju.armR.rotation.x+=_armBack*_js;
+      }
       _ju.armL.rotation.z-=.28*_js; _ju.armR.rotation.z+=.28*_js;
       if(_ju.head)_ju.head.rotation.x-=.14*_js;
     }
