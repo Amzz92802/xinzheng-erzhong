@@ -4324,12 +4324,13 @@ $("btnSnackHide").onclick=function(){
         }
         geo.computeVertexNormals();
         var m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,
-          side:THREE.DoubleSide,roughness:.85}));
-        m.position.set((seg[0]+seg[1])/2,1.02-li*.56,rz+.16);
+          roughness:.85}));   /* 单面朝走廊: 院子里只见灰栏板, 不见镜像字 */
+        m.position.set((seg[0]+seg[1])/2,1.02-li*.56,rz-.17);
+        m.rotation.y=Math.PI;
         m.castShadow=true; scene.add(m);
         [-1,1].forEach(function(sd){            /* 系绳 */
           box(.03,.3,.03,mat(0xd8d2c2,.9),(seg[0]+seg[1])/2+sd*(len/2-.06),
-            1.34-li*.56,rz+.1).castShadow=false;
+            1.34-li*.56,rz-.12).castShadow=false;
         });
       });
     });
@@ -4365,7 +4366,7 @@ $("btnSnackHide").onclick=function(){
     for(var cx=1.2;cx<=54.8;cx+=8.6){
       var sp=new THREE.Mesh(new THREE.PlaneGeometry(.62,1.0),
         new THREE.MeshStandardMaterial({map:signTex,roughness:.7}));
-      sp.position.set(cx,1.95,rz+.03); scene.add(sp);
+      sp.position.set(cx,1.95,rz-.29); sp.rotation.y=Math.PI; scene.add(sp); /* 牌朝走廊内 */
     }
     /* 宣传栏后方形树池积雪 (视频: 黑框宣传栏 + 方池 + 裸树一排) */
     [4,18,32,46].forEach(function(bx){
@@ -6118,6 +6119,10 @@ function teachCollide(p){
     /* 栏杆柱内侧面在 D/2-.26 (教学楼柱宽.52), 人体+书包半径约.30:
        中心离 D/2 至少 .56 才不卡进柱子/栏板 (旧值.26 实测穿模) */
     if(lz>D/2-.56&&!inEntry&&!openS)lz=D/2-.56;
+    /* 立德楼一楼栏杆下桶装水: 贴栏板走会撞桶, 中心线退到桶前 (不穿桶) */
+    if(bState.b.id==="lide"&&lv===0&&lz>D/2-1.18&&
+       [-10.5,-6.2,-1.8,2.6,7.1,11.6,16.2,20.4].some(function(bx){return lx>bx-.55&&lx<bx+1.0}))
+      lz=D/2-1.18;
     var _rc=roomCollide(lx,lz,lv,p.y); lx=_rc[0]; lz=_rc[1];
     lz=Math.max(openN?-T.end:-D/2-bState.roomDepth-.2,Math.min(openS?T.end:D/2+1.4,lz));
   }
@@ -10904,37 +10909,169 @@ function buildBuildingInterior(b){
       map:railGoldTex(),roughness:.45,metalness:.3}));
     gold.position.set(fi===0?entranceX+_gap+.5+_gw/2:0,Y+.56,D/2+.11);
     if(!(fi===0&&_open))g.add(gold);   /* 金字只在上层红栏板, 一楼灰栏板没有 */
-    /* 第六批走廊内侧确证: 白栏板内侧 + 黑色电缆桥架 + 柱上标语牌 + 低位绿色安全出口灯 */
+    /* 走廊内侧确证 (走廊标语牌.jpg + 2026-12-22 雪夜视频):
+       白瓷砖栏板内侧(大砖缝) + 黑色电缆桥架吊杆 + 逐柱标语牌 +
+       低位绿色安全出口灯(小人+箭头+防护网) + 柱上小插座 + 梁下灯带 */
+    var _tileM=TEACH_LINKS[b.id]?new THREE.MeshStandardMaterial({roughness:.32,
+      map:inTex("corrTile",256,256,function(c,W2,H2){
+        c.fillStyle="#eef0ec";c.fillRect(0,0,W2,H2);
+        for(var ty=0;ty<2;ty++)for(var tx=0;tx<2;tx++){
+          c.fillStyle=(tx+ty)%2?"#e9ebe6":"#f2f3ef";c.fillRect(tx*128+2,ty*128+2,124,124);}
+        c.strokeStyle="rgba(150,152,146,.8)";c.lineWidth=3;
+        for(var ti2=0;ti2<=2;ti2++){c.beginPath();c.moveTo(ti2*128,0);c.lineTo(ti2*128,H2);c.stroke();
+          c.beginPath();c.moveTo(0,ti2*128);c.lineTo(W2,ti2*128);c.stroke();}
+        c.fillStyle="rgba(170,168,158,.16)";
+        for(var ts=0;ts<26;ts++)c.fillRect((ts*67)%W2,214+(ts*29)%38,26,5); /* 底部蹭痕 */
+      },Math.max(2,Math.round(W/2.4)),1)}):mat(0xf2f0ea,.9);
     if(fi===0){ var _a=(entranceX-_gap)+W/2, _b=W/2-(entranceX+_gap);
-      if(_a>.1)box(_a,1.06,.05,mat(0xf2f0ea,.9),-W/2+_a/2,Y+.55,D/2-.12,g).castShadow=false;
-      box(_b,1.06,.05,mat(0xf2f0ea,.9),entranceX+_gap+_b/2,Y+.55,D/2-.12,g).castShadow=false;
-    }else box(W,1.06,.05,mat(0xf2f0ea,.9),0,Y+.55,D/2-.12,g).castShadow=false;
+      if(_a>.1)box(_a,1.06,.05,_tileM,-W/2+_a/2,Y+.55,D/2-.12,g).castShadow=false;
+      box(_b,1.06,.05,_tileM,entranceX+_gap+_b/2,Y+.55,D/2-.12,g).castShadow=false;
+    }else box(W,1.06,.05,_tileM,0,Y+.55,D/2-.12,g).castShadow=false;
     box(W,.09,.34,mat(0x2a2d32,.6),0,Y+FLOOR_H-.34,D/2-.85,g).castShadow=false;  /* 电缆桥架 */
     box(W,.05,.2,mat(0x1c1f24,.6),0,Y+FLOOR_H-.44,D/2-.85,g).castShadow=false;
-    for(var hx=-W/2+2;hx<W/2;hx+=4.2)box(.05,.3,.05,mat(0x2a2d32,.6),hx,Y+FLOOR_H-.16,D/2-.85,g).castShadow=false;
+    for(var hx=-W/2+2;hx<W/2;hx+=4.2){
+      box(.05,.3,.05,mat(0x2a2d32,.6),hx,Y+FLOOR_H-.16,D/2-.85,g).castShadow=false;
+      box(.018,.62,.018,mat(0x3a3d42,.6),hx+1.1,Y+FLOOR_H-.34,D/2-.62,g).castShadow=false; /* 桥架旁垂杆 */
+      box(.018,.5,.018,mat(0x3a3d42,.6),hx+2.3,Y+FLOOR_H-.4,D/2-.62,g).castShadow=false;
+    }
+    if(TEACH_LINKS[b.id]){ /* 梁下通长灯带 (黄昏照: 梁内侧一线白光) */
+      box(W,.05,.07,new THREE.MeshStandardMaterial({color:0xffffff,
+        emissive:0xfff2da,emissiveIntensity:1.5}),0,Y+FLOOR_H-.7,D/2-.3,g).castShadow=false;
+      box(W,.09,.12,mat(0xd8dce0,.5),0,Y+FLOOR_H-.64,D/2-.3,g).castShadow=false;
+    }
     var _colXs=[];
     for(var _cx=-W/2;_cx<=W/2+.01;_cx+=4.2)_colXs.push(Math.min(W/2,_cx));
-    [-W/4,W/4].forEach(function(want){
-      var sx2=_colXs.reduce(function(a,c){return Math.abs(c-want)<Math.abs(a-want)?c:a},_colXs[0]);
-      var sp=new THREE.Mesh(new THREE.PlaneGeometry(.40,1.12),new THREE.MeshStandardMaterial({
-        map:inTex("pillarsign",220,380,function(c,W2,H2){
-          c.fillStyle="#f6f4ec";c.fillRect(0,0,W2,H2);
-          c.strokeStyle="#3c6b4c";c.lineWidth=5;c.strokeRect(8,8,W2-16,H2-16);
-          c.fillStyle="#3c6b4c";c.fillRect(8,H2-58,W2-16,50);
-          c.fillStyle="#22262c";c.font="900 42px 'Kaiti SC','KaiTi','Songti SC',serif";
-          c.textAlign="center";c.textBaseline="middle";
-          "自成羽翼".split("").forEach(function(ch,i){c.fillText(ch,148,58+i*58)});
-          "不仰云梯".split("").forEach(function(ch,i){c.fillText(ch,72,58+i*58)});
-        }),roughness:.8}));
-      /* 挂在白柱内侧柱面上: 柱宽 .42, 牌 .40 + 背板贴死柱面, 不悬空 */
-      box(.43,1.2,.035,mat(0x3c6b4c,.6),sx2,Y+2.02,D/2-.228,g).castShadow=false;
-      sp.position.set(sx2,Y+2.02,D/2-.25); sp.rotation.y=Math.PI; g.add(sp);
-      if(!(fi===0&&Math.abs(sx2+1.2-entranceX)<_gap+.4)){   /* 安全出口灯贴栏板内侧, 不落在入口门洞里 */
-        var ex2=new THREE.Mesh(new THREE.PlaneGeometry(.42,.16),new THREE.MeshStandardMaterial({
-          color:0x0d5c34,emissive:0x1ee07a,emissiveIntensity:1.1,roughness:.4}));
-        ex2.position.set(sx2+1.2,Y+.32,D/2-.15); ex2.rotation.y=Math.PI; g.add(ex2);
+    /* 两块确证柱牌交替挂满每根柱: 自成羽翼/不仰云梯 (黄昏照) 与
+       放下紧张与畏惧/带上信心和细致 (雪夜视频一楼); 红字绿波底 */
+    function pillarSignTex(key,colA,colB){
+      return inTex(key,220,420,function(c,W2,H2){
+        c.fillStyle="#f7f5ee";c.fillRect(0,0,W2,H2);
+        c.strokeStyle="#9aa39c";c.lineWidth=4;c.strokeRect(4,4,W2-8,H2-8);
+        var gr=c.createLinearGradient(0,H2-120,0,H2);
+        gr.addColorStop(0,"#e8e4c8");gr.addColorStop(.55,"#7fae8e");gr.addColorStop(1,"#1e5c46");
+        c.fillStyle=gr;c.beginPath();c.moveTo(4,H2-64);
+        c.quadraticCurveTo(W2*.45,H2-118,W2-4,H2-52);c.lineTo(W2-4,H2-4);c.lineTo(4,H2-4);
+        c.closePath();c.fill();
+        c.fillStyle="#b3271c";c.textAlign="center";c.textBaseline="middle";
+        var fs=colA.length>4?37:44, step=colA.length>4?46:58;
+        c.font="900 "+fs+"px 'Kaiti SC','KaiTi','Songti SC',serif";
+        colA.split("").forEach(function(ch,i){c.fillText(ch,150,52+i*step)});
+        colB.split("").forEach(function(ch,i){c.fillText(ch,70,52+i*step)});
+      });
+    }
+    var _signTexes=TEACH_LINKS[b.id]?[
+      pillarSignTex("pillarsign","自成羽翼","不仰云梯"),
+      pillarSignTex("pillarsign2","放下紧张与畏惧","带上信心和细致")]:null;
+    var _exitTex=inTex("corrExit",300,110,function(c,W2,H2){
+      c.fillStyle="#06281a";c.fillRect(0,0,W2,H2);
+      c.fillStyle="#19e07a";c.strokeStyle="#19e07a";c.lineCap="round";
+      c.beginPath();c.arc(96,26,11,0,7);c.fill();                    /* 逃生小人 */
+      c.lineWidth=11;c.beginPath();
+      c.moveTo(92,42);c.lineTo(78,68);c.lineTo(58,92);                /* 躯干+后腿 */
+      c.moveTo(78,68);c.lineTo(104,78);c.lineTo(112,100);            /* 前腿 */
+      c.moveTo(90,48);c.lineTo(64,60);c.moveTo(90,48);c.lineTo(116,56); /* 双臂 */
+      c.stroke();
+      c.lineWidth=13;c.beginPath();c.moveTo(168,55);c.lineTo(252,55);c.stroke(); /* 箭头 */
+      c.beginPath();c.moveTo(238,28);c.lineTo(276,55);c.lineTo(238,82);c.closePath();c.fill();
+      c.font="700 26px 'PingFang SC','Microsoft YaHei',sans-serif";c.textAlign="left";
+      c.fillText("安全出口",14,100);
+      c.strokeStyle="rgba(10,12,14,.85)";c.lineWidth=2;              /* 防护网 */
+      for(var gx=6;gx<W2;gx+=18){c.beginPath();c.moveTo(gx,0);c.lineTo(gx,H2);c.stroke()}
+      for(var gy=6;gy<H2;gy+=18){c.beginPath();c.moveTo(0,gy);c.lineTo(W2,gy);c.stroke()}
+    });
+    _colXs.forEach(function(sx2,ci){
+      if(_signTexes&&Math.abs(sx2-entranceX)>_gap+.5){
+        var sp=new THREE.Mesh(new THREE.PlaneGeometry(.44,1.16),
+          new THREE.MeshStandardMaterial({map:_signTexes[(ci+fi)%2],roughness:.65}));
+        box(.47,1.22,.035,mat(0xb9beb8,.5),sx2,Y+2.04,D/2-.27,g).castShadow=false; /* 银框背板贴柱面 */
+        sp.position.set(sx2,Y+2.04,D/2-.295); sp.rotation.y=Math.PI; g.add(sp);
+        box(.11,.11,.03,mat(0xe6e2d4,.6),sx2,Y+1.28,D/2-.27,g).castShadow=false;   /* 牌下小插座 */
+        box(.05,.05,.035,mat(0x4a4d52,.6),sx2,Y+1.28,D/2-.285,g).castShadow=false;
+      }
+      if(ci%3===1&&!(fi===0&&Math.abs(sx2+1.5-entranceX)<_gap+.6)){
+        var ex2=new THREE.Mesh(new THREE.PlaneGeometry(.46,.17),
+          new THREE.MeshStandardMaterial({map:_exitTex,emissive:0xffffff,
+            emissiveMap:_exitTex,emissiveIntensity:.85,roughness:.4}));
+        box(.5,.21,.05,mat(0x2c3036,.55),sx2+1.5,Y+.34,D/2-.15,g).castShadow=false;
+        ex2.position.set(sx2+1.5,Y+.34,D/2-.185); ex2.rotation.y=Math.PI; g.add(ex2);
       }
     });
+    /* 立德楼一楼走廊 (2026-12-22 雪夜视频): 栏板内侧两行红横幅 +
+       栏杆下成排蓝桶装水 + 雪天栏板顶/地面飘雪脚印; 入口跨留空不挡门 */
+    if(b.id==="lide"&&fi===0){
+      var _segs=[[entranceX+_gap+.4,W/2-.5]];
+      var _lines=["贵在坚持、难在坚持、成在坚持，高考冲刺",
+                  "用汗水浇灌希望，用拼搏铸就梦想"];
+      _segs.forEach(function(seg){
+        var _len=seg[1]-seg[0], _cx=(seg[0]+seg[1])/2;
+        _lines.forEach(function(txt,li){
+          var _tex=inTex("corrBanner"+li,2048,128,function(c,W2,H2){
+            var gr=c.createLinearGradient(0,0,0,H2);
+            gr.addColorStop(0,"#c22418");gr.addColorStop(.5,"#a81a10");gr.addColorStop(1,"#8e140c");
+            c.fillStyle=gr;c.fillRect(0,0,W2,H2);
+            c.fillStyle="rgba(0,0,0,.18)";
+            for(var fx2=0;fx2<W2;fx2+=128)c.fillRect(fx2,0,26,H2);   /* 布褶阴影 */
+            c.fillStyle="#ffd94e";c.textAlign="center";c.textBaseline="middle";
+            c.font="900 76px 'Songti SC','STSong','SimSun',serif";
+            c.shadowColor="rgba(0,0,0,.45)";c.shadowOffsetY=3;
+            c.fillText(txt,W2/2,H2/2+4);
+          });
+          var _geo=new THREE.PlaneGeometry(_len,.44,32,1), _pos=_geo.attributes.position;
+          for(var vi=0;vi<_pos.count;vi++){
+            var vx=_pos.getX(vi);
+            _pos.setY(vi,_pos.getY(vi)-Math.sin((vx/_len+.5)*Math.PI)*.045); /* 布面中垂 */
+            _pos.setZ(vi,Math.sin((vx/_len+.5)*Math.PI*6)*.012);             /* 轻褶 */
+          }
+          _geo.computeVertexNormals();
+          var _bm=new THREE.Mesh(_geo,new THREE.MeshStandardMaterial({map:_tex,roughness:.88}));
+          _bm.position.set(_cx,Y+.86-li*.47,D/2-.2); _bm.rotation.y=Math.PI; g.add(_bm);
+          [-1,1].forEach(function(sd){  /* 两端系绳到柱/栏板顶 */
+            box(.025,.34,.025,mat(0xd8d2c2,.9),_cx+sd*(_len/2-.08),Y+1.16-li*.47,D/2-.18,g).castShadow=false;
+          });
+        });
+        if(typeof snow!=="undefined"&&snow){
+          box(_len,.09,.34,mat(0xf2f4f8,1),_cx,Y+1.23,D/2,g).castShadow=false; /* 栏板顶积雪 */
+          var _snowFloor=new THREE.Mesh(new THREE.PlaneGeometry(_len,1.15),
+            new THREE.MeshStandardMaterial({transparent:true,roughness:.95,
+              map:inTex("corrSnowFloor",1024,128,function(c,W2,H2){
+                c.clearRect(0,0,W2,H2);
+                c.fillStyle="rgba(238,242,248,.96)";c.fillRect(0,0,W2,H2*.72);
+                var gr=c.createLinearGradient(0,H2*.55,0,H2);
+                gr.addColorStop(0,"rgba(238,242,248,.9)");gr.addColorStop(1,"rgba(238,242,248,0)");
+                c.fillStyle=gr;c.fillRect(0,H2*.55,W2,H2*.45);
+                c.fillStyle="rgba(176,164,140,.55)";               /* 踩化露出的地砖 */
+                for(var fp=0;fp<46;fp++){
+                  var fx3=(fp*97)%W2, fy3=14+(fp*53)%(H2-34);
+                  c.beginPath();c.ellipse(fx3,fy3,17,7,(fp%5)*.6,0,7);c.fill();
+                }
+              })}));
+          _snowFloor.rotation.x=-Math.PI/2; _snowFloor.rotation.z=Math.PI;
+          _snowFloor.position.set(_cx,Y+.015,D/2-.72); _snowFloor.receiveShadow=true; g.add(_snowFloor);
+        }
+      });
+      /* 桶装水一排靠栏板 (视频: 蓝桶成对, 雪天桶顶积雪) */
+      var _barrelM=new THREE.MeshStandardMaterial({color:0x5a7f96,roughness:.32,
+        transparent:true,opacity:.94});
+      [-10.5,-6.2,-1.8,2.6,7.1,11.6,16.2,20.4].forEach(function(bx,bi){
+        [0,.44].forEach(function(off,oi){
+          if(oi&&bi%3===2)return;                       /* 不是每处都成对, 有疏有密 */
+          var bg=new THREE.Group(); bg.position.set(bx+off,Y,D/2-.62-(oi?.1:0)); g.add(bg);
+          var body=new THREE.Mesh(new THREE.CylinderGeometry(.165,.18,.44,14),_barrelM);
+          body.position.y=.23; body.castShadow=true; bg.add(body);
+          var rib=new THREE.Mesh(new THREE.TorusGeometry(.172,.014,6,20),_barrelM);
+          rib.rotation.x=Math.PI/2; rib.position.y=.3; bg.add(rib);
+          var neck=new THREE.Mesh(new THREE.CylinderGeometry(.05,.105,.13,12),_barrelM);
+          neck.position.y=.51; bg.add(neck);
+          var cap2=new THREE.Mesh(new THREE.CylinderGeometry(.052,.052,.045,10),
+            mat(bi%2?0xb3271c:0x2c5a8a,.5));
+          cap2.position.y=.59; bg.add(cap2);
+          if(typeof snow!=="undefined"&&snow){
+            var scap=new THREE.Mesh(new THREE.CylinderGeometry(.15,.185,.07,14),mat(0xf2f4f8,1));
+            scap.position.y=.48; bg.add(scap);
+          }
+        });
+      });
+    }
     /* 走廊吊灯 (吊杆+灯盘+灯管) + 班级风采 + 饮水机 + 分类垃圾桶 */
     for(var lx=-W/2+2.1;lx<W/2;lx+=4.2){
       [-.7,.7].forEach(function(o){
