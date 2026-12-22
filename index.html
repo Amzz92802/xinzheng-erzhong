@@ -3224,14 +3224,15 @@ var player=person({detail:1,h:1.74,kind:"tee",jacket:0xf2f0ea,print:0x1d2026,pan
 player.position.set(129.5,0,8);   /* 大门内侧 */
 
 /* NPC classmates on loops (generic names only) */
+/* 路线逐段对实体碰撞采样过: 不穿楼、不贴墙走 (2026-12-22 自查实测改线) */
 var npcRoutes=[
- [[122,12],[84,12],[70,12],[70,-44],[-18,-44],[-18,58],[57,58],[70,20]],
- [[-18,-140],[-18,-44],[-30,-20],[-30,40],[-18,58],[-18,140]],
+ [[122,12],[84,12],[70,12],[76,-6],[76,-44],[-18,-44],[-18,58],[57,58],[70,44],[70,20]],
+ [[-18,-140],[-18,-44],[-30,-20],[-30,40],[-20,44],[-18,58],[-4,100],[-4,140],[-4,58],[-18,58]],
  [[-44,-80],[-44,-16],[-83,-6],[-122,-16],[-122,-144],[-83,-154],[-44,-144]],
- [[0,90],[40,90],[57,58],[57,20],[20,48],[-30,48],[-14,58],[-14,84]],
- [[110,-44],[66,-44],[66,-120],[94,-92],[120,-52]],
- [[-56,52],[-104,52],[-104,104],[-54,104],[-54,84]],
- [[120,36],[120,100],[116,140],[57,124],[57,58],[104,50]],
+ [[-14,84],[-14,58],[-30,45],[11,45],[11,58],[60,58],[60,96],[-8,96]],
+ [[110,-44],[63,-44],[63,-56],[67,-66],[67,-110],[63,-124],[63,-150],[124,-150],[124,-52]],
+ [[-56,46],[-104,46],[-104,104],[-54,104],[-54,84]],
+ [[124,36],[124,100],[124,140],[57,140],[57,124],[57,58],[104,50]],
  [[28,-58],[60,-58],[60,-36],[8,-36],[8,-58]]
 ];
 var npcNames=["同学A","同学B","值日生","校队队员","课代表","同学C","住校生","同学D","同学E","体育委员","同学F","班长"];
@@ -5504,6 +5505,7 @@ function buildTeachWest(b){
         box(4.5,.34,.3,colM,bridgeX,Y+FLOOR_H-.3,zc(t),g);       /* 连廊梁 */
         box(.24,.07,1.15,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.7}),
           bridgeX,Y+FLOOR_H-.55,zc(t+1.6),g).castShadow=false;   /* 连廊灯一排 */
+        box(.04,.5,.04,mat(0x8a8e94,.5),bridgeX,Y+FLOOR_H-.3,zc(t+1.6),g).castShadow=false;   /* 灯吊杆连梁 */
       }
       /* 厕所间 (西侧, 男女分开): 白瓷砖墙 + 蓝门 + 标识牌 + 高小窗 */
       var wcG=new THREE.Group(); wcG.position.set(bridgeX-4.1,Y,zc(11.2)); g.add(wcG);
@@ -6183,7 +6185,7 @@ function roomShell(w,d,opt){
   var rows=opt.big?3:2;
   for(var r=0;r<rows;r++)for(var lx=-w/2+2.6;lx<w/2-1;lx+=4.4){
     var lz=rows===1?0:-d/4+r*(d/(rows+1))+(rows===3?-d/12:d/8);
-    [-.8,.8].forEach(function(o){box(.035,.55,.035,0x8d9299,lx+o,H-.1,lz,g).castShadow=false});
+    [-.8,.8].forEach(function(o){box(.035,.85,.035,0x8d9299,lx+o,H+.02,lz,g).castShadow=false});   /* 吊杆上端进顶棚 */
     box(2.3,.09,.34,mat(0xd8dce0,.5),lx,H-.42,lz,g).castShadow=false;
     [-.09,.09].forEach(function(o){
       var tube=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,2.1,8),tubeM);
@@ -7697,7 +7699,12 @@ function buildHall(room){
     box(3.3,.06,.9,mat(0x2f5f9e,.7),0,.79,-d/2+1.4,g);
     col(0,-d/2+1.4,3.3,1.0);
     /* 球车 */
-    box(1.5,.9,.9,new THREE.MeshBasicMaterial({color:0x8d9299,wireframe:true}),-14.5,.55,8.6,g);
+    box(1.5,.9,.9,new THREE.MeshBasicMaterial({color:0x8d9299,wireframe:true}),-14.5,.62,8.6,g);
+    [[-15.15,8.25],[-13.85,8.25],[-15.15,8.95],[-13.85,8.95]].forEach(function(q){
+      var wh=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.05,10),mat(0x2c3138,.6));
+      wh.rotation.x=Math.PI/2; wh.position.set(q[0],.09,q[1]); g.add(wh);
+      box(.05,.14,.05,mat(0x5a6068,.5),q[0],.2,q[1],g).castShadow=false;   /* 车腿连轮子 */
+    });
     for(var b=0;b<7;b++){
       var ball=new THREE.Mesh(new THREE.SphereGeometry(.12,14,10),mat(0xc96a2e,.65));
       ball.position.set(-15.1+(b%4)*.4,.78+Math.floor(b/4)*.26,8.6+(b%2)*.3-.15); g.add(ball);
@@ -7733,6 +7740,8 @@ function buildHall(room){
       box(.6,8.6,.6,mat(0x3a2c22,.8),sd*11.4,4.3,-d2/2+3.0,g);
     });
     box(23.4,1.0,.3,mat(0x7a1626,1),0,8.7,-d2/2+2.8,g);
+    box(22.4,.12,.12,mat(0x2c3138,.5),0,8.86,-d2/2+.55,g);        /* 幕布轨道 */
+    [-9,0,9].forEach(function(_hx){box(.05,1.0,.05,mat(0x2c3138,.5),_hx,9.35,-d2/2+.55,g)});   /* 轨道吊杆到顶 */
     var ban=new THREE.Mesh(new THREE.PlaneGeometry(9.5,1.05),new THREE.MeshStandardMaterial({
       map:inTex("stagebanner",1100,122,function(c,W,H){
         c.fillStyle="#a81c12";c.fillRect(0,0,W,H);
@@ -7742,26 +7751,28 @@ function buildHall(room){
     ban.position.set(0,7.4,-d2/2+.72); g.add(ban);
     box(9.7,.06,.06,mat(0x3a3e44,.5),0,7.96,-d2/2+.72,g);          /* 横幅横杆 */
     [-4.2,0,4.2].forEach(function(_x){                              /* 吊绳到顶棚 */
-      box(.03,1.6,.03,mat(0x2c3138,.7),_x,8.75,-d2/2+.72,g).castShadow=false;});
+      box(.03,1.95,.03,mat(0x2c3138,.7),_x,8.92,-d2/2+.72,g).castShadow=false;});   /* 绳上端进顶棚 */
     /* 钢琴 + 谱架 + 音箱 */
     var piano=new THREE.Group(); piano.position.set(-4.6,1.16,-d2/2+3.0); piano.rotation.y=.5; g.add(piano);
     box(2.5,.32,1.45,mat(0x14161a,.22),0,.68,0,piano);
     var lid=box(2.5,.07,1.4,mat(0x1c1f24,.2),0,1.25,-.35,piano); lid.rotation.x=-.52;
     box(1.35,.09,.36,mat(0xf6f2e6,.4),.3,.68,.82,piano);
     [[-1.1,-.6],[1.1,-.6],[1.1,.6]].forEach(function(q){box(.12,.68,.12,mat(0x14161a,.3),q[0],.34,q[1],piano)});
-    [-12.6,12.6].forEach(function(x){
-      box(1.0,1.7,.8,mat(0x1c2026,.7),x,1.15,-d2/2+3.4,g);
-      [1.55,.85].forEach(function(y){
+    [-12.6,12.6].forEach(function(x){   /* 音箱落地 (旧版底离地 0.3m 悬着) */
+      box(1.0,1.7,.8,mat(0x1c2026,.7),x,.85,-d2/2+3.4,g);
+      [1.25,.55].forEach(function(y){
         var cone=new THREE.Mesh(new THREE.CylinderGeometry(.3,.36,.08,18),mat(0x333a44,.6));
         cone.rotation.x=Math.PI/2; cone.position.set(x,y,-d2/2+3.84); g.add(cone);
       });
     });
     box(24,.14,.14,mat(0x2c3138,.5),0,8.4,-2,g);                 /* 灯光架 */
-    for(var i=0;i<8;i++){
-      var lt=box(.34,.42,.42,mat(0x1c2026,.5),-7.5+i*2.15,6.0,-.5,g); lt.rotation.x=.6;
+    [-11,11].forEach(function(_hx){box(.05,1.15,.05,mat(0x2c3138,.5),_hx,8.95,-2,g)});   /* 吊杆到顶棚 */
+    for(var i=0;i<8;i++){   /* 舞台灯夹在灯光架上, 不是悬在半空 */
+      box(.06,.34,.06,mat(0x2c3138,.5),-7.5+i*2.15,8.22,-2,g).castShadow=false;
+      var lt=box(.34,.42,.42,mat(0x1c2026,.5),-7.5+i*2.15,7.92,-2,g); lt.rotation.x=.6;
       var bulb=new THREE.Mesh(new THREE.CircleGeometry(.15,14),
         new THREE.MeshBasicMaterial({color:[0xffe2a0,0x9ec0ff,0xffb0c0,0xb0ffd0][i%4]}));
-      bulb.position.set(-7.5+i*2.15,5.86,-.72); bulb.rotation.x=-.6; g.add(bulb);
+      bulb.position.set(-7.5+i*2.15,7.78,-2.22); bulb.rotation.x=-.6; g.add(bulb);
     }
     /* 米色吸音墙板 + 吊顶筒灯 (报告厅照) */
     [-1,1].forEach(function(sd){
@@ -7772,10 +7783,10 @@ function buildHall(room){
     });
     for(var dl=0;dl<24;dl++){
       var can=new THREE.Mesh(new THREE.CylinderGeometry(.13,.16,.2,10),mat(0x3a3e45,.5));
-      can.position.set(-13+(dl%8)*3.7,9.2,-4+Math.floor(dl/8)*5.5); g.add(can);
+      can.position.set(-13+(dl%8)*3.7,9.72,-4+Math.floor(dl/8)*5.5); g.add(can);   /* 筒灯贴顶棚, 不悬空 */
       var gl=new THREE.Mesh(new THREE.CircleGeometry(.11,10),
         new THREE.MeshBasicMaterial({color:0xffe8bc}));
-      gl.rotation.x=Math.PI/2; gl.position.set(-13+(dl%8)*3.7,9.08,-4+Math.floor(dl/8)*5.5); g.add(gl);
+      gl.rotation.x=Math.PI/2; gl.position.set(-13+(dl%8)*3.7,9.6,-4+Math.floor(dl/8)*5.5); g.add(gl);
     }
     /* 红色阶梯座席 (2026-12-22 按用户照片重做: 旧版 1.43m 一座的红方块,
        跟现实差太远。真实报告厅座: 座宽0.54/座距0.58密排, 绒面曲面靠背+
@@ -8215,7 +8226,8 @@ function enterRoom(b,floor,room){
     player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
   }
   camDist=room.type==="gym"||room.type==="art"||room.type==="canteen"?8.5:built.spawns?3.6:4.8;
-  camera.position.set(player.position.x-2.2,2.4,player.position.z+3.4);
+  camera.position.set(Math.max(IN.x-indoor.w/2+.5,player.position.x-2.2),2.4,
+    Math.min(IN.z+indoor.d/2-.5,player.position.z+3.4));   /* 进门第一帧镜头在屋内 */
   $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
   $("btnExitIndoor").classList.remove("hidden");
   paused=false; velY=0; airborne=false;
@@ -8282,13 +8294,13 @@ function openBuilding(b,fromIndoor){
 
 /* ============ NPC 按真实作息全校流动 + 老师 + 夜巡 + 跑操方阵 ============ */
 var NODES={boy:[92,102],girl:[26,66],lide:[26,-57],canteen:[-54,80],track:[-42,-80],
-  lab:[94,-92],gate:[124,8],tdorm:[-36,102],a:[120,104],b:[120,58],c:[120,8],d:[120,-44],
+  lab:[94,-92],gate:[124,8],tdorm:[-36,102],a:[124.5,104],b:[124.5,58],c:[108,14]   /* 绕开广场雕像台基 */,d:[124.5,-44],
   e:[-18,58],f:[-18,8],g:[-18,-44],h:[-14,100],i:[-45,58],j:[-55,64],k:[-30,-44],l:[66,-44],
-  m:[66,-92],n:[-34,-62],o:[60.5,58],p:[2,143],q:[-58,104]};
-var EDGES=[["boy","a"],["a","b"],["b","c"],["c","d"],["d","l"],["l","m"],["m","lab"],["gate","c"],
-  ["girl","h"],["h","e"],["e","f"],["f","g"],["g","lide"],["lide","l"],["g","l"],["g","k"],
+  m:[66,-92],n:[-34,-62],o:[60.5,58],p:[6,143],q:[-58,104],s:[108,36],w:[-8,66]};
+var EDGES=[["boy","a"],["a","b"],["b","s"],["s","c"],["c","d"],["d","l"],["l","m"],["m","lab"],["gate","c"],
+  ["girl","w"],["w","h"],["h","e"],["e","f"],["f","g"],["g","lide"],["lide","l"],["g","l"],["g","k"],
   ["k","n"],["n","track"],["k","j"],["j","i"],["j","canteen"],["i","e"],["e","o"],["o","b"],
-  ["tdorm","h"],["tdorm","q"],["q","j"],["h","p"],["i","q"],["girl","e"],["o","girl"]];
+  ["tdorm","h"],["tdorm","q"],["q","j"],["h","p"],["girl","e"],["o","girl"]];
 function routeBetween(a,b){
   if(a===b)return [];
   var dist={},prev={},seen={}; dist[a]=0;
@@ -8324,7 +8336,7 @@ function routeBetween(a,b){
   });
   npcs.forEach(function(n,i){
     n.home=n.teacher?"tdorm":(i%5===1||i%5===3)?"girl":"boy";
-    n.hub=n.home; n.path=[]; n.off=[((i*37)%7-3)*.85,((i*53)%7-3)*.85]; n.inside=false;
+    n.hub=n.home; n.path=[]; n.off=[((i*37)%7-3)*.55,((i*53)%7-3)*.55]   /* 偏移收小: 不被挤进路边楼墙 */; n.inside=false;
   });
 })();
 var __npcPhase="";
@@ -9753,23 +9765,24 @@ var sx=-3.4+i*1.35+(i%2)*.3, sc=[0x2b5f9e,0x22262c,0x3c7a52,0xc96a8a,0xe8e2d2][i
 var sl=box(.11,.035,.29,mat(sc,.8),sx+o,.03,3.55+(i%3)*.12,g); sl.rotation.y=(i%3-1)*.3;
 box(.11,.05,.07,mat(sc,.8),sx+o,.07,3.47+(i%3)*.12,g).castShadow=false;});
 }
-/* 墙上: 大镜子 + 洗手台 (东头) + 暖气片 */
-box(2.6,.85,.6,mat(0xdde2e4,.3),w/2-1.6,.43,1.6,g);
+/* 墙上: 大镜子 + 洗手台靠南墙东端 (旧版整套悬在屋子中间, 镜子背后是空气) */
+box(2.6,.85,.6,mat(0xdde2e4,.3),w/2-1.6,.43,d/2-.55,g);
 for(i=0;i<3;i++){
 var bs=new THREE.Mesh(new THREE.CylinderGeometry(.24,.18,.13,16),mat(0xf8fafa,.2));
-bs.position.set(w/2-2.4+i*.8,.9,1.6); g.add(bs);
-box(.06,.3,.06,steel,w/2-2.4+i*.8,1.05,1.36,g).castShadow=false;
+bs.position.set(w/2-2.4+i*.8,.9,d/2-.55); g.add(bs);
+box(.06,.3,.06,steel,w/2-2.4+i*.8,1.05,d/2-.8,g).castShadow=false;
 }
 var mir=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.0),new THREE.MeshStandardMaterial({
 color:0xbdd0de,roughness:.08,metalness:.65}));
-mir.position.set(w/2-1.6,1.9,1.28); g.add(mir);
-box(2.62,1.12,.05,mat(0x8a949a,.4),w/2-1.6,1.9,1.24,g).castShadow=false;
-col(w/2-1.6,1.6,2.7,.8);
+mir.position.set(w/2-1.6,1.9,d/2-.18); mir.rotation.y=Math.PI; g.add(mir);
+box(2.62,1.12,.05,mat(0x8a949a,.4),w/2-1.6,1.9,d/2-.14,g).castShadow=false;
+col(w/2-1.6,d/2-.55,2.7,.8);
 for(i=0;i<12;i++)box(.09,.62,.13,mat(0xe2e4e0,.4),-7.6+i*.17,.45,d/2-.32,g).castShadow=false; /* 暖气片 */
 /* 顶上排气扇 + 没散尽的水汽 */
 [-4.5,0,4.5].forEach(function(x){
 var fan=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.09,18),mat(0xd8dce0,.5));
 fan.position.set(x,3.32,-1.5); g.add(fan);
+box(.06,.42,.06,mat(0x9aa2a8,.5),x,3.55,-1.5,g).castShadow=false;   /* 吊杆连顶棚 */
 for(var q=0;q<5;q++){var bl=box(.58,.02,.09,mat(0x9aa2a8,.5),x,3.27,-1.5,g);
 bl.rotation.y=q*Math.PI/5; bl.castShadow=false}
 });
@@ -11577,6 +11590,11 @@ function tick(dt){
     camera.lookAt(eye.x+f.x*Math.cos(pitch-.3),eye.y-Math.sin(pitch-.3)*1.4,eye.z+f.z*Math.cos(pitch-.3));
   }else{
     var _effDist=camDist, _effPitch=pitch, _shoulder=0;
+    if(indoor&&indoor.mode==="building"&&bState){
+      var _plx=player.position.x-IN.x, _plz=player.position.z-IN.z;
+      if(_plx>bState.W/2-.5||_plx<-bState.W/2+.5||Math.abs(_plz)>bState.D/2+.4)
+        _effDist=Math.min(_effDist,2.9);   /* 楼梯间/连廊窄: 镜头收近, 不钻进梯段和柱子 */
+    }
     if(camMode===1){_effDist=3.4; _effPitch=Math.max(.02,pitch*.7); _shoulder=.85}        /* 近景过肩 */
     else if(camMode===3){_effDist=26; _effPitch=Math.max(pitch,.92)}                      /* 高空俯瞰 */
     var cp=Math.cos(_effPitch), want=new THREE.Vector3(
@@ -11618,7 +11636,7 @@ function tick(dt){
         var _tw=!_inBay&&bState.teach&&(player.position.x-IN.x<-bState.W/2+1.5||Math.abs(player.position.z-IN.z)>bState.D/2);
         if(_tw&&Math.abs(player.position.z-IN.z)>bState.D/2+.4){
           /* 连廊上: 东边是开敞院落, 镜头可以退到栏板外 (改前夹在±2m, 人堵满屏显窄) */
-          want.x=Math.max(IN.x+bState.teach.bridgeX-2.0,Math.min(IN.x+bState.teach.bridgeX+4.8,want.x));
+          want.x=Math.max(IN.x+bState.teach.bridgeX-1.85,Math.min(IN.x+bState.teach.bridgeX+1.85,want.x)   /* 镜头在栏板内侧, 柱子不挡人 */);
           want.z=Math.max(IN.z-18.6,Math.min(IN.z+18.6,want.z));
           want.y=Math.min(want.y,player.position.y+3.2);
         }else{
@@ -11631,14 +11649,14 @@ function tick(dt){
           }else{
             /* 走廊/楼梯间: 北墙不穿, 南边开敞走廊镜头可退到栏板外, 层高3.7不钻楼板 */
             want.x=Math.max(IN.x+bState.xMin+.35,Math.min(IN.x+bState.xMax-.35,want.x));
-            want.z=Math.max(IN.z-bState.D/2+.32,Math.min(IN.z+bState.D/2+2.6,want.z));
+            want.z=Math.max(IN.z-bState.D/2+.32,Math.min(IN.z+bState.D/2+1.0,want.z));
           }
           want.y=Math.min(want.y,player.position.y+2.7);
           want.y=Math.max(want.y,player.position.y+.55);
         }
       }else{
         want.x=Math.max(IN.x-indoor.w/2+.35,Math.min(IN.x+indoor.w/2-.35,want.x));
-        want.z=Math.max(IN.z-indoor.d/2+.35,Math.min(IN.z+indoor.d/2+2.4,want.z));
+        want.z=Math.max(IN.z-indoor.d/2+.35,Math.min(IN.z+indoor.d/2-.35,want.z));   /* 南墙也是墙, 镜头不许退到墙外看墙皮 */
         want.y=Math.min(want.y,indoor.d>12?6.2:3.15);
       }
     }
@@ -11657,9 +11675,14 @@ function tick(dt){
           Math.min(IN.z-bState.D/2-.35,camera.position.z));
       }else{
         camera.position.x=Math.max(IN.x+bState.xMin+.3,Math.min(IN.x+bState.xMax-.3,camera.position.x));
-        camera.position.z=Math.max(IN.z-bState.D/2+.28,Math.min(IN.z+bState.D/2+2.6,camera.position.z));
+        camera.position.z=Math.max(IN.z-bState.D/2+.28,Math.min(IN.z+bState.D/2+1.0,camera.position.z));
       }
       camera.position.y=Math.max(player.position.y+.5,Math.min(player.position.y+2.8,camera.position.y));
+    }
+    if(indoor&&indoor.mode==="room"){   /* 换场景第一帧镜头也得在屋里, 不从墙外飘进来 */
+      camera.position.x=Math.max(IN.x-indoor.w/2+.3,Math.min(IN.x+indoor.w/2-.3,camera.position.x));
+      camera.position.z=Math.max(IN.z-indoor.d/2+.3,Math.min(IN.z+indoor.d/2-.3,camera.position.z));
+      camera.position.y=Math.max(.55,Math.min(indoor.d>12?6.4:3.2,camera.position.y));
     }
     camera.lookAt(player.position.x,player.position.y+(indoor?1.45:1.55),player.position.z);   /* 看人胸口, 不是头顶上方 */
   }
