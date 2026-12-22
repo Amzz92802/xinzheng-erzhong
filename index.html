@@ -195,7 +195,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 日常决定高考分 · 填志愿 / 复读 / 打工 / 创业自己选</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 随机校园事件 · 日常决定高考分 · 结局自己选</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -3393,8 +3393,30 @@ var schedule=(function(){
     "这一节最熬人，靠意志撑着。","下课铃一响，走廊里全是接水的人。","黑板擦了一遍又一遍，题还是一道接一道。",
     "窗外的天慢慢变了颜色，教室里没人抬头。","同桌把错题本推过来：这道你会吗？"];
   var ci=0;
+  /* 科目课表: 一天15节轮着上语数英+综合, 每科有自己的课堂味儿和学力效率。
+     选科未知不乱编物化生/史地政, 综合统一叫「综合」。 */
+  var SUBJ=[
+    {n:"语文",k:1.0,say:"古诗文默写又错一个字。老师说：高考一分，千人一分。"},
+    {n:"数学",k:1.25,say:"最后一道大题，黑板写满了，台下还有一半人没跟上。"},
+    {n:"英语",k:1.05,say:"完形填空做到第三篇，单词全认识，连起来不认识。"},
+    {n:"综合",k:1.2,say:"综合卷限时练，铃一响还有两道大题没写完。"},
+    {n:"语文",k:1.0,say:"作文素材本翻烂了，老师说：别背模板，写你自己的。"},
+    {n:"数学",k:1.25,say:"导数压轴，老师讲了三种解法，你一种都没听全。"},
+    {n:"英语",k:1.05,say:"听力放第二遍，走廊里岳主任的脚步声比录音还清楚。"},
+    {n:"综合",k:1.2,say:"实验题画图，标错一个单位，整道题白做。"},
+    {n:"数学",k:1.25,say:"错题重做，同一道题错第三次。同桌把红笔递过来。"},
+    {n:"语文",k:1.0,say:"现代文阅读，作者想表达什么——作者自己可能都没想这么多。"},
+    {n:"英语",k:1.05,say:"作文背范文，背到第三段，窗外天都黑了。"},
+    {n:"综合",k:1.2,say:"选择题连错四道，心态先崩一半，再一道道往回找。"},
+    {n:"数学",k:1.25,say:"晚自习刷套卷，计时器滴答响，笔尖没停过。"},
+    {n:"综合",k:1.2,say:"把今天的错题归类：粗心、不会、没时间——各占三分之一。"},
+    {n:"英语",k:1.05,say:"睡前最后一节，单词表翻到第几页，自己都记不清了。"}];
   function lesson(t,e,n,hard){
-    add(t,e,n,C,{fatigue:hard?7:5,sleep:hard?-4:-3,hunger:3,mood:1},classSay[ci++%classSay.length]);
+    var sj=SUBJ[ci%SUBJ.length];
+    add(t,e,n,C,{fatigue:hard?7:5,sleep:hard?-4:-3,hunger:3,mood:1},
+        sj.say+" "+classSay[ci%classSay.length]);
+    var node=out[out.length-1]; node.subj=sj.n; node.subjK=sj.k; node.baseSubj=sj.n; node.baseSubjK=sj.k;
+    ci++;
   }
   add(380,430,"6:20到班 · 早读",C,{fatigue:5,sleep:-3,mood:3},"天刚蒙蒙亮，整栋楼已经是背书声了。");
   add(430,450,"早饭",F,{hunger:-42,mood:6},"二十分钟，跑去西南角、吃完、再跑回来。");
@@ -3512,13 +3534,13 @@ function setupExamDay(){
   [[580,"上午第三节"],[920,"下午第三节"]].forEach(function(q){
     var n=schedule.filter(function(x){return x.t===q[0]})[0]; if(!n)return;
     n.n=q[1]; n.p="高三"+myClass+"班（"+ci.where+"）"; n.x=ci.x; n.z=-59; n.cls=true; n.alt=null; n.exam=null;
-    n.fx={fatigue:5,sleep:-3,hunger:3,mood:1}; n.say="四十分钟，笔没停过。";
+    n.fx={fatigue:5,sleep:-3,hunger:3,mood:1}; n.say="四十分钟，笔没停过。"; n.subj=n.baseSubj||null; n.subjK=n.baseSubjK||1;
   });
   var ex=campaignDay().exam; if(!ex)return;
   var n=schedule.filter(function(x){return x.t===ex.t})[0]; if(!n)return;
   n.n=(ex.t===580?"上午第三节":"下午第三节")+" · "+ex.name;
   n.p="实验楼（考试时才开灯）"; n.x=94; n.z=-92; n.cls=false; n.alt=null; n.exam=ex.name;
-  n.fx={fatigue:8,sleep:-3,hunger:4,mood:0};
+  n.fx={fatigue:8,sleep:-3,hunger:4,mood:0}; n.subj=null; n.subjK=1;
   n.say=ex.name==="高考"?"准考证、身份证、2B铅笔。这一世的最后一张卷子，慢慢写。":
     "平时安安静静的实验楼，今天整栋灯全亮。监考老师在门口收手机，草稿纸自备。";
 }
@@ -3540,6 +3562,70 @@ function onExamMissed(node){
   if(campaign)campaign.missedExams++;
   stats.mood=Math.max(0,stats.mood-8);
   toast("缺考了 · "+node.exam,"实验楼的灯亮了一节课，你没去。这场按缺考记，高考结算时每缺一场扣15分。心情 -8。");
+}
+/* ---- 每日随机校园事件: 吃饭/午休/晚饭后可能撞上, 一天最多2件 ----
+   都是高三日常里真会发生的小事, 选择影响状态/人缘/零花钱, 不编造校园设施。 */
+var dayEventCount=0, dayWarned={};
+var DAY_EVENTS=[
+ {t:"同桌的错题本",tx:"同桌把错题本推过来：「这道数学大题你会吗？我卡了两节晚自习。」",ch:[
+   {label:"讲给他听，讲到他点头",fx:{study:1,social:3,mood:3}},
+   {label:"把自己的解法借他抄",fx:{social:2,mood:1}},
+   {label:"我也不会，一起去问老师",fx:{study:2,social:2,fatigue:2}}]},
+ {t:"食堂鸡腿限量",tx:"食堂窗口贴了张纸：今日鸡腿限量。队伍已经排到门口，你前面还有十几个人。",ch:[
+   {label:"排队等鸡腿",fx:{mood:6,hunger:-8,fatigue:2}},
+   {label:"随便吃点，回班写题",fx:{study:1,mood:-2}},
+   {label:"帮同桌也带一份",fx:{social:4,money:-12,mood:3}}]},
+ {t:"课间接水",tx:"走廊里全是接水的人，桶装水只剩小半桶。后面的人催：「快点快点，要上课了。」",ch:[
+   {label:"接满一大杯，慢慢喝",fx:{mood:3,fatigue:-2}},
+   {label:"让后面的人先接",fx:{social:3,mood:2}},
+   {label:"不接了，回座位眯一会儿",fx:{sleep:4,mood:1}}]},
+ {t:"班主任找谈话",tx:"班主任在走廊叫住你，翻开成绩单：「最近状态怎么样？别光熬夜，效率比时长重要。」",ch:[
+   {label:"实话实说，请他帮着分析",fx:{study:2,mood:4}},
+   {label:"「挺好的」，糊弄过去",fx:{mood:-2}},
+   {label:"顺便问了道压轴题",fx:{study:3,fatigue:2}}]},
+ {t:"宿舍卧谈会",tx:"熄灯后卧谈会又开始了，从高考聊到以后想去哪座城市，宿管的手电在走廊那头晃。",ch:[
+   {label:"聊到尽兴再睡",fx:{social:5,mood:6,sleep:-5}},
+   {label:"听一会儿就睡",fx:{social:2,mood:3,sleep:2}},
+   {label:"戴耳塞，默背古诗文",fx:{study:1,sleep:3,social:-1}}]},
+ {t:"操场散步",tx:"晚饭后操场上全是散步的人，红跑道一圈又一圈，有人边走边背单词。",ch:[
+   {label:"走两圈，放空脑子",fx:{mood:6,fatigue:-3,sleep:2}},
+   {label:"边走边背英语作文",fx:{study:2,mood:2}},
+   {label:"去篮球场投几个篮",fx:{mood:7,fatigue:5,social:3}}]},
+ {t:"试卷发下来了",tx:"上次小测的卷子发下来，分数比预想的低。同桌探头看了一眼，又默默把自己的卷子翻了过去。",ch:[
+   {label:"把错题一道道订正",fx:{study:3,mood:-2,fatigue:3}},
+   {label:"塞进桌洞，眼不见心不烦",fx:{mood:2,study:-1}},
+   {label:"去找老师问错在哪",fx:{study:2,mood:3,social:1}}]},
+ {t:"家里打来电话",tx:"课间，家里打来电话：「吃得怎么样？别太累，考成什么样都是咱家孩子。」",ch:[
+   {label:"多聊几句，报喜不报忧",fx:{mood:7,social:2}},
+   {label:"「挺好的」，挂了回去写题",fx:{study:1,mood:2}},
+   {label:"说想吃家里的饭了",fx:{mood:5,hunger:4}}]},
+ {t:"连廊里撞见岳主任",tx:"去连廊厕所的路上，岳主任夹着本子迎面走来，眼睛扫过每一个人。",ch:[
+   {label:"主动打招呼：「主任好」",fx:{mood:2,social:2}},
+   {label:"低头快走，假装赶时间",fx:{mood:-1}},
+   {label:"绕去另一栋的厕所",fx:{fatigue:3,mood:1}}]},
+ {t:"海棠花开了",tx:"立德楼前那棵海棠开了，白粉一片。路过的人都慢了两步，有人掏出手机偷偷拍了一张。",ch:[
+   {label:"站着看一会儿",fx:{mood:6,sleep:1}},
+   {label:"在心里许个愿：考上想去的学校",fx:{mood:4,study:1}},
+   {label:"看一眼就走，卷子还没写完",fx:{study:1,mood:-1}}]}];
+function maybeDayEvent(node){
+  if(mode!=="gao"||dayEventCount>=2)return false;
+  if(!/早饭间|午饭间|午休|晚饭/.test(node.n))return false;
+  if(Math.random()>.55)return false;
+  dayEventCount++;
+  var ev=DAY_EVENTS[Math.floor(Math.random()*DAY_EVENTS.length)];
+  showEvent(ev.t,ev.tx+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+campaignDay().label+"</span>",
+    ev.ch.map(function(c){return {label:c.label,sub:fxText(c.fx),fn:function(){
+      applyFx(c.fx); toast(ev.t,fxText(c.fx));
+    }}}));
+  return true;
+}
+function stateWarn(){
+  var w=null;
+  if(stats.sleep<25&&!dayWarned.sleep){dayWarned.sleep=1;w=["困得睁不开眼了","睡眠只剩 "+Math.round(stats.sleep)+"。上课效率已经打折，午休和熄灯别再熬了。"]}
+  else if(stats.fatigue>85&&!dayWarned.fatigue){dayWarned.fatigue=1;w=["累到极限了","疲劳 "+Math.round(stats.fatigue)+"。再硬撑学力也涨不动，吃饭、散步、早点睡。"]}
+  else if(stats.hunger>85&&!dayWarned.hunger){dayWarned.hunger=1;w=["饿得心慌","饥饿 "+Math.round(stats.hunger)+"。下一顿饭别错过，饿着肚子听不进去课。"]}
+  else if(stats.mood<20&&!dayWarned.mood){dayWarned.mood=1;w=["心情沉到谷底","心情只剩 "+Math.round(stats.mood)+"。去操场走走、找同学聊聊，比多刷一套卷管用。"]}
+  if(w)setTimeout(function(){if(mode==="gao"&&!paused)toast(w[0],w[1])},3600);
 }
 /* 关键日之间的几周日常: 玩家选怎么过, 学力/状态/人缘随之变 */
 function stageChoice(next,doneFn){
@@ -3976,11 +4062,11 @@ function tryTask(manual){
   if(!s.exam&&/节|早读/.test(s.n)){
     /* 上课涨学力, 效率看状态: 睡饱吃饱心情好才学得进去, 疲劳饥饿打折 */
     var eff=Math.max(.25,Math.min(1.25,.55+stats.sleep/220+stats.mood/330-stats.fatigue/260-stats.hunger/420));
-    stats.study=Math.min(100,(stats.study||0)+.16*eff);
+    stats.study=Math.min(100,(stats.study||0)+.16*eff*(s.subjK||1));
     if(campaign)campaign.study=stats.study;
   }
   doneCount++; taskIdx++; chime([659,880]);
-  toast(s.n+" · 完成",s.say);
+  toast(s.n+(s.subj?" · "+s.subj:"")+" · 完成",s.say); stateWarn();
   renderStats();
   if(s.exam)onExamDone(s);
   if(taskIdx>=schedule.length){finishDay();return}
@@ -3996,6 +4082,8 @@ function tryTask(manual){
             toast("被橙马甲点名了","「后面那个，胳膊摆起来！」全班都回头。");}
           else toast("划水成功","步子小一点，口号喊大一点，谁也没发现。");}},
        {label:"计时跑一圈",sub:"去金圈那儿冲一圈",fn:function(){startRace()}}]);
+  }else if(maybeDayEvent(s)){
+    /* 随机事件已弹 */
   }else if(late){
     lateCount++;
     showEvent("迟到了","推门的时候全班都抬起头。老师看了眼挂钟：「"+fmt(timeMin)+"。走廊里站五分钟，清醒清醒。」",
@@ -11746,7 +11834,7 @@ $("btnRoam").onclick=function(){
 };
 
 function startGao(){
-  mode="gao"; resetWorld(); enterGame(); dayOver=false; taskIdx=0; doneCount=0;
+  mode="gao"; resetWorld(); enterGame(); dayOver=false; taskIdx=0; doneCount=0; dayEventCount=0; dayWarned={};
   lateCount=0; leaveUntil=0; manualTime=true;
   if(snow)$("btnSnow").onclick();
   weather="clear"; rainPts.visible=false;
@@ -12484,7 +12572,7 @@ function tick(dt){
         var _ta=Math.atan2(s.x-player.position.x,s.z-player.position.z),
             _df=(((yaw+Math.PI)-_ta+Math.PI*3)%(Math.PI*2))-Math.PI,
             _ar=["↑","↗","→","↘","↓","↙","←","↖"][((Math.round(_df/(Math.PI/4))%8)+8)%8];
-        $("taskTitle").textContent=fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":"");
+        $("taskTitle").textContent=fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(s.subj?" · "+s.subj:"")+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":"");
         $("taskSub").innerHTML=_ar+" 去 "+s.p+" · <span class='dist'>"+d+" 米</span> · 已完成 "+doneCount+"/"+schedule.length;
       }
     }else if(mode==="roam"){
