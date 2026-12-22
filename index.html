@@ -52,6 +52,15 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 #speedLab{flex:1.4;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:#e8c07a}
 #moneyLine{margin-top:7px;font-size:11.5px;color:#e8c07a;letter-spacing:.06em}
 #spSkip{width:100%;margin-top:6px;min-height:38px;background:rgba(122,44,32,.72);border:1px solid rgba(232,192,122,.55);color:#ffe2a0;border-radius:3px;font-size:12.5px;pointer-events:auto}
+#lifeBtn{width:100%;margin-top:6px;min-height:38px;background:rgba(46,90,76,.78);border:1px solid rgba(140,220,190,.5);color:#dff5e9;border-radius:3px;font-size:12.5px;pointer-events:auto}
+.lifeGoal{display:flex;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.09);font-size:14px;line-height:1.55}
+.lifeGoal small{display:block;color:#93a0ba;font-size:12px;margin-top:2px}
+.lifeGoal .st{flex:0 0 auto;color:#e8c07a;font-family:Georgia,serif}
+.lifeGoal.done{color:#bfe8d2}.lifeGoal.done .st{color:#7ee2ae}
+.lifeCols{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:#c8d2e6;line-height:1.65}
+.lifeCols span{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.lifeCols b{color:#f2c94c;font-weight:600}
+@media (max-width:640px){.lifeCols{grid-template-columns:1fr}}
 /* toast / prompt */
 #toast{position:absolute;left:50%;top:20%;transform:translate(-50%,-8px);background:rgba(10,18,34,.9);border:1px solid #e8c07a;border-radius:4px;padding:13px 22px;text-align:center;opacity:0;transition:opacity .25s,transform .25s;max-width:88vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
@@ -171,6 +180,9 @@ body.land #clock{font-size:19px}
 body.land #phase{font-size:10px;margin-top:2px}
 body.land #taskTitle{font-size:14px}
 body.land #stats{top:74px;bottom:auto;width:138px;padding:6px 10px}
+body.land .stat{margin:3px 0}
+body.land #spSkip,body.land #lifeBtn{min-height:34px;margin-top:4px}
+body.land #speedRow{margin-top:5px}body.land #speedRow button{min-height:34px}
 body.land #joy{width:108px;height:108px;left:14px;bottom:16px}
 body.land #touchBtns{right:12px;bottom:16px;gap:9px}
 body.land .tbtn{width:56px;height:56px}
@@ -195,7 +207,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 随机校园事件 · 日常决定高考分 · 结局自己选</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 自由活动与同学关系 · 每日小目标 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -266,6 +278,7 @@ body.fakeLand .sheet{max-height:94%}
   <h2>课间休息</h2><div class="note">《重生之我在新郑二中上高三》——时间先停一停。下雪版在主菜单和这里都能开。</div>
   <div style="height:10px"></div>
   <button class="rowbtn" id="btnClassPause"><span>我的班级<br><small>高三 1–20 班 · 立德楼真实楼层，作息和亮灯的窗都跟过去</small></span><span class="st" id="classSt">高三12班</span></button>
+  <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、生活点——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
   <button class="rowbtn" id="btnLandPause"><span>横屏 / 竖屏<br><small>手机转不过来时，游戏自己把画面转横</small></span><span class="st" id="landSt">横屏</span></button>
   <button class="rowbtn" id="btnSnow"><span>下雪版 · 雪夜校园<br><small>飘雪 · 屋顶树冠积雪 · 教学楼一排暖灯 · 双头路灯</small></span><span class="st" id="snowSt">关</span></button>
   <div class="secTitle" style="font-size:14px">天气</div>
@@ -292,6 +305,12 @@ body.fakeLand .sheet{max-height:94%}
   <button class="rowbtn" id="btnMassPause"><span>白模校准<br><small>俯视全校白模，核对各楼位置大小高矮（官方确证/照片口述/推算未核实分开标注）</small></span><span class="st">模</span></button>
 <button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
   <button class="close" data-close="pauseOverlay">继续</button>
+</div></div>
+
+<div class="overlay hidden" id="lifeOverlay"><div class="sheet" style="max-width:620px">
+  <h2>校园生活</h2><div class="note" id="lifeNote"></div>
+  <div id="lifeBody"></div>
+  <button class="close" id="btnLifeClose">回到校园</button>
 </div></div>
 
 <div class="overlay hidden" id="charOverlay"><div class="sheet" style="max-width:620px">
@@ -3521,12 +3540,14 @@ function applyFx(fx){
     }
   }
   renderStats();
+  if(typeof checkLifeGoals==="function")checkLifeGoals();
 }
 function campaignDay(){return CAMPAIGN_DAYS[Math.min(campaign?campaign.day:0,CAMPAIGN_DAYS.length-1)]}
 function studyScore(){return Math.min(700,180+(stats.study||0)*5.6)}
 function stateScore(){return Math.max(0,Math.min(750,375+(stats.sleep-50)*2+(stats.mood-50)*1.2-(stats.fatigue-50)*1.5-(stats.hunger-50)*.8))}
 function examScore(){
-  var v=studyScore()+(stats.sleep-60)*.5+(stats.mood-60)*.3-(stats.fatigue-40)*.4-(stats.hunger-40)*.2+(Math.random()*24-12);
+  var v=studyScore()+(stats.sleep-60)*.5+(stats.mood-60)*.3-(stats.fatigue-40)*.4-(stats.hunger-40)*.2+
+    (typeof lifeBonus==="function"?lifeBonus():0)+(Math.random()*24-12);
   return Math.round(Math.max(0,Math.min(750,v)));
 }
 function setupExamDay(){
@@ -3555,6 +3576,7 @@ function onExamDone(node){
     "<span style='color:#e8c07a'> 分 / 750</span><br>"+
     "学力 "+Math.round(stats.study)+" 是底子，睡眠 "+Math.round(stats.sleep)+"、疲劳 "+Math.round(stats.fatigue)+
     "、心情 "+Math.round(stats.mood)+" 是临场状态——状态差，学力再高也打折。"+
+    (typeof lifeBonus==="function"&&lifeBonus()?"日常过得稳、朋友也多，临场还多了 +"+lifeBonus()+" 分底气。":"")+
     (node.exam==="高考"?"<br><br>考完了。剩下的日子，照常过完今天，晚上熄灯后查分。":""),
     [{label:"收好准考证，回教室",sub:sc>=550?"心情 +8":sc>=450?"心情 +3":"心情 -4 · 错题本见",fn:function(){}}]);
 }
@@ -3627,6 +3649,261 @@ function stateWarn(){
   else if(stats.mood<20&&!dayWarned.mood){dayWarned.mood=1;w=["心情沉到谷底","心情只剩 "+Math.round(stats.mood)+"。去操场走走、找同学聊聊，比多刷一套卷管用。"]}
   if(w)setTimeout(function(){if(mode==="gao"&&!paused)toast(w[0],w[1])},3600);
 }
+/* ---- 校园生活: 每日小目标 + 同学熟悉度 + 自由活动 ----
+   作息之外怎么过日子也算数: 和人说话、去操场/球场/院落活动、
+   把状态守住, 都会攒生活点, 影响当天评价、考试临场和结局记录。
+   活动地点只用校园里已有的操场、篮球场、立德楼院落、广场、宿舍楼下。 */
+var life=null;
+function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
+  done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
+  baseStudy:38,baseSocial:50}}
+function ensureLife(){
+  if(!life)life=newLife();
+  life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
+  life.done=life.done||{}; life.acts=life.acts||{}; life.rel=life.rel||{}; life.goals=life.goals||[];
+  return life;
+}
+function lifeStamp(){return campaign&&mode==="gao"?"d"+campaign.day:"r"+Math.floor(elapsed/240)}
+function relStage(pts){return pts>=70?"很熟":pts>=45?"朋友":pts>=25?"熟人":pts>=10?"眼熟":"陌生"}
+function relFor(name){
+  ensureLife();
+  if(!life.rel[name])life.rel[name]={pts:0,talks:0,last:""};
+  return life.rel[name];
+}
+function friendCount(){
+  ensureLife();
+  return Object.keys(life.rel).filter(function(k){return life.rel[k].pts>=45}).length;
+}
+function lifeBonus(){
+  ensureLife();
+  return Math.min(8,friendCount()*2+Math.floor((life.points||0)/5));
+}
+var LIFE_GOAL_DEFS={
+  talk:{label:"和 2 位不同的人说说话",sub:"同学、老师、岳主任都算，站在旁边按互动",target:2},
+  act:{label:"完成 1 次自由活动",sub:"操场、篮球场、立德楼院落、广场、宿舍楼下都能活动",target:1},
+  lesson:{label:"赶上 8 节课 / 早读",sub:"不迟到地把作息走稳，学力就是这么攒的",target:8},
+  meal:{label:"赶上 2 顿饭",sub:"早饭、午饭、晚饭别错过，饿着肚子听不进去",target:2},
+  medal:{label:"收下 1 枚校园纪念章",sub:"金色光圈散在校园各处，地图上能看",target:1},
+  healthy:{label:"熄灯前状态别崩",sub:"睡眠、疲劳、饥饿都守在安全线里",target:1},
+  study:{label:"学力比早上高 1 点",sub:"上课、问老师、背单词、订正错题都算",target:1},
+  social:{label:"人缘比早上高 4 点",sub:"聊天、帮忙、一起活动，慢慢就熟了",target:4}
+};
+var LIFE_DAY_GOALS=[
+  ["talk","act","medal"],["lesson","meal","talk"],["study","act","healthy"],
+  ["lesson","social","meal"],["talk","study","healthy"],["social","act","talk"],
+  ["lesson","healthy","study"],["meal","talk","healthy"],["healthy","study","social"],
+  ["healthy","meal","talk"],["meal","healthy","talk"]
+];
+function setupLifeDay(){
+  ensureLife();
+  if(!campaign)return;
+  if(life.day===campaign.day&&life.goals.length)return;
+  life.day=campaign.day;
+  life.goals=(LIFE_DAY_GOALS[campaign.day]||LIFE_DAY_GOALS[0]).slice();
+  life.progress={talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0};
+  life.done={}; life.acts={};
+  life.baseStudy=stats.study||38; life.baseSocial=stats.social||50;
+}
+function lifeGoalProgress(id){
+  ensureLife();
+  if(id==="talk")return life.progress.talkNames.length;
+  if(id==="study")return Math.max(0,Math.floor((stats.study||0)-life.baseStudy));
+  if(id==="social")return Math.max(0,Math.floor((stats.social||0)-life.baseSocial));
+  return life.progress[id]||0;
+}
+function lifeGoalsDone(){
+  ensureLife();
+  return life.goals.filter(function(id){return life.done[id]}).length;
+}
+function checkLifeGoals(force){
+  ensureLife();
+  if(mode!=="gao"||(dayOver&&!force)||!campaign||life.day!==campaign.day)return;
+  var newly=[];
+  life.goals.forEach(function(id){
+    if(!life.done[id]&&lifeGoalProgress(id)>=LIFE_GOAL_DEFS[id].target){
+      life.done[id]=1; life.points+=2; life.goalsDone++; newly.push(id);
+    }
+  });
+  if(newly.length){
+    stats.mood=Math.min(100,stats.mood+3*newly.length);
+    var names=newly.map(function(id){return LIFE_GOAL_DEFS[id].label}).join("、");
+    setTimeout(function(){
+      if(mode==="gao")toast("今日小目标完成",names+"。生活点 +"+(newly.length*2)+"，心情也好了一点。");
+    },750);
+  }
+  if(life.goals.length&&lifeGoalsDone()===life.goals.length&&life.bonusDay!==campaign.day){
+    life.bonusDay=campaign.day; life.points+=3;
+    stats.mood=Math.min(100,stats.mood+5);
+    stats.social=Math.min(100,(stats.social||50)+3);
+    if(campaign)campaign.social=stats.social;
+    setTimeout(function(){
+      if(mode==="gao")toast("今天过得很完整","三个小目标全完成：生活点 +3，人缘 +3。这一天不只是熬过去的。");
+    },1550);
+  }
+  if(typeof renderStats==="function")renderStats();
+}
+function recordLifeTalk(name){
+  ensureLife(); life.totalTalks++;
+  var r=relFor(name); r.talks++;
+  if(mode==="gao"&&campaign&&life.day===campaign.day&&
+     life.progress.talkNames.indexOf(name)<0)life.progress.talkNames.push(name);
+  checkLifeGoals();
+}
+function recordLifeTask(node){
+  ensureLife();
+  if(mode!=="gao"||!campaign||life.day!==campaign.day)return;
+  if(!node.exam&&/节|早读/.test(node.n))life.progress.lesson++;
+  if(/^(早饭|午饭|晚饭)$/.test(node.n))life.progress.meal++;
+  checkLifeGoals();
+}
+function recordLifeMedal(){
+  ensureLife();
+  if(mode==="gao"&&campaign&&life.day===campaign.day)life.progress.medal++;
+  checkLifeGoals();
+}
+function recordLifeActivity(id){
+  ensureLife();
+  if(life.acts[id])return false;
+  life.acts[id]=1; life.totalActs++; life.points++;
+  if(mode==="gao"&&campaign&&life.day===campaign.day)life.progress.act=1;
+  checkLifeGoals();
+  return true;
+}
+function canGainRel(name){return relFor(name).last!==lifeStamp()}
+function addRel(name,pts,msg){
+  var r=relFor(name), before=relStage(r.pts), stamp=lifeStamp();
+  var gain=r.last===stamp?0:pts;
+  r.last=stamp; r.pts=Math.min(100,r.pts+gain);
+  var after=relStage(r.pts);
+  if(gain&&after!==before)
+    toast(name+" · "+after,msg+" 熟悉度 "+r.pts+"，以后见面就不是陌生人了。");
+  else if(gain)toast(name+" · 熟悉度 "+r.pts,msg);
+  else toast(name+" · "+after,"今天已经认真聊过了。"+msg);
+  return gain;
+}
+var LIFE_ACTS=[
+ {id:"track",x:-44,z:-80,r:9,place:"操场东侧",label:"校园生活 · 操场",title:"操场边",
+  desc:"红跑道一圈又一圈。有人跑操，有人散步背单词，也有人只是站着吹风。",
+  choices:[
+   {label:"计时跑一圈",sub:"穿过四个金圈，跑完算一次活动",special:"race"},
+   {label:"散步一圈，放空脑子",fx:{mood:6,fatigue:3,sleep:2},mins:12,msg:"走完一圈，脑子里那道题好像松动了一点。"},
+   {label:"拉伸 + 背一页单词",fx:{study:2,mood:2,fatigue:2},mins:10,msg:"边拉伸边背，单词和肌肉一起记住了。"}]},
+ {id:"court",x:-83,z:21,r:18,place:"篮球场",label:"校园生活 · 篮球场",title:"篮球场",
+  desc:"五块蓝边球场排成一排。晚饭后这里最热闹，上课时只剩球砸地面的回声。",
+  choices:[
+   {label:"投一个篮",sub:"投进心情更好，投不进也算活动",special:"shoot"},
+   {label:"和同学练一会儿投篮",fx:{mood:7,fatigue:5,social:3},mins:12,msg:"你投一个，他捡一个。比分没记，笑声记住了。"},
+   {label:"坐在场边看球",fx:{mood:4,social:2},mins:8,msg:"场边坐一会儿，替进的球喊了一嗓子。"}]},
+ {id:"yard",x:54,z:-50,r:8,place:"立德楼院落",label:"校园生活 · 立德楼院落",title:"立德楼院落",
+  desc:"树池、栏板和走廊里的读书声都在这儿。课间十分钟，这里全是接水和透气的人。",
+  choices:[
+   {label:"在海棠树下背单词",fx:{study:2,mood:3},mins:8,msg:"花影落在单词表上，这一页背得格外顺。"},
+   {label:"接杯水，缓一缓",fx:{mood:3,fatigue:-3},mins:5,msg:"一杯水下肚，嗓子和脑子都清醒了。"},
+   {label:"找同学对答案",fx:{study:2,social:3,fatigue:2},mins:10,msg:"对到最后一道，两个人都沉默了——原来都错了。"}]},
+ {id:"plaza",x:108,z:30,r:9,place:"行政楼广场南侧",label:"校园生活 · 广场",title:"广场边",
+  desc:"旗杆、宣传牌和进校主路都在眼前。每天从这儿过，很少停下来看一眼。",
+  choices:[
+   {label:"看一眼校训牌",fx:{mood:4,study:1},mins:6,msg:"和谐、求真、安康、无憾。念完，心里稳了一点。"},
+   {label:"给家里打个电话",fx:{mood:7,social:2},mins:8,msg:"电话那头问吃得怎么样。你说挺好的，这次是真的。"},
+   {label:"站在主路边认认路",fx:{mood:5},mins:5,msg:"大门、行政楼、立德楼，一条线。这一世的路，闭着眼也认得。"}]},
+ {id:"boyDorm",x:82,z:96,r:7,place:"男生宿舍楼下",label:"校园生活 · 宿舍楼下",title:"男生宿舍楼下",
+  desc:"车棚、晾衣绳和回寝的人流。熄灯前这二十分钟，楼下比寝室还热闹。",
+  choices:[
+   {label:"和室友聊两句",fx:{social:4,mood:5},mins:10,msg:"从导数聊到食堂鸡腿，笑声把一天的累冲淡了。"},
+   {label:"整理书包和错题本",fx:{study:1,mood:3,fatigue:-2},mins:8,msg:"卷子按科目分好，明天找起来不用翻箱倒柜。"},
+   {label:"楼下散步醒醒脑",fx:{mood:5,fatigue:2,sleep:2},mins:10,msg:"绕宿舍走一圈，晚风把瞌睡吹跑了。"}]},
+ {id:"girlDorm",x:16,z:58,r:7,place:"女生宿舍楼下",label:"校园生活 · 宿舍楼下",title:"女生宿舍楼下",
+  desc:"路灯下全是抱着卷子回寝的人。有人边走边背，有人约着明天一起冲食堂。",
+  choices:[
+   {label:"和同学聊两句",fx:{social:4,mood:5},mins:10,msg:"聊了聊今天的卷子，也聊了聊周末想吃什么。"},
+   {label:"整理书包和错题本",fx:{study:1,mood:3,fatigue:-2},mins:8,msg:"错题本夹好书签，明天早读直接翻到那一页。"},
+   {label:"楼下散步醒醒脑",fx:{mood:5,fatigue:2,sleep:2},mins:10,msg:"走一圈回来，脑子清醒了，腿也松快了。"}]}
+];
+function lifeActAt(){
+  if(mode==="menu"||indoor||onRoof)return null;
+  var best=null,bd=1e9;
+  LIFE_ACTS.forEach(function(a){
+    var d=Math.hypot(player.position.x-a.x,player.position.z-a.z);
+    if(d<a.r&&d<bd){bd=d;best=a}
+  });
+  return best;
+}
+function openLifeAct(a){
+  ensureLife();
+  var done=!!life.acts[a.id];
+  var inClass=mode==="gao"&&schedule.some(function(s){
+    return timeMin>=s.t&&timeMin<s.e&&/节|早读/.test(s.n)});
+  var desc=a.desc+(done?"<br><br><span style='color:#93a0ba'>今天已经在这里活动过了，再做不重复加状态。</span>":"")+
+    (inClass?"<br><br><span style='color:#e8a13a'>现在是上课时间——溜出来活动要花时间，可能错过这一节。</span>":"");
+  showEvent(a.title,desc,a.choices.map(function(c){
+    var sub=c.sub||fxText(c.fx);
+    if(c.mins&&mode==="gao")sub+=(sub?" · ":"")+"用时 "+c.mins+" 分钟";
+    if(done&&!c.special)sub="今天做过 · 不重复加状态";
+    return {label:c.label,sub:sub,fn:function(){
+      if(c.special==="race"){startRace();return}
+      if(c.special==="shoot"){shootOutdoor();return}
+      if(done){toast(a.title,"今天已经活动过了。换个地方，或者回去上课。");return}
+      if(mode==="gao"&&!dayOver&&c.mins){
+        timeMin=Math.min(1354,timeMin+c.mins);
+        stats.hunger=Math.min(100,stats.hunger+c.mins*.06);
+        stats.fatigue=Math.min(100,stats.fatigue+c.mins*.03);
+      }
+      applyFx(c.fx);
+      recordLifeActivity(a.id);
+      toast(c.label,c.msg+"（"+fxText(c.fx)+" · 生活点 +1）");
+      renderStats(); applySky();
+    }};
+  }).concat([{label:"先不活动，继续赶路",sub:"",fn:function(){}}]));
+}
+function escHtml(s){
+  return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]});
+}
+function openLife(){
+  ensureLife();
+  if(mode==="gao")setupLifeDay();
+  $("pauseOverlay").classList.add("hidden");
+  paused=true;
+  $("lifeNote").innerHTML=(mode==="gao"&&campaign?
+    campaignDay().label+" · 生活点 <b style='color:#f2c94c'>"+life.points+"</b>"+
+    " · 考试临场加成 +"+lifeBonus()+" 分（朋友和日常状态攒的）":
+    "漫游时也能和人说话、去各处活动；每日小目标在「重回高三」里刷新。")+
+    "<br>自由活动在操场、篮球场、立德楼院落、广场、宿舍楼下，靠近会出现互动提示。";
+  var html="";
+  if(mode==="gao"&&life.goals.length){
+    html+="<div class='secTitle'>今日小目标 · "+lifeGoalsDone()+"/"+life.goals.length+"</div>";
+    html+=life.goals.map(function(id){
+      var g=LIFE_GOAL_DEFS[id], p=Math.min(g.target,lifeGoalProgress(id));
+      return "<div class='lifeGoal"+(life.done[id]?" done":"")+"'><span>"+
+        (life.done[id]?"✓ ":"")+g.label+"<small>"+g.sub+"</small></span>"+
+        "<span class='st'>"+p+" / "+g.target+"</span></div>";
+    }).join("");
+  }
+  var rels=Object.keys(life.rel).sort(function(a,b){return life.rel[b].pts-life.rel[a].pts}).slice(0,8);
+  html+="<div class='secTitle'>认识的人</div>";
+  html+=rels.length?"<div class='lifeCols'>"+rels.map(function(name){
+    var r=life.rel[name];
+    return "<span><b>"+escHtml(name)+"</b> · "+relStage(r.pts)+" · 熟悉度 "+r.pts+
+      "<br><small style='color:#93a0ba'>说过 "+r.talks+" 次话</small></span>";
+  }).join("")+"</div>":"<div class='note'>还没和谁认真说过话。校园里走动的人，靠近就能聊。</div>";
+  html+="<div class='secTitle'>自由活动地点</div><div class='lifeCols'>"+
+    LIFE_ACTS.map(function(a){
+      return "<span>"+(life.acts[a.id]?"<b>✓</b> ":"")+a.place+
+        "<br><small style='color:#93a0ba'>"+a.choices.map(function(c){return c.label}).join(" · ")+"</small></span>";
+    }).join("")+"</div>";
+  html+="<div class='note' style='margin-top:12px'>这一世累计：自由活动 "+life.totalActs+
+    " 次 · 说过 "+life.totalTalks+" 次话 · 帮过同学 "+life.helped+
+    " 次 · 完成小目标 "+life.goalsDone+" 个 · 投篮 "+life.shots+" 次。</div>";
+  $("lifeBody").innerHTML=html;
+  $("lifeOverlay").classList.remove("hidden");
+  $("lifeOverlay").querySelector(".sheet").scrollTop=0;
+}
+$("btnLifePause").onclick=openLife;
+$("btnLifeClose").onclick=function(){
+  $("lifeOverlay").classList.add("hidden");
+  if(mode!=="menu")paused=false;
+};
+
 /* 关键日之间的几周日常: 玩家选怎么过, 学力/状态/人缘随之变 */
 function stageChoice(next,doneFn){
   var gap=Math.max(1,campaignDay().left-next.left);
@@ -3638,6 +3915,13 @@ function stageChoice(next,doneFn){
      tx:"这"+gap+"天不熬夜、不贪多，跟着一轮二轮的节奏走，稳扎稳打。"},
     {label:"劳逸结合，打球交朋友",fx:{study:.5,mood:7,sleep:5,social:6},
      tx:"这"+gap+"天课照上，球照打，晚饭后操场散步。学力涨得慢，但状态和人缘都好。"}];
+  ensureLife();
+  if(friendCount()>=2||stats.social>=65)
+    opts.push({label:"和朋友互相监督，一起订正",fx:{study:mid+.5,mood:4,social:4,sleep:-2},
+      tx:"这"+gap+"天，错题有人陪着订正，困了有人推你一把。一个人熬是苦，一群人熬就成了日子。"});
+  else if(life.totalActs>=4)
+    opts.push({label:"把运动排进作息，先把身体守住",fx:{study:1,mood:6,sleep:6,fatigue:-6},
+      tx:"这"+gap+"天，操场和球场没白去。身体稳住了，晚自习的效率反而更高。"});
   showEvent("这 "+gap+" 天，怎么过",
     "日子一天天撕过去，下一站是 <b style='color:#f2c94c'>"+next.label+"</b>。<br><br>"+
     "中间这段日常，才是真正决定分数的地方——你打算怎么过？",
@@ -3647,11 +3931,13 @@ function stageChoice(next,doneFn){
 }
 /* ---- 高考后: 开放结局 ---- */
 function endingSummary(extra){
-  ensureStats();
+  ensureStats(); ensureLife();
   return extra+"<br><span style='font-size:12.5px'>高考 "+campaign.gk+" 分 · 学力 "+Math.round(stats.study)+
     " · 人缘 "+Math.round(stats.social)+" · 手里 ¥"+Math.round(stats.money)+
     " · 纪念章 "+medalCount()+"/14 · 迟到 "+campaign.totalLate+" 次"+
     (campaign.repeat?" · 复读 "+campaign.repeat+" 次":"")+"<br>"+
+    "校园生活：生活点 "+life.points+" · 自由活动 "+life.totalActs+" 次 · 完成小目标 "+life.goalsDone+
+    " 个 · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
     (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · "):"")+"</span>";
 }
 function showFinalEnding(title,html){
@@ -3778,7 +4064,10 @@ function repeatFlow(){
      {label:"再想想，看看别的路",sub:"填志愿 / 打工 / 创业都还在",fn:postGaokao}]);
 }
 function restartRepeat(){
-  var old=ensureCampaign();
+  var old=ensureCampaign(), oldLife=ensureLife();
+  life=newLife();
+  life.rel=oldLife.rel; life.helped=oldLife.helped; life.totalTalks=oldLife.totalTalks;
+  life.points=Math.floor((oldLife.points||0)/2);
   campaign=newCampaign();
   campaign.study=Math.min(72,Math.round(old.study*.72+12));
   campaign.money=Math.round(stats.money||old.money);
@@ -3827,16 +4116,21 @@ function fmt(m){m=((Math.floor(m)%1440)+1440)%1440;var h=Math.floor(m/60),mm=m%6
 var statDefs=[["mood","心情","#e8a13a"],["sleep","睡眠","#5ec8e8"],["fatigue","疲劳","#c96a5a"],["hunger","饥饿","#9ec86a"],["study","学力","#b48ce8"],["social","人缘","#5ec8a8"]];
 $("stats").innerHTML=statDefs.map(function(s){
   return '<div class="stat"><span>'+s[1]+'</span><div class="bar"><i id="bar-'+s[0]+'" style="background:'+s[2]+'"></i></div><span class="v" id="val-'+s[0]+'"></span></div>';
-}).join("")+'<div id="moneyLine"></div><div id="speedRow"><button id="spMinus" aria-label="时间变慢">−</button><span id="speedLab"></span><button id="spPlus" aria-label="时间变快">+</button><button id="spPause" aria-label="暂停时间">❚❚</button></div><button id="spSkip">快进到下一项开始 ▸</button>';
+}).join("")+'<div id="moneyLine"></div><div id="speedRow"><button id="spMinus" aria-label="时间变慢">−</button><span id="speedLab"></span><button id="spPlus" aria-label="时间变快">+</button><button id="spPause" aria-label="暂停时间">❚❚</button></div><button id="spSkip">快进到下一项开始 ▸</button><button id="lifeBtn">校园生活 · 今日小目标 0/3</button>';
 function renderStats(){
   statDefs.forEach(function(s){
     var v=Math.round(Math.max(0,Math.min(100,stats[s[0]]||0)));
     $("bar-"+s[0]).style.width=v+"%"; $("val-"+s[0]).textContent=v;
   });
-  ensureStats();
-  $("moneyLine").textContent="零花钱 ¥"+Math.round(stats.money)+" · 学力决定分数，人缘决定暑假机会";
+  ensureStats(); ensureLife();
+  $("moneyLine").textContent="零花钱 ¥"+Math.round(stats.money)+" · 生活点 "+life.points;
   $("speedLab").textContent=timePaused?"时间暂停":"时间·"+["很慢","正常","快","很快","飞逝","极速"][speedIdx];
+  var lb=$("lifeBtn");
+  if(lb)lb.textContent="校园生活 · 今日小目标 "+lifeGoalsDone()+"/"+(life.goals.length||3);
+  var ls=$("lifeSt");
+  if(ls)ls.textContent=lifeGoalsDone()+"/"+(life.goals.length||3);
 }
+$("lifeBtn").onclick=openLife;
 $("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats()};
 $("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats()};
 $("spPause").onclick=function(){timePaused=!timePaused;renderStats()};
@@ -4039,7 +4333,7 @@ function interact(){
     $("medalN").textContent=medalCount()+"/14";
     if(medalCount()===14)toast("十四枚纪念章，集齐了","从东校门到西看台，从特快办公室到零食小山——这个校园你又走完了一遍。");
     else toast("纪念章 · "+m.def.n,m.def.t+"（"+medalCount()+"/14）");
-    stats.mood=Math.min(100,stats.mood+4); renderStats(); return;
+    stats.mood=Math.min(100,stats.mood+4); recordLifeMedal(); renderStats(); return;
   }
   if(a&&a.fn){a.fn();return}
   if(mode==="gao")tryTask(true);
@@ -4066,6 +4360,7 @@ function tryTask(manual){
     if(campaign)campaign.study=stats.study;
   }
   doneCount++; taskIdx++; chime([659,880]);
+  recordLifeTask(s);
   toast(s.n+(s.subj?" · "+s.subj:"")+" · 完成",s.say); stateWarn();
   renderStats();
   if(s.exam)onExamDone(s);
@@ -4099,7 +4394,11 @@ function tryTask(manual){
 
 function finishDay(){
   dayOver=true; marker.visible=false;
-  ensureCampaign(); ensureStats();
+  ensureCampaign(); ensureStats(); ensureLife();
+  if(life.day===campaign.day){
+    life.progress.healthy=(stats.sleep>=42&&stats.fatigue<=78&&stats.hunger<=78)?1:0;
+    checkLifeGoals(true);
+  }
   campaign.study=stats.study||campaign.study;
   campaign.social=stats.social; campaign.money=stats.money;
   campaign.totalDone+=doneCount; campaign.totalLate+=lateCount;
@@ -4108,7 +4407,8 @@ function finishDay(){
   var day=campaignDay(), isFinal=campaign.day>=CAMPAIGN_DAYS.length-1;
   var score=Math.round(Math.max(0,Math.min(100,
     doneCount/schedule.length*58+stats.mood*.14+stats.sleep*.1+
-    (100-stats.fatigue)*.07+(100-stats.hunger)*.07+medalCount()*.6-lateCount*2.5)));
+    (100-stats.fatigue)*.07+(100-stats.hunger)*.07+medalCount()*.6+
+    lifeGoalsDone()*3-lateCount*2.5)));
   var grade=score>=90?"S":score>=78?"A":score>=64?"B":score>=48?"C":"D";
   var title={S:"卷王本王",A:"稳稳的一天",B:"有惊无险",C:"勉强跟上",D:"重生第一天，先活下来"}[grade];
   if(isFinal){
@@ -4116,7 +4416,7 @@ function finishDay(){
     var priors=campaign.exams.filter(function(e){return e.name!=="高考"});
     var avg=priors.length?priors.reduce(function(a,e){return a+e.score},0)/priors.length:studyScore();
     var gk=Math.round(Math.max(0,Math.min(750,
-      studyScore()*.55+avg*.30+stateScore()*.15-campaign.missedExams*15)));
+      studyScore()*.55+avg*.30+stateScore()*.15+lifeBonus()-campaign.missedExams*15)));
     var ending=gk>=600?["金榜题名","分数够得着心仪的大学。查分那天全家围着手机，妈妈先哭了——这一世，没白重来。"]:
       gk>=500?["稳稳上岸","稳稳过线，志愿表填得踏踏实实。开学前去学校门口的牌坊下站了站：三年，就这么过来了。"]:
       gk>=400?["有惊无险","擦着线进了本科。谈不上圆满，但每一分都是自己一节节课熬出来的，认了，也值了。"]:
@@ -4128,6 +4428,7 @@ function finishDay(){
       "<span style='font-size:20px;color:#e8c07a'> 分 / 750 · "+ending[0]+"</span><br>"+ending[1]+"<br>"+
       "<span style='font-size:12.5px'>算法：学力分 "+Math.round(studyScore())+"（学力 "+Math.round(stats.study)+"）×55% + 历次考试均分 "+
       Math.round(avg)+"×30% + 临场状态分 "+Math.round(stateScore())+"×15%"+
+      (lifeBonus()?" + 校园生活加成 "+lifeBonus():"")+
       (campaign.missedExams?" − 缺考 "+campaign.missedExams+" 场×15":"")+"<br>"+
       (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · ")+"<br>":"")+
       "从开学到高考，赶上了 "+campaign.totalDone+" 个作息节点，迟到 "+campaign.totalLate+" 次，人缘 "+Math.round(stats.social)+"，手里 ¥"+Math.round(stats.money)+"，纪念章 "+medalCount()+"/14"+
@@ -4144,6 +4445,8 @@ function finishDay(){
       (lateCount?"，迟到 "+lateCount+" 次":"，一次没迟到")+"。<br>"+
       "学力 "+Math.round(stats.study)+" · 心情 "+Math.round(stats.mood)+" · 睡眠 "+Math.round(stats.sleep)+
       " · 疲劳 "+Math.round(stats.fatigue)+" · 饥饿 "+Math.round(stats.hunger)+" · 纪念章 "+medalCount()+"/14<br>"+
+      "今日小目标 "+lifeGoalsDone()+"/"+life.goals.length+" · 生活点 "+life.points+
+      " · 朋友 "+friendCount()+" 位（校园生活面板里能看）<br>"+
       (campaign.exams.length?"已考："+campaign.exams.map(function(e){return e.name+" "+e.score+"分"}).join(" · ")+"<br>":"")+
       "下一站：<b style='color:#f2c94c'>"+next.label+"</b>（中间几周日常由你选怎么过）"+
       (next.exam?"，"+(next.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+next.exam.name+"——今晚早点睡，状态也是分数。":"，照常上课攒学力。");
@@ -4163,7 +4466,7 @@ function toggleView(){
     camMode===3?"拉高俯瞰，认路和看全校布局用。":"跟随视角，滚轮可缩放。");
 }
 function closeOverlays(){
-  ["mapOverlay","pauseOverlay"].forEach(function(id){$(id).classList.add("hidden")});
+  ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
   if($("endOverlay").classList.contains("hidden"))paused=false;
 }
 document.querySelectorAll("[data-close]").forEach(function(b){b.onclick=closeOverlays});
@@ -4196,8 +4499,8 @@ $("btnHome").onclick=goMenu; $("btnEndHome").onclick=goMenu;
 $("btnAgain").onclick=function(){
   if(campaign&&campaign.postStage==="choose"){postGaokao();return}
   $("endOverlay").classList.add("hidden");
-  if(campaign&&campaign.postStage==="done"){campaign=newCampaign();startGao();return}
-  if(campaign&&campaign.finished){campaign=newCampaign();startGao();return}
+  if(campaign&&campaign.postStage==="done"){campaign=newCampaign();life=newLife();startGao();return}
+  if(campaign&&campaign.finished){campaign=newCampaign();life=newLife();startGao();return}
   if(campaign&&campaign.day<CAMPAIGN_DAYS.length-1){
     var next=CAMPAIGN_DAYS[campaign.day+1];
     stageChoice(next,function(){
@@ -9086,6 +9389,7 @@ var crush={pts:0,talks:0,seen:{}};
 function crushStage(){return crush.pts>=70?3:crush.pts>=40?2:crush.pts>=15?1:0}
 function crushAdd(n,msg){
   var before=crushStage(); crush.pts=Math.min(100,crush.pts+n);
+  relFor("林小满").pts=Math.max(relFor("林小满").pts,crush.pts);
   stats.mood=Math.min(100,stats.mood+4); renderStats();
   if(crushStage()>before){
     var ev=["","她冲你点点头：「又是你啊。{C}班的，对吧？」——眼熟了。",
@@ -9101,7 +9405,7 @@ var CRUSH_LINES=[
  ["「你来了正好，帮我看看这道题——我请你吃食堂的鸡腿。」","「我妈说高三别想别的。……我就是随便一说，你别多想。」","「周测在实验楼，你坐我斜后边。别踢我椅子啊。」"],
  ["「今天晚自习下课……你走哪条路？」她问得很随意，耳朵有点红。","「毕业照那天，你站我旁边行不行？就、就是个子正好。」","「考完试，我们去大门口拍张照吧。三年了，还没拍过。」"]];
 function talkCrush(){
-  crush.talks++;
+  crush.talks++; recordLifeTalk("林小满");
   var st=crushStage(), ls=CRUSH_LINES[st];
   var line=ls[Math.floor(Math.random()*ls.length)].replace("{C}",myClass).replace("{F}",classInfo().floor);
   var stageN=["陌生","眼熟","朋友","心动"][st];
@@ -9119,25 +9423,60 @@ function talkCrush(){
 }
 function talkNPC(n){
   if(n.crush){talkCrush();return}
+  recordLifeTalk(n.name);
+  var r=relFor(n.name), stage=relStage(r.pts), canGain=canGainRel(n.name);
+  function choice(label,fx,pts,msg,helped){
+    return {label:label,
+      sub:fxText(fx)+(canGain?" · 熟悉度 +"+pts:" · 今天已经聊过"),
+      fn:function(){
+        applyFx(fx);
+        if(helped&&canGain)ensureLife().helped++;
+        addRel(n.name,pts,msg);
+        renderStats();
+      }};
+  }
   if(n.route&&n.cls){
     var fl=["「你也重生回来了？走，去立德楼看看咱班窗户还亮不亮。」",
       "「别去连廊男厕所，岳主任刚过去。真的，我亲眼看见的。」",
       "「食堂鸡腿还是那个味儿。下课一起冲，你跑快点占座。」",
       "「大门口取东西那个架子，我的红袋子还在那儿呢。」",
       "「三年了，这校园闭着眼都能走。……就是实验楼考试才去。」"];
-    showEvent(n.name+" · 高三"+n.cls+"班",fl[Math.floor(Math.random()*fl.length)]+
-      "<br><br><span style='color:#93a0ba'>同学用角色码请进来的，TA 本人不在对面实时操作。</span>",
-      [{label:"一起逛两步",sub:"心情 +5",fn:function(){stats.mood=Math.min(100,stats.mood+5);renderStats()}},
+    showEvent(n.name+" · 高三"+n.cls+"班 · "+stage,
+      fl[Math.floor(Math.random()*fl.length)]+
+      "<br><br><span style='color:#93a0ba'>同学用角色码请进来的，TA 本人不在对面实时操作。熟悉度 "+r.pts+"。</span>",
+      [choice("一起逛两步",{mood:5,social:3},8,"绕着立德楼走了一圈，聊的全是这一世才懂的事。"),
+       choice("约着下课冲食堂",{mood:4,social:4,hunger:3},8,"说好了：铃一响，你占座，TA 排队。"),
+       choice("聊聊最近的卷子",{study:1,mood:3,social:2},6,"互相把错题讲了一遍，两个人都通了。"),
        {label:"回头见",sub:"",fn:function(){}}]);
     return;
   }
   var lines=n.director?NPC_LINES.director:n.teacher?NPC_LINES.teacher:NPC_LINES.student;
   var line=lines[Math.floor(Math.random()*lines.length)];
-  showEvent(n.name,line+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+
+  if(r.pts>=45&&!n.director)line="「又是你。最近状态看着不错。」"+line;
+  else if(r.pts>=10&&!n.director)line="「哎，是你啊。」"+line;
+  var opts;
+  if(n.director){
+    opts=[
+      choice("主动打招呼：「主任好」",{mood:2,social:2},7,"他点点头，本子都没翻：「嗯，脚步快点，铃要响了。」"),
+      choice("请教怎么才能不迟到",{sleep:3,mood:2},7,"「提前五分钟出寝室，比什么闹钟都管用。」他说得像一条校规。"),
+      choice("说说班里最近状态",{social:3,mood:2},6,"他听完在本子上记了两笔：「行，我心里有数了。」")];
+  }else if(n.teacher){
+    opts=[
+      choice("请教一道卡住的题",{study:2,fatigue:2,mood:2},8,"老师把过程一步步写给你看，卡了三天的那一步通了。"),
+      choice("聊聊最近的状态",{mood:5,sleep:2},7,"「别光熬夜，效率比时长重要。」这句话今天听进去了一点。"),
+      choice("汇报错题订正完了",{study:1,social:2,mood:3},6,"老师翻了翻错题本：「这才像高三的样子。」")];
+  }else{
+    opts=[
+      choice("聊聊最近的卷子",{study:1,mood:3,social:2},7,"两个人把最难那道题拆开讲，讲着讲着都会了。"),
+      choice("约着去操场走一圈",{mood:5,social:3,fatigue:2},8,"红跑道上走了一圈，话比步子还多。"),
+      choice("帮 TA 个小忙",{social:4,mood:3},9,"搬卷子、借红笔、占座位——小事最攒人缘。",true)];
+  }
+  opts.push({label:"赶时间，先走了",sub:"",fn:function(){}});
+  showEvent(n.name+" · "+stage+"（熟悉度 "+r.pts+"）",
+    line+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+
     (n.director?"岳主任夹着本子，脚步没停，眼睛已经扫到下一个路口了":
-     mode==="gao"?"大家都按作息赶着走":"黄昏的校园，谁也不急")+"</span>",
-    [{label:"聊两句",sub:"心情 +3",fn:function(){stats.mood=Math.min(100,stats.mood+3);renderStats()}},
-     {label:"赶时间，先走了",sub:"",fn:function(){}}]);
+     mode==="gao"?"大家都按作息赶着走，认真聊一次才攒熟悉度":"黄昏的校园，谁也不急")+"</span>",
+    opts);
 }
 /* ---- 岳主任全校巡逻 (用户梗: 啥都管) ----
    一圈走遍: 大门保安亭 → 立德楼前 → 两段西侧连廊男厕所 (停最久, 重点查) →
@@ -9378,13 +9717,23 @@ var ballMesh, ballAnim=null;
       c.beginPath();c.ellipse(64,H/2,30,60,0,0,7);c.stroke();
       c.beginPath();c.ellipse(192,H/2,30,60,0,0,7);c.stroke();
     }),roughness:.65}));
-  ballMesh.castShadow=true; ballMesh.position.set(-76,.25,82); scene.add(ballMesh);
+  ballMesh.castShadow=true; ballMesh.position.set(-83,.25,21); scene.add(ballMesh);
 })();
-function shootBall(x,z,tx,ty,tz){
+function shootBall(x,z,tx,ty,tz,cb){
   if(ballAnim)return;
   var score=Math.random()<.58;
-  ballAnim={t:0,x:x,z:z,tx:tx+(score?0:(Math.random()-.5)*1.4),ty:ty,tz:tz+(score?0:(Math.random()-.5)*1.2),score:score};
+  ballAnim={t:0,x:x,z:z,tx:tx+(score?0:(Math.random()-.5)*1.4),ty:ty,tz:tz+(score?0:(Math.random()-.5)*1.2),score:score,cb:cb||null};
   ballMesh.visible=true; chime([520]);
+}
+function shootOutdoor(){
+  /* 室外五块球场在操场正南 (中心 -83,21), 投离自己近的那头篮筐 */
+  var tz=player.position.z<21?7.58:34.42;
+  shootBall(player.position.x,player.position.z,-83,3.05,tz,function(score){
+    ensureLife(); life.shots++;
+    if(recordLifeActivity("court"))
+      setTimeout(function(){toast("自由活动完成","篮球场活动记上了，生活点 +1。")},900);
+    renderStats();
+  });
 }
 function updateBall(dt){
   if(!ballAnim)return;
@@ -9394,7 +9743,9 @@ function updateBall(dt){
     toast(a.score?"进了！":"砸筐了",
       a.score?"空心入网，场边有人吹了声口哨。心情 +6":"球弹到一边滚远了。再来一个？");
     if(a.score){stats.mood=Math.min(100,stats.mood+6);chime([784,1046]);renderStats()}
-    ballAnim=null; return;
+    var cb=a.cb; ballAnim=null;
+    if(cb)cb(a.score);
+    return;
   }
   var t=Math.min(1,a.t);
   ballMesh.position.set(a.x+(a.tx-a.x)*t,
@@ -9427,7 +9778,8 @@ function updateRace(dt){
     race.i++; chime([1046]);
     if(race.i>=RACE_PTS.length){
       var t=race.t; race=null; raceRing.visible=false; $("raceHud").classList.add("hidden");
-      stats.fatigue=Math.min(100,stats.fatigue+8); stats.mood=Math.min(100,stats.mood+8); renderStats();
+      stats.fatigue=Math.min(100,stats.fatigue+8); stats.mood=Math.min(100,stats.mood+8);
+      recordLifeActivity("track"); renderStats();
       showEvent("冲线！","红跑道一圈，<b style='color:#f2c94c'>"+t.toFixed(1)+" 秒</b>。<br><br>"+
         (t<58?"体育老师掐着表抬头：「校队缺人，你来不来？」":
          t<85?"不快不慢，正好是高三的配速——坚持到底。":
@@ -9536,6 +9888,8 @@ function currentAct(){
     if(d<bdd){bdd=d;bn=n}
   });
   if(bn)return {label:"和"+bn.name+"说话",fn:function(){talkNPC(bn)}};
+  var la=!race?lifeActAt():null;
+  if(la)return {label:la.label+(ensureLife().acts[la.id]?" · 今天做过":""),fn:function(){openLifeAct(la)}};
   var bb=null,be=5.0;
   BUILDINGS.forEach(function(b){
     var d=Math.hypot(player.position.x-b.x,player.position.z-b.z);
@@ -9549,10 +9903,6 @@ function currentAct(){
       toast(gateTarget>1.2?"伸缩门关上了":"伸缩门打开了",
         gateTarget>1.2?"不锈钢门哗啦啦合拢，凤台路在栅栏外。":"通道敞开，进出随意。");
     }};
-  if(Math.hypot(player.position.x+78,player.position.z-82)<7)
-    return {label:"投一个篮",fn:function(){shootBall(player.position.x,player.position.z,-78,3.0,75.6)}};
-  if(!race&&Math.hypot(player.position.x+44,player.position.z+80)<7)
-    return {label:"操场计时跑 · 一圈",fn:startRace};
   var fh=fenceHit(player.position.x,player.position.z);
   if(fh&&fh.d<2.4&&player.position.y<2)
     return {label:"翻围栏",fn:function(){
@@ -9703,7 +10053,7 @@ var friends=[];
 function saveData(){
   return {v:1,c:custom,o:outfitIdx,id:identity,cls:myClass,
     md:medals.map(function(m){return m.got?1:0}).join(""),
-    crush:crush.pts,talks:crush.talks,stats:stats,t:Math.round(timeMin),
+    crush:crush.pts,talks:crush.talks,stats:stats,t:Math.round(timeMin),life:ensureLife(),
     task:taskIdx,done:doneCount,late:lateCount,board:boardState,campaign:campaign,mode:mode==="gao"?"gao":"roam"};
 }
 function encodeCode(d){
@@ -9830,6 +10180,7 @@ $("btnLoadCode").onclick=function(){
   syncCustomUI(); applyClass(d.cls||12,true); applyAppearance();
   medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
   crush.pts=d.crush||0; crush.talks=d.talks||0;
+  life=d.life||newLife(); ensureLife();   /* 旧存档没有校园生活时从零开始 */
   if(d.stats)stats=d.stats; boardState=d.board||{};
   $("saveOverlay").classList.add("hidden");
   if(d.mode==="gao"){
@@ -9845,12 +10196,14 @@ $("btnLoadCode").onclick=function(){
     crush.pts=d.crush||0;
   }else $("btnRoam").onclick();
   $("medalN").textContent=medalCount()+"/14"; renderStats(); applySky();
-  toast("存档回来了","高三"+myClass+"班 · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+"。人还是站在大门口，路都认得。");
+  toast("存档回来了","高三"+myClass+"班 · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
+    " · 生活点 "+ensureLife().points+"。人还是站在大门口，路都认得。");
 };
 $("btnFriendCode").onclick=function(){
   var d; try{d=decodeCode($("saveIn").value)}catch(e){
     $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
-  var name=(d.c.name||"同学").slice(0,8);
+  var name=String(d.c.name||"同学").replace(/[<>&"']/g,"").trim().slice(0,8)||"同学";
+  d.cls=Math.max(1,Math.min(20,parseInt(d.cls,10)||12));
   if(friends.some(function(f){return f.name===name})){
     $("saveNote").textContent=name+" 已经在校园里了。"; return}
   var g=person(lookFrom(d.c,d.o||0,d.id||"boy"));
@@ -11876,6 +12229,7 @@ function startGao(){
   lateCount=0; leaveUntil=0; manualTime=true;
   if(snow)$("btnSnow").onclick();
   weather="clear"; rainPts.visible=false;
+  if(campaign&&campaign.finished&&campaign.postStage!=="choose")life=newLife();
   if(!campaign||(campaign.finished&&campaign.postStage!=="choose"))campaign=newCampaign();
   ensureCampaign();
   var carry=campaign.carry;
@@ -11884,7 +12238,7 @@ function startGao(){
          fatigue:16,hunger:38,study:campaign.study,
          social:campaign.social,money:campaign.money};
   speedIdx=1; timePaused=false;
-  setupExamDay();
+  setupExamDay(); setupLifeDay();
   $("stats").classList.remove("hidden"); renderStats();
   timeMin=345; pitch=.32;   /* 5:45睁眼: 到6:20早读有159真实秒, 从大门慢慢走到教室都够 */
   var home={boy:{x:92,z:104,p:"男生宿舍",sx:92,sz:101,ry:Math.PI},
@@ -11918,7 +12272,7 @@ function startGao(){
   $("phase").textContent=_day.label+" · 高三"+myClass+"班 · 学力 "+Math.round(stats.study);
   toast("5:45 · "+_day.label+(campaign.repeat?" · 复读第"+campaign.repeat+"年":""),
     (_day.exam?"今天"+(_day.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+_day.exam.name+"，别迟到、别缺考（缺考高考结算扣15分）。":"")+
-    "6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。等不及就点左下「快进到下一项」。蓝色光柱是立德楼，走丢了按地图。");
+    "6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
   applySky();
   if(_day.intro&&campaign.introDay!==campaign.day){
     campaign.introDay=campaign.day;
@@ -12296,6 +12650,7 @@ function toggleMassing(on){
       "行走实测：大门通道可进、围栏挡得住、走廊栏杆不穿模（中心离栏板面≥0.56m）、教室前门可步行进、连廊三栋贯通、东西楼梯逐层可上（踏步高约 0.154m）、附楼走廊栏杆不卡、宿舍门可进。<br>"+
       "<b>本轮已改</b> 全校窗格加竖梃横梃窗台、玻璃改蓝灰不再是黑洞（对照照片窗格）；行政楼深灰竖鳍收窄改灰、附楼单层窗缩小去黑条；教学楼北面棕百叶改米白竖条、北窗深色框；宿舍阳台实心栏板改金属竖杆+逐间空调外机；艺术馆体育馆加深灰挑檐+米黄檐口；食堂白挑檐、浴室米白檐；草坪抬到散水之上、草丛收进绿化带不再长到路面；跑道道次号转向可读；食堂宿舍门口传送机位避开柱子。<br>"+
       "<b>本轮教室与课间</b> 倒计时牌跟关键日天数走（不再写死128）、挂钟每分钟走字、前黑板显示本节科目、课程表与真实作息同一张表并红框标当前节（选科未知不编物化生）、后黑板班名跟所选班级；上课时走廊只剩岳主任巡楼、课间同学涌出接水，教室课间后排窗边站着聊天。<br>"+
+      "<b>本轮校园生活</b> 每个关键日有3个小目标（说话/活动/上课/吃饭/状态等），操场、篮球场、立德楼院落、广场、宿舍楼下可自由活动并花游戏时间；同学、老师、岳主任和角色码同学有熟悉度与阶段，帮忙、请教、约活动影响状态，朋友与生活点给考试临场小加成并写进结局；存档码包含校园生活，旧存档兼容。室外投篮已改到操场正南五块球场的真篮筐。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
@@ -12593,7 +12948,7 @@ function tick(dt){
     hudTick=0; applySky();
     $("clock").textContent=fmt(timeMin);
     var actNow=currentAct(), pr=$("prompt");
-    if(actNow){pr.innerHTML="<b>"+(document.body.classList.contains("touch")?"点「互动」":"按 E")+"</b> "+actNow.label;pr.classList.remove("hidden")}
+    if(actNow){pr.innerHTML="<b>"+(document.body.classList.contains("touch")?"点「互动」":"按 E")+"</b> "+escHtml(actNow.label);pr.classList.remove("hidden")}
     else pr.classList.add("hidden");
     if(indoor)$("place").textContent=indoor.b.n+" · "+indoor.floor.n+" · "+indoor.room.n;
     else if(onRoof)$("place").textContent=onRoof.roof.label;
