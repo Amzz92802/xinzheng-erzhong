@@ -10,6 +10,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#101a2a;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f4efe4;user-select:none;-webkit-user-select:none}
 #gl{position:fixed;inset:0;touch-action:none}
+#dofFx{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;
+background:radial-gradient(ellipse 72% 62% at 50% 46%,transparent 58%,rgba(6,10,20,.38) 88%,rgba(4,7,14,.62) 100%)}
 button{font-family:inherit;cursor:pointer;min-height:38px}
 .hidden{display:none!important}
 /* ---------- menu ---------- */
@@ -94,6 +96,12 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .targetBtns button{flex:1 1 104px;min-height:42px;background:rgba(255,255,255,.07);border:1px solid rgba(232,192,122,.45);color:#f4efe4;border-radius:3px;font-size:13px;cursor:pointer;padding:6px 4px}
 .targetBtns button.sel{background:rgba(242,201,76,.9);color:#3a2408;border-color:#f2c94c;font-weight:700}
 .targetBtns button small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.shopRow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.09);font-size:13.5px}
+.shopRow b{font-family:"Songti SC","STSong",serif;font-size:15.5px;letter-spacing:.05em;font-weight:600}
+.shopRow small{display:block;color:#93a0ba;font-size:12px;margin-top:2px;line-height:1.55}
+.shopRow .price{color:#f2c94c;font-family:Georgia,serif;font-size:16px;text-align:right}
+.shopBtn{margin-top:5px;min-height:36px;padding:6px 14px;background:rgba(46,90,76,.78);border:1px solid rgba(140,220,190,.5);color:#dff5e9;border-radius:3px;font-size:12.5px;cursor:pointer}
+.shopBtn:disabled{opacity:.38;cursor:default}
 .reportBox{border:1px solid rgba(232,192,122,.34);border-radius:4px;padding:12px 14px;background:linear-gradient(180deg,rgba(244,239,228,.07),rgba(244,239,228,.025));margin-top:4px}
 .reportHead{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}
 .reportHead .score{font-family:Georgia,serif;font-size:34px;color:#f2c94c;line-height:1.05}
@@ -248,6 +256,7 @@ body.fakeLand .sheet{max-height:94%}
 <body>
 <div id="app">
 <div id="gl"></div>
+<div id="dofFx"></div>
 
 <div id="loading"><div class="t">重生之我在新郑二中上高三</div><div id="loadBar"><i></i></div><div id="loadTx">正在铺操场…</div></div>
 
@@ -257,7 +266,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 目标分冲刺计划 · 成绩单与排名趋势 · 成就纪念册 · 四季流转从初秋到高考 · 这一年日记逐页记下 · 日常决定高考分</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 目标分冲刺计划 · 成绩单与排名趋势 · 成就纪念册 · 四季流转从初秋到高考 · 这一年日记逐页记下 · 食堂加餐与零花钱账本 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -328,14 +337,14 @@ body.fakeLand .sheet{max-height:94%}
   <h2>课间休息</h2><div class="note">《重生之我在新郑二中上高三》——时间先停一停。下雪版在主菜单和这里都能开。</div>
   <div style="height:10px"></div>
   <button class="rowbtn" id="btnClassPause"><span>我的班级<br><small>高三 1–20 班 · 立德楼真实楼层，作息和亮灯的窗都跟过去</small></span><span class="st" id="classSt">高三12班</span></button>
-  <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、这一年日记——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
+  <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、食堂加餐、这一年日记——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
   <button class="rowbtn" id="btnLandPause"><span>横屏 / 竖屏<br><small>手机转不过来时，游戏自己把画面转横</small></span><span class="st" id="landSt">横屏</span></button>
   <button class="rowbtn" id="btnSnow"><span>下雪版 · 雪夜校园<br><small>飘雪 · 屋顶树冠积雪 · 教学楼一排暖灯 · 双头路灯</small></span><span class="st" id="snowSt">关</span></button>
   <div class="secTitle" style="font-size:14px">天气</div>
   <div class="chipRow" id="weatherRow">
       <button data-w="clear">晴天</button><button data-w="dusk">粉紫黄昏</button><button data-w="snow">雪夜</button><button data-w="rain">下雨</button>
   </div>
-  <button class="rowbtn" id="btnView"><span>切换视角<br><small>第三人称 / 近景过肩 / 第一人称 / 高空俯瞰（V 循环）</small></span><span class="st" id="viewSt">第三人称</span></button>
+  <button class="rowbtn" id="btnView"><span>切换视角<br><small>越肩跟随 / 近景过肩 / 第一人称 / 高空俯瞰（V 循环，四种都在）</small></span><span class="st" id="viewSt">越肩跟随</span></button>
   <button class="rowbtn" id="btnLabels"><span>建筑名牌<br><small>楼顶上方的小牌子</small></span><span class="st" id="labSt">开</span></button>
   <div class="secTitle">开放世界</div>
   <button class="rowbtn" id="btnFree"><span>开放模式<br><small>一键开启飞行 / 穿墙 / 传送 / 时间天气 / 变速</small></span><span class="st" id="freeSt">关</span></button>
@@ -3816,7 +3825,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[]}}
+  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -3829,6 +3838,12 @@ function ensureLife(){
   life.seasons=life.seasons||{}; if(life.snowDay==null)life.snowDay=0;
   if(!Array.isArray(life.diary))life.diary=[];
   if(life.target==null)life.target=0;
+  if(life.spent==null)life.spent=0;
+  if(life.treats==null)life.treats=0;
+  if(life.plusMeals==null)life.plusMeals=0;
+  if(life.allowance==null)life.allowance=0;
+  if(life.daySpent==null)life.daySpent=0;
+  life.buyDay=life.buyDay||{};
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
     if(life.subj[d.n]==null)life.subj[d.n]=d.base;
@@ -4061,7 +4076,10 @@ var ACH_DEFS=[
  {id:"jump30",n:"进步之星",d:"一场考试比上一场涨 30 分以上",t:function(){return examReportList().some(function(e){return e.delta!=null&&e.delta>=30})}},
  {id:"rise3",n:"稳步上升",d:"连续三场考试分数一场比一场高",t:function(){var l=examReportList();for(var i=2;i<l.length;i++)if(l[i].score>l[i-1].score&&l[i-1].score>l[i-2].score)return true;return false}},
  {id:"diary5",n:"日记写了五页",d:"过完 5 个关键日，攒下 5 页这一年日记",t:function(){return (life.diary||[]).length>=5}},
- {id:"diary11",n:"这一年写完了",d:"从开学到高考，11 个关键日一页不落",t:function(){return (life.diary||[]).length>=11}}
+ {id:"diary11",n:"这一年写完了",d:"从开学到高考，11 个关键日一页不落",t:function(){return (life.diary||[]).length>=11}},
+ {id:"plus5",n:"食堂熟客",d:"在食堂累计加餐 5 次，窗口阿姨都认得你了",t:function(){return (life.plusMeals||0)>=5}},
+ {id:"treat3",n:"请同桌吃饭",d:"请同桌在食堂吃 3 顿，关系就是这么处出来的",t:function(){return (life.treats||0)>=3}},
+ {id:"ledger100",n:"账本记得清",d:"零花钱累计花出 ¥100，每一笔都花在刀刃上",t:function(){return (life.spent||0)>=100}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
 function checkAch(silent){
@@ -4135,6 +4153,72 @@ function setTarget(v){
   lifeMsg="目标定好了："+v+" 分。贴在桌角，剩下的日子照着冲。";
   chime([659,880]); checkAch(true); openLife();
 }
+/* ---- 零花钱账本 + 食堂加餐 ----
+   校园没有超市 (用户确认), 花钱只在西南角学生食堂: 加餐买状态,
+   请同桌买人缘; 省下的钱高考后创业/打工都是本钱。价格是游戏里的,
+   不是食堂真实价目。关键日之间家里给生活费, 按天数到账。 */
+var CANTEEN_DEFS=[
+ {id:"egg",n:"茶叶蛋 + 热豆浆",price:5,limit:2,fx:{hunger:-14,mood:3,sleep:2},
+  d:"早读前垫一口，胃里热乎了，背书都顺。"},
+ {id:"fruit",n:"一份水果",price:6,limit:2,fx:{hunger:-8,mood:4},
+  d:"晚自习前吃点清爽的，脑子也跟着清爽。"},
+ {id:"leg",n:"加个鸡腿",price:8,limit:2,fx:{hunger:-18,mood:4},
+  d:"窗口限量的那个。排到你还有，就是今天运气好。"},
+ {id:"noodles",n:"一碗热汤面",price:10,limit:2,fx:{hunger:-28,mood:5,fatigue:-3},
+  d:"下雪天、冷雨天，一碗热汤下去，人就活过来了。"},
+ {id:"treat",n:"请同桌吃一顿",price:24,limit:1,fx:{hunger:-22,mood:6,social:6},treat:1,
+  d:"你请客，他记着。下次错题本、笔记、占座，都好说话。"}];
+function canteenHtml(){
+  ensureLife(); ensureStats();
+  var stamp=lifeStamp(), money=Math.round(stats.money||0);
+  var rows=CANTEEN_DEFS.map(function(it){
+    var used=life.buyDay[stamp+"|"+it.id]||0;
+    var dis=money<it.price||used>=it.limit;
+    var btn=money<it.price?"钱不够":used>=it.limit?"今天买满了":"买一份"+(mode==="gao"?" · 10分钟":"");
+    return "<div class='shopRow'><span><b>"+it.n+"</b><small>"+it.d+"<br>"+fxText(it.fx)+
+      (used?" · 今天已买 "+used+"/"+it.limit:"")+"</small></span>"+
+      "<span class='price'>¥"+it.price+"<br><button class='shopBtn' data-buy='"+it.id+"'"+
+      (dis?" disabled":"")+">"+btn+"</button></span></div>";
+  }).join("");
+  return "<div class='secTitle'>零花钱账本 · 食堂加餐</div>"+
+    "<div class='note'>手里 <b style='color:#f2c94c'>¥"+money+"</b>"+
+    (life.allowance?" · 家里累计给了 ¥"+life.allowance:"")+
+    " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
+    (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
+    "<br>加餐都在西南角学生食堂。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。</div>"+rows;
+}
+function buyCanteen(id){
+  ensureLife(); ensureStats();
+  var it=CANTEEN_DEFS.filter(function(x){return x.id===id})[0];
+  if(!it)return;
+  var stamp=lifeStamp(), key=stamp+"|"+id;
+  if((stats.money||0)<it.price){
+    lifeMsg="钱不够了："+it.n+"要 ¥"+it.price+"，手里只有 ¥"+Math.round(stats.money||0)+
+      "。等下一段日子家里给生活费，或者先把正餐吃好。"; openLife(); return;
+  }
+  if((life.buyDay[key]||0)>=it.limit){
+    lifeMsg=it.n+"今天已经买满 "+it.limit+" 份了。胃就这么大，剩下的钱留着明天。";
+    openLife(); return;
+  }
+  life.buyDay[key]=(life.buyDay[key]||0)+1;
+  life.spent+=it.price; life.daySpent=(life.daySpent||0)+it.price;
+  life.plusMeals++;
+  var fx={}; Object.keys(it.fx).forEach(function(k){fx[k]=it.fx[k]}); fx.money=-it.price;
+  applyFx(fx);
+  var mins="";
+  if(mode==="gao"&&!dayOver){
+    timeMin=Math.min(1354,timeMin+10); mins="排队花了 10 分钟，"; applySky();
+  }
+  if(it.treat){
+    life.treats++;
+    var r=relFor("同桌"); r.pts=Math.min(100,r.pts+6);
+  }
+  recordLifeActivity("canteen");
+  lifeMsg=it.n+" · ¥"+it.price+"："+mins+fxText(it.fx)+"。手里还剩 ¥"+
+    Math.round(stats.money||0)+(it.treat?"，同桌说下次他请。":"。");
+  chime([659,880]); checkLifeGoals(); checkAch(true);
+  openLife();
+}
 /* ---- 这一年日记: 每个关键日熄灯后自动记一页 ----
    内容全部来自当天真实记录 (作息/迟到/考试/小目标/说过话的人/活动地点/
    季节天气/科目短板/状态), 不另编剧情; 存 life.diary 随存档码走,
@@ -4170,6 +4254,8 @@ function diaryEntry(score,grade,dayTitle){
     (talks.length?"，和"+talks.join("、")+"说过话":"，没怎么和人说话")+
     (acts.length?"，在"+acts.join("、")+"活动过":"")+
     ((life.progress&&life.progress.medal)?"，还收下了 "+life.progress.medal+" 枚纪念章":"")+"。");
+  if(life.daySpent)lines.push("食堂加餐花了 ¥"+life.daySpent+"，手里还剩 ¥"+
+    Math.round(stats.money||0)+"。钱花在吃上，不亏。");
   lines.push(weak.n+"还是短板（掌握度 "+Math.round(subjMastery(weak.n))+
     "，错题本还剩 "+wrongTotal()+" 道，已订正 "+life.fixed+" 道）。"+
     (stats.sleep<42?"困是真困，明天得早点睡。":
@@ -4229,7 +4315,7 @@ function examCurveHtml(){
 }
 var LIFE_GOAL_DEFS={
   talk:{label:"和 2 位不同的人说说话",sub:"同学、老师、岳主任都算，站在旁边按互动",target:2},
-  act:{label:"完成 1 次自由活动",sub:"操场、篮球场、立德楼院落、广场、宿舍楼下都能活动",target:1},
+  act:{label:"完成 1 次自由活动",sub:"操场、篮球场、食堂、立德楼院落、广场、宿舍楼下都能活动",target:1},
   lesson:{label:"赶上 8 节课 / 早读",sub:"不迟到地把作息走稳，学力就是这么攒的",target:8},
   meal:{label:"赶上 2 顿饭",sub:"早饭、午饭、晚饭别错过，饿着肚子听不进去",target:2},
   medal:{label:"收下 1 枚校园纪念章",sub:"金色光圈散在校园各处，地图上能看",target:1},
@@ -4251,7 +4337,7 @@ function setupLifeDay(){
   life.day=campaign.day;
   life.goals=(LIFE_DAY_GOALS[campaign.day]||LIFE_DAY_GOALS[0]).slice();
   life.progress={talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0};
-  life.done={}; life.acts={};
+  life.done={}; life.acts={}; life.daySpent=0;
   life.baseStudy=stats.study||38; life.baseSocial=stats.social||50;
 }
 function lifeGoalProgress(id){
@@ -4333,6 +4419,12 @@ function addRel(name,pts,msg){
   return gain;
 }
 var LIFE_ACTS=[
+ {id:"canteen",x:-58,z:80,r:9,place:"学生食堂门口",label:"校园生活 · 食堂",title:"学生食堂",
+  desc:"西南角三层楼，一二层是学生食堂。铃一响全校往这儿冲，窗口的队伍能排到门口。",
+  choices:[
+   {label:"窗口加餐 / 请同桌",sub:"打开零花钱账本，花钱买状态和人缘",special:"canteen"},
+   {label:"帮同学带一份饭",fx:{social:4,mood:3,fatigue:2},mins:10,msg:"两份饭端得稳稳的。他说下次换他跑腿。"},
+   {label:"吃完把餐盘送回去",fx:{mood:3,social:2},mins:5,msg:"餐盘归位，桌面擦干净。收餐阿姨冲你点了点头。"}]},
  {id:"track",x:-44,z:-80,r:9,place:"操场东侧",label:"校园生活 · 操场",title:"操场边",
   desc:"红跑道一圈又一圈。有人跑操，有人散步背单词，也有人只是站着吹风。",
   choices:[
@@ -4396,6 +4488,7 @@ function openLifeAct(a){
     if(c.mins&&mode==="gao")sub+=(sub?" · ":"")+"用时 "+c.mins+" 分钟";
     if(done&&!c.special)sub="今天做过 · 不重复加状态";
     return {label:c.label,sub:sub,fn:function(){
+      if(c.special==="canteen"){openLife();return}
       if(c.special==="race"){startRace();return}
       if(c.special==="shoot"){shootOutdoor();return}
       if(done){toast(a.title,"今天已经活动过了。换个地方，或者回去上课。");return}
@@ -4426,7 +4519,7 @@ function openLife(){
     "漫游时也能和人说话、去各处活动；每日小目标在「重回高三」里刷新。")+
     (currentSeason()?"<br><b style='color:#a8c8e8'>"+currentSeason().name+" · "+currentSeason().wxName+"</b> "+
       currentSeason().desc+" "+currentSeason().tip:"")+
-    "<br>自由活动在操场、篮球场、立德楼院落、广场、宿舍楼下，靠近会出现互动提示。";
+    "<br>自由活动在操场、篮球场、食堂、立德楼院落、广场、宿舍楼下，靠近会出现互动提示。";
   var html="";
   if(mode==="gao"&&life.goals.length){
     html+="<div class='secTitle'>今日小目标 · "+lifeGoalsDone()+"/"+life.goals.length+"</div>";
@@ -4454,6 +4547,7 @@ function openLife(){
   html+="<div class='note' style='margin-top:8px'>上课涨对应科目，状态差（困、累、饿）会攒错题；"+
     "考试按科目出分，短板最拖总分。日常里所有「学力 +」都优先补最弱那科。"+
     "已订正 "+life.fixed+" 道，错题本还剩 "+wrongTotal()+" 道。</div>";
+  html+=canteenHtml();
   var rels=Object.keys(life.rel).sort(function(a,b){return life.rel[b].pts-life.rel[a].pts}).slice(0,8);
   html+="<div class='secTitle'>认识的人</div>";
   html+=rels.length?"<div class='lifeCols'>"+rels.map(function(name){
@@ -4481,7 +4575,8 @@ function openLife(){
     (examBest()?" · 考试最高 "+examBest()+" 分":"")+" · 成就 "+achCount()+"/"+ACH_DEFS.length+"。</div>";
   html+="<div class='note' style='margin-top:12px'>这一世累计：订正错题 "+life.fixed+" 道 · 自由活动 "+life.totalActs+
     " 次 · 说过 "+life.totalTalks+" 次话 · 帮过同学 "+life.helped+
-    " 次 · 完成小目标 "+life.goalsDone+" 个 · 投篮 "+life.shots+" 次。</div>";
+    " 次 · 完成小目标 "+life.goalsDone+" 个 · 投篮 "+life.shots+" 次"+
+    " · 食堂加餐 "+life.plusMeals+" 次（花出 ¥"+life.spent+"，请同桌 "+life.treats+" 顿）。</div>";
   $("lifeBody").innerHTML=html;
   if(lifeMsg){
     $("lifeNote").innerHTML="<b style='color:#7ee2ae'>"+escHtml(lifeMsg)+"</b><br>"+$("lifeNote").innerHTML;
@@ -4492,6 +4587,9 @@ function openLife(){
   });
   document.querySelectorAll("[data-target]").forEach(function(b){
     b.onclick=function(){setTarget(+b.getAttribute("data-target"))};
+  });
+  document.querySelectorAll("[data-buy]").forEach(function(b){
+    b.onclick=function(){buyCanteen(b.getAttribute("data-buy"))};
   });
   $("lifeOverlay").classList.remove("hidden");
   $("lifeOverlay").querySelector(".sheet").scrollTop=0;
@@ -4528,12 +4626,15 @@ function stageChoice(next,doneFn){
   showEvent("这 "+gap+" 天，怎么过",
     "日子一天天撕过去，从<b style='color:#a8c8e8'>"+seNow.name+"</b>走到<b style='color:#a8c8e8'>"+seNext.name+
     "</b>，下一站是 <b style='color:#f2c94c'>"+next.label+"</b>（"+seNext.wxName+"）。<br><br>"+
-    "中间这段日常，才是真正决定分数的地方——你打算怎么过？",
+    "中间这段日常，才是真正决定分数的地方，家里还会给 ¥"+Math.round(gap*1.5)+" 生活费——你打算怎么过？",
     opts.map(function(o){return {label:o.label,sub:fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 +4":""),fn:function(){
-      applyFx(o.fx);
+      var allow=Math.round(gap*1.5);
+      ensureLife(); life.allowance=(life.allowance||0)+allow;
+      applyFx(o.fx); applyFx({money:allow});
       if(o.subj){subjGain(o.subj,4);
         if(life.wrong[o.subj]>0)life.wrong[o.subj]=Math.max(0,life.wrong[o.subj]-3);}
-      toast(o.label,o.tx+"（"+fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 "+Math.round(subjMastery(o.subj)):"")+"）");
+      toast(o.label,o.tx+"（"+fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 "+Math.round(subjMastery(o.subj)):"")+
+        " · 家里给了生活费 ¥"+allow+"，手里 ¥"+Math.round(stats.money||0)+"）");
       doneFn();
     }}}));
 }
@@ -4547,6 +4648,9 @@ function endingSummary(extra){
     (life.target?("目标分 "+life.target+" · 高考 "+campaign.gk+" 分，"+(campaign.gk>=life.target?"够着了":"差 "+(life.target-campaign.gk)+" 分")+"<br>"):"")+
     "科目掌握度："+SUBJ_DEFS.map(function(d){return d.n+" "+Math.round(life.subj[d.n])}).join(" · ")+
     " · 订正错题 "+life.fixed+" 道（还剩 "+wrongTotal()+" 道）<br>"+
+    "零花钱账本：家里给了 ¥"+(life.allowance||0)+"，食堂花出 ¥"+(life.spent||0)+
+    "（加餐 "+(life.plusMeals||0)+" 次 · 请同桌 "+(life.treats||0)+" 顿），手里还剩 ¥"+
+    Math.round(stats.money||0)+"<br>"+
     "四季："+["autumn","winter","spring","summer"].filter(function(g){return life.seasons[g]})
       .map(function(g){return {autumn:"秋",winter:"冬",spring:"春",summer:"夏"}[g]}).join("、")+
     (life.snowDay?" · 雪天走完了一整天作息":"")+"<br>"+
@@ -5101,15 +5205,23 @@ function finishDay(){
   setTimeout(function(){$("endOverlay").classList.remove("hidden");paused=true},900);
 }
 
-var camMode=0;   /* 0 第三人称 1 近景过肩 2 第一人称 3 高空俯瞰 */
-var CAM_MODES=["第三人称","近景过肩","第一人称","高空俯瞰"];
+var camMode=0;   /* 0 越肩跟随(GTA式) 1 近景过肩 2 第一人称 3 高空俯瞰, 四种保留 */
+var CAM_MODES=["越肩跟随","近景过肩","第一人称","高空俯瞰"];
+/* GTA式镜头 rig: 朝向/俯仰平滑跟随(转身时镜头滞后半拍)、注视点平滑、
+   奔跑摆动相位与幅度、景深暗角强度。传送/进室内时吸附, 不甩镜头。 */
+var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
+function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
+function setDof(v){
+  if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
+  var el=document.getElementById("dofFx"); if(el)el.style.opacity=v;
+}
 function toggleView(){
   camMode=(camMode+1)%4;
   firstPerson=(camMode===2); player.visible=!firstPerson;
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
     camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
-    camMode===3?"拉高俯瞰，认路和看全校布局用。":"跟随视角，滚轮可缩放。");
+    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：镜头平滑滞后、奔跑摆动、跑起来视野打开。滚轮可缩放。");
 }
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
@@ -13458,23 +13570,41 @@ function tick(dt){
   checkThresholds(dt); updateOutdoorDoors(dt);
 
   /* camera */
+  /* 奔跑摆动幅度平滑进出, 四种视角共用 */
+  var _moving=len>.08&&!flying;
+  /* 摆动只给默认第三人称(越肩跟随), 其他视角不动 */
+  swayAmt+=(((camMode===0&&_moving)?(running?.05:.018):0)-swayAmt)*Math.min(1,dt*5);
+  if(camMode===0&&_moving)bobPhase+=dt*(running?11:7.5);
   if(firstPerson){
     var eye=player.position.clone(); eye.y+=1.63;   /* 174cm 眼高 */
     camera.position.copy(eye);
     camera.lookAt(eye.x+f.x*Math.cos(pitch-.3),eye.y-Math.sin(pitch-.3)*1.4,eye.z+f.z*Math.cos(pitch-.3));
+    setDof(0);
   }else{
-    var _effDist=camDist, _effPitch=pitch, _shoulder=0;
+    /* 镜头朝向平滑跟随输入朝向: 拖动转身时镜头滞后半拍再追上 (GTA手感);
+       传送/进门角度跳变时直接吸附, 不甩一圈 */
+    if(camMode!==0||camYaw==null||Math.abs(angDiff(yaw,camYaw))>1.2||indoor){camYaw=yaw;camPitchS=pitch}
+    else{
+      camYaw+=angDiff(yaw,camYaw)*(1-Math.exp(-dt*7));
+      camPitchS+=(pitch-camPitchS)*(1-Math.exp(-dt*8));
+    }
+    var _effDist=camDist, _effPitch=camPitchS, _shoulder=0;
+    if(camMode===0){
+      if(indoor){_shoulder=.3; _effDist=Math.min(camDist,5.6)}
+      else{_shoulder=.62; _effDist=Math.max(3.4,Math.min(7.6,3.4+(camDist-5)*.3));
+        _effPitch=Math.max(.02,camPitchS*.55)}   /* 机位压低到肩高附近, 人物在画面左下 */
+    }
     if(indoor&&indoor.mode==="building"&&bState){
       var _plx=player.position.x-IN.x, _plz=player.position.z-IN.z;
       if(_plx>bState.W/2-.5||_plx<-bState.W/2+.5||Math.abs(_plz)>bState.D/2+.4)
         _effDist=Math.min(_effDist,2.9);   /* 楼梯间/连廊窄: 镜头收近, 不钻进梯段和柱子 */
     }
-    if(camMode===1){_effDist=3.4; _effPitch=Math.max(.02,pitch*.7); _shoulder=.85}        /* 近景过肩 */
-    else if(camMode===3){_effDist=26; _effPitch=Math.max(pitch,.92)}                      /* 高空俯瞰 */
+    if(camMode===1){_effDist=3.4; _effPitch=Math.max(.02,pitch*.7); _shoulder=.85}     /* 近景过肩 */
+    else if(camMode===3){_effDist=26; _effPitch=Math.max(camPitchS,.92); _shoulder=0}      /* 高空俯瞰 */
     var cp=Math.cos(_effPitch), want=new THREE.Vector3(
-      player.position.x+Math.sin(yaw)*cp*_effDist+Math.cos(yaw)*_shoulder,
-      player.position.y+Math.sin(_effPitch)*_effDist+1.5,
-      player.position.z+Math.cos(yaw)*cp*_effDist-Math.sin(yaw)*_shoulder);
+      player.position.x+Math.sin(camYaw)*cp*_effDist+Math.cos(camYaw)*_shoulder,
+      player.position.y+Math.sin(_effPitch)*_effDist+(camMode===3?1.5:1.42),
+      player.position.z+Math.cos(camYaw)*cp*_effDist-Math.sin(camYaw)*_shoulder);
     want.y=Math.max(1.1,want.y);
     if(!indoor&&typeof colliders!=="undefined"){
       /* 室外镜头避障: 人到镜头之间有楼/墙/树干就把镜头拉到障碍前面,
@@ -13544,8 +13674,12 @@ function tick(dt){
         want.y=Math.min(want.y,indoor.d>12?6.2:3.15);
       }
     }
-    var baseFov=VW()<VH()*0.8?74:58, wantFov=indoor?baseFov+7:baseFov;
-    if(Math.abs(camera.fov-wantFov)>.5){camera.fov+=(wantFov-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix()}
+    var baseFov=VW()<VH()*0.8?74:58;
+    /* FOV动态只给默认第三人称: 基础略宽, 跑起来再打开; 其他视角保持原公式 */
+    var wantFov=camMode===0?(VW()<VH()*0.8?74:60)+(indoor?6:0)+(_moving&&running?6:_moving?2:0)
+                           :(indoor?baseFov+7:baseFov);
+    if(Math.abs(camera.fov-wantFov)>.4){camera.fov+=(wantFov-camera.fov)*Math.min(1,dt*4.5);camera.updateProjectionMatrix()}
+    setDof(camMode===0?.55+(_moving&&running?.15:0):0);
     /* 被障碍拉近时跟快一点, 免得镜头在墙里多停半秒; 拉远恢复慢一点不晃 */
     var _camFar=camera.position.distanceTo(player.position)>want.distanceTo(player.position)+.6;
     camera.position.lerp(want,Math.min(1,dt*(_camFar?20:9)));
@@ -13568,7 +13702,26 @@ function tick(dt){
       camera.position.z=Math.max(IN.z-indoor.d/2+.3,Math.min(IN.z+indoor.d/2-.3,camera.position.z));
       camera.position.y=Math.max(.55,Math.min(indoor.d>12?6.4:3.2,camera.position.y));
     }
-    camera.lookAt(player.position.x,player.position.y+(indoor?1.45:1.55),player.position.z);   /* 看人胸口, 不是头顶上方 */
+    /* 奔跑摆动: 上下颠 + 左右晃, 幅度随速度平滑进出 */
+    camera.position.y+=Math.sin(bobPhase*2)*swayAmt;
+    camera.position.x+=Math.cos(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
+    camera.position.z+=-Math.sin(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
+    /* 注视点在人物前方: 人物落在画面左下, 路和建筑在右边展开 (越肩构图);
+       注视点本身平滑, 转身不甩头。俯瞰仍看人。 */
+    var _ahead=camMode===0?1.9:0;
+    var _lx=player.position.x-Math.sin(camYaw)*_ahead+Math.cos(camYaw)*_shoulder*.9;
+    var _lz=player.position.z-Math.cos(camYaw)*_ahead-Math.sin(camYaw)*_shoulder*.9;
+    var _ly=player.position.y+(camMode===0?(indoor?1.45:1.42):(indoor?1.45:1.55));
+    if(!lookS)lookS=new THREE.Vector3(_lx,_ly,_lz);
+    if(camMode!==0||lookS.distanceTo(player.position)>7)lookS.set(_lx,_ly,_lz);
+    else{
+      var _lk=1-Math.exp(-dt*10);
+      lookS.x+=(_lx-lookS.x)*_lk; lookS.y+=(_ly-lookS.y)*_lk; lookS.z+=(_lz-lookS.z)*_lk;
+    }
+    camera.lookAt(lookS.x,lookS.y,lookS.z);
+    /* 转弯侧倾 + 奔跑摆动滚转, 都很小, 只给手感不晕 */
+    var _lean=Math.max(-.03,Math.min(.03,angDiff(yaw,camYaw)*-.05));
+    camera.rotateZ(_lean+Math.sin(bobPhase)*swayAmt*.35);
   }
 
   /* time */
