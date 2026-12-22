@@ -5598,7 +5598,9 @@ function teachCollide(p){
     var openS=T.links.some(function(l){return l.s>0})&&Math.abs(lx-T.bridgeX)<1.7;
     if(lz<-D/2+.26&&!inDoor&&!openN&&lz>-D/2-1.0)lz=-D/2+.26;  /* 北墙只挡门窗, 已进房间不 yank 回走廊 */
     var inEntry=lv===0&&Math.abs(lx-bState.entranceX)<2.35;
-    if(lz>D/2-.26&&!inEntry&&!openS)lz=D/2-.26;
+    /* 栏杆柱内侧面在 D/2-.26 (教学楼柱宽.52), 人体+书包半径约.30:
+       中心离 D/2 至少 .56 才不卡进柱子/栏板 (旧值.26 实测穿模) */
+    if(lz>D/2-.56&&!inEntry&&!openS)lz=D/2-.56;
     var _rc=roomCollide(lx,lz,lv,p.y); lx=_rc[0]; lz=_rc[1];
     lz=Math.max(openN?-T.end:-D/2-bState.roomDepth-.2,Math.min(openS?T.end:D/2+1.4,lz));
   }
@@ -11212,7 +11214,9 @@ function collide(p){
       var inDoor=doors.some(function(dr){return Math.abs(lx-dr.x)<.62});
       if(lz<-D/2+.26&&!inDoor&&lz>-D/2-1.0)lz=-D/2+.26;        /* 北墙 (门洞可过, 窗过不去) */
       var inEntry=lv===0&&Math.abs(lx-bState.entranceX)<.95;
-      if(lz>D/2-.26&&!inEntry)lz=D/2-.26;                      /* 栏板 (大门可过) */
+      /* 栏杆柱内侧面在 D/2-.21 (柱宽.42, 附楼等通用楼型), 人体+书包半径约.30:
+         中心离 D/2 至少 .56 才不卡进柱子/栏板 (旧值.26 实测附楼一层穿模) */
+      if(lz>D/2-.56&&!inEntry)lz=D/2-.56;                      /* 栏板 (大门可过) */
       var _rc2=roomCollide(lx,lz,lv,p.y); lx=_rc2[0]; lz=_rc2[1];
     }
     lz=Math.max(-D/2-bState.roomDepth-.2,Math.min(D/2+1.4,lz));
