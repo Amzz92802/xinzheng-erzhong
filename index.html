@@ -69,6 +69,12 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .ach.on small{color:#d8c9a8}
 .curveBox{border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:10px 12px 6px;background:rgba(255,255,255,.03);margin-top:4px}
 .curveBox svg{width:100%;height:auto;display:block}
+.diaryPage{border:1px solid rgba(232,192,122,.28);border-radius:4px;padding:11px 13px;margin-top:8px;background:linear-gradient(180deg,rgba(244,239,228,.07),rgba(244,239,228,.03));color:#e8e2d2}
+.diaryPage .dh{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.diaryPage .dh b{font-family:"Songti SC","STSong",serif;font-size:16px;letter-spacing:.06em;color:#f2c94c;font-weight:600}
+.diaryPage .dh span{font-size:11.5px;color:#93a0ba}
+.diaryPage p{margin:7px 0 0;font-size:13.5px;line-height:1.8;color:#d6ddef}
+.diaryPage .dm{margin-top:7px;font-size:11.5px;color:#a8b4cc;line-height:1.6}
 @media (max-width:640px){.achGrid{grid-template-columns:1fr}}
 @media (max-width:640px){.lifeCols{grid-template-columns:1fr}}
 .subjRow{display:grid;grid-template-columns:52px 1fr 118px;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.09);font-size:13.5px}
@@ -234,7 +240,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 目标分冲刺计划 · 成就纪念册与成绩曲线 · 四季流转从初秋到高考 · 日常决定高考分</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 目标分冲刺计划 · 成就纪念册与成绩曲线 · 四季流转从初秋到高考 · 这一年日记逐页记下 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -305,7 +311,7 @@ body.fakeLand .sheet{max-height:94%}
   <h2>课间休息</h2><div class="note">《重生之我在新郑二中上高三》——时间先停一停。下雪版在主菜单和这里都能开。</div>
   <div style="height:10px"></div>
   <button class="rowbtn" id="btnClassPause"><span>我的班级<br><small>高三 1–20 班 · 立德楼真实楼层，作息和亮灯的窗都跟过去</small></span><span class="st" id="classSt">高三12班</span></button>
-  <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、生活点——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
+  <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、这一年日记——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
   <button class="rowbtn" id="btnLandPause"><span>横屏 / 竖屏<br><small>手机转不过来时，游戏自己把画面转横</small></span><span class="st" id="landSt">横屏</span></button>
   <button class="rowbtn" id="btnSnow"><span>下雪版 · 雪夜校园<br><small>飘雪 · 屋顶树冠积雪 · 教学楼一排暖灯 · 双头路灯</small></span><span class="st" id="snowSt">关</span></button>
   <div class="secTitle" style="font-size:14px">天气</div>
@@ -3786,7 +3792,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0}}
+  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[]}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -3797,6 +3803,7 @@ function ensureLife(){
   if(life.daysDone==null)life.daysDone=0;
   if(life.fixed==null)life.fixed=0;
   life.seasons=life.seasons||{}; if(life.snowDay==null)life.snowDay=0;
+  if(!Array.isArray(life.diary))life.diary=[];
   if(life.target==null)life.target=0;
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
@@ -3925,7 +3932,9 @@ var ACH_DEFS=[
  {id:"seasons4",n:"四季走完",d:"从初秋走到初夏，春夏秋冬都在这个校园里过过",t:function(){return Object.keys(life.seasons||{}).length>=4}},
  {id:"snowday",n:"雪天上学",d:"在下雪的期末那天，把一整天作息走完",t:function(){return !!life.snowDay}},
  {id:"target1",n:"贴在桌角",d:"在「校园生活」里给自己定一个目标分",t:function(){return !!(life.target>0)}},
- {id:"targetreach",n:"够得着了",d:"预测分达到自己定的目标分",t:function(){return life.target>0&&predictedScore()>=life.target}}
+ {id:"targetreach",n:"够得着了",d:"预测分达到自己定的目标分",t:function(){return life.target>0&&predictedScore()>=life.target}},
+ {id:"diary5",n:"日记写了五页",d:"过完 5 个关键日，攒下 5 页这一年日记",t:function(){return (life.diary||[]).length>=5}},
+ {id:"diary11",n:"这一年写完了",d:"从开学到高考，11 个关键日一页不落",t:function(){return (life.diary||[]).length>=11}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
 function checkAch(silent){
@@ -3998,6 +4007,73 @@ function setTarget(v){
   ensureLife(); life.target=v;
   lifeMsg="目标定好了："+v+" 分。贴在桌角，剩下的日子照着冲。";
   chime([659,880]); checkAch(true); openLife();
+}
+/* ---- 这一年日记: 每个关键日熄灯后自动记一页 ----
+   内容全部来自当天真实记录 (作息/迟到/考试/小目标/说过话的人/活动地点/
+   季节天气/科目短板/状态), 不另编剧情; 存 life.diary 随存档码走,
+   复读时旧日记保留——重来一年, 上一年的页还在。 */
+function diaryEntry(score,grade,dayTitle){
+  ensureLife(); ensureStats();
+  var day=campaignDay(), se=seasonForDay(campaign.day), weak=weakestSubj();
+  var exam=null;
+  (campaign.exams||[]).forEach(function(e){if(e.left===day.left)exam=e});
+  var talks=(life.progress&&life.progress.talkNames)||[];
+  var acts=Object.keys(life.acts||{}).map(function(id){
+    var a=(typeof LIFE_ACTS!=="undefined"?LIFE_ACTS:[]).filter(function(x){return x.id===id})[0];
+    return a?a.place:id;});
+  var lines=[];
+  lines.push(se.desc);
+  if(day.exam){
+    lines.push(exam?("实验楼里考了"+exam.name+"，"+exam.score+" 分。"+
+      (exam.parts?"（"+exam.parts+"）":"")+"交卷时手心全是汗。")
+      :("今天是"+day.exam.name+"，实验楼的灯亮了一节课，我没去。这一页写下来，提醒自己别再缺考。"));
+  }else if(campaign.day===0){
+    lines.push("倒计时牌翻到 280。这一年怎么过，从今天算起——先把这一页写好，后面的页慢慢来。");
+  }else if(day.left===100){
+    lines.push("百日誓师，口号喊得嗓子发哑。倒计时只剩三位数，剩下的一百天，拼的是谁不崩。");
+  }else if(day.left===7){
+    lines.push("考前一周，老师说不学新东西了，把会的守住。教室后墙的倒计时只剩个位数。");
+  }else if(day.left===1){
+    lines.push("看完考场回来，准考证、身份证、2B铅笔装进透明文件袋。明天，最后一张卷子。");
+  }
+  lines.push("今天赶上了 "+doneCount+" / "+schedule.length+" 个作息节点"+
+    (lateCount?"，迟到 "+lateCount+" 次":"，一次没迟到")+
+    "；小目标完成 "+lifeGoalsDone()+"/"+(life.goals.length||3)+
+    (talks.length?"，和"+talks.join("、")+"说过话":"，没怎么和人说话")+
+    (acts.length?"，在"+acts.join("、")+"活动过":"")+
+    ((life.progress&&life.progress.medal)?"，还收下了 "+life.progress.medal+" 枚纪念章":"")+"。");
+  lines.push(weak.n+"还是短板（掌握度 "+Math.round(subjMastery(weak.n))+
+    "，错题本还剩 "+wrongTotal()+" 道，已订正 "+life.fixed+" 道）。"+
+    (stats.sleep<42?"困是真困，明天得早点睡。":
+     stats.fatigue>78?"累到散架，状态得先守住。":
+     stats.hunger>78?"饿了一天，下一顿饭不能再错过。":
+     stats.mood<35?"心情有点沉，明天去操场走走。":
+     "状态还守得住，明天照常。"));
+  return {key:(campaign.repeat||0)+"-"+campaign.day,day:campaign.day,left:day.left,
+    label:day.label,season:se.name,wx:se.wxName,score:score,grade:grade,
+    title:se.name+" · "+day.label.replace(/^倒计时\d+天 · /,""),
+    tx:lines.join(""),
+    meta:"单日评分 "+score+"（"+grade+" · "+dayTitle+"）· 学力 "+Math.round(stats.study)+
+      " · 心情 "+Math.round(stats.mood)+" · 睡眠 "+Math.round(stats.sleep)+
+      " · 生活点 "+life.points+" · 朋友 "+friendCount()+" 位 · 纪念章 "+medalCount()+"/14"};
+}
+function recordDiary(score,grade,dayTitle){
+  ensureLife();
+  var e=diaryEntry(score,grade,dayTitle);
+  life.diary=life.diary.filter(function(x){return x.key!==e.key});
+  life.diary.push(e);
+  return e;
+}
+function diaryHtml(){
+  ensureLife();
+  var pages=life.diary.slice().reverse();
+  var head="<div class='secTitle'>这一年日记 · "+pages.length+" 页</div>";
+  if(!pages.length)return head+"<div class='note'>还没写下第一页。过完一个关键日、熄灯之后，这里会自动记一页：那天的季节、考试、说过话的人、去过的地方，都在里面。</div>";
+  return head+pages.map(function(e){
+    return "<div class='diaryPage'><div class='dh'><b>"+escHtml(e.title)+"</b>"+
+      "<span>距高考 "+e.left+" 天 · "+escHtml(e.season)+" · "+escHtml(e.wx)+"</span></div>"+
+      "<p>"+escHtml(e.tx)+"</p><div class='dm'>"+escHtml(e.meta)+"</div></div>";
+  }).join("");
 }
 function examCurveHtml(){
   if(!campaign||!campaign.exams||!campaign.exams.length)return "";
@@ -4264,6 +4340,7 @@ function openLife(){
     }).join("")+"</div>";
   checkAch(true);   /* 面板打开时静默同步解锁状态, 不弹提示挡面板 */
   html+=examCurveHtml();
+  html+=diaryHtml();
   html+="<div class='secTitle'>成就纪念册 · "+achCount()+" / "+ACH_DEFS.length+"</div>"+
     "<div class='achGrid'>"+ACH_DEFS.map(function(a){
       var on=!!life.ach[a.id];
@@ -4345,7 +4422,7 @@ function endingSummary(extra){
       .map(function(g){return {autumn:"秋",winter:"冬",spring:"春",summer:"夏"}[g]}).join("、")+
     (life.snowDay?" · 雪天走完了一整天作息":"")+"<br>"+
     "校园生活：生活点 "+life.points+" · 自由活动 "+life.totalActs+" 次 · 完成小目标 "+life.goalsDone+
-    " 个 · 成就纪念册 "+achCount()+"/"+ACH_DEFS.length+
+    " 个 · 成就纪念册 "+achCount()+"/"+ACH_DEFS.length+" · 这一年日记 "+(life.diary||[]).length+" 页"+
     " · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
     (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · "):"")+"</span>";
 }
@@ -4479,6 +4556,7 @@ function restartRepeat(){
   life.ach=oldLife.ach||{}; life.bestDay=oldLife.bestDay||0;
   life.noLateDays=oldLife.noLateDays||0; life.daysDone=oldLife.daysDone||0;
   life.seasons=oldLife.seasons||{}; life.snowDay=oldLife.snowDay||0;
+  life.diary=Array.isArray(oldLife.diary)?oldLife.diary:[];
   ensureLife();
   SUBJ_DEFS.forEach(function(d){
     life.subj[d.n]=Math.min(88,Math.round((oldLife.subj?oldLife.subj[d.n]:d.base)*.88+6));
@@ -4842,6 +4920,7 @@ function finishDay(){
   if(score>(life.bestDay||0))life.bestDay=score;
   setTimeout(function(){checkAch()},1600);   /* 等结算面板先出来, 成就提示排在后面 */
   var title={S:"卷王本王",A:"稳稳的一天",B:"有惊无险",C:"勉强跟上",D:"重生第一天，先活下来"}[grade];
+  var diaryPage=recordDiary(score,grade,title);
   if(isFinal){
     /* 高考算法: 学力分55% + 历次考试均分30% + 临场状态分15%, 缺考每场-15 */
     var priors=campaign.exams.filter(function(e){return e.name!=="高考"});
@@ -4864,6 +4943,7 @@ function finishDay(){
       (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · ")+"<br>":"")+
       "从开学到高考，赶上了 "+campaign.totalDone+" 个作息节点，迟到 "+campaign.totalLate+" 次，人缘 "+Math.round(stats.social)+"，手里 ¥"+Math.round(stats.money)+"，纪念章 "+medalCount()+"/14"+
       (medalCount()>=10?"——校园的每个角落，你都替这一世记住了。":"。")+"</span>";
+    $("endTx").innerHTML+="<br><span style='font-size:12.5px'>日记最后一页写好了：《"+diaryPage.title+"》，一共 "+life.diary.length+" 页，在「校园生活」里能从头翻。</span>";
     $("endTx").innerHTML+="<br><b style='color:#f2c94c'>接下来自己选：填志愿、复读、打工、创业——结局开放，一路走到大一开学。</b>";
     $("btnAgain").textContent="查分之后 · 选这个夏天怎么过";
   }else{
@@ -4883,7 +4963,8 @@ function finishDay(){
       (campaign.exams.length?"已考："+campaign.exams.map(function(e){return e.name+" "+e.score+"分"}).join(" · ")+"<br>":"")+
       "下一站：<b style='color:#f2c94c'>"+next.label+"</b>（"+seasonForDay(campaign.day+1).name+" · "+
       seasonForDay(campaign.day+1).wxName+"，中间几周日常由你选怎么过）"+
-      (next.exam?"，"+(next.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+next.exam.name+"——今晚早点睡，状态也是分数。":"，照常上课攒学力。");
+      (next.exam?"，"+(next.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+next.exam.name+"——今晚早点睡，状态也是分数。":"，照常上课攒学力。")+
+      "<br><span style='font-size:12.5px'>日记新添一页：《"+diaryPage.title+"》（共 "+life.diary.length+" 页），在「校园生活」里能翻。</span>";
     $("btnAgain").textContent="过完这段时间 · 进入"+next.label;
   }
   setTimeout(function(){$("endOverlay").classList.remove("hidden");paused=true},900);
@@ -13091,6 +13172,7 @@ function toggleMassing(on){
       "<b>本轮科目与错题本</b> 语数英各150、综合300分开算掌握度（选科未知不编物化生）：上课涨对应科目、状态差攒错题，考试按科目出分并指出最拖后腿的一科，错题在「校园生活」面板里花15分钟订正补短板（每科每天最多两轮）；关键日之间新增「专攻短板」过法，日常所有学力提升优先补最弱科，短板与错题写进每日结算和结局，存档码包含科目数据、旧存档自动补默认，复读保留大半掌握度。<br>"+
       "<b>本轮成就纪念册</b> 24 个成就全部由已有计数派生（纪念章/考试分/订正错题/科目短板/小目标/自由活动/朋友/投篮/没迟到的日子/单日评分/小金库/复读），解锁弹提示、写进「校园生活」纪念册和结局回顾，存档码包含、旧存档静默补解锁、复读保留；「校园生活」新增历次考试成绩曲线（月考到高考逐场标分、缺考提醒）和这一世回顾（关键日/最高评分/没迟到天数）。<br>"+
       "<b>本轮四季流转</b> 280 天从九月初秋走到六月高考：深秋落叶、期中冷雨、期末下雪（屋顶树冠走廊积雪全开）、初春、海棠季、二模春雨、初夏闷热，每个关键日自动换季节天气和落叶颜色；季节专属随机事件（落叶/热水/雪地写字/春风/风扇/蝉鸣，海棠只在春天开）；户外自由活动受天气影响（雨天更累、雪天心情好、夏日耗体力）；阶段选择和结算显示季节推进；新增成就「四季走完」「雪天上学」，存档码包含、旧存档兼容、复读保留。暂停菜单手动改天气不再把高三作息时间拽走。<br>"+
+      "<b>本轮这一年日记</b> 每个关键日熄灯后自动记一页：季节天气、考试分数与科目分、赶上的作息与迟到、小目标、说过话的人、活动地点、纪念章、科目短板与错题、睡眠心情状态，全部来自当天真实记录；在「校园生活」里倒序翻看，结算和结局都会提，新增成就「日记写了五页」「这一年写完了」，存档码包含、旧存档兼容、复读保留旧页。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
