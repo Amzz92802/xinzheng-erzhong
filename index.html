@@ -60,6 +60,16 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .lifeCols{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:#c8d2e6;line-height:1.65}
 .lifeCols span{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}
 .lifeCols b{color:#f2c94c;font-weight:600}
+.achGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.ach{border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:9px 11px;font-size:13px;line-height:1.55;color:#8d99ad;background:rgba(255,255,255,.03)}
+.ach b{display:block;font-family:"Songti SC","STSong",serif;font-size:15px;letter-spacing:.06em;color:#aeb9cf;font-weight:600}
+.ach.on{border-color:rgba(242,201,76,.65);background:rgba(122,44,32,.35);color:#e8e2d2}
+.ach.on b{color:#f2c94c}
+.ach small{display:block;color:#93a0ba;font-size:11.5px;margin-top:2px}
+.ach.on small{color:#d8c9a8}
+.curveBox{border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:10px 12px 6px;background:rgba(255,255,255,.03);margin-top:4px}
+.curveBox svg{width:100%;height:auto;display:block}
+@media (max-width:640px){.achGrid{grid-template-columns:1fr}}
 @media (max-width:640px){.lifeCols{grid-template-columns:1fr}}
 .subjRow{display:grid;grid-template-columns:52px 1fr 118px;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.09);font-size:13.5px}
 .subjRow .nm{font-family:"Songti SC","STSong",serif;font-size:16px;letter-spacing:.12em}
@@ -216,7 +226,7 @@ body.fakeLand .sheet{max-height:94%}
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。凤台路边的石牌坊大门、西北角的红跑道、艺术馆和体育馆的蓝屋顶，还有下雪那晚的路灯。按卫星图和航拍一栋栋搭回来的校园——铃响了，这一世再走一遍。</p>
     <button class="mode" id="btnRoam"><span class="no">壹</span><span><b>漫游模式</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚校园纪念章</small></span></button>
-    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 日常决定高考分</small></span></button>
+    <button class="mode" id="btnGao"><span class="no">贰</span><span><b>重回高三</b><small>高三开学一路到大一开学 · 15节课分科目 · 科目短板与错题本 · 自由活动与同学关系 · 每日小目标 · 成就纪念册与成绩曲线 · 日常决定高考分</small></span></button>
     <button class="mode" id="btnSnowMenu"><span class="no">雪</span><span><b>下雪版 · 雪夜校园</b><small>飘雪、屋顶和树冠积雪、教学楼暖色亮灯——就是照片里那晚</small></span></button>
     <button class="mode" id="btnSaveMenu"><span class="no">存</span><span><b>存档 · 同学角色</b><small>粘贴存档码接着玩，或把同学的角色码请进你的校园</small></span></button>
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
@@ -3587,6 +3597,7 @@ function onExamDone(node){
   if(campaign)campaign.exams.push({name:node.exam,score:sc,left:campaignDay().left,
     parts:bd.parts.map(function(pt){return pt.n+" "+pt.score+"/"+pt.max}).join(" · ")});
   stats.mood=Math.max(0,Math.min(100,stats.mood+(sc>=550?8:sc>=450?3:-4)));
+  setTimeout(function(){checkAch()},3200);   /* 交卷面板先看, 成就提示随后 */
   chime(sc>=500?[659,880,1175]:[523,659]);
   showEvent(node.exam+" · 交卷了",
     "卷子收上去的那一刻，手心全是汗。<br><br>"+
@@ -3677,12 +3688,15 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{}}}
+  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
   life.done=life.done||{}; life.acts=life.acts||{}; life.rel=life.rel||{}; life.goals=life.goals||[];
-  life.wrong=life.wrong||{}; life.fixDay=life.fixDay||{};
+  life.wrong=life.wrong||{}; life.fixDay=life.fixDay||{}; life.ach=life.ach||{};
+  if(life.bestDay==null)life.bestDay=0;
+  if(life.noLateDays==null)life.noLateDays=0;
+  if(life.daysDone==null)life.daysDone=0;
   if(life.fixed==null)life.fixed=0;
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
@@ -3760,7 +3774,7 @@ function fixWrong(n){
   lifeMsg="订正了 "+cleared+" 道"+n+"错题："+mins+"掌握度涨到 "+Math.round(life.subj[n])+
     "，错题本还剩 "+life.wrong[n]+" 道。疲劳 +3——补短板也得量力而行。";
   chime([659,880]);
-  checkLifeGoals();
+  checkLifeGoals(); checkAch(true);
   openLife();
 }
 function lifeStamp(){return campaign&&mode==="gao"?"d"+campaign.day:"r"+Math.floor(elapsed/240)}
@@ -3777,6 +3791,80 @@ function friendCount(){
 function lifeBonus(){
   ensureLife();
   return Math.min(8,friendCount()*2+Math.floor((life.points||0)/5));
+}
+/* ---- 成就纪念册 + 成绩曲线 + 这一世回顾 ----
+   成就全部由已有计数派生 (纪念章/考试/错题/朋友/小目标/活动),
+   不新增编造的校园设施; 解锁状态存 life.ach, 随存档码走, 旧存档自动补。 */
+function examBest(){
+  if(!campaign||!campaign.exams||!campaign.exams.length)return 0;
+  return campaign.exams.reduce(function(a,e){return Math.max(a,e.score||0)},0);
+}
+var ACH_DEFS=[
+ {id:"medal1",n:"第一枚纪念章",d:"在校园里收下任意 1 枚金色纪念章",t:function(){return medalCount()>=1}},
+ {id:"medal7",n:"半个校园",d:"集齐 7 枚校园纪念章",t:function(){return medalCount()>=7}},
+ {id:"medal14",n:"十四枚集齐",d:"14 枚纪念章一枚不落，这个校园又走完了一遍",t:function(){return medalCount()>=14}},
+ {id:"exam1",n:"实验楼交卷",d:"在实验楼完成任意一场考试",t:function(){return !!(campaign&&campaign.exams&&campaign.exams.length)}},
+ {id:"exam500",n:"五百分俱乐部",d:"任意一场考试考到 500 分以上",t:function(){return examBest()>=500}},
+ {id:"exam600",n:"六百分俱乐部",d:"任意一场考试考到 600 分以上",t:function(){return examBest()>=600}},
+ {id:"gk600",n:"金榜题名",d:"高考结算 600 分以上",t:function(){return !!(campaign&&campaign.gk>=600)}},
+ {id:"fix10",n:"错题不过夜",d:"累计订正 10 道错题",t:function(){return life.fixed>=10}},
+ {id:"fix30",n:"红笔用完一支",d:"累计订正 30 道错题",t:function(){return life.fixed>=30}},
+ {id:"noweak",n:"没有短板",d:"最弱一科掌握度也补到 60",t:function(){return subjMastery(weakestSubj().n)>=60}},
+ {id:"subj70",n:"四科都站稳",d:"语数英综合平均掌握度达到 70",t:function(){return subjAvg()>=70}},
+ {id:"goals9",n:"小目标达人",d:"累计完成 9 个每日小目标",t:function(){return life.goalsDone>=9}},
+ {id:"acts10",n:"校园熟客",d:"累计完成 10 次自由活动",t:function(){return life.totalActs>=10}},
+ {id:"talks20",n:"话匣子",d:"累计认真说过 20 次话",t:function(){return life.totalTalks>=20}},
+ {id:"friend3",n:"朋友三五",d:"和 3 个人熟悉度达到「朋友」",t:function(){return friendCount()>=3}},
+ {id:"help5",n:"热心肠",d:"累计帮过同学 5 次",t:function(){return life.helped>=5}},
+ {id:"shots10",n:"球场常客",d:"在篮球场累计投篮 10 次",t:function(){return life.shots>=10}},
+ {id:"crush40",n:"林小满的朋友",d:"和林小满好感达到 40，成为朋友",t:function(){return typeof crush!=="undefined"&&crush.pts>=40}},
+ {id:"nolate3",n:"三天没迟到",d:"3 个关键日一次都没迟到",t:function(){return life.noLateDays>=3}},
+ {id:"bestday90",n:"卷王本王",d:"任意一天结算评分达到 90（S 级）",t:function(){return life.bestDay>=90}},
+ {id:"money600",n:"小金库",d:"手里零花钱攒到 ¥600",t:function(){return (stats.money||0)>=600}},
+ {id:"repeat1",n:"再战一年",d:"选择复读，带着底子重开高三",t:function(){return !!(campaign&&campaign.repeat>=1)}}
+];
+function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
+function checkAch(silent){
+  ensureLife();
+  var newly=[];
+  ACH_DEFS.forEach(function(a){
+    if(life.ach[a.id])return;
+    var ok=false; try{ok=!!a.t()}catch(e){}
+    if(ok){life.ach[a.id]=1;newly.push(a)}
+  });
+  if(newly.length&&!silent&&mode!=="menu"){
+    newly.forEach(function(a,i){
+      setTimeout(function(){
+        toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
+        chime([784,988,1319]);
+      },i*2600);
+    });
+  }
+  return newly.length;
+}
+function examCurveHtml(){
+  if(!campaign||!campaign.exams||!campaign.exams.length)return "";
+  var pts=campaign.exams.map(function(e){return {n:e.name,s:e.score}});
+  if(campaign.gk&&pts[pts.length-1].n!=="高考")pts.push({n:"高考",s:campaign.gk});
+  var W=560,H=150,padL=34,padR=16,padT=18,padB=30;
+  var lo=Math.min(300,Math.min.apply(null,pts.map(function(p){return p.s}))-40);
+  var hi=Math.max(650,Math.max.apply(null,pts.map(function(p){return p.s}))+40);
+  function X(i){return pts.length===1?W/2:padL+i*(W-padL-padR)/(pts.length-1)}
+  function Y(v){return padT+(hi-v)/(hi-lo)*(H-padT-padB)}
+  var line=pts.map(function(p,i){return X(i).toFixed(1)+","+Y(p.s).toFixed(1)}).join(" ");
+  var dots=pts.map(function(p,i){
+    return "<circle cx='"+X(i).toFixed(1)+"' cy='"+Y(p.s).toFixed(1)+"' r='4' fill='#f2c94c'/>"+
+      "<text x='"+X(i).toFixed(1)+"' y='"+(Y(p.s)-10).toFixed(1)+"' fill='#f4efe4' font-size='13' text-anchor='middle'>"+p.s+"</text>"+
+      "<text x='"+X(i).toFixed(1)+"' y='"+(H-8)+"' fill='#93a0ba' font-size='11.5' text-anchor='middle'>"+escHtml(p.n)+"</text>";
+  }).join("");
+  var grid=[400,500,600].filter(function(v){return v>lo&&v<hi}).map(function(v){
+    return "<line x1='"+padL+"' x2='"+(W-padR)+"' y1='"+Y(v).toFixed(1)+"' y2='"+Y(v).toFixed(1)+"' stroke='rgba(255,255,255,.14)' stroke-dasharray='4 4'/>"+
+      "<text x='4' y='"+(Y(v)+4).toFixed(1)+"' fill='#93a0ba' font-size='11'>"+v+"</text>";
+  }).join("");
+  return "<div class='secTitle'>成绩曲线</div><div class='curveBox'><svg viewBox='0 0 "+W+" "+H+"' role='img' aria-label='历次考试成绩曲线'>"+
+    grid+(pts.length>1?"<polyline points='"+line+"' fill='none' stroke='#e8c07a' stroke-width='2.5'/>":"")+dots+
+    "</svg></div><div class='note' style='margin-top:6px'>最高 "+examBest()+" 分 · 共考了 "+campaign.exams.length+
+    " 场"+(campaign.missedExams?" · 缺考 "+campaign.missedExams+" 场（高考结算每场扣 15 分）":" · 一场没缺")+"。</div>";
 }
 var LIFE_GOAL_DEFS={
   talk:{label:"和 2 位不同的人说说话",sub:"同学、老师、岳主任都算，站在旁边按互动",target:2},
@@ -3816,6 +3904,7 @@ function lifeGoalsDone(){
   return life.goals.filter(function(id){return life.done[id]}).length;
 }
 function checkLifeGoals(force){
+  setTimeout(function(){if(typeof checkAch==="function")checkAch()},3600);   /* 等小目标提示播完再弹成就, 不互相盖 */
   ensureLife();
   if(mode!=="gao"||(dayOver&&!force)||!campaign||life.day!==campaign.day)return;
   var newly=[];
@@ -4007,6 +4096,17 @@ function openLife(){
       return "<span>"+(life.acts[a.id]?"<b>✓</b> ":"")+a.place+
         "<br><small style='color:#93a0ba'>"+a.choices.map(function(c){return c.label}).join(" · ")+"</small></span>";
     }).join("")+"</div>";
+  checkAch(true);   /* 面板打开时静默同步解锁状态, 不弹提示挡面板 */
+  html+=examCurveHtml();
+  html+="<div class='secTitle'>成就纪念册 · "+achCount()+" / "+ACH_DEFS.length+"</div>"+
+    "<div class='achGrid'>"+ACH_DEFS.map(function(a){
+      var on=!!life.ach[a.id];
+      return "<div class='ach"+(on?" on":"")+"'><b>"+(on?"★ ":"☆ ")+a.n+"</b>"+a.d+
+        "<small>"+(on?"已解锁":"还没做到")+"</small></div>";
+    }).join("")+"</div>";
+  html+="<div class='note' style='margin-top:12px'>这一世回顾：过完 "+life.daysDone+" 个关键日"+
+    (life.bestDay?" · 单日最高评分 "+life.bestDay:"")+" · 没迟到的日子 "+life.noLateDays+" 天"+
+    (examBest()?" · 考试最高 "+examBest()+" 分":"")+" · 成就 "+achCount()+"/"+ACH_DEFS.length+"。</div>";
   html+="<div class='note' style='margin-top:12px'>这一世累计：订正错题 "+life.fixed+" 道 · 自由活动 "+life.totalActs+
     " 次 · 说过 "+life.totalTalks+" 次话 · 帮过同学 "+life.helped+
     " 次 · 完成小目标 "+life.goalsDone+" 个 · 投篮 "+life.shots+" 次。</div>";
@@ -4070,7 +4170,8 @@ function endingSummary(extra){
     "科目掌握度："+SUBJ_DEFS.map(function(d){return d.n+" "+Math.round(life.subj[d.n])}).join(" · ")+
     " · 订正错题 "+life.fixed+" 道（还剩 "+wrongTotal()+" 道）<br>"+
     "校园生活：生活点 "+life.points+" · 自由活动 "+life.totalActs+" 次 · 完成小目标 "+life.goalsDone+
-    " 个 · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
+    " 个 · 成就纪念册 "+achCount()+"/"+ACH_DEFS.length+
+    " · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
     (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · "):"")+"</span>";
 }
 function showFinalEnding(title,html){
@@ -4200,6 +4301,8 @@ function restartRepeat(){
   var old=ensureCampaign(), oldLife=ensureLife();
   life=newLife();
   life.rel=oldLife.rel; life.helped=oldLife.helped; life.totalTalks=oldLife.totalTalks;
+  life.ach=oldLife.ach||{}; life.bestDay=oldLife.bestDay||0;
+  life.noLateDays=oldLife.noLateDays||0; life.daysDone=oldLife.daysDone||0;
   ensureLife();
   SUBJ_DEFS.forEach(function(d){
     life.subj[d.n]=Math.min(88,Math.round((oldLife.subj?oldLife.subj[d.n]:d.base)*.88+6));
@@ -4472,7 +4575,7 @@ function interact(){
     $("medalN").textContent=medalCount()+"/14";
     if(medalCount()===14)toast("十四枚纪念章，集齐了","从东校门到西看台，从特快办公室到零食小山——这个校园你又走完了一遍。");
     else toast("纪念章 · "+m.def.n,m.def.t+"（"+medalCount()+"/14）");
-    stats.mood=Math.min(100,stats.mood+4); recordLifeMedal(); renderStats(); return;
+    stats.mood=Math.min(100,stats.mood+4); recordLifeMedal(); renderStats(); checkAch(); return;
   }
   if(a&&a.fn){a.fn();return}
   if(mode==="gao")tryTask(true);
@@ -4549,6 +4652,8 @@ function finishDay(){
   campaign.study=stats.study||campaign.study;
   campaign.social=stats.social; campaign.money=stats.money;
   campaign.totalDone+=doneCount; campaign.totalLate+=lateCount;
+  life.daysDone=(life.daysDone||0)+1;
+  if(!lateCount)life.noLateDays=(life.noLateDays||0)+1;
   campaign.carry={sleep:stats.sleep,mood:stats.mood};
   var who={boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
   var day=campaignDay(), isFinal=campaign.day>=CAMPAIGN_DAYS.length-1;
@@ -4557,6 +4662,8 @@ function finishDay(){
     (100-stats.fatigue)*.07+(100-stats.hunger)*.07+medalCount()*.6+
     lifeGoalsDone()*3-lateCount*2.5)));
   var grade=score>=90?"S":score>=78?"A":score>=64?"B":score>=48?"C":"D";
+  if(score>(life.bestDay||0))life.bestDay=score;
+  setTimeout(function(){checkAch()},1600);   /* 等结算面板先出来, 成就提示排在后面 */
   var title={S:"卷王本王",A:"稳稳的一天",B:"有惊无险",C:"勉强跟上",D:"重生第一天，先活下来"}[grade];
   if(isFinal){
     /* 高考算法: 学力分55% + 历次考试均分30% + 临场状态分15%, 缺考每场-15 */
@@ -9538,6 +9645,7 @@ var crush={pts:0,talks:0,seen:{}};
 function crushStage(){return crush.pts>=70?3:crush.pts>=40?2:crush.pts>=15?1:0}
 function crushAdd(n,msg){
   var before=crushStage(); crush.pts=Math.min(100,crush.pts+n);
+  if(typeof checkAch==="function")setTimeout(checkAch,900);
   relFor("林小满").pts=Math.max(relFor("林小满").pts,crush.pts);
   stats.mood=Math.min(100,stats.mood+4); renderStats();
   if(crushStage()>before){
@@ -9878,7 +9986,7 @@ function shootOutdoor(){
   /* 室外五块球场在操场正南 (中心 -83,21), 投离自己近的那头篮筐 */
   var tz=player.position.z<21?7.58:34.42;
   shootBall(player.position.x,player.position.z,-83,3.05,tz,function(score){
-    ensureLife(); life.shots++;
+    ensureLife(); life.shots++; if(typeof checkAch==="function")checkAch();
     if(recordLifeActivity("court"))
       setTimeout(function(){toast("自由活动完成","篮球场活动记上了，生活点 +1。")},900);
     renderStats();
@@ -10330,6 +10438,7 @@ $("btnLoadCode").onclick=function(){
   medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
   crush.pts=d.crush||0; crush.talks=d.talks||0;
   life=d.life||newLife(); ensureLife();   /* 旧存档没有校园生活时从零开始 */
+  checkAch(true);   /* 旧存档已达成的成就静默补解锁, 不一进游戏弹一串 */
   if(d.stats)stats=d.stats; boardState=d.board||{};
   $("saveOverlay").classList.add("hidden");
   if(d.mode==="gao"){
@@ -12801,6 +12910,7 @@ function toggleMassing(on){
       "<b>本轮教室与课间</b> 倒计时牌跟关键日天数走（不再写死128）、挂钟每分钟走字、前黑板显示本节科目、课程表与真实作息同一张表并红框标当前节（选科未知不编物化生）、后黑板班名跟所选班级；上课时走廊只剩岳主任巡楼、课间同学涌出接水，教室课间后排窗边站着聊天。<br>"+
       "<b>本轮校园生活</b> 每个关键日有3个小目标（说话/活动/上课/吃饭/状态等），操场、篮球场、立德楼院落、广场、宿舍楼下可自由活动并花游戏时间；同学、老师、岳主任和角色码同学有熟悉度与阶段，帮忙、请教、约活动影响状态，朋友与生活点给考试临场小加成并写进结局；存档码包含校园生活，旧存档兼容。室外投篮已改到操场正南五块球场的真篮筐。<br>"+
       "<b>本轮科目与错题本</b> 语数英各150、综合300分开算掌握度（选科未知不编物化生）：上课涨对应科目、状态差攒错题，考试按科目出分并指出最拖后腿的一科，错题在「校园生活」面板里花15分钟订正补短板（每科每天最多两轮）；关键日之间新增「专攻短板」过法，日常所有学力提升优先补最弱科，短板与错题写进每日结算和结局，存档码包含科目数据、旧存档自动补默认，复读保留大半掌握度。<br>"+
+      "<b>本轮成就纪念册</b> 22 个成就全部由已有计数派生（纪念章/考试分/订正错题/科目短板/小目标/自由活动/朋友/投篮/没迟到的日子/单日评分/小金库/复读），解锁弹提示、写进「校园生活」纪念册和结局回顾，存档码包含、旧存档静默补解锁、复读保留；「校园生活」新增历次考试成绩曲线（月考到高考逐场标分、缺考提醒）和这一世回顾（关键日/最高评分/没迟到天数）。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
