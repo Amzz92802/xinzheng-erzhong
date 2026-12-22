@@ -297,7 +297,7 @@ body.fakeLand .sheet{max-height:94%}
   </div>
   <div class="plate hidden" id="raceHud"></div>
   <div id="flyBtns"><button class="tbtn" id="btnDown">下降</button><button class="tbtn" id="btnUp">上升</button></div>
-  <div id="keys">WASD 移动 · Shift 奔跑 · 空格 跳跃<br>拖动转视角 · 滚轮缩放 · E 互动 · V 视角 · M 地图 · P 拍照</div>
+  <div id="keys">WASD 移动 · Shift 奔跑 · 空格 跳跃<br>拖动转视角 · 第三人称点画面锁鼠标 · 滚轮缩放 · E 互动 · V 视角 · M 地图 · P 拍照</div>
 </div>
 <button id="rotateHint">点这里横屏玩 · 校园宽敞很多</button>
 <button id="photoExit">退出拍照</button>
@@ -5014,12 +5014,25 @@ keys[e.key.toLowerCase()]=true;
 addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
 function jump(){ if(mode!=="menu"&&!airborne&&!paused&&!flying){pose=null;velY=5.2;airborne=true   /* 跳约0.8m: 绿篱花坛白矮墙都上得去 */} }
 var drag=null;
-renderer.domElement.addEventListener("pointerdown",function(e){drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
+renderer.domElement.addEventListener("pointerdown",function(e){drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  /* GTA式PC手感: 第三人称点画面锁定鼠标, 移动鼠标直接转视角(Esc退出); 其他人称不锁, 保持拖动 */
+  if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
+     matchMedia("(pointer:fine)").matches&&!document.pointerLockElement&&!document.body.classList.contains("photo")){
+    try{var _pl=renderer.domElement.requestPointerLock(); if(_pl&&_pl.catch)_pl.catch(function(){})}catch(_e){}
+  }});
+addEventListener("mousemove",function(e){
+  if(!document.pointerLockElement||typeof camMode==="undefined"||camMode!==0||mode==="menu"||paused)return;
+  yaw-=e.movementX*.0026;
+  pitch=Math.max(-.32,Math.min(1.15,pitch+e.movementY*.0022));  /* 第三人称可压低机位仰看楼体 */
+  if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
+});
 addEventListener("pointermove",function(e){
   if(!drag||e.pointerId!==drag.id)return;
   var _dx=e.clientX-drag.x, _dy=e.clientY-drag.y;
   if(fakeLand){var _t=_dx; _dx=_dy; _dy=-_t}
-  yaw-=_dx*.0052; pitch=Math.max(-.12,Math.min(1.15,pitch+_dy*.004));
+  yaw-=_dx*.0052;
+  pitch=Math.max((typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,Math.min(1.15,pitch+_dy*.004));
+  if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
   drag.x=e.clientX; drag.y=e.clientY;
 });
 addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id)drag=null});
@@ -5210,6 +5223,7 @@ var CAM_MODES=["越肩跟随","近景过肩","第一人称","高空俯瞰"];
 /* GTA式镜头 rig: 朝向/俯仰平滑跟随(转身时镜头滞后半拍)、注视点平滑、
    奔跑摆动相位与幅度、景深暗角强度。传送/进室内时吸附, 不甩镜头。 */
 var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
+var camManualAt=-9, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
 function setDof(v){
   if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
@@ -5217,6 +5231,8 @@ function setDof(v){
 }
 function toggleView(){
   camMode=(camMode+1)%4;
+  if(camMode!==0){ if(document.pointerLockElement)document.exitPointerLock();
+    pitch=Math.max(-.12,pitch); camYS=null; landDip=0; sprintAmt=0; }
   firstPerson=(camMode===2); player.visible=!firstPerson;
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
@@ -13544,7 +13560,7 @@ function tick(dt){
     player.position.z+=mz*speed*dt/Math.max(len,.001)*len;
     collide(player.position);
     var target=Math.atan2(mx,mz), diff=((target-player.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-    player.rotation.y+=diff*Math.min(1,dt*11);
+    player.rotation.y+=diff*Math.min(1,dt*(camMode===0?(running?5.2:7.5):11));  /* 第三人称转身带弧线, 冲刺转弯半径更大 */
     if(mode==="gao"&&running)stats.fatigue=Math.min(100,stats.fatigue+dt*.55);
   }
   if(flying){
@@ -13570,6 +13586,12 @@ function tick(dt){
   checkThresholds(dt); updateOutdoorDoors(dt);
 
   /* camera */
+  sprintAmt+=(((camMode===0&&len>.08&&running&&!flying)?1:0)-sprintAmt)*Math.min(1,dt*3.2);
+  var _vk=1-Math.exp(-dt*6);
+  velS.x+=((len>.08?mx*speed:0)-velS.x)*_vk; velS.z+=((len>.08?mz*speed:0)-velS.z)*_vk;
+  if(camMode===0&&wasAirborne&&!airborne&&!flying)landDip=.17;   /* 落地镜头下沉一下再回弹 */
+  wasAirborne=airborne;
+  landDip*=Math.exp(-dt*7);
   /* 奔跑摆动幅度平滑进出, 四种视角共用 */
   var _moving=len>.08&&!flying;
   /* 摆动只给默认第三人称(越肩跟随), 其他视角不动 */
@@ -13588,11 +13610,16 @@ function tick(dt){
       camYaw+=angDiff(yaw,camYaw)*(1-Math.exp(-dt*7));
       camPitchS+=(pitch-camPitchS)*(1-Math.exp(-dt*8));
     }
+    /* 冲刺赶路时久未手动转镜, 俯仰慢慢回到赶路机位 (GTA式自动回正, 只动俯仰不动朝向) */
+    if(camMode===0&&!indoor&&len>.08&&running&&iz<-.45&&!drag&&
+       performance.now()/1000-camManualAt>2.5)
+      pitch+=(.22-pitch)*Math.min(1,dt*.55);
     var _effDist=camDist, _effPitch=camPitchS, _shoulder=0;
     if(camMode===0){
       if(indoor){_shoulder=.3; _effDist=Math.min(camDist,5.6)}
-      else{_shoulder=.62; _effDist=Math.max(3.4,Math.min(7.6,3.4+(camDist-5)*.3));
-        _effPitch=Math.max(.02,camPitchS*.55)}   /* 机位压低到肩高附近, 人物在画面左下 */
+      else{_shoulder=.62+sprintAmt*.16;   /* 冲刺时人物更靠左下, 前方路展开更多 */
+        _effDist=Math.max(3.4,Math.min(7.6,3.4+(camDist-5)*.3))+sprintAmt*1.15;  /* 冲刺镜头拉远 */
+        _effPitch=Math.max(-.06,camPitchS*.55-sprintAmt*.05)}   /* 机位压低到肩高附近, 人物在画面左下 */
     }
     if(indoor&&indoor.mode==="building"&&bState){
       var _plx=player.position.x-IN.x, _plz=player.position.z-IN.z;
@@ -13601,9 +13628,13 @@ function tick(dt){
     }
     if(camMode===1){_effDist=3.4; _effPitch=Math.max(.02,pitch*.7); _shoulder=.85}     /* 近景过肩 */
     else if(camMode===3){_effDist=26; _effPitch=Math.max(camPitchS,.92); _shoulder=0}      /* 高空俯瞰 */
+    /* 第三人称镜头高度滞后跟随: 跳跃/下台阶时人不带着镜头一起窜, 上下楼梯平滑过渡 */
+    if(camMode!==0||camYS==null||Math.abs(player.position.y-camYS)>2.6)camYS=player.position.y;
+    else camYS+=(player.position.y-camYS)*(1-Math.exp(-dt*(player.position.y>camYS?5.5:3.6)));
+    var _focusY=camMode===0?camYS:player.position.y;
     var cp=Math.cos(_effPitch), want=new THREE.Vector3(
       player.position.x+Math.sin(camYaw)*cp*_effDist+Math.cos(camYaw)*_shoulder,
-      player.position.y+Math.sin(_effPitch)*_effDist+(camMode===3?1.5:1.42),
+      _focusY+Math.sin(_effPitch)*_effDist+(camMode===3?1.5:1.42),
       player.position.z+Math.cos(camYaw)*cp*_effDist-Math.sin(camYaw)*_shoulder);
     want.y=Math.max(1.1,want.y);
     if(!indoor&&typeof colliders!=="undefined"){
@@ -13703,15 +13734,18 @@ function tick(dt){
       camera.position.y=Math.max(.55,Math.min(indoor.d>12?6.4:3.2,camera.position.y));
     }
     /* 奔跑摆动: 上下颠 + 左右晃, 幅度随速度平滑进出 */
-    camera.position.y+=Math.sin(bobPhase*2)*swayAmt;
+    camera.position.y+=Math.sin(bobPhase*2)*swayAmt-landDip;
+    if(camMode===0&&len<=.08&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016;  /* 站着时镜头极轻的呼吸感 */
     camera.position.x+=Math.cos(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     camera.position.z+=-Math.sin(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     /* 注视点在人物前方: 人物落在画面左下, 路和建筑在右边展开 (越肩构图);
        注视点本身平滑, 转身不甩头。俯瞰仍看人。 */
     var _ahead=camMode===0?1.9:0;
-    var _lx=player.position.x-Math.sin(camYaw)*_ahead+Math.cos(camYaw)*_shoulder*.9;
-    var _lz=player.position.z-Math.cos(camYaw)*_ahead-Math.sin(camYaw)*_shoulder*.9;
-    var _ly=player.position.y+(camMode===0?(indoor?1.45:1.42):(indoor?1.45:1.55));
+    var _lx=player.position.x-Math.sin(camYaw)*_ahead+Math.cos(camYaw)*_shoulder*.9
+            +(camMode===0?velS.x*(.16+sprintAmt*.14):0);   /* 视线朝移动方向预判, 冲刺看得更远 */
+    var _lz=player.position.z-Math.cos(camYaw)*_ahead-Math.sin(camYaw)*_shoulder*.9
+            +(camMode===0?velS.z*(.16+sprintAmt*.14):0);
+    var _ly=(camMode===0?camYS:player.position.y)+(camMode===0?(indoor?1.45:1.42):(indoor?1.45:1.55))-landDip*.6;
     if(!lookS)lookS=new THREE.Vector3(_lx,_ly,_lz);
     if(camMode!==0||lookS.distanceTo(player.position)>7)lookS.set(_lx,_ly,_lz);
     else{
