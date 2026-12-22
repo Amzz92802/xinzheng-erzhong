@@ -5224,6 +5224,7 @@ var CAM_MODES=["越肩跟随","近景过肩","第一人称","高空俯瞰"];
    奔跑摆动相位与幅度、景深暗角强度。传送/进室内时吸附, 不甩镜头。 */
 var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
 var camManualAt=-9, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
+var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
 function setDof(v){
   if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
@@ -5231,13 +5232,14 @@ function setDof(v){
 }
 function toggleView(){
   camMode=(camMode+1)%4;
+  moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0; accelLeanS=0;   /* 切视角清掉第三人称动量, 不带进其他人称 */
   if(camMode!==0){ if(document.pointerLockElement)document.exitPointerLock();
     pitch=Math.max(-.12,pitch); camYS=null; landDip=0; sprintAmt=0; }
   firstPerson=(camMode===2); player.visible=!firstPerson;
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
     camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
-    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：镜头平滑滞后、奔跑摆动、跑起来视野打开。滚轮可缩放。");
+    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：起步有加速、松手滑步停，跑久了镜头慢慢回到身后。点画面锁鼠标，滚轮缩放。");
 }
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
@@ -13555,14 +13557,55 @@ function tick(dt){
   if(mode==="gao"&&stats.fatigue>86&&!flying)speed*=.72;
   var f={x:-Math.sin(yaw),z:-Math.cos(yaw)}, r={x:Math.cos(yaw),z:-Math.sin(yaw)};
   var mx=(r.x*ix-f.x*iz), mz=(r.z*ix-f.z*iz);
+  /* GTA式移动惯性只给第三人称(越肩跟随): 起步加速、松手滑步停、空中保留动量;
+     近景过肩/第一人称/高空俯瞰和飞行保持原来的即时移动, 一点不动 */
+  var _gta=(camMode===0&&!flying&&!pose);
+  var _px0=player.position.x, _pz0=player.position.z, _turnDiff=0;
+  if(lastPX!=null&&Math.hypot(_px0-lastPX,_pz0-lastPZ)>4){moveVel.x=0;moveVel.z=0}  /* 传送/进门/剧情挪位后不带旧动量滑出去 */
+  function _leanFromAccel(ovx,ovz){
+    var _fx=Math.sin(player.rotation.y), _fz=Math.cos(player.rotation.y);
+    var _acc=((moveVel.x-ovx)*_fx+(moveVel.z-ovz)*_fz)/Math.max(dt,.001);
+    accelLeanS+=(Math.max(-.07,Math.min(.13,_acc*.016))-accelLeanS)*Math.min(1,dt*6);
+  }
   if(len>.08){
-    player.position.x+=mx*speed*dt/Math.max(len,.001)*len;
-    player.position.z+=mz*speed*dt/Math.max(len,.001)*len;
-    collide(player.position);
     var target=Math.atan2(mx,mz), diff=((target-player.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    _turnDiff=diff;
+    if(_gta){
+      var _dvx=mx/len*speed, _dvz=mz/len*speed;      /* 期望速度: 摇杆推多少走多快(线性) */
+      var _k=airborne?1.1:(running?5.2:7.5);          /* 空中几乎改不了向, 跳出去的动量带到底 */
+      if(!airborne&&moveVel.x*_dvx+moveVel.z*_dvz<0)_k*=1.9;   /* 急转身先刹再转 */
+      if(indoor)_k*=1.55;                            /* 室内空间小, 起停更跟手不撞墙 */
+      var _a=1-Math.exp(-dt*_k), _ovx=moveVel.x, _ovz=moveVel.z;
+      moveVel.x+=(_dvx-moveVel.x)*_a; moveVel.z+=(_dvz-moveVel.z)*_a;
+      _leanFromAccel(_ovx,_ovz);
+      player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
+    }else{
+      moveVel.x=0; moveVel.z=0; accelLeanS=0;
+      player.position.x+=mx*speed*dt;
+      player.position.z+=mz*speed*dt;
+    }
+    collide(player.position);
     player.rotation.y+=diff*Math.min(1,dt*(camMode===0?(running?5.2:7.5):11));  /* 第三人称转身带弧线, 冲刺转弯半径更大 */
     if(mode==="gao"&&running)stats.fatigue=Math.min(100,stats.fatigue+dt*.55);
+  }else if(_gta&&(Math.abs(moveVel.x)>.02||Math.abs(moveVel.z)>.02)){
+    /* 松手滑步停: 冲刺停下要滑出约一米再站稳, 室内收得快, 空中不减速 */
+    var _k2=airborne?.35:(indoor?10:6.8);
+    var _a2=1-Math.exp(-dt*_k2), _ovx2=moveVel.x, _ovz2=moveVel.z;
+    moveVel.x+=(0-moveVel.x)*_a2; moveVel.z+=(0-moveVel.z)*_a2;
+    _leanFromAccel(_ovx2,_ovz2);
+    player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
+    collide(player.position);
+    if(Math.hypot(moveVel.x,moveVel.z)<.05){moveVel.x=0;moveVel.z=0}
+  }else{
+    if(!_gta){moveVel.x=0;moveVel.z=0}
+    accelLeanS*=Math.exp(-dt*6);
   }
+  /* 实测速度(碰撞后): 动画/摆动/FOV都跟真实脚步走, 贴墙跑不再原地踏步 */
+  var _actRaw=Math.min(9,Math.hypot(player.position.x-_px0,player.position.z-_pz0)/Math.max(dt,.001));
+  actSpdS+=((_gta?_actRaw:0)-actSpdS)*(1-Math.exp(-dt*10));
+  lastPX=player.position.x; lastPZ=player.position.z;
+  var _leanTgt=_gta?Math.max(-1,Math.min(1,_turnDiff))*Math.min(1,actSpdS/5)*-.09:0;
+  turnLeanS+=(_leanTgt-turnLeanS)*Math.min(1,dt*6);   /* 转弯往弯心侧倾, 停下回正 */
   if(flying){
     var vy=((keys[" "]||flyUp)?12:0)-((keys["c"]||flyDown)?12:0);
     player.position.y=Math.max(indoor?0:1,Math.min(indoor?3.2:95,player.position.y+vy*dt));
@@ -13580,23 +13623,30 @@ function tick(dt){
     if(_d<-.72){airborne=true; velY=0}                      /* 从看台/舞台/阶梯台边走空, 落下去 */
     else player.position.y+=Math.max(-dt*9,Math.min(dt*9,_d));  /* 台阶路缘逐级跟脚 (室内外同一套) */
   }
-  animatePerson(player,len>.08?Math.min(8,speed/Math.max(moveMul,1)):0,dt,airborne||flying);
+  animatePerson(player,_gta?Math.min(8,actSpdS/Math.max(moveMul,1))
+                          :(len>.08?Math.min(8,speed/Math.max(moveMul,1)):0),dt,airborne||flying);
   applyPose();
+  if(_gta&&!pose){   /* 起步前倾/刹车后仰+转弯侧倾, 只叠在第三人称的主角身上 */
+    var _pu=player.userData;
+    if(_pu.torso){_pu.torso.rotation.z+=turnLeanS; _pu.torso.rotation.x+=accelLeanS}
+    _pu.hips.rotation.z+=turnLeanS*.55;
+  }
   updateRace(dt);
   checkThresholds(dt); updateOutdoorDoors(dt);
 
   /* camera */
-  sprintAmt+=(((camMode===0&&len>.08&&running&&!flying)?1:0)-sprintAmt)*Math.min(1,dt*3.2);
+  sprintAmt+=(((camMode===0&&!flying&&actSpdS>4.6)?1:0)-sprintAmt)*Math.min(1,dt*3.2);  /* 跟实测速度: 加速到位镜头才拉开, 滑停时慢慢收回 */
   var _vk=1-Math.exp(-dt*6);
-  velS.x+=((len>.08?mx*speed:0)-velS.x)*_vk; velS.z+=((len>.08?mz*speed:0)-velS.z)*_vk;
+  velS.x+=((_gta?moveVel.x:(len>.08?mx*speed:0))-velS.x)*_vk;
+  velS.z+=((_gta?moveVel.z:(len>.08?mz*speed:0))-velS.z)*_vk;
   if(camMode===0&&wasAirborne&&!airborne&&!flying)landDip=.17;   /* 落地镜头下沉一下再回弹 */
   wasAirborne=airborne;
   landDip*=Math.exp(-dt*7);
   /* 奔跑摆动幅度平滑进出, 四种视角共用 */
-  var _moving=len>.08&&!flying;
-  /* 摆动只给默认第三人称(越肩跟随), 其他视角不动 */
-  swayAmt+=(((camMode===0&&_moving)?(running?.05:.018):0)-swayAmt)*Math.min(1,dt*5);
-  if(camMode===0&&_moving)bobPhase+=dt*(running?11:7.5);
+  var _moving=(camMode===0?actSpdS>.45:len>.08)&&!flying;
+  /* 摆动只给默认第三人称(越肩跟随), 幅度/步频跟实测速度走, 其他视角不动 */
+  swayAmt+=(((camMode===0&&_moving)?.016+.034*Math.min(1,actSpdS/7):0)-swayAmt)*Math.min(1,dt*5);
+  if(camMode===0&&_moving)bobPhase+=dt*(6.2+actSpdS*.66);
   if(firstPerson){
     var eye=player.position.clone(); eye.y+=1.63;   /* 174cm 眼高 */
     camera.position.copy(eye);
@@ -13614,6 +13664,13 @@ function tick(dt){
     if(camMode===0&&!indoor&&len>.08&&running&&iz<-.45&&!drag&&
        performance.now()/1000-camManualAt>2.5)
       pitch+=(.22-pitch)*Math.min(1,dt*.55);
+    /* GTA式镜头自动回身后: 朝前跑一阵子没手动转镜, 镜头慢慢绕回移动方向正后方;
+       一动鼠标/拖动就重新计时, 绝不跟玩家抢镜头。横移/倒退时不回正。 */
+    if(camMode===0&&!indoor&&_gta&&actSpdS>2.2&&iz<-.3&&!drag&&
+       performance.now()/1000-camManualAt>2.8){
+      var _yd=angDiff(Math.atan2(-moveVel.x,-moveVel.z),yaw);
+      if(Math.abs(_yd)<1.25)yaw+=_yd*Math.min(1,dt*.38);
+    }
     var _effDist=camDist, _effPitch=camPitchS, _shoulder=0;
     if(camMode===0){
       if(indoor){_shoulder=.3; _effDist=Math.min(camDist,5.6)}
@@ -13707,10 +13764,10 @@ function tick(dt){
     }
     var baseFov=VW()<VH()*0.8?74:58;
     /* FOV动态只给默认第三人称: 基础略宽, 跑起来再打开; 其他视角保持原公式 */
-    var wantFov=camMode===0?(VW()<VH()*0.8?74:60)+(indoor?6:0)+(_moving&&running?6:_moving?2:0)
+    var wantFov=camMode===0?(VW()<VH()*0.8?74:60)+(indoor?6:0)+sprintAmt*6+(_moving?2:0)
                            :(indoor?baseFov+7:baseFov);
     if(Math.abs(camera.fov-wantFov)>.4){camera.fov+=(wantFov-camera.fov)*Math.min(1,dt*4.5);camera.updateProjectionMatrix()}
-    setDof(camMode===0?.55+(_moving&&running?.15:0):0);
+    setDof(camMode===0?.55+sprintAmt*.15:0);
     /* 被障碍拉近时跟快一点, 免得镜头在墙里多停半秒; 拉远恢复慢一点不晃 */
     var _camFar=camera.position.distanceTo(player.position)>want.distanceTo(player.position)+.6;
     camera.position.lerp(want,Math.min(1,dt*(_camFar?20:9)));
@@ -13735,7 +13792,7 @@ function tick(dt){
     }
     /* 奔跑摆动: 上下颠 + 左右晃, 幅度随速度平滑进出 */
     camera.position.y+=Math.sin(bobPhase*2)*swayAmt-landDip;
-    if(camMode===0&&len<=.08&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016;  /* 站着时镜头极轻的呼吸感 */
+    if(camMode===0&&actSpdS<.45&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016;  /* 站着时镜头极轻的呼吸感 */
     camera.position.x+=Math.cos(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     camera.position.z+=-Math.sin(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     /* 注视点在人物前方: 人物落在画面左下, 路和建筑在右边展开 (越肩构图);
