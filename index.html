@@ -6518,7 +6518,7 @@ function buildClassroom(room,empty){
   flagC.rotation.y=-Math.PI/2; flagC.position.set(w/2-.16,3.3,0); g.add(flagC);   /* 国旗在黑板正上方 (照片) */
   /* 2026-12-21 用户新照片细节: 高考倒计时牌 / 「2026考完就去看世界」海报 / 「非本班勿入」 */
   if(!empty&&(indoor.b.id==="lide")){
-    var cd=new THREE.Mesh(new THREE.PlaneGeometry(1.02,.78),new THREE.MeshStandardMaterial({
+    var cd=new THREE.Mesh(new THREE.PlaneGeometry(.94,.72),new THREE.MeshStandardMaterial({
       map:inTex("countdown",360,252,function(c,W,H){
         c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
         c.strokeStyle="#9e1f14";c.lineWidth=10;c.strokeRect(6,6,W-12,H-12);
@@ -6528,8 +6528,9 @@ function buildClassroom(room,empty){
         c.fillStyle="#9e1f14";c.font="900 44px 'Songti SC',serif";c.fillText("天",W/2+108,168);
         c.fillStyle="#5a554c";c.font="600 24px sans-serif";c.fillText("一天一页, 撕一张少一张",W/2,222);
       }),roughness:.85}));
-    cd.rotation.y=-Math.PI/2; cd.position.set(w/2-.15,2.12,4.35); g.add(cd);   /* 贴东墙南角, 黑板边上 */
-    box(.05,.88,1.12,mat(0x6a4a34,.7),w/2-.11,2.12,4.35,g).castShadow=false;
+    /* 贴东墙南角黑板边上, 下沿离地 1.9m 在头顶上方: 前门进出不碰头、不挡镜头 */
+    cd.rotation.y=-Math.PI/2; cd.position.set(w/2-.13,2.26,4.28); g.add(cd);
+    box(.05,.82,1.04,mat(0x6a4a34,.7),w/2-.09,2.26,4.28,g).castShadow=false;
     act(w/2-1.6,4.3,2.0,"看高考倒计时牌",function(){
       toast("距高考还有 128 天","值日生每天早读前撕一页。撕到两位数那天，全班都没说话。")});
   }
@@ -6926,8 +6927,10 @@ function buildClassroom(room,empty){
           }}]);
     });
   })();
-  return {w:w,d:d,spawn:[4.8,d/2-1.5],
-    spawns:{front:[4.8,d/2-1.5],back:[-4.8,d/2-1.5]}};   /* 从哪扇门进就落在哪扇门里 */
+  /* 落点在门内侧空地, 不是墙面: 旧版 x=±4.8 正好是东/西墙, 人一进来半截嵌墙里
+     (2026-12-22 用户截图)。前门 x=3.9 东头过道; 后门落南边过道, 避开末排课桌。 */
+  return {w:w,d:d,spawn:[3.85,3.55],
+    spawns:{front:[3.85,3.55],back:[-3.85,4.35]}};   /* 从哪扇门进就落在哪扇门里 */
 }
 
 function buildOffice(room){
@@ -7894,7 +7897,9 @@ function buildHall(room){
       player.position.y=1.21;   /* 第六排阶梯台面+座面, 不埋进椅子里 */
       toast("观众席","绒面椅子有点旧了。闭上眼还能听见合唱排练。")});
     toast("艺术馆","红幕布、钢琴、一排排座位——晚会和成人仪式都在这儿。过道台阶一级一级往上走，舞台两边也能上去。");
-    return {w:w2,d:d2,entry:[-16.3,-4.6,0]};   /* 前侧门进: 地面层, 沿过道上阶梯 */
+    /* 前侧门进: 地面层沿过道上阶梯。落点离西墙 3.3m、镜头朝舞台偏东,
+       旧版落点贴墙+镜头挤墙角, 西墙占三分之一画面 (2026-12-22 实机自查) */
+    return {w:w2,d:d2,entry:[-14.2,-4.8,0],entryYaw:.32};   /* 镜头从东南看舞台, 西墙不占画面 */
   }
   if(kind==="guard"){
     var w3=8.5,d3=6;
@@ -8216,17 +8221,20 @@ function enterRoom(b,floor,room){
   if(built.spawns){   /* 教室: 前门进落在东头前门里, 后门进落在西头后门里 */
     var _sp=built.spawns[_which]||built.spawns.front;
     player.position.set(IN.x+_sp[0],0,IN.z+_sp[1]);
-    player.rotation.y=Math.PI; yaw=(_which==="back")?-.55:.55; pitch=.14;
+    /* 镜头往屋子中间退, 不挤进门边墙角 (旧版前门镜头挤东南角, 正对倒计时牌挡满屏) */
+    player.rotation.y=Math.PI; yaw=(_which==="back")?.55:-.55; pitch=.14;
   }else if(built.entry){
     player.position.set(IN.x+built.entry[0],built.entry[2]||0,IN.z+built.entry[1]);
-    player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
+    yaw=built.entryYaw!=null?built.entryYaw:-.55;
+    player.rotation.y=Math.PI+yaw; pitch=.14;
   }else{
     player.position.set(IN.x+(-built.w/2+2.1),0,IN.z+built.d/2-1.5);
     player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
   }
   camDist=room.type==="gym"||room.type==="art"||room.type==="canteen"?8.5:built.spawns?3.6:4.8;
-  camera.position.set(Math.max(IN.x-indoor.w/2+.5,player.position.x-2.2),2.4,
-    Math.min(IN.z+indoor.d/2-.5,player.position.z+3.4));   /* 进门第一帧镜头在屋内 */
+  camera.position.set(   /* 进门第一帧镜头在屋内, 且在 yaw 方向上, 不从墙角飘进来 */
+    Math.max(IN.x-indoor.w/2+.5,Math.min(IN.x+indoor.w/2-.5,player.position.x+Math.sin(yaw)*3.2)),2.4,
+    Math.max(IN.z-indoor.d/2+.5,Math.min(IN.z+indoor.d/2-.5,player.position.z+Math.cos(yaw)*3.2)));
   $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
   $("btnExitIndoor").classList.remove("hidden");
   paused=false; velY=0; airborne=false;
@@ -9403,8 +9411,9 @@ function renderTeleports(){
     items.splice(3+i,0,["立德楼"+fl.n+"走廊",function(){
       enterBuildingWalk(lide);                       /* 真实叠层走廊, 楼梯可逐层走 */
       player.position.set(IN.x-7,i*FLOOR_H,IN.z+.6);
-      indoor.floor=fl; yaw=-1.05; pitch=.12; camDist=4.6;
-      camera.position.set(player.position.x-4,player.position.y+2.6,player.position.z+2.2);
+      /* 镜头在走廊内东侧往西看 (旧版镜头退到栏板外柱子里, 半屏是墙看不见人) */
+      indoor.floor=fl; yaw=1.25; pitch=.12; camDist=4.6;
+      camera.position.set(player.position.x+4.2,player.position.y+2.4,player.position.z+1.2);
       $("mapOverlay").classList.add("hidden"); paused=false;
     }]);
   });
@@ -11658,6 +11667,14 @@ function tick(dt){
       }else{
         want.x=Math.max(IN.x-indoor.w/2+.35,Math.min(IN.x+indoor.w/2-.35,want.x));
         want.z=Math.max(IN.z-indoor.d/2+.35,Math.min(IN.z+indoor.d/2-.35,want.z));   /* 南墙也是墙, 镜头不许退到墙外看墙皮 */
+        /* 人贴东/西墙角时镜头被钳到贴脸 (前门角倒计时牌挡满屏): 沿墙往屋子中间滑开保持 2.1m */
+        var _cdz=want.z-player.position.z;
+        if(indoor.w>5&&Math.abs(player.position.x-IN.x)>indoor.w/2-1.7&&
+           Math.hypot(want.x-player.position.x,_cdz)<2.1){
+          var _need=Math.sqrt(Math.max(0,2.1*2.1-_cdz*_cdz));
+          want.x=player.position.x+(player.position.x>=IN.x?-_need:_need);
+          want.x=Math.max(IN.x-indoor.w/2+.35,Math.min(IN.x+indoor.w/2-.35,want.x));
+        }
         want.y=Math.min(want.y,indoor.d>12?6.2:3.15);
       }
     }
