@@ -154,6 +154,12 @@ border:1.5px solid rgba(232,192,122,.30);box-shadow:inset 0 0 9vmin rgba(0,0,0,.
 #binoCap{position:absolute;left:50%;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);
 color:rgba(232,220,200,.92);font-size:12.5px;letter-spacing:.14em;white-space:nowrap;text-shadow:0 1px 8px #000}
 #binoCap b{color:#f2c94c;font-family:Georgia,serif;font-size:15px;letter-spacing:.04em}
+#binoZoom{position:absolute;right:18px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:12px;pointer-events:auto}
+body.touch #binoZoom.on{display:flex}
+#binoZoom button{width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(232,192,122,.65);background:rgba(10,18,34,.55);color:#f4efe4;font-size:22px;line-height:1}
+#binoZoom button:active{background:rgba(232,192,122,.85);color:#16233c}
+.tbtn.on{background:rgba(232,192,122,.85);color:#16233c}
+#btnBino{position:absolute;right:7px;bottom:calc(100% + 12px)}   /* 竖屏不跟摇杆抢位置: 叠在互动上方 */
 /* overlays */
 .overlay{position:fixed;inset:0;z-index:30;background:rgba(6,10,20,.78);display:flex;align-items:center;justify-content:center;padding:16px}
 .sheet{background:#131f36;border:1px solid rgba(232,192,122,.45);border-radius:6px;max-width:680px;width:100%;max-height:92vh;overflow:auto;padding:20px 22px}
@@ -289,7 +295,7 @@ body.fakeLand .sheet{max-height:94%}
     <button class="mode" id="btnMsgMenu"><span class="no">言</span><span><b>留言箱</b><small>哪儿不像、哪儿卡、想加什么——直接写在这儿，写完点发送就行</small></span></button>
     <button class="mode" id="btnMassMenu"><span class="no">模</span><span><b>白模校准 · 先看骨架</b><small>官方确证、照片口述、推算未核实分开标注，先核对骨架再上外观</small></span></button>
 <button id="btnLandMenu">横屏玩</button>
-    <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · 第三人称点画面锁鼠标、按住右键举望远镜看风景（滚轮调倍率）· E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
+    <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · 第三人称点画面锁鼠标、按住右键举望远镜看风景（滚轮调倍率）· E 互动 · V 视角 · M 地图<br><b>手机</b> 左摇杆移动 · 右半屏滑动转视角 · 第三人称按住「望远」举望远镜看风景（右侧＋/－调倍率） · 转不动就点上面「横屏玩」<br>矮台阶路缘直接跨，绿篱花坛看台能跳上去；教学楼敞开走廊直接走进去，其他楼到门口推门进，楼梯逐层上、教室门走近自开；暂停菜单里有开放世界开关（飞行、传送、天气、拍照）。</p>
   </div>
 </section>
 
@@ -308,6 +314,7 @@ body.fakeLand .sheet{max-height:94%}
   <div id="place"></div>
   <div id="joy"><div id="knob"></div></div>
   <div id="touchBtns">
+    <button class="tbtn" id="btnBino">望远</button>
     <button class="tbtn" id="btnRun">奔跑</button>
     <button class="tbtn" id="btnJump">跳</button>
     <button class="tbtn big" id="btnAct">互动</button>
@@ -316,7 +323,7 @@ body.fakeLand .sheet{max-height:94%}
   <div id="flyBtns"><button class="tbtn" id="btnDown">下降</button><button class="tbtn" id="btnUp">上升</button></div>
   <div id="keys">WASD 移动 · Shift 奔跑 · 空格 跳跃<br>第三人称点画面锁鼠标 · 按住右键望远镜看风景 · 滚轮缩放/调倍率 · E 互动 · V 视角 · M 地图 · P 拍照</div>
   <div id="lockHint" class="hidden"><b>点画面</b>锁定鼠标转视角 · 按住<b>右键</b>举望远镜看风景 · Esc 释放</div>
-  <div id="binoWrap"><div id="binoFx"></div><div id="binoCap">望远镜 <b id="binoMag">2.4×</b> · 滚轮调倍率 · 松开右键放下</div></div>
+  <div id="binoWrap"><div id="binoFx"></div><div id="binoCap">望远镜 <b id="binoMag">2.4×</b> · <span id="binoHow">滚轮调倍率 · 松开右键放下</span></div><div id="binoZoom"><button id="binoIn" aria-label="望远镜放大">＋</button><button id="binoOut" aria-label="望远镜缩小">－</button></div></div>
 </div>
 <button id="rotateHint">点这里横屏玩 · 校园宽敞很多</button>
 <button id="photoExit">退出拍照</button>
@@ -5097,14 +5104,18 @@ setInterval(function(){
   if(hint)hint.classList.toggle("hidden",!(inGame&&camMode===0&&!paused&&
     !document.pointerLockElement&&!document.body.classList.contains("photo")&&
     matchMedia("(pointer:fine)").matches));
+  if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo")))observing=false;
+  var bb=$("btnBino"); if(bb)bb.style.display=(inGame&&camMode===0)?"":"none";   /* 望远只给第三人称 */
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
 },160);
 addEventListener("pointermove",function(e){
   if(!drag||e.pointerId!==drag.id)return;
   var _dx=e.clientX-drag.x, _dy=e.clientY-drag.y;
   if(fakeLand){var _t=_dx; _dx=_dy; _dy=-_t}
-  yaw-=_dx*.0052;
-  pitch=Math.max((typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,Math.min(1.15,pitch+_dy*.004));
+  var _bs=observing?Math.max(.35,(typeof binoFov!=="undefined"?binoFov:25)/60):1;   /* 举镜滑动转头放慢, 倍率越高越慢 */
+  yaw-=_dx*.0052*_bs;
+  pitch=Math.max(observing?-.55:(typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,
+    Math.min(observing?1.25:1.15,pitch+_dy*.004*_bs));   /* 举镜可仰看楼顶/俯看操场, 与鼠标锁定一致 */
   if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
   drag.x=e.clientX; drag.y=e.clientY;
 });
@@ -5140,6 +5151,26 @@ addEventListener("wheel",function(e){
 $("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();jump()});
 $("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();interact()});
 $("btnRun").onclick=function(){runToggle=!runToggle;this.style.background=runToggle?"rgba(232,192,122,.85)":"";this.style.color=runToggle?"#16233c":""};
+/* 手机举望远镜: 按住「望远」不放, 另一只手右半屏滑动看风景, 松开放下; 只给第三人称 */
+(function(){
+  var b=$("btnBino"); if(!b)return;
+  function down(e){ e.preventDefault(); e.stopPropagation();
+    if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
+       !document.body.classList.contains("photo")){ observing=true; b.classList.add("on");
+      try{b.setPointerCapture(e.pointerId)}catch(_e){} } }
+  function up(e){ observing=false; b.classList.remove("on"); }
+  b.addEventListener("pointerdown",down);
+  b.addEventListener("pointerup",up); b.addEventListener("pointercancel",up);
+  b.addEventListener("contextmenu",function(e){e.preventDefault()});
+  function zoom(d){ return function(e){ e.preventDefault(); e.stopPropagation();
+    if(typeof binoFov==="undefined")return;
+    binoFov=Math.max(15,Math.min(36,binoFov+d));
+    var m=$("binoMag"); if(m)m.textContent=(60/binoFov).toFixed(1)+"×"; } }
+  $("binoIn").addEventListener("pointerdown",zoom(-3));
+  $("binoOut").addEventListener("pointerdown",zoom(3));
+  if(document.body.classList.contains("touch")){ var h=$("binoHow");
+    if(h)h.textContent="右侧＋/－调倍率 · 松开「望远」放下"; }
+})();
 
 /* ============ actions ============ */
 function nearMedal(){
@@ -5314,6 +5345,8 @@ function binoFxUpdate(){
   var on=(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused);
   var a=on?Math.min(1,Math.max(0,(binoAmt-.12)/.55)):0;   /* 遮罩比镜头推进稍快合拢 */
   el.style.opacity=(a*a*(3-2*a)).toFixed(3);
+  var z=document.getElementById("binoZoom");
+  if(z)z.classList.toggle("on",on&&observing);
 }
 var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
