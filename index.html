@@ -44,7 +44,12 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 .iconbtn{pointer-events:auto;width:42px;height:42px;flex:0 0 42px;border-radius:4px;background:rgba(10,18,34,.78);border:1px solid rgba(232,192,122,.35);color:#f4efe4;font-size:15px;padding:0}
 .iconbtn:hover{background:rgba(122,44,32,.85)}
 /* stats */
-#stats{position:absolute;left:12px;top:calc(86px + env(safe-area-inset-top,0px));width:148px;padding:10px 12px}
+#statsWrap{position:absolute;left:12px;top:calc(86px + env(safe-area-inset-top,0px));width:172px}
+#stats{padding:10px 12px}
+#statsToggle{display:block;margin:0 0 5px auto;pointer-events:auto;background:rgba(10,18,34,.82);border:1px solid rgba(232,192,122,.5);color:#ffe2a0;border-radius:4px;padding:7px 12px;font-size:12.5px;letter-spacing:.08em;min-height:36px}
+#statsWrap.off{width:auto}
+#statsWrap.off #stats{display:none}
+#statsWrap.off #statsToggle{margin-left:0;writing-mode:vertical-rl;padding:14px 8px;letter-spacing:.3em}
 .stat{display:grid;grid-template-columns:32px 1fr 26px;align-items:center;gap:7px;margin:5px 0;font-size:11.5px;color:#c8d2e6}
 .bar{height:6px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px;transition:width .3s}
@@ -239,7 +244,8 @@ body.touch #btnLandMenu{display:inline-block}
  .tag{margin:12px 0 18px;font-size:13.5px}
  #task{order:3;flex-basis:100%;max-width:none}
  #topbar{flex-wrap:wrap}
- #stats{top:auto;bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:172px;padding:7px 10px}
+ #statsWrap{top:auto;bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:196px}
+ #stats{padding:7px 10px}
  #clock{font-size:20px}.placeList{grid-template-columns:1fr}
  #place{display:none}
 }
@@ -260,7 +266,9 @@ body.land .plate{padding:6px 11px}
 body.land #clock{font-size:19px}
 body.land #phase{font-size:10px;margin-top:2px}
 body.land #taskTitle{font-size:14px}
-body.land #stats{top:74px;bottom:auto;width:138px;padding:6px 10px}
+body.land #statsWrap{top:66px;bottom:auto;width:162px}
+body.land #stats{padding:6px 10px}
+body.land #statsToggle{min-height:32px;padding:5px 10px}
 body.land .stat{margin:3px 0}
 body.land #spSkip,body.land #lifeBtn{min-height:34px;margin-top:4px}
 body.land #speedRow{margin-top:5px}body.land #speedRow button{min-height:34px}
@@ -308,7 +316,7 @@ body.fakeLand .sheet{max-height:94%}
     <button class="iconbtn" id="btnLand" aria-label="横屏">横</button>
     <button class="iconbtn" id="btnPause" aria-label="暂停与设置">停</button>
   </div>
-  <div class="plate hidden" id="stats"></div>
+  <div id="statsWrap" class="hidden"><button id="statsToggle" aria-label="收起或展开状态面板">收起 ‹</button><div class="plate" id="stats"></div></div>
   <div id="toast"><b></b><span></span></div>
   <div id="prompt" class="hidden"></div>
   <div id="place"></div>
@@ -651,7 +659,7 @@ function photoTex(name){
   if(!__photoTex[name]){
     var t=new THREE.TextureLoader().load("assets/tex-"+name+".jpg");
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-    t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
+    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
   }
   return __photoTex[name];
 }
@@ -666,7 +674,7 @@ function photoMat(name,scale,tint,rough){
 function photoMatRep(name,rx,ry,tint,rough){
   var t=photoTex(name).clone(); t.needsUpdate=true;
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-  t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   t.repeat.set(rx,ry);
   return new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
 }
@@ -3305,14 +3313,50 @@ function person(opt){
 }
 function animatePerson(g,speed,dt,airborne){
   var u=g.userData;
+  if(!airborne&&typeof player!=="undefined"&&g!==player&&mode!=="menu"&&
+     Math.hypot(g.position.x-player.position.x,g.position.z-player.position.z)>150)
+    return;   /* 分区降细节: 150m 外只移动不算步态, 近了自动恢复 */
   if(airborne){
-    u.legL.rotation.x=-.62;u.legR.rotation.x=.42;
-    u.kneeL.rotation.x=.85;u.kneeR.rotation.x=.35;
-    if(u.ankleL){u.ankleL.rotation.x=.5;u.ankleR.rotation.x=.65}    /* 脚尖绷直 */
-    u.armL.rotation.x=-2.5;u.armR.rotation.x=-.75;
-    u.elbowL.rotation.x=-.5;u.elbowR.rotation.x=-.9;
-    if(u.torso){u.torso.rotation.x=-.12;u.torso.rotation.y=0;u.torso.rotation.z=0}
-    u.hips.position.y=.95;return;
+    /* 跳跃分套分阶段 (2026-12-23 用户反馈生硬): 原地双脚跳/跑跳单脚起跳/
+       冲刺跨跳/走空跌落四套, 每套再分上升-顶点-下落, 姿势随 velY 连续过渡,
+       关节平滑逼近目标不瞬切。起跳前下蹲蓄力与落地缓冲在 tick 里叠加。 */
+    var ja=(typeof jumpAnim!=="undefined")?jumpAnim:{kind:"stand"};
+    if(typeof flying!=="undefined"&&flying)ja={kind:"fall"};
+    var vy=(typeof velY!=="undefined")?velY:0;
+    var ph=vy>1.6?0:(vy<-1.6?2:1);                    /* 0上升 1顶点 2下落 */
+    var P={ /* [髋L,髋R,膝L,膝R,臂L,臂R,肘L,肘R,臂展L,臂展R,躯干前倾,髋高] */
+      stand:[[ -.25, .18, .45, .30, -2.65,-2.65, -.25,-.25, -.18, .18, -.06, .97],
+             [ -.85,-.45, 1.15, .75,  -.55, -.55, -.45,-.45, -.95, .95,  .10, .93],
+             [ -.45, .30,  .55, .35,  -.85, -.85, -.35,-.35, -.70, .70,  .16, .92]],
+      run:  [[-1.05, .72, 1.45, .18, -2.35,  .85, -.55,-.35, -.25, .20,  .14, .96],
+             [ -.55,-.15,  .85, .95, -1.15, -.65, -.70,-.60, -.55, .55,  .18, .94],
+             [ -.75, .45,  .45, .70,  -.45, -1.05, -.50,-.55, -.65, .65,  .22, .92]],
+      sprint:[[-1.25, .95, 1.55, .12, -2.55, 1.05, -.45,-.30, -.20, .16,  .24, .97],
+             [ -.95,-.35, 1.05, 1.15, -1.45, -.85, -.60,-.55, -.45, .45,  .28, .95],
+             [-1.00, .55,  .35, .85,  -.55, -1.35, -.45,-.50, -.60, .60,  .32, .92]],
+      fall: [[ -.30, .25, .40, .45,  -.70, -.70, -.40,-.40, -1.05,1.05,  .05, .94],
+             [ -.45, .35, .60, .55,  -.95, -.95, -.50,-.50, -1.15,1.15,  .10, .93],
+             [ -.55, .40, .50, .45,  -1.15,-1.15, -.45,-.45, -.95, .95,  .18, .92]]
+    }[ja.kind]||null;
+    if(!P)P=[[-.62,.42,.85,.35,-2.5,-.75,-.5,-.9,-.2,.2,-.12,.95]];
+    var t=P[Math.min(ph,P.length-1)];
+    /* 阶段之间再插值一层: velY 连续变化时姿势跟着连续变, 不跳档 */
+    var blend=ph===0?Math.max(0,Math.min(1,(3.4-vy)/1.8)):ph===2?Math.max(0,Math.min(1,(-vy-1.6)/2.2)):0;
+    var t2=P[1];
+    function mixv(i){return t[i]+(t2[i]-t[i])*(ph===1?0:blend*.85)}
+    var k=1-Math.exp(-dt*9);   /* 关节角速度封顶, 摆臂不瞬移 */
+    function ap(obj,prop,v){obj.rotation[prop]+=(v-obj.rotation[prop])*k}
+    ap(u.legL,"x",mixv(0)); ap(u.legR,"x",mixv(1));
+    ap(u.kneeL,"x",mixv(2)); ap(u.kneeR,"x",mixv(3));
+    ap(u.armL,"x",mixv(4)); ap(u.armR,"x",mixv(5));
+    ap(u.elbowL,"x",mixv(6)); ap(u.elbowR,"x",mixv(7));
+    ap(u.armL,"z",mixv(8)); ap(u.armR,"z",mixv(9));
+    if(u.ankleL){ap(u.ankleL,"x",ph===2?.25:.55); ap(u.ankleR,"x",ph===2?.3:.6)}  /* 脚尖绷直, 落地前放平 */
+    if(u.torso){ap(u.torso,"x",mixv(10)); ap(u.torso,"y",0); ap(u.torso,"z",0)}
+    ap(u.hips,"x",mixv(10)*.55); ap(u.hips,"y",0); ap(u.hips,"z",0);
+    u.hips.position.y+=(mixv(11)-u.hips.position.y)*k;
+    if(u.head){ap(u.head,"x",ph===2?.22:-.05); ap(u.head,"y",0)}
+    return;
   }
   if(speed>.15){
     var run=speed>4;
@@ -3426,7 +3470,7 @@ npcNames.forEach(function(name,i){
   var g=person(npcLooks[i]);
   g.position.set(route[start][0]+(i%3-1)*1.6,0,route[start][1]+(i%2)*1.6);
   var tag=nameSprite(name,1.05,"#e8e2d2"); tag.position.y=1.94; g.add(tag);
-  npcs.push({g:g,route:route,idx:(start+1)%route.length,speed:i%4===3?4.6:1.7+Math.random()*.9,wait:0,name:name});
+  npcs.push({g:g,tag:tag,route:route,idx:(start+1)%route.length,speed:i%4===3?4.6:1.7+Math.random()*.9,wait:0,name:name});
 });
 
 /* ============ medals ============ */
@@ -4904,6 +4948,12 @@ function renderStats(){
   var ls=$("lifeSt");
   if(ls)ls.textContent=lifeGoalsDone()+"/"+(life.goals.length||3);
 }
+function setStatsOff(off){
+  $("statsWrap").classList.toggle("off",!!off);
+  $("statsToggle").textContent=off?"状态 ›":"收起 ‹";
+}
+$("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+  setStatsOff(!$("statsWrap").classList.contains("off"))});
 $("lifeBtn").onclick=openLife;
 $("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats()};
 $("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats()};
@@ -5053,10 +5103,17 @@ keys[e.key.toLowerCase()]=true;
   if(k==="m")toggleMap();
   if(k==="p")togglePhoto();
   if(k==="n")skipToNext();
+  if(k==="h"&&mode==="gao")setStatsOff(!$("statsWrap").classList.contains("off"));
   if(k==="escape"){closeOverlays()}
 });
 addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false});
-function jump(){ if(mode!=="menu"&&!airborne&&!paused&&!flying){pose=null;velY=5.2;airborne=true   /* 跳约0.8m: 绿篱花坛白矮墙都上得去 */} }
+function jump(){
+  if(mode==="menu"||airborne||paused||flying||jumpAnim.pre>0)return;
+  pose=null;
+  var spd=Math.hypot(_pv.x,_pv.z);                    /* 按起跳速度选动作套 */
+  jumpAnim.kind=spd<1.3?"stand":(spd<4.6?"run":"sprint");
+  jumpAnim.pre=.10; jumpAnim.land=0;                  /* 先下蹲蓄力0.1秒再离地, 不凭空弹起 */
+}
 var drag=null;
 var observing=false;   /* 第三人称按住右键举望远镜看风景, 其他人称无此状态 */
 function unlockMouse(){ observing=false;
@@ -5348,7 +5405,8 @@ function binoFxUpdate(){
   var z=document.getElementById("binoZoom");
   if(z)z.classList.toggle("on",on&&observing);
 }
-var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
+var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;
+var jumpAnim={kind:"stand",pre:0,land:0,landAmt:0};   /* 跳跃动作状态: 套别/蓄力/落地缓冲 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
 function setDof(v){
   if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
@@ -10234,7 +10292,78 @@ function assignNPCPhases(force){
     }
   });
 }
+/* ---- 活校园反应: 同学不再穿人而过 ----
+   互相避让(0.9m 分离)、给玩家让出 0.95m、玩家冲过来时侧身躲开并抬手、
+   走近 7m 内转头看玩家。只动 NPC 的位置/头/手臂, 不改路线与作息;
+   高三模式时间快进时 NPC 速度过高则整套跳过, 不耽误赶课。
+   室内/屋顶/飞行/菜单不触发。证据档位: 通用生活常识, 非校园事实。 */
+var _pv={x:0,z:0,px:null,pz:null};
+function _playerVel(dt){
+  var p=player.position;
+  if(_pv.px!=null&&dt>0){
+    var vx=(p.x-_pv.px)/dt, vz=(p.z-_pv.pz)/dt;
+    if(Math.hypot(vx,vz)>14){vx=0;vz=0}              /* 传送/进门挪位不算冲刺 */
+    var k=1-Math.exp(-dt*7);
+    _pv.x+=(vx-_pv.x)*k; _pv.z+=(vz-_pv.z)*k;
+  }
+  _pv.px=p.x; _pv.pz=p.z;
+}
+function npcReact(g,dt,sp,noArms){
+  if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;
+  var u=g.userData, st=u._react||(u._react={look:0,dodge:0,side:1,cool:0});
+  st.cool-=dt;
+  var gp=g.position;
+  /* 与其他同学/巡逻的人分离, 不重叠穿模 */
+  var others=npcs.map(function(n){return n.g});
+  if(typeof xiaoman!=="undefined")others.push(xiaoman);
+  if(typeof yue!=="undefined")others.push(yue);
+  for(var i=0;i<others.length;i++){
+    var o=others[i]; if(o===g||!o.visible)continue;
+    var ox=gp.x-o.position.x, oz=gp.z-o.position.z, od=Math.hypot(ox,oz);
+    if(od>.001&&od<.9){
+      var push=(.9-od)*Math.min(1,dt*5);
+      gp.x+=ox/od*push; gp.z+=oz/od*push;
+    }
+  }
+  var dx=player.position.x-gp.x, dz=player.position.z-gp.z, d=Math.hypot(dx,dz);
+  /* 转头看玩家: 只转头不转身, 余光范围外不硬扭脖子 */
+  var wantLook=0;
+  if(d<7&&d>.01){
+    var rel=((Math.atan2(dx,dz)-g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    if(Math.abs(rel)<1.85)wantLook=Math.max(-.85,Math.min(.85,rel))*(1-Math.max(0,d-4.5)/2.5);
+  }
+  st.look+=(wantLook-st.look)*(1-Math.exp(-dt*6));
+  if(u.head)u.head.rotation.y+=(st.look-u.head.rotation.y)*Math.min(1,dt*9);
+  if(d<.01)return;
+  var ux=dx/d, uz=dz/d;                              /* NPC -> 玩家 */
+  var closing=-(_pv.x*ux+_pv.z*uz);                  /* 玩家朝 NPC 冲的速度 */
+  var pSpeed=Math.hypot(_pv.x,_pv.z);
+  if(st.cool<=0&&d<3.6&&closing>3.2){                /* 冲过来了: 侧身让开 */
+    st.dodge=.55; st.cool=1.6;
+    st.side=(_pv.x*uz-_pv.z*ux)>=0?-1:1;             /* 往离玩家冲刺线更远的那侧躲 */
+  }
+  if(st.dodge>0){
+    st.dodge-=dt;
+    var amt=Math.min(1,st.dodge*2.4);
+    if(pSpeed>.5){
+      gp.x+=(-_pv.z/pSpeed)*st.side*2.7*amt*dt;
+      gp.z+=(_pv.x/pSpeed)*st.side*2.7*amt*dt;
+    }
+    if(u.torso)u.torso.rotation.z+=st.side*.16*amt;  /* 侧身 */
+    if(!noArms){                                      /* 抬手护一下, 不是投降 */
+      u.armL.rotation.z+=(-.75-u.armL.rotation.z)*amt*.8;
+      u.armR.rotation.z+=(.75-u.armR.rotation.z)*amt*.8;
+      u.elbowL.rotation.x+=(-1.15-u.elbowL.rotation.x)*amt*.8;
+      u.elbowR.rotation.x+=(-1.15-u.elbowR.rotation.x)*amt*.8;
+    }
+  }
+  if(d<.95){                                          /* 让出一步: 被挤到就退开, 不穿人 */
+    var back=(.95-d)*Math.min(1,dt*(closing>2?14:8));
+    gp.x-=ux*back; gp.z-=uz*back;
+  }
+}
 function updateNPCs(dt){
+  _playerVel(dt);
   if(mode==="gao")assignNPCPhases(false);
   npcs.forEach(function(n){
     if(paused&&mode!=="menu"){animatePerson(n.g,0,dt);return}
@@ -10242,7 +10371,7 @@ function updateNPCs(dt){
       if(!n.path||!n.path.length){
         if(n.hub==="track"&&n.g.visible){          /* 操场上绕圈跑操 */
           n.path=[[-83,-150],[-120,-80],[-83,-10],[-46,-80]];
-        }else{animatePerson(n.g,0,dt);return}
+        }else{animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
       }
       var t=n.path[0], tx=t[0]+n.off[0], tz=t[1]+n.off[1];
       var dx=tx-n.g.position.x, dz=tz-n.g.position.z, d=Math.hypot(dx,dz);
@@ -10255,16 +10384,18 @@ function updateNPCs(dt){
       var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.g.rotation.y+=diff*Math.min(1,dt*8);
       animatePerson(n.g,Math.min(9,sp),dt);
+      npcReact(n.g,dt,sp);
       return;
     }
     n.g.visible=true;
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
-    if(n.wait>0){n.wait-=dt;animatePerson(n.g,0,dt);return}
+    if(n.wait>0){n.wait-=dt;animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
     if(dd<1.4){n.idx=(n.idx+1)%n.route.length; if(Math.random()<.3)n.wait=1.5+Math.random()*3; return}
     n.g.position.x+=ddx/dd*n.speed*dt; n.g.position.z+=ddz/dd*n.speed*dt;
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
     animatePerson(n.g,n.speed,dt);
+    npcReact(n.g,dt,n.speed);
   });
 }
 /* NPC 对话 (原创台词) */
@@ -10398,13 +10529,13 @@ var XM_ROUTE=[[20,-52,6],[44,-52,4],[66,-44,0],[66,8,0],[40,20,5],[8,48,0],[-30,
 function updateXiaoman(dt){
   xiaoman.visible=mode!=="menu";
   if(!xiaoman.visible||paused)return;
-  if(xmWait>0){xmWait-=dt; animatePerson(xiaoman,0,dt); return}
+  if(xmWait>0){xmWait-=dt; animatePerson(xiaoman,0,dt); npcReact(xiaoman,dt,0); return}
   var pt=XM_ROUTE[xmIdx], dx=pt[0]-xiaoman.position.x, dz=pt[1]-xiaoman.position.z, d=Math.hypot(dx,dz);
   if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
   var sp=2.2;
   xiaoman.position.x+=dx/d*sp*dt; xiaoman.position.z+=dz/d*sp*dt;
   var tg=Math.atan2(dx,dz), df=((tg-xiaoman.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-  xiaoman.rotation.y+=df*Math.min(1,dt*7); animatePerson(xiaoman,sp,dt);
+  xiaoman.rotation.y+=df*Math.min(1,dt*7); animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp);
 }
 var yue, yueIdx=0, yueWait=0, yueCool=0, yueFace=0;
 (function(){
@@ -10441,7 +10572,7 @@ function updateYue(dt){
   if(!yue.visible||paused)return;
   yueCool-=dt;
   if(yueWait>0){                                    /* 停下查岗: 左右扫视 */
-    yueWait-=dt; animatePerson(yue,0,dt);
+    yueWait-=dt; animatePerson(yue,0,dt); npcReact(yue,dt,0);
     yue.rotation.y=yueFace+Math.sin(elapsed*.9)*.38;
     return;
   }
@@ -10463,7 +10594,7 @@ function updateYue(dt){
   yue.position.x+=dx/d*Math.min(d,sp*dt); yue.position.z+=dz/d*Math.min(d,sp*dt);
   var tg=Math.atan2(dx,dz), df=((tg-yue.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   yue.rotation.y+=df*Math.min(1,dt*7);
-  animatePerson(yue,Math.min(6,sp),dt);
+  animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp);
 }
 /* 夜巡手电 */
 var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
@@ -10494,7 +10625,7 @@ function updatePatrol(dt){
     var sp=mode==="gao"?Math.min(16,3+speeds[speedIdx]*1.4):2.6;
     patrol.position.x+=dx/d*sp*dt; patrol.position.z+=dz/d*sp*dt;
     patrol.rotation.y=Math.atan2(dx,dz);
-    animatePerson(patrol,Math.min(6,sp),dt);
+    animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true);   /* 手电手不抬 */
     patrol.userData.armR.rotation.x=-1.2;
   }
   var fx=Math.sin(patrol.rotation.y+Math.sin(elapsed*.8)*.5),
@@ -10813,7 +10944,7 @@ function currentAct(){
     return {label:"翻围栏",fn:function(){
       var side=(player.position.x-fh.px)*fh.nx+(player.position.z-fh.pz)*fh.nz>=0?1:-1;
       player.position.x=fh.px-fh.nx*side*2.2; player.position.z=fh.pz-fh.nz*side*2.2;
-      velY=5.5; airborne=true; chime([659]);
+      velY=5.5; airborne=true; jumpAnim.kind="run"; chime([659]);
       toast("翻过去了","铁艺栏杆凉冰冰的。这一世胆子大了不少。");
     }};
   if(mode==="gao"&&taskIdx<schedule.length&&!dayOver){
@@ -13114,7 +13245,7 @@ function enterGame(){
 }
 $("btnRoam").onclick=function(){
   mode="roam"; resetWorld(); enterGame(); marker.visible=false;
-  $("stats").classList.add("hidden");
+  $("statsWrap").classList.add("hidden");
   npcs.forEach(function(n){n.g.visible=true});
   /* 出生点 (2026-12-21 朋友反馈): 学校进门的大门口内侧。牌坊在x136, 通道z4.6-11.4,
      人站在门里3米多、正中面朝校园, 镜头退在牌坊门洞下 —— 门柱门洞在身后框着,
@@ -13144,7 +13275,7 @@ function startGao(){
   speedIdx=1; timePaused=false;
   setupExamDay(); setupLifeDay();
   var _season=applySeasonWeather();
-  $("stats").classList.remove("hidden"); renderStats();
+  $("statsWrap").classList.remove("hidden"); if(document.body.classList.contains("touch"))setStatsOff(true); renderStats();
   timeMin=345; pitch=.32;   /* 5:45睁眼: 到6:20早读有159真实秒, 从大门慢慢走到教室都够 */
   var home={boy:{x:92,z:104,p:"男生宿舍",sx:92,sz:101,ry:Math.PI},
             girl:{x:26,z:68,p:"女生宿舍",sx:26,sz:66,ry:Math.PI},
@@ -13374,14 +13505,44 @@ function __adaptQuality(now){
   __qLast=now;
   if(__qAcc<3000||!__qN)return;
   var fps=__qN/(__qAcc/1000); __qAcc=0; __qN=0;
+  /* 动态分辨率双向: 卡了逐档降(像素比->阴影图缩小->关阴影),
+     流畅了(>55fps 连续两轮)再逐档升回来, 不一降到底 */
+  if(fps>=55&&__qLevel>0){
+    if(++window.__qUp>=2){window.__qUp=0; __qLevel--; __applyQuality()}
+    return;
+  }
+  window.__qUp=0;
   if(fps>=24||__qLevel>=3)return;
-  __qLevel++;
-  var pr=[null,1.0,.82,.7][__qLevel];
+  __qLevel++; __applyQuality();
+  if(typeof toast==="function")toast("已自动调流畅","检测到有点卡，画质降了一档，校园和人物都不变。暂停菜单里能调回去。");
+}
+function __applyQuality(){
+  var pr=[IS_TOUCH?1.35:1.75,1.0,.82,.7][__qLevel];
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,pr));
   renderer.setSize(VW(),VH());
-  if(__qLevel>=3){renderer.shadowMap.enabled=false;
-    scene.traverse(function(m){if(m.material)m.material.needsUpdate=true});}
-  if(typeof toast==="function")toast("已自动调流畅","检测到有点卡，画质降了一档，校园和人物都不变。暂停菜单里能调回去。");
+  var sh=[IS_TOUCH?1536:2048,1536,1024,0][__qLevel];
+  if(sh===0){ if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;
+    scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})} }
+  else{
+    if(!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;
+      scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})}
+    if(sun.shadow.mapSize.x!==sh){sun.shadow.mapSize.set(sh,sh);
+      if(sun.shadow.map){sun.shadow.map.dispose(); sun.shadow.map=null}}
+  }
+}
+/* 分区降细节(触发点): 远处地名牌/同学名牌/纪念章光柱不画,
+   150m 外同学不算步态动画(只移动), 近了自动恢复。校园几何不动。 */
+var __lodAt=0;
+function __zoneLOD(){
+  if(mode==="menu"||elapsed-__lodAt<.5)return; __lodAt=elapsed;
+  var px=player.position.x, pz=player.position.z;
+  if(typeof labelsOn!=="undefined")labelSprites.forEach(function(sp){
+    sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<170});
+  npcs.forEach(function(n){ if(n.tag)
+    n.tag.visible=Math.hypot(n.g.position.x-px,n.g.position.z-pz)<48 });
+  medals.forEach(function(m){ if(!m.got){
+    var near=Math.hypot(m.def.x-px,m.def.z-pz)<140;
+    m.g.children[2].visible=near; m.g.children[3].visible=near; }});
 }
 /* ================= 白模校准 (2026-12-22 返工第一步) =================
    用户选定顺序: 先按官方图纸参数化生成全校白模, 校准各楼位置/大小/高矮,
@@ -13741,17 +13902,22 @@ function tick(dt){
     var vy=((keys[" "]||flyUp)?12:0)-((keys["c"]||flyDown)?12:0);
     player.position.y=Math.max(indoor?0:1,Math.min(indoor?3.2:95,player.position.y+vy*dt));
     airborne=false; velY=0;
+  }else if(jumpAnim.pre>0&&!airborne){
+    jumpAnim.pre-=dt;
+    if(jumpAnim.pre<=0){velY=5.2; airborne=true}      /* 跳约0.8m: 绿篱花坛白矮墙都上得去 */
   }else if(airborne){
     player.position.y+=velY*dt; velY-=17*dt;
     var _gy=groundY();
     /* 还在往上跳时不提前粘到台面, 到顶附近才落上去 (攀绿篱的手感);
        脚下表面比人高出一大截时不许吸附上去 (楼梯间跳跃穿模) */
     if(_gy-player.position.y<=.38&&player.position.y<=_gy&&(velY<=1.6||_gy-player.position.y<.12)){
+      jumpAnim.land=.30;                              /* 落地缓冲: 跌得越狠蹲得越深 */
+      jumpAnim.landAmt=Math.max(.35,Math.min(1,Math.abs(velY)/6.5));
       player.position.y=_gy; airborne=false; velY=0;
     }
   }else if(!pose&&!(indoor&&indoor.mode==="building")){
     var _g2=groundY(), _d=_g2-player.position.y;
-    if(_d<-.72){airborne=true; velY=0}                      /* 从看台/舞台/阶梯台边走空, 落下去 */
+    if(_d<-.72){airborne=true; velY=0; jumpAnim.kind="fall"}                      /* 从看台/舞台/阶梯台边走空, 落下去 */
     else player.position.y+=Math.max(-dt*9,Math.min(dt*9,_d));  /* 台阶路缘逐级跟脚 (室内外同一套) */
   }
   animatePerson(player,_gta?Math.min(8,actSpdS/Math.max(moveMul,1))
@@ -13761,6 +13927,25 @@ function tick(dt){
     var _pu=player.userData;
     if(_pu.torso){_pu.torso.rotation.z+=turnLeanS; _pu.torso.rotation.x+=accelLeanS}
     _pu.hips.rotation.z+=turnLeanS*.55;
+  }
+  /* 跳跃蓄力/落地: 下蹲-伸展与落地吸震, 叠在走跑姿势上连续过渡 */
+  if(!pose&&!flying&&(jumpAnim.pre>0||jumpAnim.land>0)){
+    var _ju=player.userData, _js=0;
+    if(jumpAnim.pre>0)_js=Math.sin((1-jumpAnim.pre/.10)*Math.PI*.5);       /* 蓄力越蹲越深 */
+    else{jumpAnim.land-=dt; var _lp=1-Math.max(0,jumpAnim.land)/.30;
+      _js=Math.sin(Math.min(1,_lp)*Math.PI)*jumpAnim.landAmt}             /* 落地蹲下再站起 */
+    if(_js>.01){
+      _ju.hips.position.y-=.17*_js;
+      _ju.kneeL.rotation.x+=.85*_js; _ju.kneeR.rotation.x+=.85*_js;
+      _ju.legL.rotation.x-=.38*_js; _ju.legR.rotation.x-=.38*_js;
+      if(_ju.ankleL){_ju.ankleL.rotation.x-=.3*_js; _ju.ankleR.rotation.x-=.3*_js}
+      if(_ju.torso)_ju.torso.rotation.x+=.30*_js;
+      _ju.hips.rotation.x+=.16*_js;
+      var _armBack=jumpAnim.pre>0?.75:-.55;           /* 蓄力手臂后摆, 落地手臂前伸找平衡 */
+      _ju.armL.rotation.x+=_armBack*_js; _ju.armR.rotation.x+=_armBack*_js;
+      _ju.armL.rotation.z-=.28*_js; _ju.armR.rotation.z+=.28*_js;
+      if(_ju.head)_ju.head.rotation.x-=.14*_js;
+    }
   }
   /* 举望远镜: 双手把镜子从胸前举到眼前, 肘子向外张; 松开右键顺势放下 */
   if(camMode===0&&!pose&&!flying){
@@ -14008,6 +14193,7 @@ function tick(dt){
   }
 
   hudTick+=dt;
+  __zoneLOD();
   if(hudTick>.12){
     hudTick=0; applySky();
     $("clock").textContent=fmt(timeMin);
