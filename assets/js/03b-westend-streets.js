@@ -14,7 +14,7 @@ function buildTeachWest(b){
   links.forEach(function(lk){
     var s=lk.s;
     var yd=new THREE.Mesh(new THREE.PlaneGeometry(56,20),
-      snowing?new THREE.MeshStandardMaterial({color:0xdfe5ec,roughness:.95}):floorMat("tile",56,20));
+      snowing?__stdMat({color:0xdfe5ec,roughness:.95}):floorMat("tile",56,20));
     yd.rotation.x=-Math.PI/2; yd.position.set(bridgeX+10,-.05,s*13); yd.receiveShadow=true; g.add(yd);
     for(var ti=0;ti<5;ti++){
       var tx=bridgeX+7+ti*8.4, tz=s*(9+(ti%2)*4.5), tg=new THREE.Group();
@@ -23,7 +23,7 @@ function buildTeachWest(b){
       if(snowing)box(2.5,.16,2.5,mat(0xe9edf2,.95),0,.5,0,tg);
       __placeTree(makeTree("broad",__posSeed(tx-13,tz+5),snowing),0,0,.9,tg);
     }
-    box(30,.8,1.1,new THREE.MeshStandardMaterial({color:snowing?0xcfd8dc:0x33502c,roughness:1,flatShading:true}),
+    box(30,.8,1.1,__stdMat({color:snowing?0xcfd8dc:0x33502c,roughness:1,flatShading:true}),
       bridgeX+20,.4,s*5.2,g);
     /* 对面那栋的走廊立面 (连廊尽头, 雪夜亮灯) */
     var dest=BUILDINGS.filter(function(q){return q.id===lk.to})[0];
@@ -36,7 +36,7 @@ function buildTeachWest(b){
       var bandM=[photoMat("block-grey",1.9,0xbfc2c4),photoMat("brick-pink",1.35),
                  photoMat("brick-pink",1.35),photoMat("brick-pink",1.35),
                  photoMat("brick-cream",1.5)];
-      var glass=new THREE.MeshStandardMaterial({color:0x40586c,roughness:.16,metalness:.3});
+      var glass=__stdMat({color:0x40586c,roughness:.16,metalness:.3});
       for(var f=0;f<5;f++){
         var Y2=f*FH2;
         /* 墙体分段: 连廊中轴全程无墙无窗 (2026-12-22 用户截图: 远端红墙+
@@ -76,7 +76,7 @@ function buildTeachWest(b){
         slabMesh(g,14.85,4.4,bridgeX+9.78,Y2,hz-4.4);
         HB.box(mat(0xf1ebdc,.96),14.85,FH2,.24,bridgeX+9.78,Y2+FH2/2,hz-6.6);
         [5.6,11.2].forEach(function(off){
-          HB.box(new THREE.MeshStandardMaterial({color:0x8fb0c0,roughness:.15,metalness:.2}),
+          HB.box(__stdMat({color:0x8fb0c0,roughness:.15,metalness:.2}),
             3.2,1.9,.1,bridgeX+off+2.8,Y2+1.95,hz-6.44)});
         [2.35,8.4,13.8,17.2].forEach(function(off){
           HB.box(mat(0xf1ebdc,.96),.18,FH2,4.4,bridgeX+off,Y2+FH2/2,hz-4.4)});
@@ -97,12 +97,12 @@ function buildTeachWest(b){
           HB.box(mat(0x3d2c22,.55),1.18,.28,.08,bridgeX+off,Y2+2.28,hz-2.2);
           HB.box(mat(0x3d2c22,.55),.16,.8,.08,bridgeX+off-.51,Y2+1.74,hz-2.2);
           HB.box(mat(0x3d2c22,.55),.16,.8,.08,bridgeX+off+.51,Y2+1.74,hz-2.2);
-          HB.box(new THREE.MeshStandardMaterial({color:0xaecad8,transparent:true,opacity:.25,
+          HB.box(__stdMat({color:0xaecad8,transparent:true,opacity:.25,
             roughness:.1,metalness:.2,side:THREE.DoubleSide}),.86,.8,.03,bridgeX+off,Y2+1.74,hz-2.2);
           HB.box(mat(0x4a3426,.8),1.42,.13,.34,bridgeX+off,Y2+2.48,hz-2.2);
         });
         [8.4,13.8].forEach(function(off){                               /* 走廊窗: 真洞口+玻璃 */
-          HB.box(new THREE.MeshStandardMaterial({color:0xbdd4e2,transparent:true,opacity:.16,
+          HB.box(__stdMat({color:0xbdd4e2,transparent:true,opacity:.16,
             roughness:.08,metalness:.2,side:THREE.DoubleSide}),2.6,1.72,.03,bridgeX+off,Y2+1.98,hz-2.2);
           HB.box(mat(0x2e3a36,.5),2.74,.1,.3,bridgeX+off,Y2+2.87,hz-2.2);
           HB.box(mat(0xe8e0cc,.8),2.8,.08,.4,bridgeX+off,Y2+1.08,hz-2.15);
@@ -134,7 +134,7 @@ function buildTeachWest(b){
             [4.6,8.2,11.4].forEach(function(tt){
               HB.box(mat(0x9a9c98,.8),.38,FH2,.38,bridgeX+off,Y2+FH2/2,hz+s*tt)})});
         }else if(f===0){ /* 尽头栋对面是院落: 绿篱树池全让开中轴, 视线出楼 */
-          box(13,.8,1.1,new THREE.MeshStandardMaterial({color:snowing?0xcfd8dc:0x33502c,roughness:1,flatShading:true}),
+          box(13,.8,1.1,__stdMat({color:snowing?0xcfd8dc:0x33502c,roughness:1,flatShading:true}),
             bridgeX+9.5,.4,hz+s*9.5,g);
           [-7.5,7,13].forEach(function(off){
             var tg2=new THREE.Group(); tg2.position.set(bridgeX+off,0,hz+s*12.5); g.add(tg2);
@@ -142,7 +142,7 @@ function buildTeachWest(b){
             __placeTree(makeTree("broad",__posSeed(bridgeX+off-13,hz+s*12.5+5),snowing),0,0,.95,tg2)});
         }
         /* 厅内灯带 */
-        var lampM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.5});
+        var lampM=__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.5});
         HB.box(lampM,1.5,.07,.3,bridgeX,Y2+FH2-.42,s*(T.end+3.2));
         [4.5,10.5,15.5].forEach(function(off){
           HB.box(lampM,1.7,.07,.3,bridgeX+off,Y2+FH2-.42,hz)});
@@ -224,7 +224,7 @@ function buildTeachWest(b){
         box(.38,FLOOR_H,.38,greyC,bridgeX+2.05,Y+FLOOR_H/2,zc(t),g);
         box(.38,FLOOR_H,.38,greyC,bridgeX-2.05,Y+FLOOR_H/2,zc(t),g);
         box(4.5,.34,.3,colM,bridgeX,Y+FLOOR_H-.3,zc(t),g);       /* 连廊梁 */
-        box(.24,.07,1.15,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.7}),
+        box(.24,.07,1.15,__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.7}),
           bridgeX,Y+FLOOR_H-.55,zc(t+1.6),g).castShadow=false;   /* 连廊灯一排 */
         box(.04,.5,.04,mat(0x8a8e94,.5),bridgeX,Y+FLOOR_H-.3,zc(t+1.6),g).castShadow=false;   /* 灯吊杆连梁 */
       }
@@ -271,7 +271,7 @@ function buildTeachWest(b){
       });
       [-2.6,0,2.6].forEach(function(dz){box(.1,.66,1.0,darkM,1.94,3.05,dz,wcG)});
       if(fi===b.floors.length-1){                                  /* 绿顶棚 */
-        var greenM=new THREE.MeshStandardMaterial({color:0x1f6a5e,roughness:.42,metalness:.25,side:THREE.DoubleSide});
+        var greenM=__stdMat({color:0x1f6a5e,roughness:.42,metalness:.25,side:THREE.DoubleSide});
         [-1,1].forEach(function(sd){
           var sl=box(3.6,.13,T.end-1.6,greenM,bridgeX+sd*1.5,Y+FLOOR_H+.55,zc((T.end+1.6)/2),g);
           sl.rotation.z=-sd*.24;
@@ -406,7 +406,7 @@ flat(5,22,roadMat,-18.5,73,.06); /* 浴室东侧南北小路 */
   for(i=0;i<5;i++)tree(-58+i*9,52,.95);
   /* 绿篱带: 教学楼院落边 / 宿舍楼前 / 广场 */
   function hedge2(x,z,w,d){
-    var m=box(w,.85,d,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),x,.42,z);
+    var m=box(w,.85,d,__stdMat({color:0x3d5c33,roughness:1,flatShading:true}),x,.42,z);
     if(window.__hedges)__hedges.push(m);
     colliders.push({x1:x-w/2,x2:x+w/2,z1:z-d/2,z2:z+d/2,h:.88});
   }
@@ -439,7 +439,7 @@ flat(5,22,roadMat,-18.5,73,.06); /* 浴室东侧南北小路 */
 (function(){
   function texMat(fn,rx,ry,rough){
     var t=canvasTex(256,256,fn); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||6,ry||6);
-    return new THREE.MeshStandardMaterial({map:t,roughness:rough==null,.97:rough});
+    return __stdMat({map:t,roughness:rough==null,.97:rough});
   }
   function speckle(c,W,H,n,cols){for(var i=0;i<n;i++){c.fillStyle=cols[i%cols.length];
     c.fillRect((i*73)%W,(i*149)%H,2.4,2.4)}}
@@ -507,7 +507,7 @@ flat(5,22,roadMat,-18.5,73,.06); /* 浴室东侧南北小路 */
   [[53.5,60,5,3],[67,60,4,3],[53.5,96,5,3],[67,96,4,3],
    [57.5,-90,7,3],[57.5,-50,7,3]].forEach(function(g){
     flat(g[2],g[3],__grassMat(g[2],g[3]),g[0],g[1],.088);
-    var h=box(g[2],.85,1.1,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),g[0],.43,g[1]);
+    var h=box(g[2],.85,1.1,__stdMat({color:0x3d5c33,roughness:1,flatShading:true}),g[0],.43,g[1]);
     __hedges.push(h);
   });
   /* 立体草丛: 草坪上真长着一簇簇草 (交叉卡片+手绘草叶, 一次实例化画完不卡),
@@ -529,7 +529,7 @@ c.strokeStyle="rgba(170,152,98,.9)"; c.lineWidth=1.4;
 c.beginPath(); c.moveTo(x2,H); c.quadraticCurveTo(x2+6,H-h2*.6,x2+16,H-h2); c.stroke()}
 });
 var geo=new THREE.PlaneGeometry(.62,.34); geo.translate(0,.15,0);
-var mat2=new THREE.MeshStandardMaterial({map:tuftTex,alphaTest:.32,side:THREE.DoubleSide,roughness:1});
+var mat2=__stdMat({map:tuftTex,alphaTest:.32,side:THREE.DoubleSide,roughness:1});
 var spots=[], sd2=20261; function R2(){sd2=(sd2*16807)%2147483647;return sd2/2147483647}
 areas.forEach(function(a){
 var n=Math.round(a[2]*a[3]*(typeof LOWGPU!=="undefined"&&LOWGPU?.7:1.7));
@@ -569,7 +569,7 @@ scene.add(inst); window.__grassTufts=inst;
   roadTrim(-18,0,322,true,9); roadTrim(49,-44,168,false,8.5); roadTrim(-2,58,268,false,8.5);
   roadTrim(127,0,322,true,7.5); roadTrim(52,-158,166,false,8); roadTrim(15,160,226,false,8);
   /* 停车场硬化 + 车位线 (行政楼西侧) */
-  var park2=new THREE.MeshStandardMaterial({map:canvasTex(640,400,function(c,W,H){
+  var park2=__stdMat({map:canvasTex(640,400,function(c,W,H){
     c.fillStyle="#5e6064";c.fillRect(0,0,W,H);
     for(var i=0;i<2600;i++){c.fillStyle=i%2?"rgba(84,86,90,.7)":"rgba(120,122,126,.55)";
       c.fillRect((i*73)%W,(i*151)%H,2.6,2.6)}
@@ -587,7 +587,7 @@ scene.add(inst); window.__grassTufts=inst;
   /* 黑石金字墙见校门段 (视频帧校准的斜墙), 旧东南三面假墙已删 */
   /* 行政楼立面红字 */
   var redWords=new THREE.Mesh(new THREE.PlaneGeometry(21,3.4),
-    new THREE.MeshStandardMaterial({transparent:true,roughness:.6,
+    __stdMat({transparent:true,roughness:.6,
       map:canvasTex(1400,230,function(c,W,H){
         c.clearRect(0,0,W,H); c.fillStyle="#b81f14";
         c.font="900 88px 'Songti SC','SimSun',serif"; c.textAlign="center"; c.textBaseline="middle";
@@ -612,7 +612,7 @@ scene.add(inst); window.__grassTufts=inst;
     pole.position.y=2.8; pole.castShadow=true; g.add(pole);
     [-.58,.58].forEach(function(o){
       var b=new THREE.Mesh(new THREE.PlaneGeometry(.92,3.2),
-        new THREE.MeshStandardMaterial({map:signTex,side:THREE.DoubleSide,roughness:.75}));
+        __stdMat({map:signTex,side:THREE.DoubleSide,roughness:.75}));
       b.position.set(o,3.8,0); b.castShadow=true; g.add(b);
       box(.98,.05,.05,mat(0x8d9299,.45),o,5.42,0,g);           /* 横担连杆 */
       box(.98,.05,.05,mat(0x8d9299,.45),o,2.18,0,g);
@@ -624,7 +624,7 @@ scene.add(inst); window.__grassTufts=inst;
   function coveredWalk(x,z1,z2,green){
     var len=Math.abs(z2-z1), g=new THREE.Group();
     g.position.set(x,0,(z1+z2)/2); scene.add(g);
-    var roofM=green?new THREE.MeshStandardMaterial({color:0x22706a,roughness:.5,metalness:.2,transparent:true,opacity:.92})
+    var roofM=green?__stdMat({color:0x22706a,roughness:.5,metalness:.2,transparent:true,opacity:.92})
                    :mat(0x46536a,.7);
     var r=box(3.6,.22,len+1.4,roofM,0,3.6,0,g); r.rotation.z=.045;
     box(3.9,.14,len+1.7,green?0x17605a:0x333f52,0,3.82,0,g);
@@ -634,7 +634,7 @@ scene.add(inst); window.__grassTufts=inst;
     });
     if(green)for(var q=0;q<Math.round(len*1.6);q++){   /* 棚架藤蔓 */
       var v=new THREE.Mesh(new THREE.IcosahedronGeometry(.55+((q*37)%10)/22,0),
-        new THREE.MeshStandardMaterial({color:q%2?0x3d5c33:0x4a6b3a,roughness:1,flatShading:true}));
+        __stdMat({color:q%2?0x3d5c33:0x4a6b3a,roughness:1,flatShading:true}));
       v.position.set(((q*53)%30)/10-1.5,3.95,-len/2+ (q*.83)%len); v.scale.y=.55; g.add(v);
     }
     flat(4.2,len+2,apronM,x,(z1+z2)/2,.068);

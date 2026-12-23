@@ -28,7 +28,7 @@ function enterGame(){
 $("btnRoam").onclick=function(){
   mode="roam"; resetWorld(); enterGame(); marker.visible=false;
   $("statsWrap").classList.add("hidden");
-  npcs.forEach(function(n){n.g.visible=true});
+  npcs.forEach(function(n){n.present=true;__setPersonAttached(n.g,true)});
   /* 出生点 (2026-12-21 朋友反馈): 学校进门的大门口内侧。牌坊在x136, 通道z4.6-11.4,
      人站在门里3米多、正中面朝校园, 镜头退在牌坊门洞下 —— 门柱门洞在身后框着,
      眼前是进校主路、白色雕像和行政楼。不卡门墙/字墙, 开局也不弹摸兜 (走远再回来才查) */
@@ -97,7 +97,7 @@ function startGao(){
   player.position.set(129.5,0,8); player.rotation.y=-Math.PI/2;
   yaw=Math.PI/2; camDist=9.5; snackArmed=false;
   camera.position.set(138.5,3.8,8);
-  npcs.forEach(function(n){n.hub=n.home;n.path=[];n.g.visible=true});
+  npcs.forEach(function(n){n.hub=n.home;n.path=[];n.present=true;__setPersonAttached(n.g,true)});
   __npcPhase=""; assignNPCPhases(true);
   var _day=campaignDay();
   $("phase").textContent=_day.label+" · "+_season.name+" · "+_season.wxName+" · "+(myClass?"高三"+myClass+"班":"通用高三学生")+" · 学力 "+Math.round(stats.study);
@@ -6199,26 +6199,36 @@ var __SEAT_B64=[
         }
       }else gr.mats.push(o.matrixWorld.clone());
     });
-    var __matSeen={};
+    var __matSeen={},__lamSeen={};
     Object.keys(groups).forEach(function(key){
       var gr=groups[key];
+      /* 手机粗糙墙面材质改 Lambert (A157), 同一份材质只转一次 */
+      if(gr.mat){if(!__lamSeen[gr.mat.uuid])__lamSeen[gr.mat.uuid]=__phoneLambertCopy(gr.mat);
+        gr.mat=__lamSeen[gr.mat.uuid]}
       if(gr.mat&&!__matSeen[gr.mat.uuid]){__matSeen[gr.mat.uuid]=1;
         /* 环境反射别把米白墙洗成天空色: 墙面压暗一档, 玻璃保留反射 */
         if(/Brick|Block/.test(gr.mat.name||"")){gr.mat.color.multiplyScalar(.6); gr.mat.envMapIntensity=.25}
         else if(/Glass/.test(gr.mat.name||""))gr.mat.envMapIntensity=1.25;
         else gr.mat.envMapIntensity=.45;
+        /* 手机只给玻璃/金属挂环境图 (A156), 墙面材质不采样 */
+        if(IS_PHONE&&window.__envTex&&
+           (/Glass/.test(gr.mat.name||"")||(gr.mat.metalness||0)>=.25)){
+          gr.mat.envMap=window.__envTex;
+          gr.mat.envMapIntensity*=.38; gr.mat.needsUpdate=true;
+        }
       }
       if(gr.mats.length===1){
         var mesh=new THREE.Mesh(gr.geo,gr.mat);
         mesh.applyMatrix4(gr.mats[0]);
-        mesh.castShadow=!LOWGPU; mesh.receiveShadow=true; mesh.frustumCulled=false; m.add(mesh);
+        mesh.castShadow=!LOWGPU; mesh.receiveShadow=true; mesh.frustumCulled=false; __freeze(mesh); m.add(mesh);
       }else{
         var im=new THREE.InstancedMesh(gr.geo,gr.mat,gr.mats.length);
         gr.mats.forEach(function(mt,i){im.setMatrixAt(i,mt)});
         im.instanceMatrix.needsUpdate=true;
-        im.castShadow=!LOWGPU; im.receiveShadow=true; im.frustumCulled=false; m.add(im);
+        im.castShadow=!LOWGPU; im.receiveShadow=true; im.frustumCulled=false; __freeze(im); m.add(im);
       }
     });
+    __freeze(m);   /* A152: campus GLB 整组静态 */
     scene.add(m);
     (window.__buildingGrps||[]).forEach(function(grp){
       grp.children.forEach(function(c){if(c.userData.core)c.visible=false});
@@ -6228,13 +6238,16 @@ var __SEAT_B64=[
     window.__campusGLB=m;
   },function(e){console.warn("campus.glb parse failed, keep procedural",e)});
   loader.parse(__b64buf(__SEAT_B64),"",function(gltf){
-    var parts=[];
+    var parts=[],__seatLam={};
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(function(o){
       if(o.isMesh){
         var geo=o.geometry.clone();
         geo.applyMatrix4(o.matrixWorld);
-        parts.push({name:o.name,geo:geo,mat:o.material});
+        /* 手机座椅粗糙材质改 Lambert (A157), 同一份只转一次 */
+        if(o.material&&!__seatLam[o.material.uuid])
+          __seatLam[o.material.uuid]=__phoneLambertCopy(o.material);
+        parts.push({name:o.name,geo:geo,mat:o.material?__seatLam[o.material.uuid]:o.material});
       }
     });
     window.__seatParts=parts;
@@ -6252,21 +6265,51 @@ var __SEAT_B64=[
    暂停菜单开关、默认开(进游戏懒加载, 关掉回捏人外观、手动关过不再自动开),
    按实测速度混合待机/走/跑, 跳跃时动作放慢前倾, 加载失败回退原人物。 */
 /* __rigHelpersStart */
-function rigBlend(spd){
+/* 动作平滑切换 (A151, 按走跑跳清单): 状态唯一 + 统一 fadeTo 入口。
+   clip 实测: idle 8.33s / walk 1.03s / run 0.70s, 无 jump clip——空中
+   用 run 放慢拖腿 + 落地吸震承接, 以后有 jump clip 自动接入。
+   步频按 Mixamo 自然速度校准 (Blender 实测根骨骼位移/时长):
+   走 1.774m/1.033s≈1.72m/s、跑 2.946m/0.700s≈4.21m/s; 游戏走 2.7/
+   跑 7.4, 倍率必须到 1.57/1.76 才不滑步, 不能照抄清单 0.7–1.4 钳制
+   (那是设计速度接近游戏速度时才成立)。 */
+function rigGroundState(spd,current){
+  /* 滞回防抖: 进跑 3.9、退跑 3.2; 进走 0.35、退走 0.18。
+     游戏走速 2.7 稳在 walk, 跑速 7.4/室内跑 6.0 稳在 run。 */
+  if(current==="run")return spd>=3.2?"run":(spd>=.18?"walk":"idle");
+  if(current==="walk")return spd>=3.9?"run":(spd<.18?"idle":"walk");
+  return spd>=3.9?"run":(spd>=.35?"walk":"idle");
+}
+function rigFadeDuration(from,to){
+  if(to==="jump"||to==="air")return .15;          /* 起跳响应优先 */
+  if(from==="jump"||from==="air")return .20;      /* 落地吸收冲击 */
+  if(from==="idle"&&to==="walk")return .25;
+  if(from==="walk"&&to==="idle")return .30;       /* 收步稍慢 */
+  if((from==="walk"&&to==="run")||(from==="run"&&to==="walk"))return .30;
+  if(from==="idle"&&to==="run")return .28;
+  return .30;
+}
+function rigStrideScale(name,spd,backward){
   function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
-  function ramp(v,a,b){return clamp((v-a)/(b-a),0,1)}
-  var wWalk=ramp(spd,.15,.7), wRun=ramp(spd,3.0,4.4);
-  /* 步频按 Mixamo 动作自然速度校准(Blender 实测根骨骼位移/时长):
-     走 1.774m/1.033s≈1.72m/s、跑 2.946m/0.700s≈4.21m/s;
-     游戏走2.7/跑7.4, 不校准脚在地上拖。跑 ts 上限2.0 已覆盖
-     游戏跑速(7.4/4.21≈1.76), 再快腿成风车, 宁可滑步保可读 */
-  return {idle:(1-wWalk), walk:wWalk*(1-wRun), run:wRun,
-    walkTs:clamp(spd/1.72,.5,2.1), runTs:clamp(spd/4.21,.6,2.0)};
+  if(name==="walk"){
+    var m=clamp(spd/1.72,.35,backward?1.6:1.85);
+    return backward?-m:m;                          /* 倒退走动作倒放 */
+  }
+  if(name==="run")return clamp(spd/4.21,.65,1.9);
+  if(name==="air")return .22;                      /* 空中跑姿放慢拖腿 */
+  return 1;
+}
+function rigAvailableState(name,acts){
+  var order={idle:["idle","walk","run"],walk:["walk","run","idle"],
+    run:["run","walk","idle"],jump:["jump","run","walk","idle"],
+    air:["run","walk","idle"]}[name]||[name];
+  for(var i=0;i<order.length;i++)if(acts&&acts[order[i]])return order[i];
+  return null;
 }
 /* Mixamo 动作名五花八门(Walking/Running/Standing Idle/mixamo.com),
    按关键词归到 idle/walk/run; 认不出的不接, 免得串动作。 */
 function rigClipKey(name){
   var n=String(name||"").toLowerCase();
+  if(/jump|leap/.test(n))return "jump";
   if(/idle|stand/.test(n))return "idle";
   if(/run|jog|sprint/.test(n))return "run";
   if(/walk/.test(n))return "walk";
@@ -6294,7 +6337,68 @@ function rigStripRoot(clip){
   return clip;
 }
 /* __rigHelpersEnd */
-var rigTrial={on:false,loading:false,group:null,mixer:null,acts:{},w:{idle:1,walk:0,run:0},userOff:false,baseH:0,model:null};
+var rigTrial={on:false,loading:false,group:null,mixer:null,acts:{},state:"idle",
+  wasAir:false,fadeEnd:0,ts:1,_spd:0,_backward:false,userOff:false,baseH:0,model:null};
+/* 统一切换入口 (A151): 所有动作切换只走这里, 不散落 play/stop。
+   crossFadeTo 的 fadeIn/fadeOut 写死 0→1/1→0, 快速连切时半混合权重
+   会 snap 回去抽搐; 这里切换前捕获每个动作当前权重, crossFadeTo 后
+   用同一时长从当前权重续淡到目标, 权重和恒为 1, 连按方向键不叠加。
+   walk↔run 用 warp 对齐步频相位, 且 warp 起止按步频倍率算 (原版 warp
+   按倍率 1 算, 会把已校准的步频在过渡期打回原形造成滑步)。 */
+function fadeToRig(name,duration,nextTs,prevTs){
+  name=rigAvailableState(name,rigTrial.acts);
+  if(!name||!rigTrial.mixer)return false;
+  var next=rigTrial.acts[name];
+  if(name===rigTrial.state){
+    if(nextTs!=null)next._restoreTimeScale=nextTs;
+    return false;
+  }
+  var prevName=rigTrial.state, prev=rigTrial.acts[prevName];
+  var weights={},k;
+  for(k in rigTrial.acts)weights[k]=rigTrial.acts[k].getEffectiveWeight();
+  var prevEffTs=prev?prev.getEffectiveTimeScale():1;
+  /* 基础 weight 归 1 (A151): 有效权重=weight×淡入淡出插值, 初始
+     setEffectiveWeight(0) 的动作 weight=0, 不归 1 淡入乘出来还是 0,
+     权重和掉下去人会往绑定姿势塌。只写 weight 不碰有效权重/插值。 */
+  for(k in rigTrial.acts)rigTrial.acts[k].weight=1;
+  var nextW=weights[name]||0;
+  if(name==="jump"||nextW<=.001){
+    next.reset();                                   /* 新动作从头播 */
+    if((prevName==="walk"||prevName==="run")&&(name==="walk"||name==="run")&&prev){
+      /* 走跑相位对齐: 新动作从旧动作当前步态相位接上, 不错脚 */
+      var pd=prev.getClip().duration, nd=next.getClip().duration;
+      if(pd>0&&nd>0)next.time=(prev.time%pd)/pd*nd;
+    }
+    next.play();
+  }else{
+    next.enabled=true; next.paused=false; next.play();   /* 半混合回来不重置 */
+  }
+  if(prev){prev.enabled=true; prev.paused=false; prev.play();
+    if(prevTs!=null)prev.timeScale=prevTs;}
+  if(nextTs!=null)next.timeScale=nextTs;
+  var warp=!!prev&&(prevName==="walk"||prevName==="run")&&(name==="walk"||name==="run");
+  if(prev)prev.crossFadeTo(next,duration,warp);
+  else next.fadeIn(duration);
+  for(k in rigTrial.acts){
+    var a=rigTrial.acts[k];
+    if(a._scheduleFading)a._scheduleFading(duration,weights[k]||0,k===name?1:0);
+    if(k!==name&&k!==prevName&&(weights[k]||0)>.001)a.enabled=true;
+  }
+  if(warp){
+    var pd2=prev.getClip().duration, nd2=next.getClip().duration;
+    prev.warp(prevEffTs,(nextTs||1)*pd2/nd2,duration);
+    prev._restoreTimeScale=prevTs;
+    next.warp(prevEffTs*nd2/pd2,nextTs||1,duration);
+    next._restoreTimeScale=nextTs;
+  }else{
+    if(prev&&prevTs!=null)prev.setEffectiveTimeScale(prevTs);
+    if(nextTs!=null)next.setEffectiveTimeScale(nextTs);
+  }
+  rigTrial.state=name;
+  rigTrial.fadeEnd=rigTrial.mixer.time+duration;
+  if(nextTs!=null)rigTrial.ts=nextTs;
+  return true;
+}
 function __rigShowProcedural(show){
   player.children.forEach(function(c){
     if(c===rigTrial.group||c.isSprite)return;   /* 名牌留着 */
@@ -6359,12 +6463,27 @@ function setRigTrial(on,quiet){
       g.rotation.y=window.__rigFaceY||0;
       rigTrial.group=g; player.add(g);
       rigTrial.mixer=new THREE.AnimationMixer(model);
+      /* 每个动作只建一个 AnimationAction 常驻 (A151): 地面动作循环,
+         jump 一次性+停末帧; 只有当前动作在播, 其余权重 0 不参与混合,
+         切换时 fadeToRig 再 play, 不每帧三动作全算。 */
+      var _init=rigAvailableState("idle",acts);
       Object.keys(acts).forEach(function(key){
         var a=rigTrial.mixer.clipAction(acts[key]);
-        a.enabled=true; a.setEffectiveWeight(0); a.play();
+        if(key==="jump"){a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished=true}
+        else a.setLoop(THREE.LoopRepeat,Infinity);
+        a.enabled=key===_init;
+        a.setEffectiveWeight(key===_init?1:0);
+        if(key===_init)a.play();
         rigTrial.acts[key]=a;
       });
-      if(rigTrial.acts.idle)rigTrial.acts.idle.setEffectiveWeight(1);
+      rigTrial.state=_init; rigTrial.wasAir=false; rigTrial.fadeEnd=0; rigTrial.ts=1;
+      rigTrial.mixer.addEventListener("finished",function(e){
+        /* jump 播完兜底: 物理异常/落地判定漏了也不僵在跳跃姿势 */
+        if(rigTrial.acts.jump&&e.action===rigTrial.acts.jump&&!rigTrial.wasAir){
+          var g=rigGroundState(rigTrial._spd||0,"idle");
+          fadeToRig(g,.20,rigStrideScale(g,rigTrial._spd||0,false),1);
+        }
+      });
       rigTrial.on=true;
       __rigShowProcedural(false);
       if(st)st.textContent="开";
@@ -6387,23 +6506,43 @@ function updateRigTrial(dt,spd,air){
     __rigShowProcedural(posed);
   }
   if(posed)return;
-  var t=rigBlend(spd);
-  if(air){t={idle:0,walk:0,run:1,walkTs:1,runTs:.22}}   /* 空中: 跑姿放慢拖腿 */
-  /* 倒退走(举镜后退/侧步): 走动作倒放, 不然人往后滑、腿往前迈 */
+  /* delta 钳制 (A151): 低帧/卡顿后动作不快进跳帧, 移动 dt 上限 .07 不变 */
+  var dtA=Math.min(dt,.05);
   var _wf=(player.userData&&player.userData.wantDirF!=null)?player.userData.wantDirF:1;
-  if(!air&&spd>.3&&_wf<-.35){t={idle:0,walk:1,run:0,walkTs:-Math.max(.5,Math.min(1.6,spd/1.72)),runTs:1}}
-  var k=Math.min(1,dt*8);
-  ["idle","walk","run"].forEach(function(n){
-    rigTrial.w[n]+=(t[n]-rigTrial.w[n])*k;
-    var a=rigTrial.acts[n];
-    if(a){a.setEffectiveWeight(rigTrial.w[n]);
-      a.timeScale=n==="walk"?t.walkTs:(n==="run"?t.runTs:1)}
-  });
+  var backward=!air&&spd>.3&&_wf<-.35;   /* 倒退走动作倒放, 不往后滑腿往前迈 */
+  rigTrial._spd=spd; rigTrial._backward=backward;
+  var desired, targetTs, prevTs;
+  if(air){
+    desired=rigTrial.acts.jump?"jump":"run";      /* 无 jump clip: 空中跑姿放慢 */
+    targetTs=rigTrial.acts.jump?1:rigStrideScale("air",spd,false);
+  }else if(backward){
+    desired="walk"; targetTs=rigStrideScale("walk",spd,true);
+  }else{
+    desired=rigGroundState(spd,rigTrial.state);
+    targetTs=rigStrideScale(desired,spd,false);
+  }
+  prevTs=(rigTrial.wasAir&&!rigTrial.acts.jump&&rigTrial.state==="run")
+    ?rigStrideScale("air",spd,false)
+    :rigStrideScale(rigTrial.state,spd,backward&&rigTrial.state==="walk");
+  var dur=air?rigFadeDuration(rigTrial.state,"air")
+    :(rigTrial.wasAir?rigFadeDuration("air",desired)
+      :rigFadeDuration(rigTrial.state,desired));
+  fadeToRig(desired,dur,targetTs,prevTs);
+  rigTrial.wasAir=!!air;
+  /* 步频同步: 过渡期 warp 管倍率不插手, 过渡完倍率平滑跟上实际速度
+     (含倒退正负翻转过零, 不硬切); setEffectiveTimeScale 会停 warp。 */
+  if(rigTrial.mixer.time>=rigTrial.fadeEnd){
+    rigTrial.ts+=(targetTs-rigTrial.ts)*Math.min(1,dtA*12);
+    if(Math.abs(targetTs-rigTrial.ts)<.01)rigTrial.ts=targetTs;
+    var _cur=rigTrial.acts[rigTrial.state];
+    if(_cur&&Math.abs(_cur.getEffectiveTimeScale()-rigTrial.ts)>.001)
+      _cur.setEffectiveTimeScale(rigTrial.ts);
+  }
   /* 继承第三人称的起步前倾/转弯侧倾(程序化人物叠在躯干上, 绑骨叠整身, 幅度减半) */
   var _leanX=(air?.16:0)+((typeof accelLeanS!=="undefined")?accelLeanS*.6:0)+Math.min(.12,Math.max(0,spd-4.4)*.03);
   var _leanZ=(typeof turnLeanS!=="undefined")?turnLeanS*.7:0;
-  rigTrial.group.rotation.x+=(_leanX-rigTrial.group.rotation.x)*Math.min(1,dt*6);
-  rigTrial.group.rotation.z+=(_leanZ-rigTrial.group.rotation.z)*Math.min(1,dt*6);
+  rigTrial.group.rotation.x+=(_leanX-rigTrial.group.rotation.x)*Math.min(1,dtA*6);
+  rigTrial.group.rotation.z+=(_leanZ-rigTrial.group.rotation.z)*Math.min(1,dtA*6);
   /* 跳跃蓄力/落地吸震: 整身下沉+微压, 与程序化人物的下蹲同信号 */
   var _sq=0;
   if(typeof jumpAnim!=="undefined"&&!air){
@@ -6412,7 +6551,7 @@ function updateRigTrial(dt,spd,air){
   }
   rigTrial.group.position.y=-.13*_sq;
   rigTrial.group.scale.y=1-.07*_sq;
-  rigTrial.mixer.update(dt);
+  rigTrial.mixer.update(dtA);   /* 每帧只调一次 */
 }
 if($("btnRig"))$("btnRig").onclick=function(){setRigTrial(!rigTrial.on)};
 
@@ -6904,7 +7043,8 @@ function buildLideSample(){
     });
   });
   var unit=new THREE.BoxGeometry(1,1,1);
-  var chunkMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88});
+  var chunkMat=__stdMat({color:0xffffff,roughness:.88});
+  var chunkMeshes=[];
   Object.keys(chunks).forEach(function(key){
     var list=chunks[key];
     var im=new THREE.InstancedMesh(unit,chunkMat,list.length);
@@ -6928,10 +7068,12 @@ function buildLideSample(){
     im.boundingBox=new THREE.Box3(new THREE.Vector3(mn[0],mn[1],mn[2]),
                                   new THREE.Vector3(mx[0],mx[1],mx[2]));
     im.boundingSphere=im.boundingBox.getBoundingSphere(new THREE.Sphere());
+    __freeze(im);   /* A152 静态分块 */
+    chunkMeshes.push(im);
     grp.add(im);
   });
   return {group:grp,instances:total,triangles:total*12,
-          draws:Object.keys(chunks).length};
+          draws:Object.keys(chunks).length,chunks:chunkMeshes};
 }
 /* __lideEnd */
 var lideSample={level:1,base:null,clones:[]};   /* 默认开: 样板已推广三栋 */
@@ -7136,8 +7278,11 @@ var last=performance.now(), elapsed=0, hudTick=0;
    (目标 P50≤20ms), 阴影图按 P50 分档, 手动画质选择锁定不再被自动改回去。 */
 var __qLevel=0,__qLast=0,__qManual=false,__qUp=0,__qToasted=false;
 var __prChangeAt=0,__shChangeAt=0;   /* 档位变更冷却 (A149): 改像素比要重分配绘图缓冲、开关阴影要全材质重编译, 本身就是一顿卡+一股热, 不能每 600ms 来一次 */
-/* 手机档 (A148): 像素比上限 1.05、起步 1.0, 自动降档下限 0.5 */
-var __prCap=LOWGPU?.3:(IS_PHONE?1.05:IS_TOUCH?1.25:1.75),
+/* 手机档 (A148/A150): 自动像素比上限 1.05、起步 1.0, 自动降档下限 0.5;
+   硬封顶 1.5 (用户同意 Feed 条目)——自动档不往 1.5 抬免得更烫, 只有
+   手动切「精细」才许到 1.5, __applyPR 按硬封顶钳, 降档逻辑不受影响。 */
+var __phonePrHardCap=1.5;
+var __prCap=LOWGPU?.3:(IS_PHONE?Math.min(__phonePrHardCap,1.05):IS_TOUCH?1.25:1.75),
     __prCur=IS_PHONE&&!LOWGPU?1.0:__prCap;
 var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
 window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
@@ -7153,7 +7298,8 @@ function __perfLabel(){
     (p.baseline?" · 基线 P50 "+p.baseline.p50.toFixed(1)+"ms":"");
 }
 function __applyPR(){
-  __prCur=Math.min(__prCur,__prCap);   /* 弱GPU手动切「精细」也不能把像素比抬回去 */
+  __prCur=Math.min(__prCur,LOWGPU?.3:(IS_PHONE?__phonePrHardCap:__prCap));
+  /* 弱GPU手动切「精细」也不能抬回去; 手机手动精细封顶 1.5 (A150) */
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,__prCur));
   renderer.setSize(VW(),VH());
 }
@@ -7201,6 +7347,17 @@ function __adaptQuality(now){
 }
 function __applyQuality(){
   var sh=(IS_PHONE?[768,640,512,0]:[IS_TOUCH?1024:1536,896,640,0])[__qLevel];
+  /* 阴影采样分档 (A156): 手机真卡到 2 档时采样从 PCF 多点降到
+     Basic 单点——全屏每像素少几次阴影图采样, 影子边缘变硬但
+     512 图本来就糊; 升回 1 档恢复 PCF。换采样要全材质重编译,
+     只在档位真变时走 (冷却在 __adaptQuality)。 */
+  var wantType=(IS_PHONE&&__qLevel>=2)?THREE.BasicShadowMap
+    :(IS_PHONE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap);
+  if(renderer.shadowMap.type!==wantType){
+    renderer.shadowMap.type=wantType;
+    scene.traverse(function(m){if(m.material)
+      (Array.isArray(m.material)?m.material:[m.material]).forEach(function(mm){mm.needsUpdate=true})});
+  }
   if(sh===0){ if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;
     scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})} }
   else{
@@ -7212,37 +7369,72 @@ function __applyQuality(){
   }
 }
 /* 分区降细节 LOD (触发点): 远处名牌/光柱/路灯光晕不画, 远树不投阴影,
-   150m 外同学不算步态动画(只移动), 近了自动恢复。校园几何不动。 */
+   远同学不画不算步态动画(只移动), 近了自动恢复。校园几何不动。
+   A150: 高三模式和主菜单也剔除——以前高三 24 名同学每人约 60 个部件
+   全校都参与遍历绘制 (visible 兼作进楼标记没法剔), 主菜单同样全画。 */
+/*__npcLodPureStart*/
+function npcRenderVisible(present,dist,limit,wasVisible){
+  return !!present&&dist<limit+(wasVisible?8:0);   /* 8m 迟滞, 临界不闪 */
+}
+function cameraFarFor(isPhone,isIndoor,isMassing){
+  if(isMassing)return isPhone?1100:1600;
+  if(isIndoor)return isPhone?220:240;   /* 室内在 z=430 独立搭, 校园在 258m 外整片裁掉 */
+  return isPhone?750:1600;
+}
+/* 深度层分块距离剔除 (A157): 分块此前只有视锥剔除, 镜头朝西时
+   200m 外宿舍的窗框柱头照样逐实例送 GPU——175m 外 0.3m 的构件
+   在手机像素比 1.0 下不到一个像素, 看不见。按块包围球最近点判,
+   18m 迟滞防临界闪; 桌面不剔 (验收机位/压力档照旧全画)。 */
+function depthChunkVisible(dist,radius,wasVisible){
+  return dist-radius<(wasVisible?193:175);
+}
+/*__npcLodPureEnd*/
 var __lodAt=0;
 function __zoneLOD(){
-  if(mode==="menu"||elapsed-__lodAt<.5)return; __lodAt=elapsed;
-  var px=player.position.x, pz=player.position.z;
+  if(elapsed-__lodAt<.5)return; __lodAt=elapsed;
+  var _menu=mode==="menu";
+  var px=_menu?camera.position.x:player.position.x,
+      pz=_menu?camera.position.z:player.position.z;
   /* 手机剔除距离整体收近 (A148): 远处看不清的东西不画、不投阴影 */
   var _dLab=IS_PHONE?110:170,_dTag=IS_PHONE?36:48,_dNpc=IS_PHONE?82:125,
       _dCast=IS_PHONE?34:55,_dMedal=IS_PHONE?90:140,_dLamp=IS_PHONE?58:95,
       _dTree=IS_PHONE?68:115;
-  if(typeof labelsOn!=="undefined")labelSprites.forEach(function(sp){
+  if(!_menu&&typeof labelsOn!=="undefined")labelSprites.forEach(function(sp){
     sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab});
   npcs.forEach(function(n){
     var _nd=Math.hypot(n.g.position.x-px,n.g.position.z-pz);
-    if(n.tag)n.tag.visible=_nd<_dTag;
-    /* 远处同学整人剔除 (每人约60个mesh, 看不清先不画; 高三模式visible表示进楼, 不动) */
-    if(mode!=="gao")n.g.visible=_nd<_dNpc;
+    if(n.tag)n.tag.visible=npcRenderVisible(n.present!==false,_nd,_dTag,n.tag.visible);
+    /* 远处同学整人剔除 (每人约60个mesh, 看不清先不画; present 管进楼);
+       A156 再整组摘出场景, 每帧矩阵遍历也跳过 */
+    __setPersonAttached(n.g,npcRenderVisible(n.present!==false,_nd,_dNpc,n.g.visible));
     /* 远处不投阴影: 阴影图只画近处人物 */
     if(!n._castMeshes){n._castMeshes=[];n.g.traverse(function(m){
       if(m.isMesh&&m.castShadow)n._castMeshes.push(m)})}
-    var _wantCast=n._castOn?_nd<_dCast+9:_nd<_dCast;   /* 迟滞 (A149): 临界距离来回走不再反复开关投射、反复重绘整张阴影图 */
+    var _wantCast=n.g.visible&&(n._castOn?_nd<_dCast+9:_nd<_dCast);   /* 迟滞 (A149): 临界距离来回走不再反复开关投射、反复重绘整张阴影图 */
     if(n._castOn!==_wantCast){n._castOn=_wantCast;
       n._castMeshes.forEach(function(m){m.castShadow=_wantCast});
-      renderer.shadowMap.needsUpdate=true}
+      __requestShadow()}   /* A154: 重绘合并, 不来一个绘一个 */
   });
-  medals.forEach(function(m){ if(!m.got){
+  if(!_menu)medals.forEach(function(m){ if(!m.got){
     var near=Math.hypot(m.def.x-px,m.def.z-pz)<_dMedal;
     m.g.children[2].visible=near; m.g.children[3].visible=near; }});
+  /* A154: 主菜单也剔远处光晕 (焦点是环绕镜头); 高杆灯/街灯光晕
+     此前没登记 wx 一直全画, 现已登记世界坐标一并按距离剔 */
   if(typeof lampGlows!=="undefined")lampGlows.forEach(function(sp){
-    if(sp.userData.wx!=null)
-      sp.visible=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<_dLamp});
-  if(typeof __treeCrowns!=="undefined"){
+    if(sp.userData.wx!=null){
+      sp.userData.__near=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<_dLamp;
+      sp.visible=glowVisible(sp.userData.__near,window.__lampF||0)}});   /* 白天不画 (A155), applySky 同一判定 */
+  /* 深度层远块不画 (A157): 按镜头位置判 (菜单环绕/室内都对),
+     压力档克隆不走这里、照旧全画测上限 */
+  if(IS_PHONE&&typeof lideSample!=="undefined"&&lideSample.base&&lideSample.base.chunks){
+    var _dcx=camera.position.x,_dcz=camera.position.z;
+    lideSample.base.chunks.forEach(function(im){
+      var s=im.boundingSphere; if(!s)return;
+      im.visible=depthChunkVisible(
+        Math.hypot(s.center.x-_dcx,s.center.z-_dcz),s.radius,im.visible);
+    });
+  }
+  if(!_menu&&typeof __treeCrowns!=="undefined"){
     var shDirty=false;
     __treeCrowns.forEach(function(t){
       if(!t.crown)return;
@@ -7250,6 +7442,6 @@ function __zoneLOD(){
       var want=t.crown.castShadow?_td<_dTree+14:_td<_dTree;   /* 同上迟滞 (A149) */
       if(t.crown.castShadow!==want){t.crown.castShadow=want;shDirty=true}
     });
-    if(shDirty)renderer.shadowMap.needsUpdate=true;
+    if(shDirty)__requestShadow();   /* A154 同上合并 */
   }
 }

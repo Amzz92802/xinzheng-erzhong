@@ -60,7 +60,7 @@ function ballOutcome(r){
 var ballMesh, ballAnim=null, ballStreak=0;
 (function(){
   ballMesh=new THREE.Mesh(new THREE.SphereGeometry(.12,18,14),
-    new THREE.MeshStandardMaterial({map:canvasTex(256,128,function(c,W,H){
+    __stdMat({map:canvasTex(256,128,function(c,W,H){
       c.fillStyle="#c96a2e";c.fillRect(0,0,W,H);
       c.strokeStyle="#3a2416";c.lineWidth=4;
       c.beginPath();c.moveTo(0,H/2);c.lineTo(W,H/2);c.stroke();
@@ -130,11 +130,15 @@ function ballResult(a){
   var cb=a.cb; a.cb=null;
   if(cb)cb(a.score);
 }
+var __ballNets=null,__ballNetsKey="";
 function updateBall(dt){
-  /* 篮网甩动衰减 (没球在飞也要收尾) */
-  var nets=[];
-  (window.__hoops||[]).forEach(function(h){nets.push(h.net)});
-  if(window.__gymNetEast)nets.push(window.__gymNetEast);
+  /* 篮网甩动衰减 (没球在飞也要收尾); 名单缓存, 篮筐数变了才重建,
+     不再每帧拼新数组 (A155) */
+  var _hk=(window.__hoops?window.__hoops.length:0)+"|"+(window.__gymNetEast?1:0);
+  if(_hk!==__ballNetsKey){__ballNetsKey=_hk;__ballNets=[];
+    (window.__hoops||[]).forEach(function(h){__ballNets.push(h.net)});
+    if(window.__gymNetEast)__ballNets.push(window.__gymNetEast);}
+  var nets=__ballNets;
   nets.forEach(function(net){
     if(!net||net.userData.swayT==null||net.userData.swayT>2.2)return;
     net.userData.swayT+=dt;
@@ -254,8 +258,14 @@ function fenceHit(x,z){
 }
 /* 伸缩门开关 */
 var gateOpen=.42, gateTarget=.42;  /* 默认敞开, 通道一眼可见; .3=全开 1.55=关闭 */
+var __gateApplied=null;
 function updateGate(dt){
+  /* 稳定后不再每帧写缩放 (A155); __gateApplied 记已写值, 开局
+     gateOpen=gateTarget 时第一帧照样把 .42 写进去, 门不留全关 */
+  if(Math.abs(gateTarget-gateOpen)<.0005&&__gateApplied===gateOpen)return;
   gateOpen+=(gateTarget-gateOpen)*Math.min(1,dt*2.2);
+  if(Math.abs(gateTarget-gateOpen)<.0005)gateOpen=gateTarget;
+  __gateApplied=gateOpen;
   (window.__gateSecs||[]).forEach(function(g){g.scale.z=gateOpen});
 }
 /* 当前可互动目标 */
@@ -857,7 +867,7 @@ $("btnFriendCode").onclick=function(){
   var g=person(lookFrom(d.c,d.o||0,d.id||"boy"));
   g.position.set(124-friends.length*2.2,0,12+friends.length*1.4);
   var tag=nameSprite(d.cls?name+" · "+d.cls+"班":name,1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
-  friends.push({g:g,name:name,cls:d.cls,idx:friends.length%6,wait:0,
+  friends.push({g:g,tag:tag,name:name,cls:d.cls,idx:friends.length%6,wait:0,
     route:[[124,12],[84,12],[66,-20],[66,-44],[28,-52],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]});
   $("saveNote").textContent=name+(d.cls?"（高三"+d.cls+"班）":"")+"到大门口了，会在校园里逛，凑近能跟 TA 说话。";
   chime([659,880]);
@@ -867,15 +877,18 @@ $("btnFriendCode").onclick=function(){
 };
 function updateFriends(dt){
   friends.forEach(function(f){
-    f.g.visible=mode!=="menu";
-    if(!f.g.visible||paused)return;
-    if(f.wait>0){f.wait-=dt; animatePerson(f.g,0,dt); return}
+    /* 同学角色远处不画不算关节 (A150), 路线照走 */
+    if(typeof __setPersonAttached==="function")
+      __setPersonAttached(f.g,typeof personNear==="function"?personNear(f.g):mode!=="menu");
+    else f.g.visible=mode!=="menu";
+    if(mode==="menu"||paused)return;
+    if(f.wait>0){f.wait-=dt; if(f.g.visible)animatePerson(f.g,0,dt); return}
     var t=f.route[f.idx%f.route.length], dx=t[0]-f.g.position.x, dz=t[1]-f.g.position.z, dd=Math.hypot(dx,dz);
     if(dd<1.6){f.idx++; if(Math.random()<.35)f.wait=2+Math.random()*4; return}
     var sp=2.3;
     f.g.position.x+=dx/dd*sp*dt; f.g.position.z+=dz/dd*sp*dt;
     var tg=Math.atan2(dx,dz), df=((tg-f.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-    f.g.rotation.y+=df*Math.min(1,dt*7); animatePerson(f.g,sp,dt);
+    f.g.rotation.y+=df*Math.min(1,dt*7); if(f.g.visible)animatePerson(f.g,sp,dt);
   });
 }
 $("btnQuality").onclick=function(){
@@ -884,7 +897,7 @@ $("btnQuality").onclick=function(){
     __qManual=true; __qLevel=3; __prCur=IS_PHONE?.7:.8;
     $("qSt").textContent="流畅";
   }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 (手机上限 1.05, A148) */
-    __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.05:IS_TOUCH?1.2:1.5;
+    __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.5:IS_TOUCH?1.2:1.5;   /* 手机精细封顶 1.5, 自动档仍 1.05 (A150) */
     $("qSt").textContent="精细";
   }else{                       /* 回自动: 动态分辨率按帧 P50 自己调 */
     __qManual=false; __qLevel=0; __prCur=__prCap;
@@ -1099,9 +1112,9 @@ function renderTeleports(){
 
 /* ============ 建筑精细度 + 围栏大路一致性 (低成本细节, 不牺牲帧率) ============ */
 (function(){
-  var pipeM=new THREE.MeshStandardMaterial({color:0xd4d8dc,roughness:.4,metalness:.5});
+  var pipeM=__stdMat({color:0xd4d8dc,roughness:.4,metalness:.5});
   var plinthM=mat(0x4a4640,.9), trimM=mat(0xf0e8d8,.8);
-  var acM=new THREE.MeshStandardMaterial({map:canvasTex(128,96,function(c,W,H){
+  var acM=__stdMat({map:canvasTex(128,96,function(c,W,H){
     c.fillStyle="#ccd0d4";c.fillRect(0,0,W,H);
     c.strokeStyle="#8f959c";c.lineWidth=3;c.strokeRect(3,3,W-6,H-6);
     c.beginPath();c.arc(42,H/2,30,0,7);c.stroke();
@@ -1132,7 +1145,7 @@ function renderTeleports(){
   [.03,.07].forEach(function(off){   /* 浮雕字贴着梁面, 侧面看不悬空 */
     [1,-1].forEach(function(sd){
       var s=new THREE.Mesh(new THREE.PlaneGeometry(21.6,1.82),
-        new THREE.MeshStandardMaterial({map:goldTx,transparent:true,roughness:.28,metalness:.55}));
+        __stdMat({map:goldTx,transparent:true,roughness:.28,metalness:.55}));
       s.rotation.y=sd>0?Math.PI/2:-Math.PI/2;
       s.position.set(136+(sd>0?2.04+off:-2.64-off),7.35,8); scene.add(s);
     });
@@ -1140,7 +1153,7 @@ function renderTeleports(){
   /* 围栏内侧绿篱 + 行道树 */
   function hedgeLine(x1,z1,x2,z2){
     var len=Math.hypot(x2-x1,z2-z1), a=Math.atan2(z2-z1,x2-x1);
-    var h=box(len,.95,1.2,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),
+    var h=box(len,.95,1.2,__stdMat({color:0x3d5c33,roughness:1,flatShading:true}),
       (x1+x2)/2,.48,(z1+z2)/2);
     h.rotation.y=-a; __hedges.push(h);
   }
@@ -1151,14 +1164,14 @@ function renderTeleports(){
   for(i=0;i<14;i++)tree(-134+i*20,-161.5,1.1,true);
   for(i=0;i<9;i++)tree(-141.5,-150+i*24,1.05,true);
   /* 凤台路: 中央绿化带 (斑马线处断开) + 车道线 + 双臂路灯 */
-  var medianM=new THREE.MeshStandardMaterial({color:0x4c6b3c,roughness:1});
+  var medianM=__stdMat({color:0x4c6b3c,roughness:1});
   window.__grassMats=window.__grassMats||[];   /* 中央绿化带跟草坪一起枯荣 (A38) */
   window.__grassMats.push({m:medianM,base:[medianM.color.r,medianM.color.g,medianM.color.b]});
   [[-160,300],[168,290]].forEach(function(q){
     flat(2.6,q[1],medianM,155,q[0],.075);
     box(.35,.24,q[1],mat(0xc9c5ba,1),153.6,.12,q[0]).castShadow=false;
     box(.35,.24,q[1],mat(0xc9c5ba,1),156.4,.12,q[0]).castShadow=false;
-    var h=box(1.5,.8,q[1]-6,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),
+    var h=box(1.5,.8,q[1]-6,__stdMat({color:0x3d5c33,roughness:1,flatShading:true}),
       155,.55,q[0]);
     __hedges.push(h);
   });
@@ -1176,11 +1189,12 @@ function renderTeleports(){
       var arm=box(2.6,.1,.1,mat(0x9aa2ac,.35),sd*1.25,9.55,0,g); arm.rotation.z=sd*.1;
       box(.85,.16,.34,mat(0x333a44,.5),sd*2.6,9.72,0,g);
       var bulb=new THREE.Mesh(new THREE.PlaneGeometry(.72,.26),
-        new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xffe2b0,emissiveIntensity:0,side:THREE.DoubleSide}));
+        __stdMat({color:0xfff6e0,emissive:0xffe2b0,emissiveIntensity:0,side:THREE.DoubleSide}));
       bulb.rotation.x=Math.PI/2; bulb.position.set(sd*2.6,9.62,0); g.add(bulb); lampBulbs.push(bulb);
       var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:0,
         depthWrite:false,blending:THREE.AdditiveBlending}));
       sp.scale.set(4.2,4.2,1); sp.position.set(sd*2.6,9.6,0); g.add(sp); lampGlows.push(sp);
+      sp.userData.wx=x+sd*2.6*Math.cos(ry||0); sp.userData.wz=z-sd*2.6*Math.sin(ry||0);   /* A154 远处不画 */
     });
   }
   for(i=0;i<15;i++){ if(Math.abs(-260+i*38-8)>15)streetLamp(155,-260+i*38,0) }  /* 斑马线处不立杆 */
@@ -1189,7 +1203,7 @@ function renderTeleports(){
     var a=Math.PI*(.86+i*.036), r=225;
     var wx=40+Math.cos(a)*r, wz=-20-Math.sin(a)*r;
     var dash=flat(.3,4.4,mat(0xe9e6da,1),wx,wz,.07);
-    dash.rotation.z=-a+Math.PI/2;
+    dash.rotation.z=-a+Math.PI/2; dash.updateMatrix();   /* A154: flat 已冻结本地矩阵, 改完旋转手动刷 (此前西环路虚线一直没转对方向) */
     if(i%3===0)streetLamp(40+Math.cos(a)*212,-20-Math.sin(a)*212,-a);
     if(i%2===0)tree(40+Math.cos(a)*242,-20-Math.sin(a)*242,1.05,true);
   }

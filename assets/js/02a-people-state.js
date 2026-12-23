@@ -109,13 +109,13 @@ function person(opt){
   }
   function shade(hex,f){var r=(hex>>16)&255,g2=(hex>>8)&255,b=hex&255;
     return (Math.min(255,r*f)<<16)|(Math.min(255,g2*f)<<8)|Math.min(255,b*f)}
-  function fabricMat(hex,rough){return new THREE.MeshStandardMaterial(
+  function fabricMat(hex,rough){return __stdMat(
     {color:hex,map:window.__fabricTex,roughness:rough==null?.92:rough})}
-  var skin=new THREE.MeshStandardMaterial({color:opt.skin||0xe8bd96,roughness:.5});
+  var skin=__stdMat({color:opt.skin||0xe8bd96,roughness:.5});
   var jacket=fabricMat(opt.jacket||0x24365a,.9), pants=fabricMat(opt.pants||0x2a3040,.94);
   var jacketD=fabricMat(shade(opt.jacket||0x24365a,.78),.94);
   var pantsD=fabricMat(shade(opt.pants||0x2a3040,.75),.96);
-  var hairM=new THREE.MeshStandardMaterial({color:opt.hair||0x241c18,map:window.__hairTex,roughness:.65});
+  var hairM=__stdMat({color:opt.hair||0x241c18,map:window.__hairTex,roughness:.65});
   var detail=!!opt.detail;
   /* 脚下接触影: 阴影贴图罩不到/夜里时人物也不飘 */
   if(!window.__contactTex)window.__contactTex=canvasTex(128,128,function(c){
@@ -128,14 +128,14 @@ function person(opt){
   contact.rotation.x=-Math.PI/2; contact.position.y=.021; contact.renderOrder=2; g.add(contact);
   var hips=new THREE.Group(); hips.position.y=.92; g.add(hips);
   var torso=new THREE.Group(); hips.add(torso);   /* 上身独立: 与骨盆反向扭转 */
-  var _sphereGeo=window.__sphereGeo||(window.__sphereGeo=new THREE.SphereGeometry(1,20,15));
+  var _sphereGeo=window.__sphereGeo||(window.__sphereGeo=new THREE.SphereGeometry(1,IS_PHONE?14:20,IS_PHONE?10:15));   /* 手机人物球面降分段 (A156): 法线平滑, 像素比 1 下看不出棱 */
   function ball(parent,material,x,y,z,sx,sy,sz,rx){
     var m=new THREE.Mesh(_sphereGeo,material);
     m.position.set(x,y,z); m.scale.set(sx,sy,sz); if(rx)m.rotation.x=rx;
     m.castShadow=true; parent.add(m); return m;
   }
   function cyl(parent,material,x,y,z,r1,r2,h,sz){
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,16),material);
+    var m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,IS_PHONE?12:16),material);
     m.position.set(x,y,z); if(sz)m.scale.z=sz; m.castShadow=true; parent.add(m); return m;
   }
   /* 骨盆 + 腰腹 + 胸背 + 肩线: 收腰, 不是一根直筒 */
@@ -259,14 +259,14 @@ function person(opt){
     c.fillStyle="rgba(255,255,255,.28)";
     c.beginPath(); c.ellipse(128,my+7,13,3.4,0,0,7); c.fill();      /* 下唇高光 */
   })});
-  var faceM=new THREE.Mesh(new THREE.CylinderGeometry(.0945,.0905,.165,20,1,true,-.60,1.20),
-    new THREE.MeshStandardMaterial({map:window.__faces[_fv],transparent:true,roughness:.65}));
+  var faceM=new THREE.Mesh(new THREE.CylinderGeometry(.0945,.0905,.165,IS_PHONE?14:20,1,true,-.60,1.20),
+    __stdMat({map:window.__faces[_fv],transparent:true,roughness:.65}));
   faceM.position.y=.10; faceM.scale.z=1.02; head.add(faceM);
   /* 头发: 头顶盖+刘海+鬓角, 按发型变 */
-  var hair=new THREE.Mesh(new THREE.SphereGeometry(1,20,14,0,Math.PI*2,0,Math.PI*.56),hairM);
+  var hair=new THREE.Mesh(new THREE.SphereGeometry(1,IS_PHONE?14:20,IS_PHONE?10:14,0,Math.PI*2,0,Math.PI*.56),hairM);
   hair.position.set(0,.116,-.006); hair.scale.set(.086,.117,.099); hair.rotation.x=-.2;
   hair.castShadow=true; head.add(hair);
-  var fringe=new THREE.Mesh(new THREE.SphereGeometry(1,18,12,0,Math.PI*2,0,Math.PI*.4),hairM);
+  var fringe=new THREE.Mesh(new THREE.SphereGeometry(1,IS_PHONE?13:18,IS_PHONE?9:12,0,Math.PI*2,0,Math.PI*.4),hairM);
   fringe.position.set(0,.132,.014); fringe.scale.set(.084,.108,.096); fringe.rotation.x=.42; head.add(fringe);
   [-1,1].forEach(function(sd){ball(head,hairM,sd*.079,.072,.018,.016,.048,.03)});
   ball(head,hairM,0,.085,-.062,.08,.085,.045);                       /* 后脑头发 */
@@ -458,7 +458,7 @@ function person(opt){
   var umb=new THREE.Group();
   var umbC=[0x24365a,0x6e2434,0x1e4a44,0x22262c,0x7a5a2e,0x4a3a5e][Math.floor(Math.random()*6)];
   var canopy=new THREE.Mesh(new THREE.ConeGeometry(.54,.21,10,1,true),
-    new THREE.MeshStandardMaterial({color:umbC,roughness:.72,side:THREE.DoubleSide,flatShading:true}));
+    __stdMat({color:umbC,roughness:.72,side:THREE.DoubleSide,flatShading:true}));
   canopy.position.y=.72; canopy.castShadow=true; umb.add(canopy);   /* 十片伞面, 平面着色出骨架感 */
   var shaft=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.84,7),mat(0x3a4048,.4));
   shaft.position.y=.34; umb.add(shaft);
@@ -806,7 +806,7 @@ var binoProp=(function(){
     var ring=new THREE.Mesh(new THREE.TorusGeometry(.034,.006,8,20),rim);
     ring.position.set(sd*.042,0,.058); g.add(ring);
     var lens=new THREE.Mesh(new THREE.CircleGeometry(.030,20),
-      new THREE.MeshStandardMaterial({color:0x2c4a66,roughness:.12,metalness:.35,emissive:0x0e2438,emissiveIntensity:.7}));
+      __stdMat({color:0x2c4a66,roughness:.12,metalness:.35,emissive:0x0e2438,emissiveIntensity:.7}));
     lens.position.set(sd*.042,0,.059); g.add(lens);
     var eye=new THREE.Mesh(new THREE.CylinderGeometry(.019,.023,.03,14),body);
     eye.rotation.x=Math.PI/2; eye.position.set(sd*.042,0,-.068); g.add(eye);
@@ -849,7 +849,7 @@ npcNames.forEach(function(name,i){
   var g=person(npcLooks[i]);
   g.position.set(route[start][0]+(i%3-1)*1.6,0,route[start][1]+(i%2)*1.6);
   var tag=nameSprite(name,1.05,"#e8e2d2"); tag.position.y=1.94; g.add(tag);
-  npcs.push({g:g,tag:tag,route:route,idx:(start+1)%route.length,speed:i%4===3?4.6:1.7+Math.random()*.9,wait:0,name:name});
+  npcs.push({g:g,tag:tag,present:true,route:route,idx:(start+1)%route.length,speed:i%4===3?4.6:1.7+Math.random()*.9,wait:0,name:name});
 });
 
 /* ============ medals ============ */
@@ -872,10 +872,10 @@ var medalDefs=[
 var medals=[];
 medalDefs.forEach(function(d,i){
   var g=new THREE.Group(); g.position.set(d.x,1.7,d.z); scene.add(g);
-  var gold=new THREE.MeshStandardMaterial({color:0xf2c94c,roughness:.22,metalness:.85,emissive:0x7a5200,emissiveIntensity:.35});
+  var gold=__stdMat({color:0xf2c94c,roughness:.22,metalness:.85,emissive:0x7a5200,emissiveIntensity:.35});
   var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.09,10,30),gold); ring.castShadow=true; g.add(ring);
   var disc=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.09,28),
-    new THREE.MeshStandardMaterial({map:canvasTex(256,256,function(c){
+    __stdMat({map:canvasTex(256,256,function(c){
       c.fillStyle="#a03424";c.beginPath();c.arc(128,128,126,0,7);c.fill();
       c.strokeStyle="#f2c94c";c.lineWidth=7;c.beginPath();c.arc(128,128,108,0,7);c.stroke();
       c.fillStyle="#f7ecd4";c.font="900 104px 'Songti SC','SimSun',serif";c.textAlign="center";c.textBaseline="middle";
@@ -908,7 +908,7 @@ var marker=new THREE.Group(); marker.visible=false; scene.add(marker);
 /* snow */
 var snowPts,snowVel;
 (function(){
-  var N=2400,pos=new Float32Array(N*3); snowVel=new Float32Array(N);
+  var N=particleCountFor(IS_PHONE,2400),pos=new Float32Array(N*3); snowVel=new Float32Array(N);
   for(var i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*150;pos[i*3+1]=Math.random()*46;pos[i*3+2]=(Math.random()-.5)*150;snowVel[i]=2.2+Math.random()*3.4}
   var g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(pos,3));
   snowPts=new THREE.Points(g,new THREE.PointsMaterial({size:.34,map:canvasTex(64,64,function(c){

@@ -62,7 +62,7 @@ function buildMassing(){
   sun2.position.set(180,260,120); sc.add(sun2);
   sc.add(new THREE.AmbientLight(0xffffff,.25));
   var ground=new THREE.Mesh(new THREE.PlaneGeometry(760,760),
-    new THREE.MeshStandardMaterial({color:0xd9dee2,roughness:1}));
+    __stdMat({color:0xd9dee2,roughness:1}));
   ground.rotation.x=-Math.PI/2; ground.position.y=-.06; sc.add(ground);
   /* 50m 主网格 + 10m 细网格 (真实米数, 一格一格数得出距离) */
   function grid(step,color,op){
@@ -106,8 +106,8 @@ function buildMassing(){
   var northLab=massLabel("北 ↑","杨庄村方向");
   northLab.position.set(-3,14,-196); sc.add(northLab);
   /* 白模体块: 墙体近白微分色, 屋顶浅灰, 棱线描边 */
-  var wallM=new THREE.MeshStandardMaterial({color:0xf4f5f4,roughness:.92});
-  var roofM=new THREE.MeshStandardMaterial({color:0xdfe5ea,roughness:.9});
+  var wallM=__stdMat({color:0xf4f5f4,roughness:.92});
+  var roofM=__stdMat({color:0xdfe5ea,roughness:.9});
   var edgeM=new THREE.LineBasicMaterial({color:0x77828e,transparent:true,opacity:.8});
   MASSING.forEach(function(b){
     var x=b[0],z=b[1],w=b[2],d=b[3],h=b[4],rh=b[5];
@@ -186,6 +186,13 @@ function toggleMassing(on){
       "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
       "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
       "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进一间教室→东楼梯上三楼进中间教室→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮手机性能第九轮（a116）</b> 楼墙、地面、树冠、衣服这些粗糙非金属材质以前每像素都算一遍 PBR 高光和环境反射，高光宽到几乎看不见却全屏付费；现在手机上这类材质改走只算漫反射的着色，颜色贴图自发光都保留，玻璃、金属和亮面照旧是原来的质感，校舍和座椅模型同规则。建筑深度层以前只有视锥剔除，200 米外宿舍的窗框柱头照样逐个送显卡，现在手机上 175 米外的深度分块整块不画（那个距离构件不到一个像素），走近自动回来。校园样子基本不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第八轮（a115）</b> 环境反射以前全校每个材质每像素都采样（楼墙地面衣服粗糙度都高、反射看不见却全屏付费），现在手机只给玻璃/金属/低粗糙亮面挂环境图，普通材质着色器里整段反射不存在，少掉的环境光由天光补回，校园样子基本不变；远处同学/林小满/岳主任/夜巡/保洁大爷/同学角色以前只是藏起来、每人约 60 个部件每帧照样遍历重算矩阵，现在整组摘出场景、凑近再挂回来，路线照走；人物球面/圆柱分段手机降一档（法线平滑看不出棱）；真卡到自动 2 档时阴影采样再降一档。手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第七轮（a114）</b> 夜巡老师的手电聚光灯以前白天也常驻着色器（强度为零、全校材质每像素多算一盏灯），现在跟人一起显隐，白天和远处整盏退出；路灯光晕和星点白天透明度为零却逐个占绘制，现在整层不画，黄昏照常逐盏起辉；各楼入口金圈远处不画；阴影图重绘手机合并到至多约 1.1 秒一张（重绘是走动时最贵的一帧）；鸽群惊飞判定先筛广场附近的同学、不再每只鸽子扫全校，没上路的车不再每帧重写零矩阵，伸缩门和室外门关稳后不再每帧写。校园样子不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第六轮（a113）</b> 静态的东西连世界位置也一并冻结：以前每帧还要把全校几千个不动的楼、树、地面位置逐个重乘一遍，现在开机算好就不再算（树冠换季缩放单独刷，样子不变）；走动时树影同学影开关、阴影罩换格要重绘阴影图，以前来一个绘一个、临界区一秒绘好几张，现在手机合并成至多 0.65 秒一张；高杆灯和校外街灯的光晕以前没登记位置、离多远都画，现在和路灯一样远处不画，主菜单也剔。顺带修了西环路车道虚线一直没转对方向。校园样子基本不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第五轮（a112）</b> 雪花/雨点/落叶粒子手机只留约六成（每帧逐个算位置再整表传给显卡，密度仍够看）；全屏暗角层手机关掉（四角略亮，少一整屏合成）；望远镜遮罩没举时整层摘掉、不再每帧写页面；鸟群和落叶看不见时（夜里/雨雾/冬天）不算，国旗离太远不算波浪、远处纪念章不转；黑屏看门狗手机改每 4.5 秒抽查（读回画面会卡流水线）。校园样子基本不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第四轮（a111）</b> 静态的东西不再每帧重算位置：全校树木、楼体、地面、深度层分块、campus 模型、路灯和亮窗实例摆好就冻结矩阵（树冠换季缩放单独刷，样子不变）；手机材质去掉看不见的粒面凹凸着色，天上云从 30 张大半透明精灵减到 12 张；树冠遮挡淡出改 0.07 秒算一轮；白天夜里路灯窗灯稳定后不再逐盏逐扇每帧重算，黄昏逐盏起辉照旧；凤台路车流名单缓存、人在校西半边时隔帧算；保洁大爷跟同学一样远处不画。校园和人物都不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第三轮 + 动作平滑（a110）</b> 高三模式和主菜单的远处同学也做距离剔除（以前高三 24 名同学每人约 60 个部件全校都画）；林小满/岳主任/夜巡/同学角色远处不画不算关节，夜巡手电聚光灯远处一起收；室内镜头远平面收近、室外全校整片裁掉，上楼顶自动放回；天空穹顶缩回手机远平面内（以前被裁掉只剩纯色天）；同学避让名单缓存不再每帧重建；手机像素比自动上限 1.05 不变、手动「精细」封顶 1.5。绑骨主角动作切换统一 fadeTo：待机/走/跑按速度滞回选档、crossFadeTo 0.25–0.30 秒过渡、走跑 warp 对齐步频相位、步频倍率跟实际速度消滑步、快速连切从当前权重续淡不抽搐、空中跑姿放慢落地 0.20 秒切回、动画 delta 钳制 0.05 秒。手机真机帧率/发热与动作手感待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机发烫第二轮（a109）</b> 停在主菜单手机只画 30 帧、开面板暂停时 20 帧，不再满速烧；横屏时 HUD 毛玻璃关掉改实底（此前横屏宽度超了竖屏规则、模糊又开回来）；动态分辨率按锁 60 帧重新校准——稳 50 帧不再一路降到糊、流畅了能升回来，改档加冷却不再反复重分配缓冲；阴影剔除加迟滞，临界距离来回走不反复重绘阴影图；帧率掉到 15 帧上下走路爬楼不再慢动作。手机真机帧率与发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮性能终稿</b> 帧时长环形采样算 P50/P95，暂停菜单画质行实时显示、进游戏记基线；动态分辨率按 P50 细档升降像素比（目标≤20ms），阴影图分档、手动画质锁定；照片纹理 768→512 压缩（307KB→149KB，显存约省一半）；24 盏路灯实例化（96 个 mesh→3 个 draw）；LOD 扩到路灯光晕与远树阴影；阴影罩半径收至 64m、室外关室内点光源；门动画只算本层。验收看暂停菜单 P50。<br>"+
       "<b>本轮全校逐栋自查</b> 16 栋可进的楼逐栋跑导航寻路自检，抓到两处真问题：浴室更衣柜整排堵在门后（推门撞柜、房间不通），已挪到西段给门口留路，柜门也翻到朝房间一面；教学楼/实验楼从教室深处往外寻路会卡在课桌区，已先吸附到可走地面再拉路线。修后逐栋复测全过。<br>"+
@@ -300,6 +307,9 @@ function frame(now){
      奔跑约 0.52m, 碰撞是推出式+室内钳制, 不穿墙; 再低帧仍慢动作
      保物理稳定。 */
   var dt=Math.min(.07,(now-last)/1000); last=now;
+  /* 远平面按场景收放 (A150): 室内只画室内, 上楼顶/出楼/白模自动放回 */
+  var _far=cameraFarFor(IS_PHONE,typeof indoor!=="undefined"&&!!indoor,massing);
+  if(camera.far!==_far){camera.far=_far;camera.updateProjectionMatrix()}
   var frozen=massing||(paused&&mode!=="menu");
   if(!frozen)elapsed+=dt;   /* 暂停/白模时动画时钟也冻住,恢复不跳相位 */
   if(massing&&massScene){   /* 白模校准: 游戏冻结, 只转白模机位 */
@@ -323,6 +333,7 @@ function frame(now){
       toast("校园有一处没跑起来","画面可能停在原地。刷新一下页面就能回来；要是还这样，在留言箱写一句（会自动带上版本号），作者好定位。",true);
     }
   }
+  __flushShadow(now);   /* A154: 阴影重绘请求合并后在这里统一发 */
   if(glLost)return;   /* 上下文丢了等恢复事件, 别硬画 */
   try{ renderer.render(scene,camera); glErrStreak=0; }
   catch(e){ if(++glErrStreak===3)glRescue("render"); }
@@ -354,13 +365,19 @@ function nearestGuideTarget(ep,s){
   return best;
 }
 /*__navGuidePureEnd*/
+/*__watchdogPureStart*/
+/* 黑帧看门狗抽查要 readPixels 同步读回, 会卡住 GPU 流水线 (A153):
+   手机从每 2 秒放宽到 4.5 秒, 真黑屏最多晚几秒抢救, 平时少一半顿挫。 */
+function watchdogIntervalMs(isPhone){return isPhone?4500:2000}
+/*__watchdogPureEnd*/
+var __glPx=null;
 function glWatchdog(now){
-  if(mode==="menu"||massing||now-glWatchAt<2000)return;
+  if(mode==="menu"||massing||now-glWatchAt<watchdogIntervalMs(IS_PHONE))return;
   glWatchAt=now;
   try{
     var gl=renderer.getContext(), w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
     if(w<10||h<10)return;
-    var px=new Uint8Array(4), first=null, same=true;
+    var px=__glPx||(__glPx=new Uint8Array(4)), first=null, same=true;
     for(var i=0;i<5&&same;i++)for(var j=0;j<5;j++){
       gl.readPixels(Math.floor(w*(.12+.19*i)),Math.floor(h*(.12+.19*j)),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
       var key=px[0]+","+px[1]+","+px[2];
@@ -420,23 +437,33 @@ function tick(dt){
   updateTreeSeason(dt);   /* 四季树冠渐变 (A37) */
   updateClothSeason(dt);   /* 四季穿衣 (A39): 季节变了全员换装 */
   var wind=window.__windNow||.3;
-  /* flag wave: 风大旗面抖得快、甩得开; 没风时垂着慢慢晃 */
-  var fp=flag.geometry.attributes.position;
-  for(var i=0;i<fp.count;i++){
-    var fx=fp.getX(i);
-    fp.setZ(i,Math.sin(elapsed*(3+wind*5)+fx*1.7)*(.1+wind*.2)*((fx+2.3)/4.6));
+  /* flag wave: 风大旗面抖得快、甩得开; 没风时垂着慢慢晃。
+     A153: 镜头离旗台太远时波浪看不见, 跳过逐顶点算+整表上传
+     (相位吃 elapsed 绝对时间, 回来时旗面位置连续不跳)。 */
+  if(Math.hypot(camera.position.x-92,camera.position.z-8)<(IS_PHONE?180:300)){
+    var fp=flag.geometry.attributes.position;
+    for(var i=0;i<fp.count;i++){
+      var fx=fp.getX(i);
+      fp.setZ(i,Math.sin(elapsed*(3+wind*5)+fx*1.7)*(.1+wind*.2)*((fx+2.3)/4.6));
+    }
+    fp.needsUpdate=true;
   }
-  fp.needsUpdate=true;
   clouds.forEach(function(c,i){c.position.x+=dt*(.6+wind*2.2+i%3*.4); if(c.position.x>520)c.position.x=-520});
   /* 鸟群绕教学楼上空盘旋, 落叶在人物周围飘; 黄昏降高收圈归巢, 清晨反着升起 */
   (function(){
-    var ba=elapsed*.045;
-    var el=window.__sunEl==null?20:window.__sunEl;
-    var dk=Math.max(0,Math.min(1,(6-el)/11));   /* 太阳高 6° 开始归巢, -5° 落进树冠 */
-    var br=150-dk*62, bh=58-dk*34;
-    birdFlock.position.set(Math.sin(ba)*br,bh+Math.sin(elapsed*.23)*6*(1-dk*.6),-40+Math.cos(ba)*br);
-    birdFlock.rotation.y=ba+Math.PI/2;
-    birdWings.forEach(function(o){o.w.rotation.z=o.sd*Math.sin(elapsed*(7+dk*3)+o.ph)*.55});
+    /* A153: 鸟群夜里/雨雾雪天不可见、落叶冬天夜里雨雾天不可见时,
+       以前照样每帧算翅膀和叶子位置; 现在看不见就不算
+       (位置都由 elapsed 绝对时间推, 重新可见时不跳)。 */
+    if(birdFlock.visible){
+      var ba=elapsed*.045;
+      var el=window.__sunEl==null?20:window.__sunEl;
+      var dk=Math.max(0,Math.min(1,(6-el)/11));   /* 太阳高 6° 开始归巢, -5° 落进树冠 */
+      var br=150-dk*62, bh=58-dk*34;
+      birdFlock.position.set(Math.sin(ba)*br,bh+Math.sin(elapsed*.23)*6*(1-dk*.6),-40+Math.cos(ba)*br);
+      birdFlock.rotation.y=ba+Math.PI/2;
+      birdWings.forEach(function(o){o.w.rotation.z=o.sd*Math.sin(elapsed*(7+dk*3)+o.ph)*.55});
+    }
+    if(!leafPts.visible)return;
     var lp=leafPts.geometry.attributes.position;
     leafPts.position.set(player.position.x,0,player.position.z);
     for(var li2=0;li2<lp.count;li2++){
@@ -450,7 +477,9 @@ function tick(dt){
     }
     lp.needsUpdate=true;
   })();
-  medals.forEach(function(m,i){ if(!m.got){m.g.rotation.y=elapsed*1.6+i; m.g.position.y=1.7+Math.sin(elapsed*2.2+i*1.3)*.22} });
+  medals.forEach(function(m,i){ if(!m.got&&
+    Math.hypot(m.def.x-camera.position.x,m.def.z-camera.position.z)<(IS_PHONE?95:150)){
+    m.g.rotation.y=elapsed*1.6+i; m.g.position.y=1.7+Math.sin(elapsed*2.2+i*1.3)*.22} });   /* A153: 远处纪念章不转, 省矩阵更新 */
   if(marker.visible)marker.userData.ring.scale.setScalar(1+Math.sin(elapsed*3.4)*.14);
   if(snow){
     var sp=snowPts.geometry.attributes.position;
@@ -523,6 +552,7 @@ function tick(dt){
     var a=_still?0.94:0.94+Math.sin(elapsed*.05)*.16;
     camera.position.set(46+Math.sin(a)*128,_still?25:25+Math.sin(elapsed*.07)*2.5,-14+Math.cos(a)*128);
     camera.lookAt(40,11,-20);
+    __zoneLOD();   /* 主菜单也剔远处同学 (A150), 焦点是环绕镜头 */
     return;
   }
   if(paused)return;
@@ -1034,7 +1064,7 @@ layoutViewport();
   [-2.6,2.6].forEach(function(x){box(.16,2.6,.16,0x3a4048,x,1.3,0,g)});
   var board=new THREE.Mesh(new THREE.BoxGeometry(7.2,2.5,.16),
     [mat(0x2c3138),mat(0x2c3138),mat(0x2c3138),mat(0x2c3138),
-     new THREE.MeshStandardMaterial({map:canvasTex(1024,360,function(c,W,H){
+     __stdMat({map:canvasTex(1024,360,function(c,W,H){
        c.fillStyle="#202b3e"; c.fillRect(0,0,W,H);
        c.strokeStyle="#c9a45c"; c.lineWidth=5; c.strokeRect(14,14,W-28,H-28);
        c.fillStyle="#c9a45c"; c.font="600 30px 'PingFang SC',sans-serif";
@@ -1046,7 +1076,7 @@ layoutViewport();
      }),roughness:.6}),mat(0x2c3138)]);
   board.position.y=2.7; board.castShadow=true; g.add(board);
   var em=new THREE.Mesh(new THREE.CircleGeometry(.95,36),
-    new THREE.MeshStandardMaterial({map:emblem,transparent:true,roughness:.45}));
+    __stdMat({map:emblem,transparent:true,roughness:.45}));
   em.position.set(-2.75,2.7,.11); g.add(em);
   box(7.6,.16,.8,0x333f52,0,4.08,0,g);
   colliders.push({x1:71,x2:77,z1:24.4,z2:27.6});
@@ -1057,6 +1087,7 @@ layoutViewport();
   box(.2,.03,.13,mat(0x141518,.7),0,1.72,.16,guard);
   box(.09,.035,.02,mat(0xc9a45c,.4),-.09,1.36,.115,guard);            /* 胸牌 */
   var tag=nameSprite("门卫",1.25,"#e8e2d2"); tag.position.y=2.02; guard.add(tag);
+  __freezeTree(guard);   /* A152: 门卫站岗不动, 换季只切显隐/材质 */
 })();
 /* 面板无障碍 (A136/A146): 每个 overlay 标 dialog 并指向自己的标题,
    读屏打开面板先报这是哪一层; 标题动态变的事件/结算面板靠 labelledby
@@ -1106,6 +1137,22 @@ if(typeof syncFreeStateUI==="function")syncFreeStateUI();
 timeMin=sunEvent("set")-24;
 applyTreeSeason(treeLookForMonth(shanghaiNow().m),true);   /* 菜单背景树先按真实月份 (A37) */
 applySky();
+if(IS_PHONE&&window.__envTex){   /* A156: 只给玻璃/金属/低粗糙挂环境图 */
+  var __envSeen=new Set();
+  scene.traverse(function(o){
+    if(!o.material)return;
+    (Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
+      if(__envSeen.has(m)||!m.isMeshStandardMaterial||m.envMap)return;
+      __envSeen.add(m);
+      if((m.metalness||0)>=.25||(m.roughness!=null&&m.roughness<=.3)){
+        m.envMap=window.__envTex;
+        m.envMapIntensity=(m.envMapIntensity==null?1:m.envMapIntensity)*.38;
+        m.needsUpdate=true;
+      }
+    });
+  });
+}
+__freezeWorlds(scene);   /* A154: 全校建完, 静态对象世界矩阵一并冻结 */
 /* 加载进度已在 index.html 按文件真实推进, 这里只收尾亮菜单 */
 $("loadBar").firstElementChild.style.width="100%";
 $("loadTx").textContent="铃响了…";

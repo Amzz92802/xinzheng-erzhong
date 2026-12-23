@@ -296,13 +296,13 @@ function routeBetween(a,b){
     var g=person(npcLooks[(i*5+2)%npcLooks.length]);
     g.position.set(route[i%route.length][0]+2,0,route[i%route.length][1]-2);
     var tag=nameSprite(nm,1.45,"#e8e2d2"); tag.position.y=2.0; g.add(tag);
-    npcs.push({g:g,route:route,idx:(i+2)%route.length,speed:1.8+Math.random()*.8,wait:0,name:nm});
+    npcs.push({g:g,tag:tag,present:true,route:route,idx:(i+2)%route.length,speed:1.8+Math.random()*.8,wait:0,name:nm});
   });
   [["班主任",0],["语文老师",1],["数学老师",2],["英语老师",1]].forEach(function(q,i){
     var g=person(teacherLooks[q[1]]);
     g.position.set(14+i*6,0,-54);
     var tag=nameSprite(q[0],1.5,"#f0d9a8"); tag.position.y=2.0; g.add(tag);
-    npcs.push({g:g,route:npcRoutes[7],idx:i%5,speed:1.6,wait:0,name:q[0],teacher:true});
+    npcs.push({g:g,tag:tag,present:true,route:npcRoutes[7],idx:i%5,speed:1.6,wait:0,name:q[0],teacher:true});
   });
   npcs.forEach(function(n,i){
     n.home=n.teacher?"tdorm":(i%5===1||i%5===3)?"girl":"boy";
@@ -335,12 +335,14 @@ function assignNPCPhases(force){
     if(force){
       var start=NODES[n.hub]||NODES[n.home];
       n.g.position.set(start[0]+n.off[0]*2,0,start[1]+n.off[1]*2);
-      n.g.visible=true;
+      n.present=true; n.g.visible=true;
     }
     if(dest!==n.hub||force){
       n.path=routeBetween(n.hub,dest); n.hub=dest; n.inside=!!ph[1];
-      if(n.path.length)n.g.visible=true;
-      else if(n.inside&&mode==="gao")n.g.visible=false;
+      /* present=人在不在场(进楼=false), g.visible=要不要画(距离剔除, A150);
+         以前高三模式两者共用 visible, 远处同学没法剔除。 */
+      if(n.path.length){n.present=true;n.g.visible=true}
+      else if(n.inside&&mode==="gao"){n.present=false;n.g.visible=false}
     }
   });
 }
@@ -360,15 +362,20 @@ function _playerVel(dt){
   }
   _pv.px=p.x; _pv.pz=p.z;
 }
+var __reactOthers=null;
 function npcReact(g,dt,sp,noArms){
   if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;
   var u=g.userData, st=u._react||(u._react={look:0,dodge:0,side:1,cool:0});
   st.cool-=dt;
   var gp=g.position;
-  /* 与其他同学/巡逻的人分离, 不重叠穿模 */
-  var others=npcs.map(function(n){return n.g});
-  if(typeof xiaoman!=="undefined")others.push(xiaoman);
-  if(typeof yue!=="undefined")others.push(yue);
+  /* 与其他同学/巡逻的人分离, 不重叠穿模。名单缓存 (A150): 以前每个
+     同学每帧 map 一份新数组, 24 人就是每帧几百次分配喂 GC。 */
+  if(!__reactOthers||__reactOthers.length!==npcs.length+2){
+    __reactOthers=npcs.map(function(n){return n.g});
+    if(typeof xiaoman!=="undefined")__reactOthers.push(xiaoman);
+    if(typeof yue!=="undefined")__reactOthers.push(yue);
+  }
+  var others=__reactOthers;
   for(var i=0;i<others.length;i++){
     var o=others[i]; if(o===g||!o.visible)continue;
     var ox=gp.x-o.position.x, oz=gp.z-o.position.z;
@@ -430,7 +437,7 @@ function updateNPCs(dt){
     var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
     var _div=_dist>(IS_PHONE?90:1e9)?4:(_dist>(IS_PHONE?46:82)?2:1);
     var _animDt=dt*_div;
-    var _skipAnim=!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
+    var _skipAnim=n.present===false||!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
     function anim(spd){
       if(_skipAnim)return;
       animatePerson(n.g,spd,_animDt);
@@ -438,7 +445,7 @@ function updateNPCs(dt){
     }
     if(mode==="gao"){
       if(!n.path||!n.path.length){
-        if(n.hub==="track"&&n.g.visible){          /* 操场上绕圈跑操 */
+        if(n.hub==="track"&&n.present!==false){          /* 操场上绕圈跑操 */
           n.path=[[-83,-150],[-120,-80],[-83,-10],[-46,-80]];
         }else{anim(0);return}
       }
@@ -446,7 +453,7 @@ function updateNPCs(dt){
       var dx=tx-n.g.position.x, dz=tz-n.g.position.z, d=Math.hypot(dx,dz);
       var sp=Math.min(30,(n.teacher?2.6:3.4)+speeds[speedIdx]*2.4)*(timePaused?0:1);
       if(d<1.6){ n.path.shift();
-        if(!n.path.length&&n.inside)n.g.visible=false;   /* 进楼了 */
+        if(!n.path.length&&n.inside){n.present=false;n.g.visible=false}   /* 进楼了 */
         return;
       }
       n.g.position.x+=dx/d*Math.min(d,sp*dt); n.g.position.z+=dz/d*Math.min(d,sp*dt);
@@ -593,6 +600,23 @@ function talkNPC(n){
    一圈走遍: 大门保安亭 → 立德楼前 → 两段西侧连廊男厕所 (停最久, 重点查) →
    操场 → 食堂 → 女生宿舍 → 男生宿舍, 夹着记名本。玩家在旁边时会听见他查岗。
    进连廊男厕所还能撞上他逮抽烟的现场 (buildWC), 教学楼走廊里他也巡楼。 */
+/* 特殊人物距离剔除 (A150): 远处不画不算关节, 路线照走, 凑近回来。
+   带 8m 迟滞, 临界距离不闪。菜单里照旧不出现。 */
+/* 远人整组摘出场景 (A156): visible=false 的人每人约 60 个部件,
+   updateMatrixWorld 照样逐个遍历重乘、渲染器照样逐个判剔除——
+   24 名同学大半在远处时, 这是手机每帧白烧的一大块。摘出场景后
+   遍历和绘制都跳过整组; 路线/位置/present 判定不依赖父级, 凑近
+   再挂回来 (8m 迟滞防临界反复挂摘)。visible 语义不变。 */
+function __setPersonAttached(g,want){
+  g.visible=!!want;
+  if(want){if(!g.parent)scene.add(g)}
+  else if(g.parent===scene)scene.remove(g);
+}
+function personNear(g){
+  if(mode==="menu")return false;
+  var lim=(IS_PHONE?82:125)+(g.visible?8:0);
+  return Math.hypot(g.position.x-player.position.x,g.position.z-player.position.z)<lim;
+}
 var xiaoman, xmIdx=0, xmWait=0;
 (function(){
   xiaoman=person({detail:1,h:1.66,kind:"hoodie",jacket:0xe8d8e2,pants:0x4a5a72,pony:true,packC:0xc96a8a,hair:0x241c18,face:1});
@@ -602,15 +626,16 @@ var xiaoman, xmIdx=0, xmWait=0;
 })();
 var XM_ROUTE=[[20,-52,6],[44,-52,4],[66,-44,0],[66,8,0],[40,20,5],[8,48,0],[-30,58,0],[-45,72,6],[-18,58,0],[8,20,0],[8,-36,0]];
 function updateXiaoman(dt){
-  xiaoman.visible=mode!=="menu";
-  if(!xiaoman.visible||paused)return;
-  if(xmWait>0){xmWait-=dt; animatePerson(xiaoman,0,dt); npcReact(xiaoman,dt,0); return}
+  __setPersonAttached(xiaoman,personNear(xiaoman));
+  if(mode==="menu"||paused)return;
+  if(xmWait>0){xmWait-=dt; if(xiaoman.visible){animatePerson(xiaoman,0,dt); npcReact(xiaoman,dt,0)} return}
   var pt=XM_ROUTE[xmIdx], dx=pt[0]-xiaoman.position.x, dz=pt[1]-xiaoman.position.z, d=Math.hypot(dx,dz);
   if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
   var sp=2.2;
   xiaoman.position.x+=dx/d*sp*dt; xiaoman.position.z+=dz/d*sp*dt;
   var tg=Math.atan2(dx,dz), df=((tg-xiaoman.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-  xiaoman.rotation.y+=df*Math.min(1,dt*7); animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp);
+  xiaoman.rotation.y+=df*Math.min(1,dt*7);
+  if(xiaoman.visible){animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp)}
 }
 var yue, yueIdx=0, yueWait=0, yueCool=0, yueFace=0;
 (function(){
@@ -643,11 +668,11 @@ var YUE_SPOTS={
        "「寝室卫生明天查，被子叠成豆腐块的加分，叠成馒头的……也行吧。」"]};
 function updateYue(dt){
   updateXiaoman(dt);
-  yue.visible=mode!=="menu";
-  if(!yue.visible||paused)return;
+  __setPersonAttached(yue,personNear(yue));
+  if(mode==="menu"||paused)return;
   yueCool-=dt;
   if(yueWait>0){                                    /* 停下查岗: 左右扫视 */
-    yueWait-=dt; animatePerson(yue,0,dt); npcReact(yue,dt,0);
+    yueWait-=dt; if(yue.visible){animatePerson(yue,0,dt); npcReact(yue,dt,0)}
     yue.rotation.y=yueFace+Math.sin(elapsed*.9)*.38;
     return;
   }
@@ -669,7 +694,7 @@ function updateYue(dt){
   yue.position.x+=dx/d*Math.min(d,sp*dt); yue.position.z+=dz/d*Math.min(d,sp*dt);
   var tg=Math.atan2(dx,dz), df=((tg-yue.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   yue.rotation.y+=df*Math.min(1,dt*7);
-  animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp);
+  if(yue.visible){animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp)}
 }
 /* 夜巡手电 */
 var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
@@ -682,6 +707,7 @@ var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
   patrol.userData.armR.rotation.x=-1.2;
   box(.06,.06,.22,mat(0x22262c,.4),.21,1.18,.6,patrol);          /* 手电 */
   patrolSpot=new THREE.SpotLight(0xffe8b8,0,26,.42,.55,1.2);
+  patrolSpot.visible=false;   /* A155: 以前强度 0 也常驻场景, 全校标准材质着色器整天多算一盏聚光灯; 跟人一起显隐 (bLight 同例) */
   scene.add(patrolSpot); scene.add(patrolSpot.target);
   patrolCone=new THREE.Mesh(new THREE.ConeGeometry(3.4,12,20,1,true),
     new THREE.MeshBasicMaterial({color:0xffe2a0,transparent:true,opacity:.13,
@@ -692,16 +718,19 @@ var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
 var PATROL_ROUTE=[[57,88],[90,102],[120,104],[120,140],[80,138],[57,124],[24,88],[-18,86],[-18,132],[30,152],[57,122]];
 function updatePatrol(dt){
   var night=timeMin>=1305||timeMin<320;
-  patrol.visible=night&&mode!=="menu"; patrolCone.visible=patrol.visible;
+  /* 远处连手电聚光灯一起收 (A150): 聚光灯在着色器里全屏算, 人不在附近
+     还亮着纯烧手机。路线和逮人判定照走。 */
+  __setPersonAttached(patrol,night&&personNear(patrol)); patrolCone.visible=patrol.visible;
+  patrolSpot.visible=patrol.visible;
   patrolSpot.intensity=patrol.visible?180:0;
-  if(!patrol.visible||paused)return;
+  if(!night||mode==="menu"||paused)return;
   var t=PATROL_ROUTE[patrolIdx], dx=t[0]-patrol.position.x, dz=t[1]-patrol.position.z, d=Math.hypot(dx,dz);
   if(d<1.6)patrolIdx=(patrolIdx+1)%PATROL_ROUTE.length;
   else{
     var sp=mode==="gao"?Math.min(16,3+speeds[speedIdx]*1.4):2.6;
     patrol.position.x+=dx/d*sp*dt; patrol.position.z+=dz/d*sp*dt;
     patrol.rotation.y=Math.atan2(dx,dz);
-    animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true);   /* 手电手不抬 */
+    if(patrol.visible){animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true)}   /* 手电手不抬 */
     patrol.userData.armR.rotation.x=-1.2;
   }
   var fx=Math.sin(patrol.rotation.y+Math.sin(elapsed*.8)*.5),
@@ -757,7 +786,7 @@ var runParts=null, runFlags=[], runTeachers=[], runDist=0;
   var NAMES=["高三5班","高三6班","高三7班","高三8班"];
   var COLS=6, ROWS=4, N=NAMES.length*COLS*ROWS;
   function inst(geo,count,shadow){
-    var m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({roughness:.92}),count);
+    var m=new THREE.InstancedMesh(geo,__stdMat({roughness:.92}),count);
     m.frustumCulled=false; m.castShadow=!!shadow; runGroup.add(m); return m;
   }
   var legGeo=new THREE.BoxGeometry(.15,.88,.17); legGeo.translate(0,-.44,0);
@@ -791,7 +820,7 @@ var runParts=null, runFlags=[], runTeachers=[], runDist=0;
     var fg=new THREE.Group(); runGroup.add(fg);
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,3.4,7),mat(0xc9ced4,.4));
     pole.position.y=1.7; fg.add(pole);
-    var flagM=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.35,10,4),new THREE.MeshStandardMaterial({
+    var flagM=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.35,10,4),__stdMat({
       side:THREE.DoubleSide,roughness:.9,map:canvasTex(440,270,function(c,W,H){
         c.fillStyle="#b81f14";c.fillRect(0,0,W,H);
         c.strokeStyle="#f2c94c";c.lineWidth=6;c.strokeRect(10,10,W-20,H-20);
@@ -922,7 +951,7 @@ function clampCourt(x,z){ /* 北半场边界: 中间场 x -90.2..-75.8, z 5.6..2
 }
 /*__PICKUP_PURE_END__*/
 var __PICK_HOOP={x:-83,z:7.58,y:3.05};
-var __pickParts=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
+var __pickParts=null,__pickKeys=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
     __pick={opacity:0,poss:0,handler:0,phase:"reset",t:0,decideT:3,
       probeT:0,score:[0,0],toasted:false,season:"",windowKey:"",
       ballMode:"held",bx:-83,by:1,bz:15.5,bt:0,bT:1,
@@ -931,7 +960,7 @@ var __pickParts=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
 (function(){
   var N=6;
   function inst(geo,shadow){
-    var m=new THREE.MeshStandardMaterial({roughness:.92,transparent:true,opacity:0});
+    var m=__stdMat({roughness:.92,transparent:true,opacity:0});
     __pickMats.push(m);
     var im=new THREE.InstancedMesh(geo,m,N);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -966,11 +995,12 @@ var __pickParts=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
       hd:Math.PI,phase:i*1.7,spd:0,jump:0,jumpT:9,crouch:0,armUp:0,
       hgt:.95+((i*37)%10)/90,skin:skins[i]});
   }
-  Object.keys(__pickParts).forEach(function(k){
+  __pickKeys=Object.keys(__pickParts);   /* 部件表固定, 键缓存不再每帧 Object.keys (A155) */
+  __pickKeys.forEach(function(k){
     if(__pickParts[k].instanceColor)__pickParts[k].instanceColor.needsUpdate=true;
   });
   __pickBall=new THREE.Mesh(new THREE.SphereGeometry(.12,18,14),
-    new THREE.MeshStandardMaterial({transparent:true,opacity:0,roughness:.65,
+    __stdMat({transparent:true,opacity:0,roughness:.65,
       map:canvasTex(256,128,function(c,W,H){
         c.fillStyle="#c96a2e";c.fillRect(0,0,W,H);
         c.strokeStyle="#3a2416";c.lineWidth=4;
@@ -1025,7 +1055,7 @@ function updatePickup(dt){
   __pick.opacity+=((on?1:0)-__pick.opacity)*Math.min(1,dt*1.3);
   var vis=__pick.opacity>.02;
   __pickMats.forEach(function(m){m.opacity=__pick.opacity});
-  Object.keys(__pickParts).forEach(function(k){__pickParts[k].visible=vis});
+  __pickKeys.forEach(function(k){__pickParts[k].visible=vis});
   __pickBall.visible=vis;
   if(!vis)return;
   var H=__PICK_HOOP, P=__pick, ps=__pickPlayers;
@@ -1288,7 +1318,7 @@ function updatePickup(dt){
     put(__pickParts.armL,-.25,1.43-p.crouch*.45,armLx,armLz,armBulk);
     put(__pickParts.armR,.25,1.43-p.crouch*.45,armRx,armRz,armBulk);
   });
-  Object.keys(__pickParts).forEach(function(k){
+  __pickKeys.forEach(function(k){
     __pickParts[k].instanceMatrix.needsUpdate=true;
   });
 }

@@ -141,7 +141,8 @@ var skyKeys=[
  {t:1200,sky:0x101c34,hor:0x24304e,fog:0x121e36,sun:0x8fa8cc,si:.38,hi:.36,exp:1.02,lamp:1},
  {t:1440,sky:0x0b1426,hor:0x1a2440,fog:0x0e1830,sun:0x8fa8cc,si:.35,hi:.34,exp:1.0,lamp:1}
 ];
-var _c1=new THREE.Color(),_c2=new THREE.Color();
+var _c1=new THREE.Color(),_c2=new THREE.Color(),_c3=new THREE.Color();
+var _dirV=new THREE.Vector3(),_moonV=new THREE.Vector3();   /* applySky 每 .12s 跑, 临时色/向量复用不喂 GC (A155) */
 var elevKeys=[
  {e:-20,sky:0x141832,hor:0x2c2850,fog:0x191d38,sun:0x8fa8cc,si:.44,hi:.46,exp:1.06,lamp:1}, /* 夜里下限: 手机上建筑轮廓要看得见 */
  {e:-11,sky:0x1d2148,hor:0x443a66,fog:0x272448,sun:0x93a8c8,si:.5, hi:.5, exp:1.06,lamp:1},
@@ -168,23 +169,26 @@ function applySky(){
   skyDome.material.uniforms.hor.value.copy(_c1.setHex(a.hor).lerp(_c2.setHex(b.hor),k)).convertLinearToSRGB();
   skyDome.material.uniforms.low.value.copy(skyDome.material.uniforms.hor.value).multiplyScalar(.72);
   skyDome.position.copy(camera.position);
+  /* 穹顶半径 780 > 手机远平面 750, 以前手机上穹顶被整片裁掉只剩纯色
+     背景 (A150); 缩到 702 进远平面, 室内再缩到 187 跟室内远平面走。 */
+  var _domeS=(typeof indoor!=="undefined"&&indoor&&!onRoof)?.24:.9;
+  if(skyDome.scale.x!==_domeS)skyDome.scale.setScalar(_domeS);
   if(typeof weather!=="undefined"&&weather==="rain"){
-    var grey=new THREE.Color(0x6d7a86);
-    scene.background.lerp(grey,.72); scene.fog.color.lerp(grey,.78);
-    skyDome.material.uniforms.top.value.lerp(new THREE.Color(0x55626e),.75);
-    skyDome.material.uniforms.hor.value.lerp(new THREE.Color(0x8a959e),.75);
+    scene.background.lerp(_c3.setHex(0x6d7a86),.72); scene.fog.color.lerp(_c3,.78);
+    skyDome.material.uniforms.top.value.lerp(_c3.setHex(0x55626e),.75);
+    skyDome.material.uniforms.hor.value.lerp(_c3.setHex(0x8a959e),.75);
     scene.fog.near=55; scene.fog.far=320;
   }else if(typeof weather!=="undefined"&&weather==="fog"){   /* 晨雾 (A50): 近处还清, 远楼只剩轮廓 */
-    var fogC=new THREE.Color(sp.el<2?0x9aa4b2:0xc3ccd4);
-    scene.background.lerp(fogC,.82); scene.fog.color.lerp(fogC,.88);
-    skyDome.material.uniforms.top.value.lerp(fogC,.85);
-    skyDome.material.uniforms.hor.value.lerp(fogC,.9);
+    _c3.setHex(sp.el<2?0x9aa4b2:0xc3ccd4);
+    scene.background.lerp(_c3,.82); scene.fog.color.lerp(_c3,.88);
+    skyDome.material.uniforms.top.value.lerp(_c3,.85);
+    skyDome.material.uniforms.hor.value.lerp(_c3,.9);
     scene.fog.near=16; scene.fog.far=168;
   }else if(snow){scene.fog.near=IS_PHONE?80:95;scene.fog.far=IS_PHONE?420:500}
   else{scene.fog.near=IS_PHONE?190:255;scene.fog.far=IS_PHONE?660:920}  /* 真实尺度校园南北336m, 雾不能吞掉对面; 手机雾收近 (A149, 此前每 .12s 被这里覆盖回 920, A148 的收近没生效) */
-  if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;renderer.shadowMap.needsUpdate=true}
+  if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;__requestShadow()}
   if(window.__skyDateKey&&window.__shDateKey!==window.__skyDateKey){
-    window.__shDateKey=window.__skyDateKey;renderer.shadowMap.needsUpdate=true}
+    window.__shDateKey=window.__skyDateKey;__requestShadow()}
   (function(){ /* 阴影预算: 游戏里只罩人物周围140m, 影子才实; 主菜单罩全校 */
     var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:(IS_PHONE?56:64);   /* 手机阴影罩再收一圈 (A149): 阴影遍少画远处投射体 */
     var cx=menu||typeof player==="undefined"?0:Math.round(player.position.x/24)*24;
@@ -194,18 +198,18 @@ function applySky(){
       sun.shadow.camera.top=R;sun.shadow.camera.bottom=-R;
       sun.shadow.camera.updateProjectionMatrix();
       sun.target.position.set(cx,0,cz); window.__shC=[cx,cz];
-      renderer.shadowMap.needsUpdate=true;}
+      __requestShadow();}
   })();
   sun.color.copy(_c1.setHex(a.sun).lerp(_c2.setHex(b.sun),k));
   sun.intensity=mix("si")*((typeof weather!=="undefined"&&weather==="rain")?.42:
     (typeof weather!=="undefined"&&weather==="fog")?.36:1);   /* 雾里太阳只剩一团白光 */
-  hemi.intensity=mix("hi")*1.02;
+  hemi.intensity=mix("hi")*(IS_PHONE?1.14:1.02);   /* 手机补环境漫反射 (A156) */
   window.__hemiBase=hemi.intensity; window.__sunBase=sun.intensity;  /* 雷闪逐帧叠加的底 (A57) */
   if(window.__flashF>0){   /* 夏日远雷闪 (A57): 天光抬一截, 压着亮度不刺眼 */
     hemi.intensity+=window.__flashF*.55;
     sun.intensity+=window.__flashF*.4;
-    skyDome.material.uniforms.top.value.lerp(new THREE.Color(0xbcc8dc),window.__flashF*.45);
-    skyDome.material.uniforms.hor.value.lerp(new THREE.Color(0xd4dce8),window.__flashF*.4);
+    skyDome.material.uniforms.top.value.lerp(_c3.setHex(0xbcc8dc),window.__flashF*.45);
+    skyDome.material.uniforms.hor.value.lerp(_c3.setHex(0xd4dce8),window.__flashF*.4);
   }
   renderer.toneMappingExposure=mix("exp");
   var lamp=mix("lamp");
@@ -217,7 +221,8 @@ function applySky(){
   lampBulbs.forEach(function(m){if(!m.isMesh)m.emissiveIntensity=Math.pow(lamp,.65)*2.4});
   if(window.__gateWarn)window.__gateWarn.forEach(function(m){m.emissiveIntensity=.25+lamp*2.6});
   if(window.__guardWin)window.__guardWin.emissiveIntensity=lamp*1.15;
-  lampGlows.forEach(function(m){m.material.opacity=Math.pow(lamp,.6)*.55*(m.userData.gain||1)});
+  lampGlows.forEach(function(m){m.material.opacity=Math.pow(lamp,.6)*.55*(m.userData.gain||1);
+    m.visible=glowVisible(m.userData.__near,lamp)});   /* 白天光晕整层不画 (A155), 距离条件 zoneLOD 记 */
   if(window.__nightWins){__nightWins.visible=lamp>.05;__nightWins.material.color.setScalar(.3+lamp*1.35)}   /* Basic 亮窗: 标量乘 instanceColor 的冷白/暖光逐窗色 */
   if(window.__trackMat)__trackMat.emissiveIntensity=lamp*.30;   /* 夜景照片: 高杆灯把球场照成翠绿条纹 (光池再叠近灯亮区) */
   if(window.__nightPools)window.__nightPools.forEach(function(m){   /* 高杆灯光池: 雪夜压低防爆白 */
@@ -225,11 +230,11 @@ function applySky(){
   if(window.__nightShadows)window.__nightShadows.forEach(function(m){ /* 行道树长影横过球场 */
     m.material.opacity=lamp*(snow?.4:.9); m.visible=lamp>.03});
   var D=Math.PI/180, az=sp.az*D, el=sp.el*D;
-  var dir=new THREE.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));
+  var dir=_dirV.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));
   /* 月亮按这一天的真实位置/月相走 (A41), 不再是太阳方位角旁的假满月 */
   var mp=(typeof moonPos==="function")?moonPos(timeMin):{el:40,az:180,phase:.5,illum:1};
   var maz=mp.az*D, mel=Math.max(mp.el,4)*D;
-  var moonDir=new THREE.Vector3(Math.sin(maz)*Math.cos(mel),Math.sin(mel),
+  var moonDir=_moonV.set(Math.sin(maz)*Math.cos(mel),Math.sin(mel),
     -Math.cos(maz)*Math.cos(mel)).normalize();
   if(sp.el>-3){
     sun.position.copy(dir).multiplyScalar(310);
@@ -245,6 +250,7 @@ function applySky(){
     starPts.position.copy(camera.position);
     starPts.material.opacity=Math.max(0,Math.min(1,(-sp.el-3)/8))*
       ((typeof weather!=="undefined"&&(weather==="rain"||weather==="snow"||weather==="fog"))?.05:1);
+    starPts.visible=starPts.material.opacity>.01;   /* 白天星点透明度 0 还占一次绘制 (A155) */
     moonSpr.visible=sp.el<7&&mp.el>-1&&mp.illum>.03&&
       !(typeof weather!=="undefined"&&weather==="fog");
     if(moonSpr.visible&&typeof drawMoonPhase==="function")drawMoonPhase(mp.phase);
@@ -325,8 +331,14 @@ function winKindGate(h,factor){
 }
 /* __duskHelpersEnd */
 var __duskInit=false,__winLampLast=-1,__winKindKey="",__duskV=null,__duskM=null,__duskQ=null,__duskS=null;
+var __duskSettled=false,__duskLampLast=-1,__duskTimeLast=-1e9;
 function updateDuskLamps(dt){
   var lamp=window.__lampF==null?1:window.__lampF;
+  /* A152: 白天 lamp=0/夜里 lamp=1 长时间不变, 逐盏灯+逐扇窗每帧
+     重算纯白算。全部起辉/熄灭稳定且 lamp/作息没变就整轮跳过;
+     黄昏爬升、熄灯/饭点比例变化时照常逐盏走。 */
+  if(__duskInit&&__duskSettled&&Math.abs(lamp-__duskLampLast)<.001&&
+     Math.abs((typeof timeMin!=="undefined"?timeMin:0)-__duskTimeLast)<.5)return;
   if(!__duskInit){
     __duskInit=true; __duskV=new THREE.Vector3();
     lampGlows.forEach(function(sp){
@@ -343,6 +355,7 @@ function updateDuskLamps(dt){
       u.on=lamp>u.th; u.f=u.on?1:0; u.onAt=elapsed-2;
     });
   }
+  var _settled=true;
   lampGlows.forEach(function(sp){
     var u=sp.userData, want=lamp>u.th;
     if(want&&!u.on){u.on=true;u.onAt=elapsed}
@@ -350,6 +363,7 @@ function updateDuskLamps(dt){
     var target=want?1:0;
     u.f+=(target-u.f)*Math.min(1,dt*7);
     if(Math.abs(target-u.f)<.002)u.f=target;
+    if(u.f!==target||(want&&elapsed-u.onAt<.95))_settled=false;
     var fl=want?flickerFactor(elapsed-u.onAt,u.seed):1;
     var s=Math.max(.001,u.base*u.f*fl);
     sp.scale.set(s,s,1);
@@ -363,6 +377,7 @@ function updateDuskLamps(dt){
     var target=want?1:0;
     u.f+=(target-u.f)*Math.min(1,dt*7);
     if(Math.abs(target-u.f)<.002)u.f=target;
+    if(u.f!==target||(want&&elapsed-u.onAt<.95))_settled=false;
     m.material.emissiveIntensity=bulbI*u.f*(want?flickerFactor(elapsed-u.onAt,u.seed):1);
   });
   /* 窗灯逐间: lamp 或作息比例变了才重算实例矩阵, 静止时零开销。
@@ -389,6 +404,8 @@ function updateDuskLamps(dt){
       window.__nightWins.instanceMatrix.needsUpdate=true;
     }
   }
+  __duskSettled=_settled; __duskLampLast=lamp;
+  __duskTimeLast=(typeof timeMin!=="undefined"?timeMin:0);
 }
 
 /* ============ input ============ */
@@ -975,19 +992,31 @@ var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
 var camManualAt=-9, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
 var binoAmt=0;   /* 举望远镜的平滑量 0..1, 只给第三人称 */
 var binoFov=25;  /* 望远镜视场角, 滚轮调倍率 */
+var __binoEl=null,__binoZoomEl=null,__binoLast=-1,__binoZoomOn=null;
 function binoFxUpdate(){
-  var el=document.getElementById("binoWrap"); if(!el)return;
+  /* A153: 以前每帧 getElementById 两次+写 opacity+切 class, 望远镜没举
+     也照写; 全屏遮罩层 opacity 0 还挂着合成。现在元素缓存、值变了才写,
+     闲置时 visibility:hidden 把整层摘掉。 */
+  if(!__binoEl){__binoEl=document.getElementById("binoWrap");
+    __binoZoomEl=document.getElementById("binoZoom"); if(!__binoEl)return}
   var on=(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused);
   var a=on?Math.min(1,Math.max(0,(binoAmt-.12)/.55)):0;   /* 遮罩比镜头推进稍快合拢 */
-  el.style.opacity=(a*a*(3-2*a)).toFixed(3);
-  var z=document.getElementById("binoZoom");
-  if(z)z.classList.toggle("on",on&&observing);
+  var op=a*a*(3-2*a);
+  if(Math.abs(op-__binoLast)>.002||(op===0)!==(__binoLast===0)){
+    __binoLast=op;
+    __binoEl.style.opacity=op.toFixed(3);
+    __binoEl.style.visibility=op>.003?"visible":"hidden";
+  }
+  var zon=!!(on&&observing);
+  if(zon!==__binoZoomOn){__binoZoomOn=zon;
+    if(__binoZoomEl)__binoZoomEl.classList.toggle("on",zon)}
 }
 var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;
 var jumpAnim={kind:"stand",variant:0,pre:0,preDur:.12,land:0,landDur:.3,landAmt:0,
   airT:0,coyote:0,buffer:0,held:false,cut:false};   /* 跳跃动作状态: 套别/变体/蓄力/落地/滞空/预输入 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
 function setDof(v){
+  if(typeof IS_PHONE!=="undefined"&&IS_PHONE)return;   /* 手机暗角层已关 (A153), 不写 DOM */
   if(Math.abs(v-dofAmt)<.02)return; dofAmt=v;
   var el=document.getElementById("dofFx"); if(el)el.style.opacity=v;
 }
@@ -1100,6 +1129,7 @@ function goMenu(){
   resetTransientInput();
   runToggle=false; syncRunToggle();
   player.visible=true;   /* 主菜单背景里能看见人物; 进游戏再按视角同步 */
+  if(typeof npcs!=="undefined")npcs.forEach(function(n){n.present=true});   /* A150: 高三进楼的同学回菜单背景照常逛 */
   mode="menu"; paused=false; marker.visible=false; dayOver=false;
   $("hud").classList.add("hidden"); $("menu").classList.remove("hidden");
   $("endOverlay").classList.add("hidden"); closeOverlays(); paused=false;
@@ -1217,7 +1247,7 @@ function drawMap(){
 /* ============ 保安亭零食小山 (学校梗: 走读生进大门先摸兜) ============ */
 var snackPile=new THREE.Group(); snackPile.position.set(125.5,0,-2.2); scene.add(snackPile);
 var __snackMats=[0xc0271c,0xe87e1e,0xf2c94c,0x2e7a4c,0x2b5f9e,0xc96a8a,0x7a4a9e,0xe8e2d2,0x8a4a26,0x1e8a8a].map(function(c){
-  return new THREE.MeshStandardMaterial({color:c,roughness:.55})});
+  return __stdMat({color:c,roughness:.55})});
 function addSnack(x,y,z,i){
   var kind=i%4, m=__snackMats[i%__snackMats.length], g;
   if(kind===0)g=box(.42,.13,.3,m,x,y,z,snackPile);                        /* 零食袋 */

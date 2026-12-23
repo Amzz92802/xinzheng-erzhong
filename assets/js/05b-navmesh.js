@@ -686,19 +686,19 @@ BUILDINGS.forEach(function(b){
     if(_open){  /* 教学楼: 后墙是教室门+大窗, 窗里课桌一角 */
       [-1.7,1.7].forEach(function(dx){
         box(1.06,2.42,.1,mat(0x3d2c22,.55),dx,1.21,-vd+.14,g).castShadow=false;
-        box(.6,.72,.06,new THREE.MeshStandardMaterial({color:0xaecad8,transparent:true,opacity:.3,
+        box(.6,.72,.06,__stdMat({color:0xaecad8,transparent:true,opacity:.3,
           roughness:.1,metalness:.2}),dx,1.82,-vd+.18,g).castShadow=false;});
       box(1.9,1.8,.12,mat(0x2e3a36,.5),0,1.95,-vd+.13,g).castShadow=false;
-      box(1.72,1.62,.08,new THREE.MeshStandardMaterial({color:0x8fb0c0,roughness:.15,metalness:.2}),
+      box(1.72,1.62,.08,__stdMat({color:0x8fb0c0,roughness:.15,metalness:.2}),
         0,1.95,-vd+.16,g).castShadow=false;
       [-.55,.55].forEach(function(o){box(.7,.5,.3,mat(0xdec294,.55),o,.78,-vd+.34,g).castShadow=false});
     }else{      /* 其他楼: 后墙双开内门+值班窗 */
       [-.55,.55].forEach(function(dx){
         box(1.02,2.5,.1,mat(0x39505e,.4),dx,1.25,-vd+.14,g).castShadow=false;
-        box(.7,1.1,.06,new THREE.MeshStandardMaterial({color:0xaecad8,transparent:true,opacity:.35,
+        box(.7,1.1,.06,__stdMat({color:0xaecad8,transparent:true,opacity:.35,
           roughness:.1,metalness:.2}),dx,1.75,-vd+.18,g).castShadow=false;});
     }
-    box(Math.min(3.6,vw-.8),.07,.16,new THREE.MeshStandardMaterial({color:0xffffff,
+    box(Math.min(3.6,vw-.8),.07,.16,__stdMat({color:0xffffff,
       emissive:0xffe2b0,emissiveIntensity:1.5}),0,vh-.18,-vd/2,g).castShadow=false;
   })();
   box(_open?5.9:3.1,.2,.5,mat(0x333f52,.55),0,_open?3.42:3.12,-.2,g);
@@ -709,7 +709,7 @@ BUILDINGS.forEach(function(b){
   b.leaves=[];
   (_open?[]:[-1,1]).forEach(function(sd){
     var leaf=new THREE.Group(); leaf.position.set(sd*1.22,0,-.18); g.add(leaf);
-    box(1.18,2.95,.09,new THREE.MeshStandardMaterial({color:0x2c3e58,roughness:.16,metalness:.32}),
+    box(1.18,2.95,.09,__stdMat({color:0x2c3e58,roughness:.16,metalness:.32}),
       -sd*.59,1.48,0,leaf);
     box(.1,2.95,.14,mat(0x22262c,.5),-sd*1.13,1.48,0,leaf);
     box(.07,.85,.07,mat(0xc9ced4,.28),-sd*1.0,1.25,.14,leaf);
@@ -719,12 +719,20 @@ BUILDINGS.forEach(function(b){
 });
 function updateOutdoorDoors(dt){
   BUILDINGS.forEach(function(b){
-    var near=!indoor&&Math.hypot(player.position.x-b.x,player.position.z-b.z)<5.2;
+    var dist=Math.hypot(player.position.x-b.x,player.position.z-b.z);
+    var near=!indoor&&dist<5.2;
     (b.leaves||[]).forEach(function(L){
       var target=near?L.sd*1.75:0;
-      L.g.rotation.y+=(target-L.g.rotation.y)*Math.min(1,dt*4.5);
+      if(Math.abs(target-L.g.rotation.y)>.0005)   /* 关稳/开稳后不再每帧写旋转 (A155) */
+        L.g.rotation.y+=(target-L.g.rotation.y)*Math.min(1,dt*4.5);
     });
-    if(b.ring)b.ring.material.opacity=near?.95:.4;
+    if(b.ring){
+      /* 入口金圈: 以前 16 个圆环全校都画、透明度每帧重写。远处
+         (手机 85m/桌面 130m 外) 整环不画, 透明度只在近/远切换时写;
+         人在室内时坐标离各楼都远, 自动全收 (A155) */
+      b.ring.visible=dist<(IS_PHONE?85:130);
+      if(b._ringNear!==near){b._ringNear=near;b.ring.material.opacity=near?.95:.4}
+    }
   });
 }
 
@@ -732,7 +740,7 @@ function updateOutdoorDoors(dt){
 /* ============ 校门/设施/周边校准 (第二轮搜索 + 总平面) ============ */
 (function(){
   /* 门前黄色斜网格线 */
-  var grid=new THREE.Mesh(new THREE.PlaneGeometry(7.5,30),new THREE.MeshStandardMaterial({
+  var grid=new THREE.Mesh(new THREE.PlaneGeometry(7.5,30),__stdMat({
     transparent:true,roughness:.9,map:canvasTex(360,600,function(c,W,H){
       c.clearRect(0,0,W,H); c.strokeStyle="rgba(217,169,30,.95)"; c.lineWidth=7;
       c.strokeRect(6,6,W-12,H-12);
@@ -765,7 +773,7 @@ function updateOutdoorDoors(dt){
     box(w+.3,.14,2.0,mat(0x8d8880,.9),0,.55,0,g);
     for(var i=0;i<Math.round(w*1.6);i++){
       var m=new THREE.Mesh(new THREE.IcosahedronGeometry(.52+((i*37)%10)/26,1),
-        new THREE.MeshStandardMaterial({color:[0x7a2430,0x8e2f2a,0x66202c,0x9a4632][i%4],
+        __stdMat({color:[0x7a2430,0x8e2f2a,0x66202c,0x9a4632][i%4],
           roughness:1,flatShading:true}));
       m.position.set(-w/2+.6+i*(w-1.2)/Math.max(1,Math.round(w*1.6)-1),.92,((i*53)%10-5)*.09);
       m.scale.y=.72; m.castShadow=true; g.add(m);
@@ -777,7 +785,7 @@ function updateOutdoorDoors(dt){
   /* 非机动车停车棚多处 (总平面多处车棚) */
   [[-8,-52,0],[124,96,1],[-70,126,0],[24,152,0],[-50,44,1]].forEach(function(q){
     var g=new THREE.Group(); g.position.set(q[0],0,q[1]); g.rotation.y=q[2]?Math.PI/2:0; scene.add(g);
-    var roof=box(17,.22,5.0,new THREE.MeshStandardMaterial({color:0x22706a,roughness:.5,metalness:.25}),0,2.75,0,g);
+    var roof=box(17,.22,5.0,__stdMat({color:0x22706a,roughness:.5,metalness:.25}),0,2.75,0,g);
     roof.rotation.x=.1;
     for(var i=-4;i<=4;i++)[-2.1,2.1].forEach(function(z){
       var c=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.7,6),mat(0x6a7076,.5));
@@ -801,13 +809,13 @@ function updateOutdoorDoors(dt){
     carpet.rotation.x=-Math.PI/2; carpet.position.set(-83,.14,-80); adult.add(carpet);
     [-86.2,-79.8].forEach(function(x){
       var p=new THREE.Mesh(new THREE.CylinderGeometry(.55,.62,6.4,14),
-        new THREE.MeshStandardMaterial({color:0xc0271c,roughness:.55}));
+        __stdMat({color:0xc0271c,roughness:.55}));
       p.position.set(x,3.2,-80); p.castShadow=true; adult.add(p);
     });
     var arch=new THREE.Mesh(new THREE.TorusGeometry(3.2,.58,12,28,Math.PI),
-      new THREE.MeshStandardMaterial({color:0xc0271c,roughness:.55}));
+      __stdMat({color:0xc0271c,roughness:.55}));
     arch.position.set(-83,6.4,-80); adult.add(arch);
-    var ban=new THREE.Mesh(new THREE.PlaneGeometry(5.6,1.15),new THREE.MeshStandardMaterial({
+    var ban=new THREE.Mesh(new THREE.PlaneGeometry(5.6,1.15),__stdMat({
       side:THREE.DoubleSide,map:canvasTex(800,164,function(c,W,H){
         c.fillStyle="#a81c12";c.fillRect(0,0,W,H);
         c.strokeStyle="#f2c94c";c.lineWidth=6;c.strokeRect(10,10,W-20,H-20);
@@ -847,7 +855,7 @@ function updateOutdoorDoors(dt){
     });
     box(9.8,.5,.7,mat(0x7a7d83,.65),0,3.9,0,g);
     var pm=plateMesh("后勤出入口",false); pm.position.set(0,3.9,.37); g.add(pm);   /* 贴门梁面 */
-    box(7.6,1.5,.12,new THREE.MeshStandardMaterial({color:0x9aa2ac,roughness:.35,metalness:.7,
+    box(7.6,1.5,.12,__stdMat({color:0x9aa2ac,roughness:.35,metalness:.7,
       transparent:true,opacity:.55}),0,.85,0,g);
     box(3.4,3.0,3.0,mat(0xd8d2c2,.9),7.5,1.5,-1,g);
     var r=gableRoof(3.8,3.4,1.0,ROOF); r.position.set(7.5,3.1,-1); g.add(r);
@@ -864,7 +872,7 @@ function updateOutdoorDoors(dt){
   [2.6,13.4].forEach(function(z){
     box(.12,1.25,.12,mat(0x6a7076,.5),137.6,.62,z);
     var lamp=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),
-      new THREE.MeshStandardMaterial({color:0x5a0f0a,emissive:0xff2418,emissiveIntensity:.25,roughness:.3}));
+      __stdMat({color:0x5a0f0a,emissive:0xff2418,emissiveIntensity:.25,roughness:.3}));
     lamp.position.set(137.6,1.42,z); scene.add(lamp); window.__gateWarn.push(lamp.material);
   });
   [[141.5,-1],[141.5,17],[139.5,4.2],[139.5,11.8]].forEach(function(q){
@@ -876,14 +884,14 @@ function updateOutdoorDoors(dt){
   });
   /* 门卫室夜里亮灯窗 */
   var gw=new THREE.Mesh(new THREE.PlaneGeometry(5.6,1.35),
-    new THREE.MeshStandardMaterial({color:0x22344e,emissive:0xffd9a0,emissiveIntensity:0,roughness:.2}));
+    __stdMat({color:0x22344e,emissive:0xffd9a0,emissiveIntensity:0,roughness:.2}));
   gw.rotation.y=Math.PI/2; gw.scale.set(.22,1,1); gw.position.set(138.72,2.7,-14.25); scene.add(gw);
   window.__guardWin=gw.material;
   /* 校门内取东西的置物架 (门内白天照逐项对: 浅灰钢架敞开五层, 高约2.1m深0.48,
      一格约1.9m宽连成一排, 浅灰背板, 立柱顶小白牌, 架上大多空着零星盆/袋/鞋,
      大包红袋堆在架前地上。改前2.9m高1.3m深塞满行李, 同学说不像) */
   (function(){
-    var steel=new THREE.MeshStandardMaterial({color:0xb4b8bc,roughness:.38,metalness:.65});
+    var steel=__stdMat({color:0xb4b8bc,roughness:.38,metalness:.65});
     var backM=mat(0xcac6bc,.75);
     var g=new THREE.Group(); g.position.set(122,0,24.5); scene.add(g);
     var NU=9, UW=1.9, H=2.1, DP=.48;
@@ -934,7 +942,7 @@ function updateOutdoorDoors(dt){
       });
       [0,Math.PI].forEach(function(ry){
         var pl=new THREE.Mesh(new THREE.PlaneGeometry(2.05,.3),
-          new THREE.MeshStandardMaterial({map:t,roughness:.4}));
+          __stdMat({map:t,roughness:.4}));
         pl.position.set(0,2.52-i*.36,ry?-.035:.035); pl.rotation.y=ry; g.add(pl);
       });
       box(2.1,.34,.05,mat(0x2c3138,.5),0,2.52-i*.36,0,g);
@@ -949,7 +957,7 @@ function updateOutdoorDoors(dt){
     rim.position.set(q[0],.88,q[1]); scene.add(rim);
     for(var k=0;k<4;k++){
       var m=new THREE.Mesh(new THREE.IcosahedronGeometry(.72-k*.1,1),
-        new THREE.MeshStandardMaterial({color:[0x33542e,0x40643a,0x2a4a28][(i+k)%3],roughness:1,flatShading:true}));
+        __stdMat({color:[0x33542e,0x40643a,0x2a4a28][(i+k)%3],roughness:1,flatShading:true}));
       m.position.set(q[0]+((k*53)%10-5)*.09,1.35+k*.34,q[1]+((k*37)%10-5)*.09);
       m.castShadow=true; scene.add(m);
     }
@@ -957,7 +965,7 @@ function updateOutdoorDoors(dt){
   });
   /* 行政楼楼下: 宣传栏一排 + 红砖格栅带 (侧面照) */
   (function(){
-    var lat=new THREE.Mesh(new THREE.PlaneGeometry(34,7.5),new THREE.MeshStandardMaterial({
+    var lat=new THREE.Mesh(new THREE.PlaneGeometry(34,7.5),__stdMat({
       roughness:1,map:canvasTex(1024,256,function(c,W,H){
         c.fillStyle="#5a6a4a";c.fillRect(0,0,W,H);
         c.fillStyle="#8a5a48";

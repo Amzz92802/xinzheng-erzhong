@@ -32,7 +32,7 @@ function wcSignMesh(gender){
     c.fillText(gender==="f"?"WOMEN":"MEN",192,132);
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(1.05,.66),
-    new THREE.MeshStandardMaterial({map:window.__wcSigns[gender],roughness:.45}));
+    __stdMat({map:window.__wcSigns[gender],roughness:.45}));
 }
 /* ============ 全校建模重做: 参数表 + 实体原语阵列 (2026-12-21, 学原作方法) ============
    学的是方法, 不是内容: 真实米制 (层高3.7/门2.1/栏板1.1/窗台0.9, 人物1.74标尺)、
@@ -335,24 +335,24 @@ if(r.style==="grey"){
   });
   /* 统一色板 (对照片压过饱和: 红砖不橙, 米白不纯白, 屋顶不黑) */
   var mats={
-    white:new THREE.MeshStandardMaterial({color:0xf2ecdd,roughness:.88}),
-    cream:new THREE.MeshStandardMaterial({color:0xe2d2ae,roughness:.9}),
+    white:__stdMat({color:0xf2ecdd,roughness:.88}),
+    cream:__stdMat({color:0xe2d2ae,roughness:.9}),
     wallin:photoMatRep("brick-cream",38,12,0xf2ead6,.95),
-    glass:new THREE.MeshStandardMaterial({color:0x46637c,roughness:.08,metalness:.18,emissive:0x1c2f42,emissiveIntensity:.5}),
-    glass2:new THREE.MeshStandardMaterial({color:0x7190a8,roughness:.09,metalness:.16,emissive:0x2c4356,emissiveIntensity:.55}),
-    glass3:new THREE.MeshStandardMaterial({color:0x354e64,roughness:.12,metalness:.18,emissive:0x162636,emissiveIntensity:.5}),
-    dark:new THREE.MeshStandardMaterial({color:0x3a3e44,roughness:.7}),
-    brown:new THREE.MeshStandardMaterial({color:0x5c4034,roughness:.9}),
-    grey:new THREE.MeshStandardMaterial({color:0x7d7f82,roughness:.85}),
-    greyrail:new THREE.MeshStandardMaterial({color:0x8d979f,roughness:.8}),
-    steel:new THREE.MeshStandardMaterial({color:0xb9bec6,roughness:.3,metalness:.7}),
-    ac:new THREE.MeshStandardMaterial({color:0xcdd1d5,roughness:.55,metalness:.2}),
-    blue:new THREE.MeshStandardMaterial({color:0x33455c,roughness:.6}),
-    snow:new THREE.MeshStandardMaterial({color:0xeef1f6,roughness:.95}),
+    glass:__stdMat({color:0x46637c,roughness:.08,metalness:.18,emissive:0x1c2f42,emissiveIntensity:.5}),
+    glass2:__stdMat({color:0x7190a8,roughness:.09,metalness:.16,emissive:0x2c4356,emissiveIntensity:.55}),
+    glass3:__stdMat({color:0x354e64,roughness:.12,metalness:.18,emissive:0x162636,emissiveIntensity:.5}),
+    dark:__stdMat({color:0x3a3e44,roughness:.7}),
+    brown:__stdMat({color:0x5c4034,roughness:.9}),
+    grey:__stdMat({color:0x7d7f82,roughness:.85}),
+    greyrail:__stdMat({color:0x8d979f,roughness:.8}),
+    steel:__stdMat({color:0xb9bec6,roughness:.3,metalness:.7}),
+    ac:__stdMat({color:0xcdd1d5,roughness:.55,metalness:.2}),
+    blue:__stdMat({color:0x33455c,roughness:.6}),
+    snow:__stdMat({color:0xeef1f6,roughness:.95}),
     rail:photoMatRep("brick-pink",3.2,.8,0xd8c0b4,.92),
-    red:new THREE.MeshStandardMaterial({color:0xb84a42,roughness:.95}),
-    green:new THREE.MeshStandardMaterial({color:0x27392f,roughness:.6}),
-    louver:new THREE.MeshStandardMaterial({color:0x5e463a,roughness:.9}),
+    red:__stdMat({color:0xb84a42,roughness:.95}),
+    green:__stdMat({color:0x27392f,roughness:.6}),
+    louver:__stdMat({color:0x5e463a,roughness:.9}),
     /* 夜景照片 (2026-12-23 用户操场夜景): 亮窗以冷白日光灯为主、暖光稀少,
        逐窗明暗不一。Basic 材质 + instanceColor 一份网格全装下, 亮度由
        applySky 调 material.color 标量 (乘 instanceColor)。 */
@@ -385,7 +385,7 @@ if(r.style==="grey"){
       if(im.instanceColor)im.instanceColor.needsUpdate=true}
   });
   var pipeIm=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.07,1,7),
-    new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:.45,metalness:.4}),pipes.length);
+    __stdMat({color:0x9aa0a6,roughness:.45,metalness:.4}),pipes.length);
   pipes.forEach(function(a,i){M.compose(V.set(a[0],a[1],a[2]),Q,S.set(1,a[3],1));pipeIm.setMatrixAt(i,M)});
   pipeIm.instanceMatrix.needsUpdate=true; scene.add(pipeIm);
 })();
@@ -418,7 +418,7 @@ function teachBridgeExt(z1,z2,wcZ){
     box(2.44,.3,4.74,creamM,0,FH-.35,0,wc);
     [-1.5,0,1.5].forEach(function(dz){                          /* 西墙高小窗 */
       box(.1,.62,.95,darkM,-1.18,2.55,dz,wc);
-      box(.06,.5,.82,new THREE.MeshStandardMaterial({color:0x33485e,roughness:.2,metalness:.3}),-1.24,2.55,dz,wc);
+      box(.06,.5,.82,__stdMat({color:0x33485e,roughness:.2,metalness:.3}),-1.24,2.55,dz,wc);
     });
     [["f",-1.18],["m",1.18]].forEach(function(q){   /* 北门女、南门男: 面朝厕所左男右女 (同 teachWcGender) */
       box(.12,2.25,1.02,mat(0x3d2c22,.6),1.18,1.13,q[1],wc);    /* 门开向连廊 */
@@ -428,7 +428,7 @@ function teachBridgeExt(z1,z2,wcZ){
     });
     /* 走廊灯 */
     for(var lz=-len/2+1.2;lz<len/2;lz+=2.6)
-      box(.24,.07,1.0,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.4}),
+      box(.24,.07,1.0,__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.4}),
         .7,Y+FH-.42,lz,g).castShadow=false;
   }
   /* 灰柱 + 柱础 */
@@ -437,7 +437,7 @@ function teachBridgeExt(z1,z2,wcZ){
     for(var f=0;f<5;f++)box(.58,.17,.58,creamM,dx,f*FH+FH-.7,dz,g);
   })});
   /* 绿顶: 双坡绿金属顶 + 脊 + 檐口 (照片绿顶连廊) */
-  var greenM=new THREE.MeshStandardMaterial({color:0x1f6a5e,roughness:.42,metalness:.25,side:THREE.DoubleSide});
+  var greenM=__stdMat({color:0x1f6a5e,roughness:.42,metalness:.25,side:THREE.DoubleSide});
   [-1,1].forEach(function(sd){
     var slab=box(3.4,.14,len+2.6,greenM,sd*1.45,19.45,0,g); slab.rotation.z=-sd*.24;
   });
@@ -457,9 +457,9 @@ function teachBridgeExt(z1,z2,wcZ){
         box(.18,3.2,3.2,mat(0xefe9da,.96),sx,Y2+1.6,_hz,g).castShadow=false;});
       box(3.9,3.2,.2,mat(0xf1ebdc,.96),.5,Y2+1.6,zz-e[1]*3.1,g).castShadow=false;
       box(1.06,2.42,.1,mat(0x3d2c22,.55),-.6,Y2+1.21,zz-e[1]*2.95,g).castShadow=false;
-      box(1.7,1.7,.1,new THREE.MeshStandardMaterial({color:0x8fb0c0,roughness:.15,metalness:.2}),
+      box(1.7,1.7,.1,__stdMat({color:0x8fb0c0,roughness:.15,metalness:.2}),
         1.55,Y2+1.95,zz-e[1]*2.97,g).castShadow=false;
-      box(1.6,.07,.18,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.6}),
+      box(1.6,.07,.18,__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.6}),
         .5,Y2+3.02,_hz,g).castShadow=false;
       box(4.2,.26,.32,whiteM,.5,Y2+3.14,zz,g);
       [-1.45,2.45].forEach(function(dx){box(.26,3.05,.32,whiteM,dx,Y2+1.52,zz,g)});
@@ -514,7 +514,7 @@ function geoBatch(g){
           b.mat,b.list.length);
         b.list.forEach(function(m,i){im.setMatrixAt(i,m)});
         im.instanceMatrix.needsUpdate=true;
-        im.castShadow=!LOWGPU; im.receiveShadow=true; g.add(im);
+        im.castShadow=!LOWGPU; im.receiveShadow=true; __freeze(im); g.add(im);   /* A152 静态批次 */
       });
       bags={};
     }
@@ -554,7 +554,7 @@ function wallWithHoles(len,hgt,rects,place){
 }
 function floorSignMesh(n,label){
   return new THREE.Mesh(new THREE.PlaneGeometry(.86,1.06),
-    new THREE.MeshStandardMaterial({roughness:.5,map:inTex("flsign"+n+label,220,272,function(c,W,H){
+    __stdMat({roughness:.5,map:inTex("flsign"+n+label,220,272,function(c,W,H){
       c.fillStyle="#f6f3ea";c.fillRect(0,0,W,H);
       c.fillStyle="#24365a";c.fillRect(0,0,W,26);c.fillRect(0,H-26,W,26);
       c.strokeStyle="#24365a";c.lineWidth=5;c.strokeRect(8,8,W-16,H-16);
@@ -584,10 +584,10 @@ function buildStairwell(o){
   function X(u){return o.x0+dir*u}
   var wallM=mat(0xf1ebdc,.96), wainsM=mat(0xb7c0b2,.55), trimM=mat(0x5d6a60,.7),
       bodyM=mat(0xcac0aa,.8), soffitM2=mat(0xeae2cf,.92), darkM=mat(0x2e3a36,.55),
-      steelM=new THREE.MeshStandardMaterial({color:0xb9c0c8,roughness:.28,metalness:.82}),
-      glassM=new THREE.MeshStandardMaterial({color:0xaecad8,roughness:.08,metalness:.15,
+      steelM=__stdMat({color:0xb9c0c8,roughness:.28,metalness:.82}),
+      glassM=__stdMat({color:0xaecad8,roughness:.08,metalness:.15,
         transparent:true,opacity:.26,side:THREE.DoubleSide}),
-      treadM=new THREE.MeshStandardMaterial({roughness:.34,map:inTex("terrazzo",256,256,function(c,W,H){
+      treadM=__stdMat({roughness:.34,map:inTex("terrazzo",256,256,function(c,W,H){
         c.fillStyle="#d3cab8";c.fillRect(0,0,W,H);
         for(var i=0;i<2400;i++){
           c.fillStyle=["#b8ad97","#e6dfcd","#8f8471","#c2b6a0","#6e6455"][i%5];
@@ -595,7 +595,7 @@ function buildStairwell(o){
         }
         c.strokeStyle="rgba(120,110,92,.7)";c.lineWidth=2;c.strokeRect(1,1,W-2,H-2);
       })}),
-      nosingM=mat(0x3d3a34,.75), lampM=new THREE.MeshStandardMaterial({color:0xffffff,
+      nosingM=mat(0x3d3a34,.75), lampM=__stdMat({color:0xffffff,
         emissive:0xfff0d0,emissiveIntensity:1.9,roughness:.4});
   var ang=Math.atan2(S.half,S.run+S.tread), slopeLen=Math.hypot(S.run+S.tread,S.half);
 
@@ -643,7 +643,7 @@ function buildStairwell(o){
   /* 楼梯间横幅 (2026-12-21 用户照片): 深红框+米黄底+红字, 挂在休息平台北墙 */
   if(bState.b.id==="lide"||bState.b.id==="teach2"||bState.b.id==="teach3"){
     for(var bf=0;bf<f;bf++){
-      var bn=new THREE.Mesh(new THREE.PlaneGeometry(3.6,.58),new THREE.MeshStandardMaterial({
+      var bn=new THREE.Mesh(new THREE.PlaneGeometry(3.6,.58),__stdMat({
         map:inTex("stairbanner",1024,165,function(c,W,H){
           c.fillStyle="#4a1f1a";c.fillRect(0,0,W,H);
           c.fillStyle="#e8c07a";c.fillRect(10,10,W-20,H-20);
@@ -840,11 +840,11 @@ function stairCollide(lx,lz,y){
 function ctxGround(g,base,w,d,x,z,y,scale){
   var m;
   if(typeof snow!=="undefined"&&snow&&base!==null)
-    m=new THREE.MeshStandardMaterial({color:0xdfe5ec,roughness:.95});
+    m=__stdMat({color:0xdfe5ec,roughness:.95});
   else if(base&&base.map){
     var t=base.map.clone(); t.needsUpdate=true;
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(w/(scale||6),d/(scale||6));
-    m=new THREE.MeshStandardMaterial({map:t,color:base.color||0xffffff,roughness:1});
+    m=__stdMat({map:t,color:base.color||0xffffff,roughness:1});
   }else m=base;
   var p=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);
   p.rotation.x=-Math.PI/2; p.position.set(x,y,z); p.receiveShadow=true; g.add(p);
@@ -877,7 +877,7 @@ function buildInteriorContext(b){
   ctxGround(g,roadMat,7,120,xMin-34,6,-.06,3.2);
   /* 本楼基座 + 墙脚绿篱 (从栏板低头看, 楼是落在地上的) */
   box(lenX+.7,.55,D+(bState.roomDepth||0)+1.1,mat(0x8d8880,1),midX,-.05,-(bState.roomDepth||0)/2,g);  /* 基座托住走廊+房间带 */
-  var hedgeM=new THREE.MeshStandardMaterial({color:snowing?0xb9c4c2:0x33502c,roughness:1,flatShading:true});
+  var hedgeM=__stdMat({color:snowing?0xb9c4c2:0x33502c,roughness:1,flatShading:true});
   for(var hx=xMin+2;hx<xMax-1;hx+=4.4){
     if(Math.abs(hx-bState.entranceX)<3.2)continue;
     var hm=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),hedgeM);
@@ -900,7 +900,7 @@ function buildInteriorContext(b){
     box(.14,2.2,.14,mat(0x5a6068,.5),bx+1.5,1.1,D/2+5.6,g);
     box(3.5,1.5,.12,mat(0x33424e,.6),bx,1.75,D/2+5.6,g);
     var bd=new THREE.Mesh(new THREE.PlaneGeometry(3.2,1.26),
-      new THREE.MeshStandardMaterial({map:classBoardTex(),roughness:.8}));
+      __stdMat({map:classBoardTex(),roughness:.8}));
     bd.position.set(bx,1.75,D/2+5.5); bd.rotation.y=Math.PI; g.add(bd);
     box(3.7,.1,.5,mat(0x2e3d55,.6),bx,2.6,D/2+5.6,g);
   });
@@ -909,7 +909,7 @@ function buildInteriorContext(b){
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,7,8),mat(0x6a7078,.45));
     pole.position.set(lx,3.5,D/2+24.5); g.add(pole);
     box(1.5,.09,.34,mat(0x3c424c,.5),lx,7.05,D/2+24.5,g);
-    box(1.3,.06,.24,new THREE.MeshStandardMaterial({color:0xffffff,
+    box(1.3,.06,.24,__stdMat({color:0xffffff,
       emissive:0xffe2b0,emissiveIntensity:night?2.4:.08}),lx,6.97,D/2+24.5,g).castShadow=false;
   }
   /* 两端和北边: 行道树 + 远楼, 楼梯间端窗望出去也有校园 */
@@ -929,8 +929,8 @@ function buildInteriorContext(b){
              :photoMat("brick-pink",1.35),
         top=photoMat("brick-cream",1.5), base=photoMat("block-grey",1.9,0xbfc2c4),
         white=mat(0xf2ecdd,.9),
-        glass=new THREE.MeshStandardMaterial({color:0x40586c,roughness:.16,metalness:.3}),
-        litW=new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffc978,
+        glass=__stdMat({color:0x40586c,roughness:.16,metalness:.3}),
+        litW=__stdMat({color:0xffe0ae,emissive:0xffc978,
           emissiveIntensity:night?1.4:.05,roughness:.4}), dark=mat(0x3a3e44,.7);
     box(w,3.6,12,base,0,1.8,0,fg);
     box(w,h-7.2,12,main,0,3.6+(h-7.2)/2,0,fg);
@@ -979,8 +979,8 @@ function buildInteriorContext(b){
   var L=lenX+10, floors=5, hgt=floors*3.7, B=geoBatch(g);
   var brickM=photoMat("brick-pink",1.35,0xe2c4b8,.95), creamM=photoMat("brick-cream",1.5,0xece0c4,.92), whiteM=mat(0xf4eedd,.9),
       darkIn=mat(0xa1745e,.98), railM=mat(0x6e4a3a,.9), frameM=mat(0x2e3a36,.55),
-      winM=new THREE.MeshStandardMaterial({color:0x54707f,roughness:.15,metalness:.25}),
-      litM=new THREE.MeshStandardMaterial({color:0xffd98c,emissive:0xffb85c,
+      winM=__stdMat({color:0x54707f,roughness:.15,metalness:.25}),
+      litM=__stdMat({color:0xffd98c,emissive:0xffb85c,
         emissiveIntensity:night?1.5:.04,roughness:.4});
   /* 主体退在走廊后面: 红砖 + 米黄顶层 + 山墙 */
   box(L,hgt-3.7,11,brickM,midX,(hgt-3.7)/2,zF+2.2+5.5,g);
@@ -1026,7 +1026,7 @@ function buildInteriorContext(b){
   B.box(creamM,L+1.2,.5,14.2,midX,hgt+.14,zF+6.6);
   B.flush();
   var gold=new THREE.Mesh(new THREE.PlaneGeometry(L*.72,.62),
-    new THREE.MeshStandardMaterial({transparent:true,map:railGoldTex(),roughness:.45,metalness:.3}));
+    __stdMat({transparent:true,map:railGoldTex(),roughness:.45,metalness:.3}));
   gold.position.set(midX,3.7*3+.55,zF-.12); gold.rotation.y=Math.PI; g.add(gold);
   var gold2=gold.clone(); gold2.position.y=3.7+.55; g.add(gold2);
   var orf=gableRoof(L,13.6,3.4,ROOF); orf.position.set(midX,hgt+.4,zF+6.6); g.add(orf);

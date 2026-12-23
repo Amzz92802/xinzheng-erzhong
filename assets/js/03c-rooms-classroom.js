@@ -42,7 +42,7 @@ function floorMat(kind,wM,dM){
     t=t.clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping;
     t.repeat.set(Math.max(.4,wM/2.4),Math.max(.4,(dM||wM)/2.4));
   }
-  return new THREE.MeshStandardMaterial({map:t,roughness:kind==="dorm"?.22:kind==="gym"?.38:.5,
+  return __stdMat({map:t,roughness:kind==="dorm"?.22:kind==="gym"?.38:.5,
     metalness:kind==="dorm"?.08:0});
 }
 function viewTex(){
@@ -70,7 +70,7 @@ function viewTex(){
 }
 function plateMesh(text,red){
   return new THREE.Mesh(new THREE.PlaneGeometry(1.7,.42),
-    new THREE.MeshStandardMaterial({roughness:.45,map:canvasTex(440,110,function(c,W,H){
+    __stdMat({roughness:.45,map:canvasTex(440,110,function(c,W,H){
       c.fillStyle=red===false?"#24365a":"#9e1f14";c.fillRect(0,0,W,H);
       c.strokeStyle="#e8c07a";c.lineWidth=5;c.strokeRect(7,7,W-14,H-14);
       c.fillStyle="#f6d98c";c.font="900 "+(text.length>7?40:52)+"px 'Songti SC','SimSun',serif";
@@ -228,7 +228,7 @@ function roomShell(w,d,opt){
         box(w+22,.1,.3,mat(0xf6f0de,.88),0,_Y+1.13,_oz-2.2,g).castShadow=false;}
       for(var _bx=-w/2-8;_bx<w/2+8;_bx+=8.4){
         box(3.4,1.9,.14,mat(0x2e3a36,.55),_bx+.6,_Y+1.95,_oz-.08,g).castShadow=false;
-        box(3.2,1.72,.1,new THREE.MeshStandardMaterial({color:0x54707f,roughness:.15,metalness:.25}),
+        box(3.2,1.72,.1,__stdMat({color:0x54707f,roughness:.15,metalness:.25}),
           _bx+.6,_Y+1.95,_oz-.14,g).castShadow=false;
         [-2.6,3.35].forEach(function(_o){
           box(1.05,2.3,.12,mat(0x3d2c22,.6),_bx+_o,_Y+1.15,_oz-.1,g).castShadow=false;});
@@ -239,7 +239,7 @@ function roomShell(w,d,opt){
     for(var _tx=-w/2-6;_tx<=w/2+6;_tx+=7.5){
       box(.22,2.6,.22,mat(0x5a4632,.95),_tx,_gy+1.3,_oz-5.6,g).castShadow=false;
       var _tc=new THREE.Mesh(new THREE.IcosahedronGeometry(1.55,1),
-        new THREE.MeshStandardMaterial({color:0x3f6a38,roughness:1,flatShading:true}));
+        __stdMat({color:0x3f6a38,roughness:1,flatShading:true}));
       _tc.position.set(_tx,_gy+3.6,_oz-5.6); g.add(_tc);
       box(2.2,.4,2.2,mat(0x8d8880,1),_tx,_gy+.2,_oz-5.6,g).castShadow=false;
     }
@@ -249,21 +249,21 @@ function roomShell(w,d,opt){
       box(w+22,13,3,mat(0xa97a64,.95),0,_gy+4.8,_nz-1.5,g).castShadow=false;
       box(w+22,3.7,3,mat(0xe6dcc2,.92),0,_gy+13.1,_nz-1.5,g).castShadow=false;
       for(var _nf=0;_nf<4;_nf++)for(var _nbx=-w/2-8;_nbx<w/2+8;_nbx+=8.4){
-        box(3.2,1.72,.1,new THREE.MeshStandardMaterial({color:0x54707f,roughness:.15,metalness:.25}),
+        box(3.2,1.72,.1,__stdMat({color:0x54707f,roughness:.15,metalness:.25}),
           _nbx+.6,_gy+_nf*3.7+1.95,_nz+.14,g).castShadow=false;
         box(1.05,2.3,.12,mat(0x3d2c22,.6),_nbx-2.6,_gy+_nf*3.7+1.15,_nz+.1,g).castShadow=false;
       }
       for(var _ntx=-w/2-6;_ntx<=w/2+6;_ntx+=7.5){
         box(.22,2.6,.22,mat(0x5a4632,.95),_ntx,_gy+1.3,-d/2-8,g).castShadow=false;
         var _ntc=new THREE.Mesh(new THREE.IcosahedronGeometry(1.55,1),
-          new THREE.MeshStandardMaterial({color:0x3f6a38,roughness:1,flatShading:true}));
+          __stdMat({color:0x3f6a38,roughness:1,flatShading:true}));
         _ntc.position.set(_ntx,_gy+3.6,-d/2-8); g.add(_ntc);
       }
     }
   }
   /* 梁 + 吊挂日光灯管 */
   __tubeMats=[];
-  var tubeM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff4dc,emissiveIntensity:lightOn?2.2:.05});
+  var tubeM=__stdMat({color:0xffffff,emissive:0xfff4dc,emissiveIntensity:lightOn?2.2:.05});
   __tubeMats.push(tubeM);
   box(w+.6,.18,d+.6,mat(0xf0ece0,.97),0,H+.42,0,g).castShadow=false;   /* 天花板 */
   for(var bx=-w/2+1.6;bx<w/2;bx+=3.6)box(.3,.34,d,mat(0xe6e0d0,.95),bx,H+.12,0,g).castShadow=false;
@@ -289,12 +289,12 @@ function roomShell(w,d,opt){
     box(1.18,.26,.08,_lm,.6,2.25,0,leaf);
     box(.17,.78,.08,_lm,.085,1.73,0,leaf);
     box(.17,.78,.08,_lm,1.115,1.73,0,leaf);
-    box(.84,.78,.03,new THREE.MeshStandardMaterial({color:0xaecad8,transparent:true,opacity:.25,
+    box(.84,.78,.03,__stdMat({color:0xaecad8,transparent:true,opacity:.25,
       roughness:.1,metalness:.2,side:THREE.DoubleSide}),.6,1.73,0,leaf).castShadow=false;
     box(.05,.78,.06,mat(0x2a2018,.6),.6,1.73,0,leaf).castShadow=false;
     box(.94,.1,.1,mat(0x4a3426,.8),.6,1.28,0,leaf);
     var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),
-      new THREE.MeshStandardMaterial({color:0xc9ced4,roughness:.25,metalness:.8}));
+      __stdMat({color:0xc9ced4,roughness:.25,metalness:.8}));
     knob.position.set(1.06,1.05,-.12); leaf.add(knob);
     var which=opt.doorWhich?opt.doorWhich[di]:null;
     window.__roomDoors.push({g:leaf,x:dx,z:d/2,open:0,which:which});
@@ -326,7 +326,7 @@ function roomShell(w,d,opt){
       var x=-w/2+3.6+i*((w-5.4)/Math.max(1,n-1||1));
       if(n===1)x=1;
       var win=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.85),
-        new THREE.MeshStandardMaterial({color:0xbdd4e2,transparent:true,opacity:.16,
+        __stdMat({color:0xbdd4e2,transparent:true,opacity:.16,
           roughness:.08,metalness:.2,side:THREE.DoubleSide}));
       win.position.set(x,2.1,d/2-.14); win.rotation.y=Math.PI; g.add(win);
       box(2.7,.12,.14,frameM,x,3.08,d/2-.14,g); box(2.7,.12,.2,frameM,x,1.12,d/2-.16,g);
@@ -339,7 +339,7 @@ function roomShell(w,d,opt){
       if(i===0){
         __winPane=new THREE.Group(); __winPane.position.set(x-1.25,2.1,d/2-.22); g.add(__winPane);
         var pane=new THREE.Mesh(new THREE.PlaneGeometry(1.22,1.8),
-          new THREE.MeshStandardMaterial({color:0xbdd4e8,transparent:true,opacity:.28,
+          __stdMat({color:0xbdd4e8,transparent:true,opacity:.28,
             roughness:.1,metalness:.3,side:THREE.DoubleSide}));
         pane.position.x=.61; __winPane.add(pane);
         box(1.26,.07,.06,frameM,.61,.92,0,__winPane); box(1.26,.07,.06,frameM,.61,-.92,0,__winPane);
@@ -409,7 +409,7 @@ function cabinetRow(g,x,z,n,ry,low){
   /* 教室窗下矮柜 (高清照+视频确证): 白色柜体, 每扇门一圈红框, 两层小门+姓名贴, 高0.95在窗台下;
      改前三层门挤在矮柜上+红棕厚顶, 不像。高柜 (办公室/宿舍) 灰白四层 */
   var rows=low?2:4;
-  var m=new THREE.MeshStandardMaterial({map:inTex(low?"cabinetLow":"cabinetHi",256,256,function(c,W,H){
+  var m=__stdMat({map:inTex(low?"cabinetLow":"cabinetHi",256,256,function(c,W,H){
     c.fillStyle=low?"#c8402f":"#d8d4ca";c.fillRect(0,0,W,H);        /* 红框底, 门扇留缝透红边 */
     var rh=H/rows;
     for(var y=0;y<rows;y++)for(var q=0;q<2;q++){
@@ -462,7 +462,7 @@ function officeDesk(g,x,z,ry,seed){
 }
 function bunk(g,x,z,ry,seed,visit){
   var grp=new THREE.Group(); grp.position.set(x,0,z); grp.rotation.y=ry||0; g.add(grp);
-  var steel=new THREE.MeshStandardMaterial({color:0x767c84,roughness:.35,metalness:.65});   /* 灰金属床架 (照片) */
+  var steel=__stdMat({color:0x767c84,roughness:.35,metalness:.65});   /* 灰金属床架 (照片) */
   [[-.48,-1.02],[.48,-1.02],[-.48,1.02],[.48,1.02]].forEach(function(q){
     var p=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.95,8),steel);
     p.position.set(q[0],.98,q[1]); p.castShadow=true; grp.add(p);
@@ -486,7 +486,7 @@ function bunk(g,x,z,ry,seed,visit){
   });
   if(!visit&&seed%2===0){ /* 粉色床帘 (确证画面) */
     var cur=new THREE.Mesh(new THREE.PlaneGeometry(2.0,1.0),
-      new THREE.MeshStandardMaterial({color:0xe8b8c4,roughness:1,side:THREE.DoubleSide,
+      __stdMat({color:0xe8b8c4,roughness:1,side:THREE.DoubleSide,
         transparent:true,opacity:.94}));
     cur.rotation.y=Math.PI/2; cur.position.set(.52,1.02,-.1); grp.add(cur);
     box(.04,.04,2.1,steel,.52,1.55,0,grp);
@@ -569,7 +569,7 @@ function buildClassroom(room,empty){
   };
   boardRedraw();
   var board=new THREE.Mesh(new THREE.PlaneGeometry(6.8,1.62),
-    new THREE.MeshStandardMaterial({map:boardTx,roughness:.85}));
+    __stdMat({map:boardTx,roughness:.85}));
   board.rotation.y=-Math.PI/2; board.position.set(w/2-.28,2.0,0); g.add(board);
   box(.22,.09,7.0,mat(0x6d543c,.7),w/2-.3,1.08,0,g);              /* 粉笔槽 */
   [-2.4,-2.1,1.7].forEach(function(z,i){box(.035,.035,.16,mat(i?0xf4f4f0:0xffe2a0,.9),w/2-.3,1.15,z,g)});
@@ -599,7 +599,7 @@ function buildClassroom(room,empty){
     new THREE.MeshBasicMaterial({map:_clkTx}));
   face.rotation.y=-Math.PI/2; face.position.set(w/2-.27,3.28,2.5); g.add(face);
   /* 北墙西头班级风采 + 黑板正上方国旗 */
-  var pub=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.17),new THREE.MeshStandardMaterial({
+  var pub=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.17),__stdMat({
     map:inTex("classboard",512,300,function(c,W,H){
       c.fillStyle="#a03424";c.fillRect(0,0,W,H);
       c.fillStyle="#f6e3b0";c.font="900 40px 'Songti SC',serif";c.textAlign="center";
@@ -612,13 +612,13 @@ function buildClassroom(room,empty){
     }),roughness:.8}));
   pub.position.set(3.95,2.2,-d/2+.15); g.add(pub);   /* 北墙东头墙垛 (窗组东边) */
   box(1.7,1.27,.05,mat(0x6a4a34,.7),3.95,2.2,-d/2+.11,g).castShadow=false;
-  var flagC=new THREE.Mesh(new THREE.PlaneGeometry(.95,.64),new THREE.MeshStandardMaterial({
+  var flagC=new THREE.Mesh(new THREE.PlaneGeometry(.95,.64),__stdMat({
     map:cnFlagTex(),roughness:.9}));
   flagC.rotation.y=-Math.PI/2; flagC.position.set(w/2-.16,3.3,0); g.add(flagC);   /* 国旗在黑板正上方 (照片) */
   /* 2026-12-21 用户新照片细节: 高考倒计时牌 / 「2026考完就去看世界」海报 / 「非本班勿入」 */
   if(!empty&&(indoor.b.id==="lide")){
     var _cdLeft=(typeof campaign!=="undefined"&&campaign)?campaignDay().left:280;
-    var cd=new THREE.Mesh(new THREE.PlaneGeometry(.94,.72),new THREE.MeshStandardMaterial({
+    var cd=new THREE.Mesh(new THREE.PlaneGeometry(.94,.72),__stdMat({
       map:canvasTex(360,252,function(c,W,H){
         c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
         c.strokeStyle="#9e1f14";c.lineWidth=10;c.strokeRect(6,6,W-12,H-12);
@@ -635,7 +635,7 @@ function buildClassroom(room,empty){
       toast("距高考还有 "+(campaign?campaignDay().left:280)+" 天","值日生每天早读前撕一页。撕到两位数那天，全班都没说话。")});
   }
   if(!empty&&isMyClass(room.n)){
-    var poster=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.5),new THREE.MeshStandardMaterial({
+    var poster=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.5),__stdMat({
       map:inTex("worldposter",380,514,function(c,W,H){
         var gr=c.createLinearGradient(0,0,0,H);
         gr.addColorStop(0,"#1d3a5c");gr.addColorStop(.55,"#c96a4a");gr.addColorStop(1,"#2c2436");
@@ -649,7 +649,7 @@ function buildClassroom(room,empty){
         c.fillText("考完就去",W/2,168);c.fillText("看世界",W/2,238);
       }),roughness:.85}));
     poster.position.set(-w/2+.15,2.0,-4.35); poster.rotation.y=Math.PI/2; g.add(poster);   /* 贴西墙北角 */
-    var nosign=new THREE.Mesh(new THREE.PlaneGeometry(.82,.36),new THREE.MeshStandardMaterial({
+    var nosign=new THREE.Mesh(new THREE.PlaneGeometry(.82,.36),__stdMat({
       map:inTex("notourclass",380,168,function(c,W,H){
         c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
         c.strokeStyle="#9e1f14";c.lineWidth=8;c.strokeRect(5,5,W-10,H-10);
@@ -687,7 +687,7 @@ function buildClassroom(room,empty){
   (function(){
     var mine=isMyClass(room.n);
     box(.12,1.95,7.0,mat(0x6d543c,.65),-w/2+.18,2.02,0,g);   /* 后黑板整面在西墙 */
-    var bb=new THREE.Mesh(new THREE.PlaneGeometry(6.8,1.78),new THREE.MeshStandardMaterial({
+    var bb=new THREE.Mesh(new THREE.PlaneGeometry(6.8,1.78),__stdMat({
       map:canvasTex(1600,260,function(c,W2,H2){
         c.fillStyle="#21473a";c.fillRect(0,0,W2,H2);
         for(var i=0;i<340;i++){c.fillStyle="rgba(220,235,225,.06)";
@@ -776,7 +776,7 @@ function buildClassroom(room,empty){
      窗外院落与对面教学楼。窗外全是实体几何, 不是贴图假窗。 */
   (function(){
     var frameM=mat(0x14181c,.4);
-    var glassM=new THREE.MeshStandardMaterial({color:0xcfe0ea,transparent:true,
+    var glassM=__stdMat({color:0xcfe0ea,transparent:true,
       opacity:.13,roughness:.08,metalness:.25,side:THREE.DoubleSide,depthWrite:false});
     function classWin(x,side,ww,cols){
       var z=side*d/2, sill=.95, top=2.98, midY=1.62;   /* 下排矮窗 + 上排大窗 (照片) */
@@ -827,7 +827,7 @@ function buildClassroom(room,empty){
       var tr=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,4.6,7),mat(0x5a4632,1));
       tr.position.set(tx,GY+2.3,tz); g.add(tr);
       var crown=new THREE.Mesh(new THREE.IcosahedronGeometry(2.1,1),
-        new THREE.MeshStandardMaterial({color:0x46683c,roughness:1,flatShading:true}));
+        __stdMat({color:0x46683c,roughness:1,flatShading:true}));
       crown.position.set(tx,GY+5.6,tz); g.add(crown);
     });
     act(0,d/2-1.2,1.9,"趴走廊窗边看看",function(){
@@ -848,7 +848,7 @@ function buildClassroom(room,empty){
   /* 课程表跟真实作息同一张表: 早读+15节语数英综合轮换 (选科未知不编物化生),
      当前节次红框标出, 进教室时按当时时间画 */
   var _lessons=schedule.filter(function(q){return q.subj||/早读/.test(q.n)});
-  var wb=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.08),new THREE.MeshStandardMaterial({
+  var wb=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.08),__stdMat({
     map:canvasTex(340,440,function(c,W,H){
       c.fillStyle="#f6f8f6";c.fillRect(0,0,W,H);
       c.strokeStyle="#9aa2ac";c.lineWidth=6;c.strokeRect(4,4,W-8,H-8);
@@ -883,7 +883,7 @@ function buildClassroom(room,empty){
   box(.3,.12,.04,new THREE.MeshBasicMaterial({color:0x1d3a4c}),4.15,1.02,-d/2+.68,g);
   box(.4,1.0,.4,mat(0xe8eaec,.4),3.55,.5,-d/2+.42,g);
   var bottle=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.46,14),
-    new THREE.MeshStandardMaterial({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
+    __stdMat({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
   bottle.position.set(3.55,1.26,-d/2+.42); g.add(bottle);
   box(.07,.1,.06,mat(0xc0271c,.5),3.44,.82,-d/2+.65,g);
   box(.07,.1,.06,mat(0x2c6aa0,.5),3.66,.82,-d/2+.65,g);
@@ -900,7 +900,7 @@ function buildClassroom(room,empty){
     pot2.position.set(px2,1.07,pz2); g.add(pot2);
     for(var lf=0;lf<5;lf++){
       var leaf2=new THREE.Mesh(new THREE.IcosahedronGeometry(.13,0),
-        new THREE.MeshStandardMaterial({color:0x3a6036,roughness:1,flatShading:true}));
+        __stdMat({color:0x3a6036,roughness:1,flatShading:true}));
       leaf2.position.set(px2+((lf*37)%10-5)*.035,1.27+lf*.05,pz2+((lf*53)%10-5)*.03);
       g.add(leaf2);
     }
@@ -1012,7 +1012,7 @@ function buildClassroom(room,empty){
       [[52,214],[100,226],[148,212]].forEach(function(q){
         c.beginPath(); c.ellipse(q[0],q[1],27,15,.4,0,7); c.fill();});
     });
-    var bagM=new THREE.MeshStandardMaterial({map:bagTex,roughness:.35,metalness:.15});
+    var bagM=__stdMat({map:bagTex,roughness:.35,metalness:.15});
     var sideM=mat(0x1d7a3a,.4);
     var bag=new THREE.Mesh(new THREE.BoxGeometry(.23,.3,.075),
       [sideM,sideM,sideM,sideM,bagM,bagM]);

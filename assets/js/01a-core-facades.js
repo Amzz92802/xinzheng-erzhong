@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a109";
+var GAME_VERSION="2026.12.24 · a116";
 window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 
@@ -91,8 +91,17 @@ var IS_TOUCH=("ontouchstart" in window)||(navigator.maxTouchPoints||0)>0;
    和雾收近做深度剔除; 帧率还低时 06a 的自动降档再往下压。 */
 var IS_PHONE=IS_TOUCH&&matchMedia("(pointer:coarse)").matches&&
   Math.min(screen.width||9999,screen.height||9999)<900;
+/*__particleCountPureStart*/
+/* 手机粒子减量 (A153): 雪2400/雨2200/落叶260 每帧 CPU 逐个算位置再整表
+   上传 GPU, 手机只留约六成——密度在 150m 范围内仍够看, 算和传都省四成。 */
+function particleCountFor(isPhone,desktopCount){
+  return isPhone?Math.round(desktopCount*.58):desktopCount;
+}
+/*__particleCountPureEnd*/
 var renderer;
-try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU&&!IS_PHONE,powerPreference:"high-performance"})}
+/* alpha/stencil 关掉 (A150): 场景和白模都有不透明背景、不用模板,
+   手机少一块绘图缓冲带宽和显存。 */
+try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU&&!IS_PHONE,alpha:false,stencil:false,powerPreference:"high-performance"})}
 catch(e){window.__loadFailed=true;var _lt=$("loadTx");
   if(_lt)_lt.textContent="这个浏览器没打开三维画面（WebGL）。换个浏览器，或关掉省电/无痕模式再试。";
   if(typeof __loadRetry==="function")__loadRetry(); throw e}
@@ -120,18 +129,74 @@ renderer.domElement.addEventListener("webglcontextrestored",function(){
 });
 function glRecover(why){
   try{
-    if(typeof scene!=="undefined")scene.traverse(function(o){
+    var __roots=[];
+    if(typeof scene!=="undefined")__roots.push(scene);
+    /* 远处同学整组摘出场景 (A156), 上下文恢复时也要标脏重传 */
+    if(typeof npcs!=="undefined")npcs.forEach(function(n){if(!n.g.parent)__roots.push(n.g)});
+    if(typeof friends!=="undefined")friends.forEach(function(n){if(!n.g.parent)__roots.push(n.g)});
+    ["xiaoman","yue","patrol"].forEach(function(k){
+      if(typeof window[k]!=="undefined"&&window[k]&&!window[k].parent)__roots.push(window[k])});
+    __roots.forEach(function(root){root.traverse(function(o){
       if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(function(m){
         m.needsUpdate=true;
         ["map","emissiveMap","roughnessMap","metalnessMap","normalMap","alphaMap"].forEach(function(k){
           if(m[k])m[k].needsUpdate=true});
       })}
-    });
+    })});
     renderer.shadowMap.needsUpdate=true;
     if(typeof layoutViewport==="function")layoutViewport();
   }catch(e){}
 }
 var scene=new THREE.Scene();
+/* 静态矩阵冻结 (A152): 楼/树/地面/实例化批次摆好就不再动, 以前每帧
+   还逐个重算本地矩阵 (全校几千个对象, 手机 CPU 白烧)。冻结后只在
+   真改位置/缩放处手动 updateMatrix (树冠换季 __styleTree 已补)。
+   只冻确证静态的: 树/建筑组/geoBatch/深度分块/campus GLB/路灯实例/
+   亮窗/落叶层/门卫; 人物/门/扇叶/车流等会动的都不碰。 */
+function __freeze(o){ if(!o)return o; o.updateMatrix(); o.matrixAutoUpdate=false; return o }
+function __freezeTree(o){ if(!o)return o; o.traverse(function(c){__freeze(c)}); return o }
+/* 世界矩阵冻结 (A154): A152 只冻了本地矩阵, 每帧 updateMatrixWorld
+   还把全校几千个静态对象的世界矩阵逐个乘一遍。boot 收尾时全校
+   建完、先整树算一遍世界矩阵, 再把已冻结对象的 matrixWorldAutoUpdate
+   关掉——之后遍历到它们直接跳过乘法 (子件照常递归, 后加的金字/LED
+   这类活子件靠父级已算好的世界矩阵照常更新)。树冠换季改缩放走
+   __styleTree 手动刷新世界矩阵, 其余冻结对象位置永不改。 */
+function __freezeWorlds(root){
+  if(!root)return 0;
+  root.updateMatrixWorld(true);
+  var n=0;
+  root.traverse(function(o){
+    if(o.matrixAutoUpdate===false&&o.matrixWorldAutoUpdate!==false){
+      o.matrixWorldAutoUpdate=false; n++;
+    }
+  });
+  return n;
+}
+/*__shadowFlushPureStart*/
+/* 阴影图重绘合并 (A154, A155 再放宽): 走动时树冠/同学投射开关、
+   阴影罩换格、太阳挪位都会要重绘整张阴影图, 以前来一个绘一个,
+   临界区一秒能绘好几张。手机合并成至多 1100ms 一张 (新进范围的
+   树影晚一秒出现看不出来, 阴影罩 56m 半径也够人跑; 重绘一张等于
+   把罩内投射体再画一遍, 是走动时最贵的一帧), 桌面不合并。
+   画质切换/上下文恢复这类急事仍直写 needsUpdate 不走这里。 */
+function shadowFlushDue(isPhone,pending,now,lastFlush){
+  if(!pending)return false;
+  return now-lastFlush>=(isPhone?1100:0);
+}
+/* 路灯光晕显隐 (A155): 白天 lamp=0 时光晕透明度为 0、缩放也被
+   updateDuskLamps 收成一个点, 但精灵照样逐个占一次绘制。距离
+   (zoneLOD 记 __near) 与天黑程度两个条件都满足才画; __near 还没
+   记过 (开机头半秒) 按近处算, 不闪。 */
+function glowVisible(near,lamp){return near!==false&&lamp>.02}
+/*__shadowFlushPureEnd*/
+var __shPending=false,__shFlushAt=-1e9;
+function __requestShadow(){ __shPending=true }
+function __flushShadow(now){
+  if(!shadowFlushDue(IS_PHONE,__shPending,now,__shFlushAt))return false;
+  __shPending=false; __shFlushAt=now;
+  renderer.shadowMap.needsUpdate=true;
+  return true;
+}
 scene.background=new THREE.Color(0x9fc3e8);
 scene.fog=new THREE.Fog(0xaac6e2,IS_PHONE?240:300,IS_PHONE?720:900);
 var camera=new THREE.PerspectiveCamera(VW()<VH()*0.8?74:58,VW()/VH(),.1,IS_PHONE?750:1600);
@@ -154,9 +219,50 @@ var hemi=new THREE.HemisphereLight(0xbdd6f2,0x5a6b4a,.85); scene.add(hemi);
   sg.addColorStop(1,"rgba(255,214,150,0)"); g.fillStyle=sg; g.fillRect(0,0,512,256);
   var t=new THREE.CanvasTexture(c);
   t.mapping=THREE.EquirectangularReflectionMapping; t.colorSpace=THREE.SRGBColorSpace;
-  scene.environment=t; if("environmentIntensity" in scene)scene.environmentIntensity=.38;
+  window.__envTex=t;
+  /* 手机环境反射只喂亮面 (A156): scene.environment 会让全校每个标准
+     材质每像素都采样环境图算 PBR 反射, 楼墙地面衣服 roughness 都在
+     .9 上下、反射几乎看不见却全屏付费。手机改成 boot 时只给玻璃/
+     金属/低粗糙材质单独挂 envMap (06b __applyPhoneEnv), 普通材质
+     着色器里整段环境反射不存在; 少掉的那点漫反射环境光由 amb/hemi
+     补回。桌面照旧全场环境反射。 */
+  if(!IS_PHONE){scene.environment=t;
+    if("environmentIntensity" in scene)scene.environmentIntensity=.38}
 })();
-var amb=new THREE.AmbientLight(0xdde6f2,.14); scene.add(amb);
+var amb=new THREE.AmbientLight(0xdde6f2,IS_PHONE?.30:.14); scene.add(amb);   /* 手机补环境漫反射 (A156) */
+
+/*__lambertPureStart*/
+/* 手机粗糙材质改 Lambert 着色 (A157): 楼墙/地面/树冠/衣服 roughness
+   都在 .55 以上、非金属, 标准材质每像素还要算 GGX 高光+环境反射,
+   高光宽到几乎看不见却全屏付费。Lambert 只算漫反射, 颜色/贴图/
+   自发光/顶点色/平涂/透明度全保留, 校园样子基本不变; 玻璃/金属/
+   低粗糙亮面 (roughness<.55 或 metalness≥.25, 与 A156 挂环境图的
+   判定同线) 和带粗糙/金属贴图的仍走标准材质。桌面一律不变。
+   全校材质创建统一走 __stdMat 工厂, 创建时就定型——换季/淡出/
+   路灯这些握着材质引用改颜色透明度的系统不受影响。 */
+function lambertEligible(isPhone,roughness,metalness,hasRoughMap,hasMetalMap){
+  if(!isPhone||hasRoughMap||hasMetalMap)return false;
+  return (roughness==null?1:roughness)>=.55&&(metalness||0)<.25;
+}
+/*__lambertPureEnd*/
+function __stdMat(o){
+  o=o||{};
+  if(!lambertEligible(IS_PHONE,o.roughness,o.metalness,!!o.roughnessMap,!!o.metalnessMap))
+    return new THREE.MeshStandardMaterial(o);
+  var p={},k;
+  for(k in o)if(k!=="roughness"&&k!=="metalness"&&
+    k!=="roughnessMap"&&k!=="metalnessMap")p[k]=o[k];
+  return new THREE.MeshLambertMaterial(p);
+}
+/* GLB 材质同规则 (A157): campus/seat 模型材质由加载器建, 引用只在
+   加载合并处, 手机把粗糙非金属的复制成 Lambert (copy 保留颜色/
+   贴图/自发光/名字); 玻璃名/金属/已挂环境图的原样保留。 */
+function __phoneLambertCopy(m){
+  if(!m||!m.isMeshStandardMaterial||m.envMap)return m;
+  if(/Glass/.test(m.name||""))return m;
+  if(!lambertEligible(IS_PHONE,m.roughness,m.metalness,!!m.roughnessMap,!!m.metalnessMap))return m;
+  var l=new THREE.MeshLambertMaterial(); l.copy(m); return l;
+}
 
 var __matCache={}, __grainTex=null;
 function mat(c,r){var k=c+"|"+(r==null?.9:r);
@@ -165,8 +271,10 @@ function mat(c,r){var k=c+"|"+(r==null?.9:r);
       for(var i=0;i<2600;i++){var v=104+Math.random()*48|0;
         g.fillStyle="rgb("+v+","+v+","+v+")"; g.fillRect(Math.random()*W,Math.random()*H,1.6,1.6)}
     }); __grainTex.wrapS=__grainTex.wrapT=THREE.RepeatWrapping; __grainTex.repeat.set(3,3)}
-  return __matCache[k]||(__matCache[k]=new THREE.MeshStandardMaterial({color:c,roughness:r==null?.9:r,
-    metalness:0,bumpMap:__grainTex,bumpScale:.012}))}
+  /* 手机去 bump (A152): 粒面凹凸 .012 在像素比 1.0 下看不见, 却让
+     全校标准材质着色器多一段导数扰动; 桌面保留质感。 */
+  return __matCache[k]||(__matCache[k]=__stdMat({color:c,roughness:r==null?.9:r,
+    metalness:0,bumpMap:IS_PHONE?null:__grainTex,bumpScale:.012}))}
 var __geoCache={};
 function box(w,h,d,c,x,y,z,parent){
   var k=w.toFixed(2)+"|"+h.toFixed(2)+"|"+d.toFixed(2);
@@ -2042,7 +2150,7 @@ function photoTex(name){
 function photoMat(name,scale,tint,rough){
   var k=name+"|"+scale+"|"+(tint||0xffffff)+"|"+(rough==null?.92:rough);
   if(__photoMatCache[k])return __photoMatCache[k];
-  var m=new THREE.MeshStandardMaterial({map:photoTex(name),bumpMap:photoTex(name),bumpScale:.12,
+  var m=__stdMat({map:photoTex(name),bumpMap:IS_PHONE?null:photoTex(name),bumpScale:.12,
     color:tint||0xffffff,roughness:rough==null?.92:rough,metalness:0});
   m.userData={texName:name,texScale:scale||3,tint:tint||0xffffff,rough:rough==null?.92:rough};
   __photoMatCache[k]=m; return m;
@@ -2052,7 +2160,7 @@ function photoMatRep(name,rx,ry,tint,rough){
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
   t.anisotropy=Math.min(IS_PHONE?2:IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy());
   t.repeat.set(rx,ry);
-  return new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
+  return __stdMat({map:t,bumpMap:IS_PHONE?null:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
 }
 /* 盒子六面 UV 按真实米数缩放, 材质全校共享一份 (克隆纹理会重复上传, 手机会卡) */
 var __boxPhotoGeoCache={};
@@ -2342,7 +2450,7 @@ function gableRoof(w,d,h,color){
   g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
   g.computeVertexNormals();
   var blue=(color===BLUE);
-  var m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:blue?blueTex:tileTex,
+  var m=new THREE.Mesh(g,__stdMat({map:blue?blueTex:tileTex,
     color:blue?0xffffff:0xb9c6d4,
     roughness:blue?.38:.82,metalness:blue?.28:0,side:THREE.DoubleSide,flatShading:true}));
   m.castShadow=true; m.receiveShadow=true; return m;
@@ -2459,11 +2567,11 @@ function __treeMaterials(){
       g.beginPath(); g.ellipse(R()*W,R()*H,3+R()*7,2+R()*5,R()*3,0,7); g.fill()}
   });
   barkTex.wrapS=barkTex.wrapT=THREE.RepeatWrapping;
-  function leafMat(tex){return new THREE.MeshStandardMaterial({map:tex,alphaTest:.38,
+  function leafMat(tex){return __stdMat({map:tex,alphaTest:.38,
     side:THREE.DoubleSide,roughness:1,metalness:0,vertexColors:true})}
   __treeMats={
     leaf:leafMat(leafTex), needle:leafMat(needleTex),
-    bark:new THREE.MeshStandardMaterial({map:barkTex,bumpMap:barkTex,bumpScale:.6,
+    bark:__stdMat({map:barkTex,bumpMap:barkTex,bumpScale:.6,
       roughness:1,metalness:0,vertexColors:true})
   };
   return __treeMats;
@@ -2768,12 +2876,12 @@ function makeTree(kind,seed,bare){
   var merge=THREE.BufferGeometryUtils.mergeGeometries;
   var trunk=new THREE.Mesh(merge(trunkGeos),mat(kind==="pine"?0x5a4636:0x6a5644,.95));
   trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
-  var crownMat=windify(new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));
+  var crownMat=windify(__stdMat({vertexColors:true,roughness:1,flatShading:true}));
   if(crownGeos.length){
     var crown=new THREE.Mesh(merge(crownGeos),crownMat);
     crown.castShadow=true; crown.receiveShadow=true; g.add(crown);
     var cap=new THREE.Mesh(merge(snowGeos),
-      windify(new THREE.MeshStandardMaterial({color:0xeef1f6,roughness:.95,flatShading:true})));
+      windify(__stdMat({color:0xeef1f6,roughness:.95,flatShading:true})));
     cap.visible=(typeof snow!=="undefined"&&snow); g.add(cap); __treeSnow.push(cap);
     g.userData.crown=crown;
     /* 四季树冠注册 (A37): 材质色乘顶点色换季, 冠团绕冠心缩放显疏密,
@@ -2854,6 +2962,10 @@ function __styleTree(e,look){
   var s=e.kind==="pine"?1:look.scale;      /* 松树常青不收冠 */
   e.crown.scale.set(s,s,s); e.crown.position.y=e.cy*(1-s);
   e.cap.scale.set(s,s,s); e.cap.position.y=e.cy*(1-s);
+  if(!e.crown.matrixAutoUpdate){e.crown.updateMatrix();   /* A152/A154 冻结后换季手动刷本地+世界矩阵 */
+    if(e.crown.parent)e.crown.matrixWorld.multiplyMatrices(e.crown.parent.matrixWorld,e.crown.matrix)}
+  if(!e.cap.matrixAutoUpdate){e.cap.updateMatrix();
+    if(e.cap.parent)e.cap.matrixWorld.multiplyMatrices(e.cap.parent.matrixWorld,e.cap.matrix)}
 }
 function __applyTreeLook(look){
   (window.__seasonTrees||[]).forEach(function(e){__styleTree(e,look)});
@@ -2913,7 +3025,7 @@ function __buildLitter(){
     g.fillStyle=gr; g.fillRect(0,0,W,H);
   });
   var geo=new THREE.CircleGeometry(1,20); geo.rotateX(-Math.PI/2);
-  var m=new THREE.MeshStandardMaterial({map:tex,transparent:true,opacity:0,
+  var m=__stdMat({map:tex,transparent:true,opacity:0,
     depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-1});
   var inst=new THREE.InstancedMesh(geo,m,spots.length);
   var m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
@@ -2930,6 +3042,7 @@ function __buildLitter(){
   inst.instanceMatrix.needsUpdate=true;
   if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
   inst.receiveShadow=true; inst.renderOrder=2; inst.visible=false;
+  __freeze(inst);
   scene.add(inst); window.__litterMesh=inst;
 }
 var __treeSeasonSettled=false;
@@ -2961,6 +3074,7 @@ function __placeTree(g,x,z,s,parent){
   g.position.set(x,0,z);
   g.scale.set((s||1)*g.userData.wVar,(s||1)*g.userData.hVar,(s||1)*g.userData.wVar*(0.92+((Math.abs(Math.sin(x*7.3+z*3.1))*37)%1)*.16));
   (parent||scene).add(g);
+  __freezeTree(g);   /* A152: 树摆好不动, 冠换季缩放走 __styleTree 手动刷矩阵 */
   if(!parent&&g.userData.crown){
     __treeCrowns.push({m:g.userData.crownMats,crown:g.userData.crown,x:x,z:z,kind:g.userData.kind,
       r:Math.max(1.6,(g.userData.crownR||3)*g.scale.x*.9),
@@ -2970,8 +3084,14 @@ function __placeTree(g,x,z,s,parent){
 }
 /* 树冠遮挡淡出: 镜头和人之间 / 贴着镜头 / 人钻到树底下的那棵淡到能看路,
    走开自己长回来。树干碰撞照旧只有树干粗细, 不扩大。 */
+var __treeFadeAcc=0;
 function updateTreeFade(dt){
   if(typeof player==="undefined"||!player)return;
+  /* A152: 全校树每帧遍历算淡出太费, 累计 .07s 算一轮、dt 放大
+     淡入淡出速度不变 (镜头贴树时最多晚 70ms 开始淡, 看不出)。 */
+  __treeFadeAcc+=dt;
+  if(__treeFadeAcc<.07)return;
+  dt=__treeFadeAcc; __treeFadeAcc=0;
   var C=camera.position, px=player.position.x, pz=player.position.z, py=player.position.y+1.5;
   var inMenu=(typeof mode!=="undefined"&&mode==="menu");
   var sx=px-C.x, sz=pz-C.z, seg2=sx*sx+sz*sz;
@@ -3068,8 +3188,8 @@ function nameSprite(text,scale,fg){
   var _sc=(scale||13)*.74; s.scale.set(_sc,_sc*112/512,1); return s;
 }
 var ROOF=0x35597c, BLUE=0x1b9bd2;
-var stairGlassM=new THREE.MeshStandardMaterial({color:0x4d657c,roughness:.18,metalness:.3});
-var __unusedStairTex=new THREE.MeshStandardMaterial({map:canvasTex(192,384,function(g,W,H){
+var stairGlassM=__stdMat({color:0x4d657c,roughness:.18,metalness:.3});
+var __unusedStairTex=__stdMat({map:canvasTex(192,384,function(g,W,H){
   var gr=g.createLinearGradient(0,0,W,0);
   gr.addColorStop(0,"#1e2e47");gr.addColorStop(.5,"#4a6484");gr.addColorStop(1,"#22344e");
   g.fillStyle=gr; g.fillRect(0,0,W,H);
@@ -3152,7 +3272,7 @@ function building(o){
     if(o.roofColor===BLUE){ /* 亮蓝金属屋顶中脊 */
       var rl=(o.w>=o.d?o.w:o.d)-3.4;
       var ridge=box(o.w>=o.d?rl:.55,.5,o.w>=o.d?.55:rl,
-        new THREE.MeshStandardMaterial({color:0x0f6e9c,roughness:.4,metalness:.4}),0,h+.35+(o.roofH||3.2)+.1,0,grp);
+        __stdMat({color:0x0f6e9c,roughness:.4,metalness:.4}),0,h+.35+(o.roofH||3.2)+.1,0,grp);
       ridge.castShadow=false;
     }
     if(style==="teach"&&!o.noFlags){
@@ -3160,7 +3280,7 @@ function building(o){
       [-1,1].forEach(function(sd){
         var geo=new THREE.PlaneGeometry(L,.85), uv=geo.attributes.uv;
         for(var i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*L/11);
-        var strip=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:flagStripTex,transparent:true,
+        var strip=new THREE.Mesh(geo,__stdMat({map:flagStripTex,transparent:true,
           alphaTest:.35,side:THREE.DoubleSide,roughness:.9}));
         if(alongX)strip.position.set(0,h+1.02,sd*(o.d/2+.45));
         else{strip.rotation.y=Math.PI/2; strip.position.set(sd*(o.w/2+.62),h+.95,0)}
@@ -3172,7 +3292,7 @@ function building(o){
     [1,-1].forEach(function(sd){
       [-2.6,2.6].forEach(function(zo){
         box(.22,h-2.2,1.35,mat(0xf0ead8,.85),sd*(o.w/2+.06),(h-2.2)/2+1.0,zo,grp);
-        box(.26,h-2.7,1.0,new THREE.MeshStandardMaterial({color:0x2c3e4c,roughness:.15,metalness:.3}),
+        box(.26,h-2.7,1.0,__stdMat({color:0x2c3e4c,roughness:.15,metalness:.3}),
           sd*(o.w/2+.1),(h-2.2)/2+1.0,zo,grp);
         for(var fl=1;fl<o.floors;fl++)
           box(.3,.16,1.06,mat(0xf0ead8,.85),sd*(o.w/2+.1),fl*3.7+.4,zo,grp).castShadow=false;
@@ -3185,7 +3305,7 @@ function building(o){
       var t=new THREE.Mesh(new THREE.CylinderGeometry(2.15,2.15,h-1.2,18),glassM);
       t.position.set(sd*o.w/2,(h-1.2)/2,0); t.castShadow=true; grp.add(t);
       var cap=new THREE.Mesh(new THREE.ConeGeometry(2.6,1.5,18),
-        new THREE.MeshStandardMaterial({color:0x3e4c5e,roughness:.8,flatShading:true}));
+        __stdMat({color:0x3e4c5e,roughness:.8,flatShading:true}));
       cap.position.set(sd*o.w/2,h-.45,0); cap.castShadow=true; grp.add(cap);
     });
   }
@@ -3200,7 +3320,7 @@ function building(o){
   var ent=new THREE.Group(); ent.position.set(ex,0,ez); ent.rotation.y=ry; grp.add(ent);
   var wide=o.bigSteps?2.1:1;
   if(style!=="teach"){ /* 教学楼无雨棚门头: 敞开走廊直接进 (照片) */
-  box(4.6*wide,3.4,.3,new THREE.MeshStandardMaterial({color:0x1c2a42,roughness:.25,metalness:.3}),0,1.7,.1,ent);
+  box(4.6*wide,3.4,.3,__stdMat({color:0x1c2a42,roughness:.25,metalness:.3}),0,1.7,.1,ent);
   box(6.4*wide,.35,2.6,style==="grey"?0x2e3d55:0xe6dcc8,0,3.8,1.2,ent);
   [-2.8*wide,2.8*wide].forEach(function(cx){var c=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,3.7,8),mat(0xe6dcc8));c.position.set(cx,1.85,2.2);c.castShadow=true;ent.add(c)});
   box(6.6*wide,.26,3.4,0x8d8880,0,.13,2.0,ent);
@@ -3223,12 +3343,13 @@ function building(o){
       gr.addColorStop(1,"rgba(24,20,16,0)");g.fillStyle=gr;g.fillRect(0,0,W,H);});
     var ao=new THREE.Mesh(new THREE.PlaneGeometry(o.w+7,o.d+7),
       new THREE.MeshBasicMaterial({map:window.__aoTex,transparent:true,opacity:.26,depthWrite:false}));
-    ao.rotation.x=-Math.PI/2; ao.position.set(o.x,.085,o.z); ao.renderOrder=1; scene.add(ao);
+    ao.rotation.x=-Math.PI/2; ao.position.set(o.x,.085,o.z); ao.renderOrder=1; __freeze(ao); scene.add(ao);
   })();
   colliders.push({x1:o.x-o.w/2-.4,x2:o.x+o.w/2+.4,z1:o.z-o.d/2-.4,z2:o.z+o.d/2+.4});
   mapRects.push({x:o.x,z:o.z,w:o.w,d:o.d,c:o.mapC||"#a05a42",name:o.name,h:h,style:style,floors:o.floors,face:o.face,flat:o.flat,plain:o.plain,roofH:o.roofH});
-  if(o.name){var s=nameSprite(o.name,o.big?17:12.5); s.position.set(o.x,h+(o.flat?5.6:7.2),o.z); scene.add(s); labelSprites.push(s)}
+  if(o.name){var s=nameSprite(o.name,o.big?17:12.5); s.position.set(o.x,h+(o.flat?5.6:7.2),o.z); __freeze(s); scene.add(s); labelSprites.push(s)}
   grp.userData.ent=ent;
+  __freezeTree(grp);   /* A152: 楼体静态; 后加的金字/LED 是新子件, 不受影响 */
   return grp;
 }
 
