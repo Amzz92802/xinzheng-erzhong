@@ -400,6 +400,21 @@ function tick(dt){
   if(typeof updateBats==="function")updateBats(dt);               /* 夏夜蝙蝠绕路灯 (A62) */
   if(typeof updateSnails==="function")updateSnails(dt);           /* 雨后蜗牛 (A63) */
   if(typeof updateDew==="function")updateDew(dt);                 /* 清晨露水 (A64) */
+  if(typeof updateEaveDrips==="function")updateEaveDrips(dt);       /* 屋檐滴水 (A65) */
+  if(typeof updateAcDrips==="function")updateAcDrips(dt);           /* 空调滴水 (A66) */
+  if(typeof updateGlassGlint==="function")updateGlassGlint(dt);     /* 晨昏玻璃反光 (A67) */
+  if(typeof updateGeese==="function")updateGeese(dt);               /* 秋日大雁南飞 (A68) */
+  if(typeof updateIcicles==="function")updateIcicles(dt);           /* 冬日檐口冰凌 (A69) */
+  if(typeof updateBees==="function")updateBees(dt);                 /* 春夏蜜蜂采蜜 (A70) */
+  if(typeof updateMagpies==="function")updateMagpies(dt);           /* 树梢喜鹊 (A71) */
+  if(typeof updateLeafDevils==="function")updateLeafDevils(dt);     /* 秋日落叶旋风 (A72) */
+  if(typeof updateLampMidges==="function")updateLampMidges(dt);     /* 夏夜灯下飞虫 (A73) */
+  if(typeof updateDoves==="function")updateDoves(dt);               /* 草坪边斑鸠 (A74) */
+  if(typeof updateCicadaShells==="function")updateCicadaShells(dt); /* 夏日蝉蜕 (A75) */
+  if(typeof updateCrows==="function")updateCrows(dt);               /* 冬日乌鸦归巢 (A76) */
+  if(typeof updateHoopoes==="function")updateHoopoes(dt);           /* 春日戴胜 (A77) */
+  if(typeof updateWagtails==="function")updateWagtails(dt);         /* 雨后白鹡鸰 (A78) */
+  if(typeof updatePeckers==="function")updatePeckers(dt);           /* 树干啄木鸟 (A79) */
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){

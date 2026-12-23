@@ -2899,3 +2899,1602 @@ function updateDew(dt){
     }
   }
 }
+
+/* ============ 活校园: 滴水与反光 (2026-12-23 A65/A66/A67) ============
+   雨停了水洼彩虹蜗牛都有, 但屋檐是干的——真下过雨的校园,
+   雨停后檐口还滴十来分钟; 夏天宿舍南面一排空调外机
+   (A27 照片确证) 底下该有滴水和湿斑, 现在是干的; 清晨
+   傍晚太阳贴地平线, 朝东/朝西的窗玻璃该晃一下眼, 现在
+   一天到晚一个色。这批补三样, 位置全取既有参数表
+   (06a 深度层同一张: 教学楼 cz/宿舍五栋/实验楼/两馆/食堂
+   檐口线, 宿舍南面空调逐间坐标, 西山墙小方窗/行政楼东面/
+   实验楼东翼/两馆东面窗洞), 不编新地理:
+   A65 屋檐滴水——下雨时檐口成线往下滴, 雨停后按地面
+       湿润度 (__wet) 续滴、地面干透才停; 风把水线吹斜;
+   A66 空调滴水——只夏天 (春末 mild 少量), 宿舍南面外机
+       底下水珠长大、掉下去, 地面留一小块湿斑; 下雨时
+       被雨盖住不出, 夜里宿舍开空调照样滴;
+   A67 晨昏玻璃反光——太阳高度角贴地平线时, 朝向对准
+       太阳的窗面 (清晨东立面/傍晚教学楼西山墙) 泛一层
+       暖光, 太阳升高或落下就收; 雨雾雪不出。
+   证据档位: 通用生活常识 (檐口滴水/空调冷凝水/玻璃反光),
+   非校园事实; 檐口与窗位为既有确证参数。 */
+/*__DRIPGLINT_PURE__*/
+function eaveDripLevel(wx,snowy,wet){
+  if(snowy||wx==="snow")return 0;                   /* 雪天檐口冻着 */
+  if(wx==="rain")return 1;                          /* 雨正下着成线滴 */
+  return __ffRamp(((wet||0)-.3)/.5)*.8;             /* 雨停续滴, 地面干透停 */
+}
+function acDripLevel(seasonKey,wx,snowy,timeMin){
+  if(snowy||wx==="rain"||wx==="snow"||wx==="fog")return 0; /* 雨里看不见 */
+  var base=seasonKey==="summer"?1:seasonKey==="mild"?.3:0; /* 冬天不开冷气 */
+  if(!base)return 0;
+  var t=((timeMin%1440)+1440)%1440;
+  var day=(t>=660&&t<960)?1:                        /* 午间最热, 全开 */
+          (t>=1140&&t<1380)?.85:                    /* 晚自习后回宿舍开 */
+          (t>=1380||t<360)?.5:.65;                  /* 深夜减半, 上午渐起 */
+  return base*day;
+}
+function glassGlintLevel(sunEl,azDeg,faceAzDeg,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var band=__ffRamp((sunEl+1.5)/3)*(1-__ffRamp((sunEl-6)/5)); /* 贴地平线那阵 */
+  if(band<=0)return 0;
+  var d=(azDeg-faceAzDeg)*Math.PI/180;
+  return band*__ffRamp((Math.cos(d)-.45)/.5);       /* 窗面朝向对准太阳才亮 */
+}
+/*__DRIPGLINT_PURE_END__*/
+
+/* ---- A65 屋檐滴水: 一份 InstancedMesh 水线, 沿既有檐口线落 ---- */
+var __eaveDrops=null,__eaveData=[],__eaveLevel=0,__eaveToasted=false;
+function __buildEaveDrips(){
+  var lines=[];                                     /* [x0,z0,x1,z1,y] 檐口线 */
+  [-72,-104,-136].forEach(function(cz){             /* 三栋教学楼南北檐 */
+    lines.push([-3,cz+7.2,59,cz+7.2,18.6],[-3,cz-7.2,59,cz-7.2,18.6]);
+  });
+  [-104,-136].forEach(function(cz){                 /* 实验楼南北两栋 */
+    lines.push([72,cz+7.2,116,cz+7.2,18.6],[72,cz-7.2,116,cz-7.2,18.6]);
+  });
+  [[26,82,56],[26,118,56],[92,118,50],[92,152,56],[-36,118,52]]
+  .forEach(function(dm){                            /* 五栋宿舍天沟 (06a 同表) */
+    lines.push([dm[0]-dm[2]/2,dm[1]+7.9,dm[0]+dm[2]/2,dm[1]+7.9,19.6],
+               [dm[0]-dm[2]/2,dm[1]-7.9,dm[0]+dm[2]/2,dm[1]-7.9,19.6]);
+  });
+  lines.push([76,-52.7,120,-52.7,12.2],[76,-87.3,120,-87.3,12.2]); /* 艺术馆 */
+  lines.push([77,94.3,119,94.3,12.2],[77,61.7,119,61.7,12.2]);     /* 体育馆 */
+  lines.push([-98,98.3,-64,98.3,13.4],[-98,61.7,-64,61.7,13.4],     /* 食堂四檐 */
+             [-62.7,63,-62.7,97,13.4],[-99.3,63,-99.3,97,13.4]);
+  var N=260,sd=20261265;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  for(var j=0;j<N;j++){
+    var L=lines[j%lines.length],u=R();
+    __eaveData.push({x:L[0]+(L[2]-L[0])*u,z:L[1]+(L[3]-L[1])*u,top:L[4],
+      y:R()*L[4],v:2+R()*5,th:R(),wait:R()*1.6});
+  }
+  __eaveDrops=new THREE.InstancedMesh(
+    new THREE.BoxGeometry(.028,1,.028),
+    new THREE.MeshBasicMaterial({color:0xcfe0ec,transparent:true,
+      opacity:.55,depthWrite:false}),N);
+  __eaveDrops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  __eaveDrops.frustumCulled=false;__eaveDrops.visible=false;
+  __eaveDrops.renderOrder=6;scene.add(__eaveDrops);
+}
+var __dripM=new THREE.Matrix4(),__dripQ=new THREE.Quaternion(),
+    __dripE=new THREE.Euler(),__dripV=new THREE.Vector3(),
+    __dripS=new THREE.Vector3();
+function updateEaveDrips(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var wet=(typeof __wet!=="undefined")?__wet:0;
+  var target=eaveDripLevel(wx,snowy,wet);
+  if(target>.01&&!__eaveDrops)__buildEaveDrips();
+  if(!__eaveDrops)return;
+  __eaveLevel+=(target-__eaveLevel)*Math.min(1,dt*1.4);
+  __eaveDrops.visible=__eaveLevel>.02;
+  if(!__eaveDrops.visible)return;
+  var wind=window.__windNow||.3;                    /* 全校风场把水线吹斜 (A36) */
+  __dripE.set(wind*.16,0,-wind*.3);__dripQ.setFromEuler(__dripE);
+  __eaveData.forEach(function(d,i){
+    var on=d.th<__eaveLevel;
+    if(on){
+      if(d.wait>0)d.wait-=dt;
+      else{
+        d.v=Math.min(10.5,d.v+9.8*dt);d.y-=d.v*dt;
+        d.x+=wind*dt*1.15;d.z+=wind*dt*.42;
+        if(d.y<.12){d.y=d.top;d.v=.4;d.wait=.25+d.th*1.5;
+          d.x-=wind*1.15*(d.top/7);d.z-=wind*.42*(d.top/7)} /* 回到檐口原位 */
+      }
+    }
+    var len=on&&d.wait<=0?.32+d.v*.055:0;
+    __dripM.compose(__dripV.set(d.x,d.y,d.z),__dripQ,
+      __dripS.set(1,len,1));
+    __eaveDrops.setMatrixAt(i,__dripM);
+  });
+  __eaveDrops.instanceMatrix.needsUpdate=true;
+  if(!__eaveToasted&&wx!=="rain"&&__eaveLevel>.3&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __eaveToasted=true;
+    toast("屋檐滴水","雨停了檐口还滴着，教学楼宿舍楼底下走路贴墙根——地面干透它才停。");
+  }
+}
+
+/* ---- A66 空调滴水: 水珠实例化 + 地面湿斑, 宿舍南面外机下 ---- */
+var __acDrops=null,__acSpots=null,__acData=[],__acLevel=0,__acToasted=false;
+function __buildAcDrips(){
+  var anchors=[];
+  [[26,82,56],[26,118,56],[92,118,50],[92,152,56],[-36,118,52]]
+  .forEach(function(dm){                            /* 与 06a 南面空调同坐标 */
+    var cx=dm[0],cz=dm[1],w=dm[2],zS=cz+7.25;
+    var n=Math.round(w/3.73),bw=w/n;
+    for(var fj=1;fj<6;fj++)for(var c=0;c<n;c++){
+      if((fj+c)%3===1)continue;
+      anchors.push([cx-w/2+c*bw+bw/2+.75,fj*3.3+.16,zS+.58]);
+    }
+  });
+  [-72,-104,-136].forEach(function(cz){             /* 教学楼西山墙窗下空调 */
+    for(var fi=1;fi<5;fi++)[-4.3,0,4.3].forEach(function(zo,idx){
+      if((fi*3+idx)%2===0)anchors.push([-4.72,fi*3.7+.45,cz+zo+.95]);
+    });
+  });
+  var stride=Math.max(1,Math.floor(anchors.length/88)),picked=[];
+  for(var i=0;i<anchors.length&&picked.length<88;i+=stride)
+    picked.push(anchors[i]);
+  var sd=20261266;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  picked.forEach(function(a){
+    __acData.push({x:a[0],top:a[1],z:a[2],y:a[1],v:0,
+      ph:R()*4.2,period:2.6+R()*3.4,th:R()});
+  });
+  var N=picked.length;
+  __acDrops=new THREE.InstancedMesh(new THREE.SphereGeometry(1,7,6),
+    new THREE.MeshBasicMaterial({color:0xd8e8f2,transparent:true,
+      opacity:.8,depthWrite:false}),N);
+  __acDrops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  __acDrops.frustumCulled=false;__acDrops.visible=false;
+  __acDrops.renderOrder=6;scene.add(__acDrops);
+  var disc=new THREE.CircleGeometry(1,14);disc.rotateX(-Math.PI/2);
+  __acSpots=new THREE.InstancedMesh(disc,
+    new THREE.MeshBasicMaterial({color:0x2c3844,transparent:true,
+      opacity:0,depthWrite:false,polygonOffset:true,
+      polygonOffsetFactor:-1}),N);
+  __acSpots.frustumCulled=false;__acSpots.visible=false;
+  __acSpots.renderOrder=1;scene.add(__acSpots);
+  __acData.forEach(function(d,i){                   /* 湿斑只摆一次 */
+    __dripM.compose(__dripV.set(d.x,.1,d.z),
+      __dripQ.identity(),__dripS.set(.34+d.th*.3,1,.3+d.th*.24));
+    __acSpots.setMatrixAt(i,__dripM);
+  });
+  __acSpots.instanceMatrix.needsUpdate=true;
+}
+function updateAcDrips(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var tMin=(typeof timeMin!=="undefined")?timeMin:720;
+  var target=acDripLevel(window.__clothSeason||"mild",wx,snowy,tMin);
+  if(target>.01&&!__acDrops)__buildAcDrips();
+  if(!__acDrops)return;
+  __acLevel+=(target-__acLevel)*Math.min(1,dt*.9);
+  var vis=__acLevel>.02;
+  __acDrops.visible=vis;__acSpots.visible=vis;
+  if(!vis)return;
+  __acSpots.material.opacity=__acLevel*.34;
+  var t=(typeof elapsed!=="undefined")?elapsed:0;
+  __acData.forEach(function(d,i){
+    var on=d.th<__acLevel,sc=0,y=d.top;
+    if(on){
+      var cyc=((t+d.ph)%d.period)/d.period;
+      if(cyc<.72){                                  /* 水珠在外机底下慢慢长大 */
+        sc=.016+.03*(cyc/.72);y=d.top-sc;
+      }else{                                        /* 掉下去, 越掉越长 */
+        var ft=(cyc-.72)*d.period;
+        y=d.top-4.9*ft*ft;
+        sc=y>.1?.042:0;
+        if(y<.1)y=.1;
+      }
+    }
+    __dripM.compose(__dripV.set(d.x,y,d.z),__dripQ.identity(),
+      __dripS.set(sc,sc*1.5,sc));
+    __acDrops.setMatrixAt(i,__dripM);
+  });
+  __acDrops.instanceMatrix.needsUpdate=true;
+  if(!__acToasted&&__acLevel>.55&&typeof mode!=="undefined"&&mode!=="menu"&&
+     typeof player!=="undefined"&&player&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    for(var i=0;i<__acData.length;i++){
+      if(Math.hypot(player.position.x-__acData[i].x,
+                    player.position.z-__acData[i].z)<20){
+        __acToasted=true;
+        toast("空调滴水","宿舍南面一排外机底下滴着冷凝水，地面一块块湿斑——夏天午间最密，夜里回宿舍也开着。");
+        break;
+      }
+    }
+  }
+}
+
+/* ---- A67 晨昏玻璃反光: 一份 InstancedMesh 平面 + instanceColor ---- */
+var __glint=null,__glintData=[],__glintToasted=false,__glintLast=-1;
+function __buildGlint(){
+  var panes=[];                                     /* [x,y,z,rotY,w,h,faceAz] */
+  [-72,-104,-136].forEach(function(cz){             /* 教学楼西山墙小方窗 */
+    for(var fi=0;fi<5;fi++)[-4.3,0,4.3].forEach(function(zo){
+      panes.push([-4.27,fi*3.7+1.95,cz+zo,-Math.PI/2,1.12,1.42,270]);
+    });
+  });
+  for(var fi2=0;fi2<9;fi2++)for(var c=0;c<8;c++){    /* 行政楼东面窗阵 */
+    var u=-15+c*3.75+1.875;
+    if(fi2===0&&Math.abs(u)<4.4)continue;
+    panes.push([59.17,fi2*3.9+1.89,8+u+.28,Math.PI/2,1.7,1.94,90]);
+  }
+  for(var fi3=0;fi3<5;fi3++)[-18,-12,-6,0,6,12,18].forEach(function(u2){
+    panes.push([117.31,fi3*3.7+1.88,-120+u2,Math.PI/2,3.3,1.84,90]);
+  });                                               /* 实验楼东翼整排窗 */
+  [[98,-70,46,34],[98,78,44,32]].forEach(function(hm){ /* 两馆东面窄高窗 */
+    var n=Math.max(3,Math.round(hm[3]/5.6)),bw=hm[3]/n;
+    for(var c2=0;c2<n;c2++){
+      var u3=-hm[3]/2+c2*bw+bw/2;
+      [-1.05,1.05].forEach(function(off){
+        panes.push([hm[0]+hm[2]/2+.17,5.55,hm[1]+u3+off,
+          Math.PI/2,1.04,6.9,90]);
+      });
+    }
+  });
+  var sd=20261267;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  __glint=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,
+      opacity:.82,depthWrite:false,blending:THREE.AdditiveBlending,
+      side:THREE.DoubleSide}),panes.length);
+  __glint.frustumCulled=false;__glint.visible=false;
+  __glint.renderOrder=5;scene.add(__glint);
+  var _c=new THREE.Color(0,0,0);
+  panes.forEach(function(p,i){
+    __dripE.set(0,p[3],0);__dripQ.setFromEuler(__dripE);
+    __dripM.compose(__dripV.set(p[0],p[1],p[2]),__dripQ,
+      __dripS.set(p[4],p[5],1));
+    __glint.setMatrixAt(i,__dripM);
+    __glint.setColorAt(i,_c);
+    __glintData.push({faceAz:p[6],seed:.55+R()*.45,ph:R()*6.28});
+  });
+  __glint.instanceMatrix.needsUpdate=true;
+  if(__glint.instanceColor)__glint.instanceColor.needsUpdate=true;
+}
+function updateGlassGlint(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var az=(window.__sunAz==null?180:window.__sunAz);
+  var lvW=glassGlintLevel(el,az,270,wx,snowy);
+  var lvE=glassGlintLevel(el,az,90,wx,snowy);
+  var peak=Math.max(lvW,lvE);
+  if(peak>.01&&!__glint)__buildGlint();
+  if(!__glint)return;
+  __glint.visible=peak>.015;
+  if(!__glint.visible){__glintLast=0;return}
+  if(Math.abs(peak-__glintLast)<.004)return;        /* 没变化不重写颜色 */
+  __glintLast=peak;
+  var t=(typeof elapsed!=="undefined")?elapsed:0;
+  var warm=az<180?new THREE.Color(0xffd9a0):new THREE.Color(0xff9a4d);
+  var _c=new THREE.Color();
+  __glintData.forEach(function(d,i){
+    var lv=d.faceAz===270?lvW:lvE;
+    var flick=.88+.12*Math.sin(t*1.3+d.ph);         /* 玻璃不平, 微微晃 */
+    _c.copy(warm).multiplyScalar(lv*d.seed*flick*.62);
+    __glint.setColorAt(i,_c);
+  });
+  if(__glint.instanceColor)__glint.instanceColor.needsUpdate=true;
+  if(!__glintToasted&&peak>.5&&typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __glintToasted=true;
+    toast("玻璃反光",az<180?
+      "清晨太阳贴着地平线，行政楼和实验楼东面的窗玻璃晃着一层金光——太阳升高就没了。":
+      "傍晚太阳落到西边，教学楼西山墙一排小方窗泛着暖光——天黑透就收了。");
+  }
+}
+
+/* ============ 活校园: 秋雁/冰凌/蜜蜂 (2026-12-23 A68/A69/A70) ============
+   四季的天上地下都热闹了, 还缺三样对季的: 秋天落叶积了
+   (A38) 头顶没有南飞的大雁; 冬天檐口下雪天冻着不滴水
+   (A65), 该挂的冰凌没有; 春夏花坛有蝴蝶 (A42), 采蜜的
+   蜜蜂没有。这批补三样, 都接现有季节判定与登记表, 不编
+   新地理:
+   A68 秋日大雁——初秋/深秋 (落叶量高且花坛还没收) 白天,
+       一队大雁排成人字从北往南高空过校园, 隔一阵一队,
+       飞到头顶能听见远远的雁鸣; 雨雾雪不出, 入夜收;
+   A69 冬日冰凌——冬天 (冷季少量) 教学楼/宿舍/两馆檐口
+       (A65 同一张檐口线) 挂一排冰凌, 夜里长、正午太阳
+       高了化短一截, 下雨化掉; 春夏秋不挂;
+   A70 春夏蜜蜂——花坛花开的季节 (与蝴蝶同一判定) 白天,
+       蜜蜂绕花坛 (蝴蝶同一组锚点) 悬停采蜜、冷不丁窜
+       到下一朵, 雨雾雪不出, 黄昏减半。
+   证据档位: 通用生活常识 (大雁南飞/檐口冰凌/蜜蜂采蜜),
+   非校园事实; 檐口与花坛为既有确证参数。 */
+/*__AUTUMNWINTER_PURE__*/
+function gooseSeason(look){ /* 初秋/深秋: 落叶量高且花坛还没收 (初冬花收了) */
+  if(!look)return 0;
+  return (look.fall>=.4&&look.flowers>.5)?1:0;
+}
+function gooseActive(look,sunEl,wx,snowy){
+  if(!gooseSeason(look)||snowy)return 0;
+  if(wx==="rain"||wx==="fog"||wx==="snow")return 0;  /* 坏天气雁队不飞 */
+  return __ffRamp((sunEl+2)/5);                      /* 白天飞, 入夜收 */
+}
+function gooseSlot(i){ /* 人字队形: 领头 0 号, 其余左右两列往后排 */
+  if(i<=0)return [0,0];
+  var rank=Math.ceil(i/2),side=(i%2===1)?-1:1;
+  return [side*rank*2.6,rank*3.4];                   /* [横向偏移, 落后距离] */
+}
+function icicleLevel(seasonKey,wx,snowy,sunEl){
+  var base=seasonKey==="winter"?1:seasonKey==="cold"?.45:0;
+  if(!base)return 0;                                 /* 春夏秋檐口不挂冰 */
+  if(wx==="rain")return 0;                           /* 暖雨把冰凌化掉 */
+  var melt=1-.65*__ffRamp((sunEl-14)/12);            /* 正午太阳高了化短一截 */
+  return base*melt;
+}
+function beeLevel(look,sunEl,wx,snowy){
+  if(!look||snowy)return 0;
+  if(!(look.flowers>.5&&look.fall<.3))return 0;      /* 与蝴蝶同一判定 (A42) */
+  if(wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  return __ffRamp((sunEl-2)/5)*(wx==="dusk"?.5:1);   /* 白天采蜜, 黄昏减半 */
+}
+/*__AUTUMNWINTER_PURE_END__*/
+
+/* ---- A68 秋日大雁: 一份几何 CPU 扇翅 (同燕子 A60 手法), 人字队形南飞 ---- */
+var __geese=null,__gooseData=[],__goose={t:-6,x:0,z:-280,h:64,sp:13,honk:0,toasted:false};
+function __buildGeese(){
+  var N=15,pos=new Float32Array(N*18*3),col=new Float32Array(N*18*3);
+  var body=new THREE.Color(0x5a5148),wing=new THREE.Color(0x453e36),
+      tip=new THREE.Color(0x2e2a24);
+  for(var j=0;j<N;j++){
+    __gooseData.push({slot:gooseSlot(j),ph:j*1.93});
+    for(var vtx=0;vtx<18;vtx++){                     /* 身 6 顶点 + 双翅各 6 */
+      var c=vtx<6?body:(vtx%6>=3?tip:wing);
+      col[(j*18+vtx)*3]=c.r;col[(j*18+vtx)*3+1]=c.g;col[(j*18+vtx)*3+2]=c.b;
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  __geese=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  __geese.frustumCulled=false;__geese.visible=false;__geese.renderOrder=6;
+  scene.add(__geese);
+}
+function __gooseHonk(distM){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{                                               /* 远远的雁鸣: 鼻音双音 */
+    var t0=AC.currentTime,g=AC.createGain();
+    var peak=Math.max(.012,Math.min(.07,9/(distM+40)));
+    g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(peak,t0+.05);
+    g.gain.setTargetAtTime(0,t0+.16,.09);
+    var f=AC.createBiquadFilter();f.type="bandpass";
+    f.frequency.value=780;f.Q.value=2.2;
+    [640,958].forEach(function(fr){
+      var o=AC.createOscillator();o.type="sawtooth";
+      o.frequency.setValueAtTime(fr,t0);
+      o.frequency.exponentialRampToValueAtTime(fr*.78,t0+.34);
+      o.connect(f);o.start(t0);o.stop(t0+.42);
+    });
+    f.connect(g).connect(AC.destination);
+  }catch(e){}
+}
+function updateGeese(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var on=gooseActive(window.__treeLookCur,el,wx,snowy)>.25;
+  var G=__goose;
+  if(!on){G.t=-6;if(__geese)__geese.visible=false;return}
+  if(!__geese)__buildGeese();
+  G.t+=dt;
+  if(G.t<0){__geese.visible=false;return}             /* 两队之间隔一阵 */
+  if(G.z>300){                                       /* 一队飞出南边, 等下一队 */
+    G.t=-(45+Math.random()*45);G.z=-280;
+    G.x=-55+Math.random()*140;G.h=56+Math.random()*16;
+    G.sp=12+Math.random()*3;__geese.visible=false;return;
+  }
+  G.z+=G.sp*dt;                                      /* 北往南 (+z 为南) */
+  var wind=window.__windNow||.3;
+  G.x+=wind*dt*.9;                                   /* 风把队形往东偏南推 */
+  __geese.visible=true;
+  __geese.material.opacity=Math.min(.96,__geese.material.opacity+dt*.8);
+  var pos=__geese.geometry.attributes.position,t=(typeof elapsed!=="undefined")?elapsed:0;
+  __gooseData.forEach(function(b,i){
+    var x=G.x+b.slot[0]+Math.sin(t*.7+b.ph)*.55;     /* 队形不焊死, 各自微晃 */
+    var z=G.z-b.slot[1]+Math.cos(t*.6+b.ph)*.4;
+    var y=G.h+Math.sin(t*.9+b.ph*2)*.7;
+    var glide=.45+.55*Math.abs(Math.sin(t*.31+b.ph));/* 扇一阵滑一阵 */
+    var flap=Math.sin(t*5.6+b.ph)*.62*glide;         /* 大雁扇翅慢而沉 */
+    var base=i*18*3;
+    /* 身: 长菱形 (头前尾后), 翅: 根在身侧、尖随 flap 抬落 */
+    var verts=[x,y,z+1.05, x-.24,y,z-.1, x+.24,y,z-.1,
+               x-.24,y,z-.1, x+.24,y,z-.1, x,y,z-1.0];
+    [-1,1].forEach(function(sd){
+      var tipX=x+sd*Math.cos(flap)*1.85,tipY=y+Math.sin(flap)*1.15;
+      verts.push(x+sd*.18,y,z+.42, tipX,tipY,z-.28, x+sd*.18,y,z-.34,
+                 x+sd*.18,y,z+.42, tipX,tipY,z+.55, tipX,tipY,z-.28);
+    });
+    for(var k=0;k<54;k++)pos.array[base+k]=verts[k];
+  });
+  pos.needsUpdate=true;
+  var px=(typeof player!=="undefined")?player.position.x:0,
+      pz=(typeof player!=="undefined")?player.position.z:0;
+  var dist=Math.hypot(px-G.x,pz-G.z,G.h);
+  G.honk-=dt;
+  if(G.honk<=0&&dist<190){__gooseHonk(dist);G.honk=2.4+Math.random()*1.6}
+  if(!G.toasted&&dist<170&&typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    G.toasted=true;
+    toast("大雁南飞","头顶一队大雁排成人字往南飞，扇一阵滑一阵——秋天到了，它们赶在天冷前走。");
+  }
+}
+
+/* ---- A69 冬日冰凌: 一份 InstancedMesh 冰锥, 沿 A65 同一张檐口线挂 ---- */
+var __icicles=null,__icicleData=[],__icicleLevel=0,__icicleToasted=false;
+function __buildIcicles(){
+  var lines=[];                                      /* [x0,z0,x1,z1,y] 与 A65 同表 */
+  [-72,-104,-136].forEach(function(cz){
+    lines.push([-3,cz+7.2,59,cz+7.2,18.6],[-3,cz-7.2,59,cz-7.2,18.6]);
+  });
+  [-104,-136].forEach(function(cz){
+    lines.push([72,cz+7.2,116,cz+7.2,18.6],[72,cz-7.2,116,cz-7.2,18.6]);
+  });
+  [[26,82,56],[26,118,56],[92,118,50],[92,152,56],[-36,118,52]]
+  .forEach(function(dm){
+    lines.push([dm[0]-dm[2]/2,dm[1]+7.9,dm[0]+dm[2]/2,dm[1]+7.9,19.6],
+               [dm[0]-dm[2]/2,dm[1]-7.9,dm[0]+dm[2]/2,dm[1]-7.9,19.6]);
+  });
+  lines.push([76,-52.7,120,-52.7,12.2],[76,-87.3,120,-87.3,12.2]);
+  lines.push([77,94.3,119,94.3,12.2],[77,61.7,119,61.7,12.2]);
+  lines.push([-98,98.3,-64,98.3,13.4],[-98,61.7,-64,61.7,13.4],
+             [-62.7,63,-62.7,97,13.4],[-99.3,63,-99.3,97,13.4]);
+  var N=320,sd=20261268;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  for(var j=0;j<N;j++){
+    var L=lines[j%lines.length],u=R();
+    __icicleData.push({x:L[0]+(L[2]-L[0])*u,z:L[1]+(L[3]-L[1])*u,top:L[4],
+      len:.22+R()*.75,r:.6+R()*.9,th:R()});
+  }
+  var geo=new THREE.ConeGeometry(.045,1,6);
+  geo.rotateX(Math.PI);geo.translate(0,-.5,0);       /* 尖朝下, 原点在檐口 */
+  __icicles=new THREE.InstancedMesh(geo,
+    new THREE.MeshBasicMaterial({color:0xd7e9f4,transparent:true,
+      opacity:.78,depthWrite:false}),N);
+  __icicles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  __icicles.frustumCulled=false;__icicles.visible=false;
+  __icicles.renderOrder=6;scene.add(__icicles);
+}
+function updateIcicles(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=icicleLevel(window.__clothSeason||"mild",wx,snowy,el);
+  if(target>.01&&!__icicles)__buildIcicles();
+  if(!__icicles)return;
+  __icicleLevel+=(target-__icicleLevel)*Math.min(1,dt*.5); /* 长/化都慢 */
+  __icicles.visible=__icicleLevel>.02;
+  if(!__icicles.visible)return;
+  __icicleData.forEach(function(d,i){
+    var on=d.th<__icicleLevel*1.15;
+    var len=on?d.len*Math.min(1,__icicleLevel*1.6):0;
+    __dripM.compose(__dripV.set(d.x,d.top,d.z),
+      __dripQ.identity(),__dripS.set(d.r,len,d.r));
+    __icicles.setMatrixAt(i,__dripM);
+  });
+  __icicles.instanceMatrix.needsUpdate=true;
+  if(!__icicleToasted&&__icicleLevel>.45&&typeof mode!=="undefined"&&
+     mode!=="menu"&&!(typeof indoor!=="undefined"&&indoor)){
+    __icicleToasted=true;
+    toast("檐口冰凌","教学楼和宿舍檐口挂了一排冰凌，夜里长、正午化短一截——楼底下走路别贴墙根。");
+  }
+}
+
+/* ---- A70 春夏蜜蜂: 一份几何 CPU 扇翅, 绕蝴蝶同一组花坛锚点采蜜 ---- */
+var __bees=null,__beeData=[],__beeLevel=0,__beeToasted=false;
+function __buildBees(){
+  var anchors=[[72,-20],[72,36],[112,-20],[112,36],[142.6,-1.2],[142.6,17.2],[92,8],[-30,-44]];
+  var N=36,pos=new Float32Array(N*12*3),col=new Float32Array(N*12*3);
+  var amber=new THREE.Color(0xd89a26),dark=new THREE.Color(0x33291a),
+      wing=new THREE.Color(0xe8eef2);
+  var sd=20261270;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  for(var j=0;j<N;j++){
+    var a=anchors[j%anchors.length],sx=a[0]+R()*6-3,sz=a[1]+R()*4-2;
+    __beeData.push({ax:a[0],az:a[1],x:sx,z:sz,
+      tx:sx,tz:sz,h:.55+R()*.75,ph:R()*6.28,timer:R()*2});
+    for(var vtx=0;vtx<12;vtx++){                     /* 身 6 顶点 + 双翅各 3 */
+      var c=vtx<3?amber:vtx<6?dark:wing;
+      col[(j*12+vtx)*3]=c.r;col[(j*12+vtx)*3+1]=c.g;col[(j*12+vtx)*3+2]=c.b;
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  __bees=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  __bees.frustumCulled=false;__bees.visible=false;__bees.renderOrder=6;
+  scene.add(__bees);
+}
+function updateBees(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=beeLevel(window.__treeLookCur,el,wx,snowy);
+  if(target>.01&&!__bees)__buildBees();
+  if(!__bees)return;
+  __beeLevel+=(target-__beeLevel)*Math.min(1,dt*1.6);
+  __bees.visible=__beeLevel>.02;
+  if(!__bees.visible)return;
+  __bees.material.opacity=.95*Math.min(1,__beeLevel*1.8);
+  var pos=__bees.geometry.attributes.position,t=(typeof elapsed!=="undefined")?elapsed:0;
+  __beeData.forEach(function(b,i){
+    b.timer-=dt;
+    if(b.timer<=0){                                  /* 采一会儿, 窜到下一朵 */
+      b.timer=.8+((i*37)%17)/9;
+      b.tx=b.ax+Math.sin(i*12.9+t*.13)*4.6;
+      b.tz=b.az+Math.cos(i*7.7+t*.11)*2.9;
+    }
+    var dx=b.tx-b.x,dz=b.tz-b.z,d=Math.hypot(dx,dz)||1;
+    var sp=Math.min(2.6,d*2.2);                      /* 窜得快, 到花前刹住悬停 */
+    b.x+=dx/d*sp*dt;b.z+=dz/d*sp*dt;
+    var x=b.x+Math.sin(t*13+b.ph)*.045;              /* 悬停高频小抖 */
+    var z=b.z+Math.cos(t*11.3+b.ph)*.045;
+    var y=b.h+Math.sin(t*7.1+b.ph*3)*.07;
+    var hd=Math.atan2(dx,dz),fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
+    var flap=Math.sin(t*46+b.ph*9)*.8;               /* 蜜蜂翅扇得只剩影 */
+    var base=i*12*3,verts=[
+      x+fx*.075,y,z+fz*.075, x-rx*.032,y,z-rz*.032, x+rx*.032,y,z+rz*.032,
+      x-rx*.032,y,z-rz*.032, x+rx*.032,y,z+rz*.032, x-fx*.085,y,z-fz*.085];
+    [-1,1].forEach(function(sd){
+      verts.push(x,y+.015,z,
+        x+rx*sd*Math.cos(flap)*.085,y+.015+Math.abs(Math.sin(flap))*.05,
+        z+rz*sd*Math.cos(flap)*.085,
+        x-fx*.05,y+.015,z-fz*.05);
+    });
+    for(var k=0;k<36;k++)pos.array[base+k]=verts[k];
+  });
+  pos.needsUpdate=true;
+  if(!__beeToasted&&__beeLevel>.5&&typeof mode!=="undefined"&&
+     mode!=="menu"&&!(typeof indoor!=="undefined"&&indoor)){
+    __beeToasted=true;
+    toast("蜜蜂采蜜","花坛边一群蜜蜂悬停着采蜜，采一会儿窜到下一朵——花开的季节它们比蝴蝶还忙。");
+  }
+}
+
+/* ============ 活校园: 喜鹊/落叶旋风/灯下飞虫 (2026-12-23 A71/A72/A73) ============
+   麻雀只在冬天绿篱边 (A59)、燕子只在春夏高空 (A60), 一年到头
+   树梢上最常见的喜鹊还没有; 秋天落叶积了 (A38) 又被风场吹着
+   (A36), 广场上该有的落叶小旋风没有; 夏夜路灯亮了蝙蝠来扑虫
+   (A62), 灯头边那一柱小飞虫本身却看不见。这批补三样, 都接
+   现有登记表与判定, 不编新地理:
+   A71 树梢喜鹊——全年白天落在既有树冠顶上, 清晨黄昏最闹,
+       长尾巴一翘一翘、时不时喳喳叫, 人走到树下就扑棱棱
+       换一棵树; 雨雾雪躲起来, 入夜回巢;
+   A72 秋日落叶旋风——落叶积层够厚 (初秋/深秋/初冬) 的白天,
+       阵风够劲时广场和院落空地上卷起一两股小旋风, 叶子
+       螺旋着往上窜、跟着风往东偏南挪, 风小了就散;
+   A73 夏夜灯下飞虫——春末到夏入夜后, 既有路灯灯头边绕着
+       一柱小飞虫 (蝙蝠 A62 扑的就是它们), 黄昏刚黑最密,
+       雨雾雪不出, 冬天没有。
+   证据档位: 通用生活常识 (喜鹊/落叶旋风/灯下飞虫), 非校园
+   事实; 树冠与路灯为既有登记表。 */
+/*__MAGPIEDEVIL_PURE__*/
+function magpieLevel(sunEl,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var day=__ffRamp((sunEl+3)/6);                    /* 入夜回巢, 天亮出来 */
+  var crep=1-__ffRamp((sunEl-14)/16);               /* 清晨黄昏最闹 */
+  return day*(.5+.5*crep);                          /* 正午也有, 只是安静些 */
+}
+function leafDevilLevel(look,sunEl,wx,snowy,wind){
+  if(!look||snowy)return 0;
+  if(look.litter<.5)return 0;                       /* 初秋/深秋/初冬积叶够厚 */
+  if(wx==="rain"||wx==="fog"||wx==="snow")return 0; /* 湿叶卷不起来 */
+  var gust=__ffRamp(((wind==null?.3:wind)-.32)/.35);/* 阵风够劲才卷得起来 */
+  return __ffRamp((sunEl+1)/5)*gust;                /* 白天才有热对流 */
+}
+function lampMidgeLevel(seasonKey,sunEl,wx,snowy){
+  var base=seasonKey==="summer"?1:seasonKey==="mild"?.45:0;
+  if(!base||snowy)return 0;                         /* 冷天灯下没虫 */
+  if(wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  return base*(1-__ffRamp((sunEl-1)/7));            /* 天一黑灯一亮就聚过来 */
+}
+/*__MAGPIEDEVIL_PURE_END__*/
+
+/* ---- A71 树梢喜鹊: 一份几何 CPU 扇翅, 落既有树冠顶 ---- */
+var __magpies=null,__magpieData=[],__magpieLevel=0,__magpieToasted=false;
+function __magpiePerches(){
+  var crowns=(typeof __treeCrowns!=="undefined")?__treeCrowns:[];
+  var big=crowns.filter(function(c){return c.r>2.2});
+  if(big.length<8)return [[72,-20,7],[112,36,7],[28,-52,7],[-30,-44,7],
+    [92,8,7],[142,-1,7],[57,90,7],[-70,66,7]];
+  var out=[],step=Math.max(1,Math.floor(big.length/10));
+  for(var i=0;i<big.length&&out.length<10;i+=step){
+    var c=big[i];
+    out.push([c.x,c.z,c.cy+c.r*.65]);               /* 冠顶稍往里: 夏冠不埋鸟, 冬冠收了也不悬空 */
+  }
+  return out;
+}
+function __buildMagpies(){
+  var perches=__magpiePerches(),N=8;
+  var pos=new Float32Array(N*24*3),col=new Float32Array(N*24*3);
+  var black=new THREE.Color(0x1c1f26),white=new THREE.Color(0xf2f0ea),
+      blue=new THREE.Color(0x274a6e);
+  for(var j=0;j<N;j++){
+    var p=perches[j%perches.length];
+    __magpieData.push({perches:perches,pi:j%perches.length,
+      x:p[0],y:p[2],z:p[1],fx:p[0],fy:p[2],fz:p[1],tx:p[0],ty:p[2],tz:p[1],
+      fly:0,flyDur:1,hd:j*1.7,ph:j*2.39,timer:4+j*3,chatter:6+j*5});
+    for(var vtx=0;vtx<24;vtx++){                    /* 背6/腹3/头3/尾6/双翅6 */
+      var c=vtx<6?black:vtx<9?white:vtx<12?black:vtx<18?blue:blue;
+      col[(j*24+vtx)*3]=c.r;col[(j*24+vtx)*3+1]=c.g;col[(j*24+vtx)*3+2]=c.b;
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  __magpies=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  __magpies.frustumCulled=false;__magpies.visible=false;
+  __magpies.renderOrder=6;scene.add(__magpies);
+}
+function __magpieChatter(distM){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{                                               /* 喳喳喳: 一串短促的哑嗓子 */
+    var t0=AC.currentTime,g=AC.createGain();
+    var peak=Math.max(.008,Math.min(.05,7/(distM+30)));
+    g.gain.value=peak;
+    var f=AC.createBiquadFilter();f.type="bandpass";
+    f.frequency.value=1900;f.Q.value=1.4;
+    var n=4+Math.floor(Math.random()*3);
+    for(var s=0;s<n;s++){
+      var o=AC.createOscillator(),og=AC.createGain(),st=t0+s*.085;
+      o.type="sawtooth";
+      o.frequency.setValueAtTime(2300-Math.random()*300,st);
+      o.frequency.exponentialRampToValueAtTime(1500,st+.05);
+      og.gain.setValueAtTime(0,st);
+      og.gain.linearRampToValueAtTime(1,st+.012);
+      og.gain.exponentialRampToValueAtTime(.001,st+.06);
+      o.connect(og).connect(f);o.start(st);o.stop(st+.08);
+    }
+    f.connect(g).connect(AC.destination);
+  }catch(e){}
+}
+function updateMagpies(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=magpieLevel(el,wx,snowy);
+  if(target>.01&&!__magpies)__buildMagpies();
+  if(!__magpies)return;
+  __magpieLevel+=(target-__magpieLevel)*Math.min(1,dt*1.2);
+  __magpies.visible=__magpieLevel>.02;
+  if(!__magpies.visible)return;
+  __magpies.material.opacity=.96*Math.min(1,__magpieLevel*1.8);
+  var pos=__magpies.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __magpieData.forEach(function(b,i){
+    var dP=Math.hypot(px-b.x,pz-b.z);
+    if(dP<nearest)nearest=dP;
+    if(b.fly>0){                                     /* 换树: 抛物线扑过去 */
+      b.fly+=dt/b.flyDur;
+      var u=Math.min(1,b.fly);
+      b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
+      b.y=b.fy+(b.ty-b.fy)*u+Math.sin(u*Math.PI)*2.2;
+      b.hd=Math.atan2(b.tx-b.fx,b.tz-b.fz);
+      if(u>=1){b.fly=0;b.timer=6+((i*29)%13)}
+    }else{
+      b.timer-=dt;
+      if(b.timer<=0||dP<5.5){                        /* 待够了/人到树下: 换一棵 */
+        var cand=b.perches.filter(function(p){
+          return Math.hypot(px-p[0],pz-p[1])>14});
+        var p=cand.length?cand[(i*7+Math.floor(t))%cand.length]
+                         :b.perches[(b.pi+3)%b.perches.length];
+        b.pi=b.perches.indexOf(p);
+        b.fx=b.x;b.fy=b.y;b.fz=b.z;b.tx=p[0];b.ty=p[2];b.tz=p[1];
+        b.flyDur=Math.max(.8,Math.hypot(b.tx-b.fx,b.tz-b.fz)/9);
+        b.fly=.0001;
+      }else if(Math.sin(t*.23+b.ph)>.86){            /* 偶尔原地转个向 */
+        b.hd+=dt*2.4;
+      }
+    }
+    b.chatter-=dt;
+    if(b.chatter<=0){
+      b.chatter=7+((i*41)%17);
+      if(dP<55&&__magpieLevel>.4)__magpieChatter(dP);
+    }
+    var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
+    var flying=b.fly>0;
+    var bob=flying?0:Math.sin(t*2.1+b.ph)*.012;      /* 站着轻轻起伏 */
+    var tailDip=flying?.06:.16+Math.sin(t*3.4+b.ph*2)*.07; /* 长尾一翘一翘 */
+    var x=b.x,y=b.y+bob,z=b.z;
+    var flap=flying?Math.sin(t*13+b.ph)*.85:.12;     /* 喜鹊扇翅急、滑翔少 */
+    var base=i*24*3,verts=[
+      /* 背: 头前尾后菱形 */ x+fx*.21,y+.10,z+fz*.21, x-rx*.075,y+.07,z-rz*.075, x+rx*.075,y+.07,z+rz*.075,
+      x-rx*.075,y+.07,z-rz*.075, x+rx*.075,y+.07,z+rz*.075, x-fx*.13,y+.06,z-fz*.13,
+      /* 白腹 */ x+fx*.15,y+.015,z+fz*.15, x-rx*.06,y+.03,z-rz*.06, x+rx*.06,y+.03,z+rz*.06,
+      /* 头 */ x+fx*.24,y+.17,z+fz*.24, x+fx*.13-rx*.05,y+.10,z+fz*.13-rz*.05, x+fx*.13+rx*.05,y+.10,z+fz*.13+rz*.05,
+      /* 长尾: 两片往后拖 */ x-fx*.12-rx*.035,y+.06,z-fz*.12-rz*.035, x-fx*.46-rx*.05,y+.06-tailDip,z-fz*.46-rz*.05, x-fx*.12+rx*.035,y+.06,z-fz*.12+rz*.035,
+      x-fx*.12+rx*.035,y+.06,z-fz*.12+rz*.035, x-fx*.46-rx*.05,y+.06-tailDip,z-fz*.46-rz*.05, x-fx*.46+rx*.05,y+.06-tailDip,z-fz*.46+rz*.05];
+    [-1,1].forEach(function(sd){                     /* 双翅: 蓝黑 */
+      var tipX=x+rx*sd*Math.cos(flap)*.34,tipZ=z+rz*sd*Math.cos(flap)*.34,
+          tipY=y+.08+Math.sin(flap)*.22;
+      verts.push(x+fx*.08,y+.08,z+fz*.08, tipX,tipY,tipZ, x-fx*.10,y+.07,z-fz*.10);
+    });
+    for(var k=0;k<72;k++)pos.array[base+k]=verts[k];
+  });
+  pos.needsUpdate=true;
+  if(!__magpieToasted&&__magpieLevel>.55&&nearest<60&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __magpieToasted=true;
+    toast("树梢喜鹊","树梢上几只喜鹊长尾巴一翘一翘，喳喳叫着换树——一年到头就数它们最闹。");
+  }
+}
+
+/* ---- A72 秋日落叶旋风: 一份 InstancedMesh 小叶, 两股旋风 ---- */
+var __leafDevils=null,__devilData=[],__devilLevel=0,__devilToasted=false;
+var __devilE=new THREE.Euler();
+function __buildLeafDevils(){
+  var anchors=[[92,-6],[30,-46]];                   /* 行政广场 / 立德楼院落空地 */
+  var N=160,sd=20261271;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  for(var j=0;j<N;j++){
+    __devilData.push({v:j%2,ang:R()*6.28,rad:.25+R()*1.15,
+      h:R(),spin:2.6+R()*2.2,rise:.16+R()*.22,ph:R()*6.28});
+  }
+  __leafDevils={mesh:null,anchors:anchors,
+    centers:anchors.map(function(a){return{x:a[0],z:a[1],ax:a[0],az:a[1]}})};
+  var geo=new THREE.PlaneGeometry(.17,.12);
+  __leafDevils.mesh=new THREE.InstancedMesh(geo,
+    new THREE.MeshBasicMaterial({color:0xa06a30,side:THREE.DoubleSide,
+      transparent:true,opacity:.92,depthWrite:false}),N);
+  __leafDevils.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  __leafDevils.mesh.frustumCulled=false;__leafDevils.mesh.visible=false;
+  __leafDevils.mesh.renderOrder=6;scene.add(__leafDevils.mesh);
+}
+function updateLeafDevils(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var wind=window.__windNow||.3;
+  var target=leafDevilLevel(window.__treeLookCur,el,wx,snowy,wind);
+  if(target>.01&&!__leafDevils)__buildLeafDevils();
+  if(!__leafDevils)return;
+  __devilLevel+=(target-__devilLevel)*Math.min(1,dt*.9); /* 卷起/散掉都慢半拍 */
+  var mesh=__leafDevils.mesh;
+  mesh.visible=__devilLevel>.03;
+  if(!mesh.visible)return;
+  var look=window.__treeLookCur;
+  if(look&&look.litterRgb)
+    mesh.material.color.setRGB(look.litterRgb[0]*1.15,
+      look.litterRgb[1]*1.1,look.litterRgb[2]);
+  var t=(typeof elapsed!=="undefined")?elapsed:0;
+  __leafDevils.centers.forEach(function(c,i){         /* 跟着风往东偏南挪, 飘远了绕回来 */
+    c.x+=wind*dt*1.5;c.z+=wind*dt*.55;
+    c.x+=Math.sin(t*.5+i*2.4)*dt*.7;c.z+=Math.cos(t*.42+i*1.9)*dt*.7;
+    var dx=c.x-c.ax,dz=c.z-c.az,d=Math.hypot(dx,dz);
+    if(d>13){c.x-=dx/d*dt*2.2;c.z-=dz/d*dt*2.2}
+  });
+  __devilData.forEach(function(d,i){
+    d.ang+=dt*d.spin*(0.6+__devilLevel);
+    d.h+=dt*d.rise*(0.5+__devilLevel);
+    if(d.h>1)d.h-=1;                                 /* 窜到顶再从地面卷起 */
+    var c=__leafDevils.centers[d.v];
+    var rad=d.rad*(0.45+d.h*1.15)*Math.min(1,__devilLevel*1.7);
+    var x=c.x+Math.cos(d.ang)*rad,z=c.z+Math.sin(d.ang)*rad;
+    var y=.12+d.h*(2.6+__devilLevel*2.6);            /* 风劲时卷得更高 */
+    __devilE.set(t*3.1+d.ph,d.ang,t*2.3+d.ph*2);
+    __dripM.compose(__dripV.set(x,y,z),
+      __dripQ.setFromEuler(__devilE),
+      __dripS.set(1,1,1));
+    mesh.setMatrixAt(i,__dripM);
+  });
+  mesh.instanceMatrix.needsUpdate=true;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var near=__leafDevils.centers.some(function(c){
+    return Math.hypot(px-c.x,pz-c.z)<55});
+  if(!__devilToasted&&__devilLevel>.5&&near&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __devilToasted=true;
+    toast("落叶旋风","广场空地上卷起一股小旋风，落叶螺旋着往上窜——风一停就散了。");
+  }
+}
+
+/* ---- A73 夏夜灯下飞虫: 一份 Points, 绕既有路灯灯头 ---- */
+var __midges=null,__midgeData=[],__midgeLevel=0,__midgeToasted=false;
+function __buildMidges(){
+  var spots=(typeof __lampSpots!=="undefined"&&__lampSpots.length>=8)?
+    __lampSpots:[[76,0],[102,16],[122,22],[80,-52],[86,66],[110,90],[94,-52]];
+  var lamps=[],step=Math.max(1,Math.floor(spots.length/12));
+  for(var i=0;i<spots.length&&lamps.length<12;i+=step)lamps.push(spots[i]);
+  var N=240,pos=new Float32Array(N*3),sd=20261273;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  for(var j=0;j<N;j++){
+    var L=lamps[j%lamps.length];
+    __midgeData.push({lx:L[0]+(j%2?.9:-.9),lz:L[1],
+      ang:R()*6.28,rad:.25+R()*1.05,sp:(1.4+R()*2.6)*(j%3?-1:1),
+      bob:R()*6.28,bobAmp:.12+R()*.4});
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  __midges=new THREE.Points(g,new THREE.PointsMaterial({color:0xffe9c4,
+    size:.055,sizeAttenuation:true,transparent:true,opacity:0,
+    depthWrite:false,blending:THREE.AdditiveBlending}));
+  __midges.frustumCulled=false;__midges.visible=false;
+  __midges.renderOrder=7;scene.add(__midges);
+}
+function updateLampMidges(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=lampMidgeLevel(window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__midges)__buildMidges();
+  if(!__midges)return;
+  __midgeLevel+=(target-__midgeLevel)*Math.min(1,dt*1.1);
+  __midges.visible=__midgeLevel>.02;
+  if(!__midges.visible)return;
+  __midges.material.opacity=.75*Math.min(1,__midgeLevel*1.8);
+  var pos=__midges.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  __midgeData.forEach(function(d,i){
+    d.ang+=dt*d.sp;
+    var rad=d.rad*(1+.22*Math.sin(t*1.7+d.bob));     /* 虫柱一胀一缩 */
+    pos.array[i*3]=d.lx+Math.cos(d.ang)*rad;
+    pos.array[i*3+1]=6.32+Math.sin(t*2.6+d.bob)*d.bobAmp;
+    pos.array[i*3+2]=d.lz+Math.sin(d.ang)*rad;
+  });
+  pos.needsUpdate=true;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var near=__midgeData.some(function(d,i){
+    return i%20===0&&Math.hypot(px-d.lx,pz-d.lz)<26});
+  if(!__midgeToasted&&__midgeLevel>.5&&near&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __midgeToasted=true;
+    toast("灯下飞虫","路灯底下绕着一柱小飞虫，蝙蝠扑的就是它们——夏夜的灯从来不白亮。");
+  }
+}
+
+/* ============ 活校园: 斑鸠/蝉蜕/乌鸦归巢 (2026-12-23 A74/A75/A76) ============
+   广场有鸽子 (A43)、树梢有喜鹊 (A71)、冬天绿篱边有麻雀 (A59),
+   河南校园草坪边一年到头踱步啄食、咕咕叫的斑鸠还没有; 夏日蝉鸣
+   震天 (A25), 树干上该挂的蝉蜕 (知了壳) 没有; 冬天黄昏乌鸦
+   成群绕树归巢、哇哇叫, 校园黄昏只有鸟群收圈 (A19) 没有它们。
+   这批补三样, 都接现有登记表与判定, 不编新地理:
+   A74 斑鸠——春夏最活跃、冬天也有, 在既有绿篱边草地上踱步
+       (走不蹦, 跟麻雀分开), 头一探一探、低头啄食, 时不时
+       咕——咕咕叫两声; 人逼近 3 米内扑棱棱飞到另一片绿篱边;
+   A75 夏日蝉蜕——只夏天 (春末零星), 既有树干 0.7–2 米高挂
+       一层半透明琥珀色空壳, 一份实例化绘制, 雨天也在
+       (壳不怕雨), 冬天收干净;
+   A76 冬日乌鸦归巢——冬/冷季黄昏 (太阳贴地平线那阵) 14 只
+       乌鸦绕既有大树冠盘旋下降、扇一阵滑一阵、哇哇叫,
+       天黑透落进树冠; 春夏只剩零星几只, 雨雾雪不出。
+   证据档位: 通用生活常识 (斑鸠/蝉蜕/乌鸦归巢), 非校园事实;
+   绿篱与树冠为既有登记表。 */
+/*__DOVECROW_PURE__*/
+function doveLevel(seasonKey,sunEl,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var base=seasonKey==="mild"?1:seasonKey==="summer"?.9:
+           seasonKey==="cold"?.55:.35;      /* 春夏最活跃, 冬天也有 */
+  return base*__ffRamp((sunEl+2)/5);         /* 入夜回巢 */
+}
+function cicadaShellLevel(seasonKey,wx,snowy){
+  if(snowy||wx==="snow")return 0;            /* 雪天树干上没壳 */
+  if(seasonKey==="summer")return 1;
+  if(seasonKey==="mild")return .35;          /* 春末零星几只先蜕 */
+  return 0;                                  /* 冷天蝉在地下 */
+}
+function crowLevel(seasonKey,sunEl,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var base=seasonKey==="winter"?1:seasonKey==="cold"?.6:.18;
+  var dusk=__ffRamp((sunEl+9)/7)*(1-__ffRamp((sunEl-7)/8));
+  return base*dusk;                          /* 黄昏归巢那一阵最闹 */
+}
+/*__DOVECROW_PURE_END__*/
+
+/* ---- A74 斑鸠: 一份几何 CPU 扇翅, 绿篱边踱步啄食 ---- */
+var __doves=null,__doveData=[],__doveLevel=0,__doveToasted=false;
+function __doveAnchors(){
+  var anchors=[];
+  (window.__hedges||[]).forEach(function(h){
+    if(!h||!h.getWorldPosition)return;
+    var p=new THREE.Vector3(); h.getWorldPosition(p);
+    if(p.y<2.5&&Math.abs(p.x)<160&&Math.abs(p.z)<160)anchors.push([p.x,p.z]);
+  });
+  if(anchors.length<6)anchors=[[72,-16],[112,-16],[72,32],[112,32],[-30,-44],[40,-70]];
+  var stride=Math.max(1,Math.floor(anchors.length/6)),picked=[];
+  for(var i=0;i<anchors.length&&picked.length<6;i+=stride)picked.push(anchors[i]);
+  return picked;
+}
+function __buildDoves(){
+  var anchors=__doveAnchors(),N=6;
+  var pos=new Float32Array(N*27*3),col=new Float32Array(N*27*3);
+  var body=new THREE.Color(0x9a8a7a),wing=new THREE.Color(0x7d6f60),
+      neck=new THREE.Color(0x2e2a33),tail=new THREE.Color(0x6b5f52),
+      tip=new THREE.Color(0xe8e2d4);
+  for(var j=0;j<N;j++){
+    var a=anchors[j%anchors.length];
+    __doveData.push({anchors:anchors,ai:j%anchors.length,
+      x:a[0]+1.6,z:a[1]+1.2,tx:a[0]+1.6,tz:a[1]+1.2,
+      fx:0,fz:0,fly:0,flyDur:1,hd:j*1.13,ph:j*2.71,
+      timer:2+j*1.7,coo:5+j*4});
+    for(var vtx=0;vtx<27;vtx++){        /* 身6/颈斑3/头3/尾6/双翅6/尾尖3 */
+      var c=vtx<6?body:vtx<9?neck:vtx<12?body:vtx<18?tail:vtx<24?wing:tip;
+      col[(j*27+vtx)*3]=c.r;col[(j*27+vtx)*3+1]=c.g;col[(j*27+vtx)*3+2]=c.b;
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  __doves=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  __doves.frustumCulled=false;__doves.visible=false;
+  __doves.renderOrder=6;scene.add(__doves);
+}
+function __doveCoo(distM){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{                                   /* 咕——咕咕: 低沉的三声 */
+    var t0=AC.currentTime,g=AC.createGain();
+    g.gain.value=Math.max(.006,Math.min(.04,6/(distM+26)));
+    [[0,.42],[.62,.2],[.92,.24]].forEach(function(n){
+      var o=AC.createOscillator(),og=AC.createGain(),st=t0+n[0];
+      o.type="sine";
+      o.frequency.setValueAtTime(520,st);
+      o.frequency.exponentialRampToValueAtTime(430,st+n[1]);
+      og.gain.setValueAtTime(0,st);
+      og.gain.linearRampToValueAtTime(1,st+.05);
+      og.gain.exponentialRampToValueAtTime(.001,st+n[1]);
+      o.connect(og).connect(g);o.start(st);o.stop(st+n[1]+.03);
+    });
+    g.connect(AC.destination);
+  }catch(e){}
+}
+function updateDoves(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=doveLevel(window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__doves)__buildDoves();
+  if(!__doves)return;
+  __doveLevel+=(target-__doveLevel)*Math.min(1,dt*1.2);
+  __doves.visible=__doveLevel>.02;
+  if(!__doves.visible)return;
+  __doves.material.opacity=.96*Math.min(1,__doveLevel*1.8);
+  var pos=__doves.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __doveData.forEach(function(b,i){
+    var dP=Math.hypot(px-b.x,pz-b.z);
+    if(dP<nearest)nearest=dP;
+    var y=.16,flying=false;
+    if(b.fly>0){                          /* 受惊飞到另一片绿篱边 */
+      b.fly+=dt/b.flyDur;
+      var u=Math.min(1,b.fly);
+      b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
+      y=.16+Math.sin(u*Math.PI)*2.6;
+      b.hd=Math.atan2(b.tx-b.fx,b.tz-b.fz);
+      flying=true;
+      if(u>=1){b.fly=0;b.timer=2.5+((i*23)%11)}
+    }else if(dP<3.2){
+      var cand=b.anchors.filter(function(a){
+        return Math.hypot(px-a[0],pz-a[1])>16});
+      var a=cand.length?cand[(i*3+Math.floor(t))%cand.length]
+                       :b.anchors[(b.ai+2)%b.anchors.length];
+      b.ai=b.anchors.indexOf(a);
+      b.fx=b.x;b.fz=b.z;b.tx=a[0]+1.6;b.tz=a[1]+1.2;
+      b.flyDur=Math.max(.9,Math.hypot(b.tx-b.fx,b.tz-b.fz)/8);
+      b.fly=.0001;flying=true;
+    }else{
+      b.timer-=dt;
+      if(b.timer<=0){                     /* 踱到绿篱边另一处啄食 */
+        b.timer=2.5+((i*31)%13);
+        var an=b.anchors[b.ai];
+        b.tx=an[0]+Math.sin(i*9.7+t*.21)*3.4;
+        b.tz=an[1]+Math.cos(i*5.3+t*.17)*2.6;
+      }
+      var dx=b.tx-b.x,dz=b.tz-b.z,d=Math.hypot(dx,dz);
+      if(d>.25){                          /* 走不蹦: 慢慢踱过去 */
+        b.hd=Math.atan2(dx,dz);
+        b.x+=dx/d*.42*dt;b.z+=dz/d*.42*dt;
+      }
+    }
+    b.coo-=dt;
+    if(b.coo<=0){
+      b.coo=8+((i*43)%19);
+      if(!flying&&dP<45&&__doveLevel>.4)__doveCoo(dP);
+    }
+    var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
+    var peck=flying?0:Math.max(0,Math.sin(t*1.9+b.ph*3))*.09;
+    var headBob=flying?0:Math.sin(t*6.2+b.ph)*.018;  /* 走路头一探一探 */
+    var x=b.x,z=b.z;
+    var flap=flying?Math.sin(t*15+b.ph)*.9:.1;
+    var base=i*27*3,verts=[
+      x+fx*.17,y+.07,z+fz*.17, x-rx*.075,y+.05,z-rz*.075, x+rx*.075,y+.05,z+rz*.075,
+      x-rx*.075,y+.05,z-rz*.075, x+rx*.075,y+.05,z+rz*.075, x-fx*.14,y+.045,z-fz*.14,
+      /* 颈侧黑斑 */ x+fx*.16-rx*.045,y+.13-peck,z+fz*.16-rz*.045,
+        x+fx*.16+rx*.045,y+.13-peck,z+fz*.16+rz*.045, x+fx*.11,y+.08,z+fz*.11,
+      /* 头 */ x+fx*(.23+headBob),y+.16-peck*1.6,z+fz*(.23+headBob),
+        x+fx*.14-rx*.04,y+.11-peck,z+fz*.14-rz*.04, x+fx*.14+rx*.04,y+.11-peck,z+fz*.14+rz*.04,
+      /* 长尾 */ x-fx*.13-rx*.04,y+.045,z-fz*.13-rz*.04, x-fx*.34-rx*.05,y+.02,z-fz*.34-rz*.05,
+        x-fx*.13+rx*.04,y+.045,z-fz*.13+rz*.04,
+      x-fx*.13+rx*.04,y+.045,z-fz*.13+rz*.04, x-fx*.34-rx*.05,y+.02,z-fz*.34-rz*.05,
+        x-fx*.34+rx*.05,y+.02,z-fz*.34+rz*.05];
+    [-1,1].forEach(function(sd){
+      var tipX=x+rx*sd*Math.cos(flap)*.3,tipZ=z+rz*sd*Math.cos(flap)*.3,
+          tipY=y+.07+Math.sin(flap)*.2;
+      verts.push(x+fx*.07,y+.07,z+fz*.07, tipX,tipY,tipZ, x-fx*.11,y+.05,z-fz*.11);
+    });
+    verts.push(x-fx*.30-rx*.05,y+.025,z-fz*.30-rz*.05,
+      x-fx*.30+rx*.05,y+.025,z-fz*.30+rz*.05, x-fx*.36,y+.02,z-fz*.36);
+    for(var k=0;k<81;k++)pos.array[base+k]=verts[k];
+  });
+  pos.needsUpdate=true;
+  if(!__doveToasted&&__doveLevel>.5&&nearest<40&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __doveToasted=true;
+    toast("草坪边的斑鸠","绿篱边几只斑鸠踱着步啄食，头一探一探，时不时咕——咕咕叫两声。");
+  }
+}
+
+/* ---- A75 夏日蝉蜕: 一份实例化小壳, 挂既有树干 ---- */
+var __shells=null,__shellLevel=0,__shellToasted=false;
+function __buildShells(){
+  var crowns=(typeof __treeCrowns!=="undefined")?__treeCrowns:[];
+  var trees=crowns.filter(function(c){return c.kind!=="pine"});
+  if(trees.length<8)trees=[{x:72,z:-20},{x:112,z:36},{x:28,z:-52},
+    {x:-30,z:-44},{x:92,z:8},{x:142,z:-1},{x:57,z:90},{x:-70,z:66}];
+  var N=90,sd=20261275;
+  function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
+  var geo=new THREE.SphereGeometry(1,7,6);
+  __shells=new THREE.InstancedMesh(geo,
+    new THREE.MeshStandardMaterial({color:0xb07a3e,roughness:.55,
+      transparent:true,opacity:0}),N);
+  for(var j=0;j<N;j++){
+    var tr=trees[Math.floor(R()*trees.length)];
+    var ang=R()*6.28,h=.7+R()*1.35,rr=.155+R()*.05;
+    __dripE.set(.35,ang,0);
+    __dripM.compose(
+      __dripV.set(tr.x+Math.cos(ang)*rr,h,tr.z+Math.sin(ang)*rr),
+      __dripQ.setFromEuler(__dripE),
+      __dripS.set(.021,.034,.016));       /* 约 4 厘米长的空壳 */
+    __shells.setMatrixAt(j,__dripM);
+  }
+  __shells.instanceMatrix.needsUpdate=true;
+  __shells.frustumCulled=false;__shells.visible=false;
+  scene.add(__shells);
+}
+function updateCicadaShells(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var target=cicadaShellLevel(window.__clothSeason||"mild",wx,snowy);
+  if(target>.01&&!__shells)__buildShells();
+  if(!__shells)return;
+  __shellLevel+=(target-__shellLevel)*Math.min(1,dt*.8);
+  __shells.visible=__shellLevel>.02;
+  if(!__shells.visible)return;
+  __shells.material.opacity=.88*Math.min(1,__shellLevel*1.8);
+  if(!__shellToasted&&__shellLevel>.6&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    var px=(typeof player!=="undefined")?player.position.x:1e4,
+        pz=(typeof player!=="undefined")?player.position.z:1e4;
+    var crowns=(typeof __treeCrowns!=="undefined")?__treeCrowns:[];
+    var near=crowns.some(function(c){
+      return c.kind!=="pine"&&Math.hypot(px-c.x,pz-c.z)<7});
+    if(near){
+      __shellToasted=true;
+      toast("树干上的蝉蜕","凑近树干看，挂着几只琥珀色的知了壳——昨夜爬上来蜕的，蝉已经在树梢叫了。");
+    }
+  }
+}
+
+/* ---- A76 冬日乌鸦归巢: 一份几何 CPU 扇翅, 绕大树冠盘旋 ---- */
+var __crows=null,__crowData=[],__crowLevel=0,__crowToasted=false;
+function __buildCrows(){
+  var crowns=(typeof __treeCrowns!=="undefined")?__treeCrowns:[];
+  var big=crowns.filter(function(c){return c.r>2.4});
+  var roosts=[];
+  if(big.length>=3){
+    var step=Math.max(1,Math.floor(big.length/3));
+    for(var i=0;i<big.length&&roosts.length<3;i+=step)
+      roosts.push([big[i].x,big[i].z,big[i].cy+big[i].r*.7]);
+  }else roosts=[[72,-20,8],[112,36,8],[-30,-44,8]];
+  var N=14;
+  var pos=new Float32Array(N*18*3),col=new Float32Array(N*18*3);
+  var black=new THREE.Color(0x14161c),sheen=new THREE.Color(0x232838);
+  for(var j=0;j<N;j++){
+    var r=roosts[j%roosts.length];
+    __crowData.push({cx:r[0],cz:r[1],top:r[2],
+      ang:j*2.39,rad:9+(j%5)*3.2,h:5+(j%4)*2.4,
+      sp:(.32+((j*37)%10)/38)*(j%3?-1:1),ph:j*1.93,caw:3+j*2.3});
+    for(var vtx=0;vtx<18;vtx++){        /* 身6/头3/尾3/双翅6 */
+      var c=vtx<9?black:vtx<12?black:sheen;
+      col[(j*18+vtx)*3]=c.r;col[(j*18+vtx)*3+1]=c.g;col[(j*18+vtx)*3+2]=c.b;
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  __crows=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  __crows.frustumCulled=false;__crows.visible=false;
+  __crows.renderOrder=6;scene.add(__crows);
+}
+function __crowCaw(distM){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{                                   /* 哇——哇: 哑嗓子两声 */
+    var t0=AC.currentTime,g=AC.createGain();
+    g.gain.value=Math.max(.006,Math.min(.035,8/(distM+34)));
+    var f=AC.createBiquadFilter();f.type="bandpass";
+    f.frequency.value=1100;f.Q.value=1.1;
+    [0,.38].forEach(function(off){
+      var o=AC.createOscillator(),og=AC.createGain(),st=t0+off;
+      o.type="sawtooth";
+      o.frequency.setValueAtTime(880,st);
+      o.frequency.exponentialRampToValueAtTime(620,st+.22);
+      og.gain.setValueAtTime(0,st);
+      og.gain.linearRampToValueAtTime(1,st+.03);
+      og.gain.exponentialRampToValueAtTime(.001,st+.26);
+      o.connect(og).connect(f);o.start(st);o.stop(st+.3);
+    });
+    f.connect(g).connect(AC.destination);
+  }catch(e){}
+}
+function updateCrows(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=crowLevel(window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__crows)__buildCrows();
+  if(!__crows)return;
+  __crowLevel+=(target-__crowLevel)*Math.min(1,dt*.9);
+  __crows.visible=__crowLevel>.02;
+  if(!__crows.visible)return;
+  __crows.material.opacity=.97*Math.min(1,__crowLevel*1.8);
+  var pos=__crows.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __crowData.forEach(function(b,i){
+    b.ang+=dt*b.sp*(0.7+__crowLevel*.5);
+    /* 盘旋半径与高度慢慢收: 天越黑落得越低, 贴近树冠 */
+    var sink=1-__crowLevel*.45;
+    var rad=b.rad*(0.75+0.25*Math.sin(t*.13+b.ph))*sink+.01;
+    var x=b.cx+Math.cos(b.ang)*rad,z=b.cz+Math.sin(b.ang)*rad;
+    var y=b.top+b.h*sink+Math.sin(t*.7+b.ph)*.8;
+    var dP=Math.hypot(px-x,pz-z);
+    if(dP<nearest)nearest=dP;
+    b.caw-=dt;
+    if(b.caw<=0){
+      b.caw=6+((i*47)%23);
+      if(dP<70&&__crowLevel>.35)__crowCaw(dP);
+    }
+    var hd=b.ang+(b.sp>0?Math.PI/2:-Math.PI/2);
+    var fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
+    var glide=Math.sin(t*.31+b.ph*2)>.25;   /* 扇一阵滑一阵 */
+    var flap=glide?.18:Math.sin(t*7.5+b.ph)*.75;
+    var bank=b.sp>0?.35:-.35;                /* 盘旋压坡度 */
+    var base=i*18*3,verts=[
+      x+fx*.3,y,z+fz*.3, x-rx*.1,y-.02,z-rz*.1, x+rx*.1,y-.02,z+rz*.1,
+      x-rx*.1,y-.02,z-rz*.1, x+rx*.1,y-.02,z+rz*.1, x-fx*.2,y,z-fz*.2,
+      /* 头+粗喙 */ x+fx*.44,y+.03,z+fz*.44,
+        x+fx*.24-rx*.06,y+.05,z+fz*.24-rz*.06, x+fx*.24+rx*.06,y+.05,z+fz*.24+rz*.06,
+      /* 扇形尾 */ x-fx*.18-rx*.09,y,z-fz*.18-rz*.09,
+        x-fx*.18+rx*.09,y,z-fz*.18+rz*.09, x-fx*.42,y-.02,z-fz*.42];
+    [-1,1].forEach(function(sd){
+      var tipX=x+rx*sd*Math.cos(flap)*.52,tipZ=z+rz*sd*Math.cos(flap)*.52,
+          tipY=y+.04+Math.sin(flap)*.3+bank*sd*.14;
+      verts.push(x+fx*.12,y+.04,z+fz*.12, tipX,tipY,tipZ, x-fx*.16,y+.02,z-fz*.16);
+    });
+    for(var k=0;k<54;k++)pos.array[base+k]=verts[k];
+  });
+  pos.needsUpdate=true;
+  if(!__crowToasted&&__crowLevel>.5&&nearest<80&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __crowToasted=true;
+    toast("乌鸦归巢","天快黑了，一群乌鸦绕着大树盘旋着往下落，哇哇叫着找今晚的枝头。");
+  }
+}
+
+/* ============ 活校园: 戴胜/白鹡鸰/啄木鸟 (2026-12-23 A77/A78/A79) ============
+   草坪边有斑鸠 (A74)、绿篱边冬天有麻雀 (A59)、树梢有喜鹊 (A71),
+   河南校园里还缺三样一眼能认的: 春天草坪上顶着扇子冠、长嘴往
+   土里探的戴胜; 雨后湿地上小跑、长尾巴不停上下摆的白鹡鸰;
+   一年到头抱着树干笃笃笃敲的啄木鸟。这批补上, 都接现有
+   绿篱/树冠登记表与季节判定, 不编新地理:
+   A77 春日戴胜——春 (mild) 最多、夏秋零星、冬天南迁不在,
+       绿篱边草地踱步探土, 受惊冠羽扇子一样打开飞走;
+   A78 雨后白鹡鸰——地面够湿 (02c2 __wet) 才到湿地边小跑
+       啄虫, 长尾上下摆个不停, 一年到头都在、冬天少些;
+   A79 树干啄木鸟——全年白天抱既有树干, 一阵阵笃笃敲
+       (合成敲击声按距离衰减), 敲够了波浪式飞到另一棵。
+   证据档位: 通用生活常识 (戴胜/白鹡鸰/啄木鸟), 非校园事实;
+   绿篱与树干为既有登记表。 */
+/*__HOOPOE_PURE__*/
+function hoopoeLevel(seasonKey,sunEl,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var base=seasonKey==="mild"?1:seasonKey==="summer"?.5:
+           seasonKey==="cold"?.3:0;       /* 冬天南迁, 校园里没有 */
+  return base*__ffRamp((sunEl+2)/5);        /* 入夜回巢 */
+}
+function wagtailLevel(wet,seasonKey,sunEl,wx,snowy){
+  if(snowy||wx==="snow")return 0;
+  var lv=__ffRamp(((wet||0)-.18)/.45);      /* 地面够湿才来湿地边 */
+  if(wx==="rain")lv*=.55;                   /* 雨正下着躲一躲, 雨后最多 */
+  if(wx==="fog")lv*=.7;
+  if(seasonKey==="winter")lv*=.45;          /* 一年到头都在, 冬天少些 */
+  return lv*__ffRamp((sunEl+2)/5);
+}
+function woodpeckerLevel(seasonKey,sunEl,wx,snowy){
+  if(snowy||wx==="rain"||wx==="fog"||wx==="snow")return 0;
+  var base=seasonKey==="winter"||seasonKey==="cold"?1:
+           seasonKey==="mild"?.8:.6;        /* 全年在, 冷天最显眼 */
+  return base*__ffRamp((sunEl+2)/5);
+}
+/*__HOOPOE_PURE_END__*/
+
+function __birdMesh(N,vertsPer,colorFn){
+  var pos=new Float32Array(N*vertsPer*3),col=new Float32Array(N*vertsPer*3);
+  for(var j=0;j<N;j++)for(var v=0;v<vertsPer;v++){
+    var c=colorFn(v);
+    col[(j*vertsPer+v)*3]=c.r;col[(j*vertsPer+v)*3+1]=c.g;col[(j*vertsPer+v)*3+2]=c.b;
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  var m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,
+    side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
+  m.frustumCulled=false;m.visible=false;m.renderOrder=6;scene.add(m);
+  return m;
+}
+function __birdCall(distM,f0,f1,dur,gainMax,type){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{
+    var t0=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
+    o.type=type||"sine";
+    o.frequency.setValueAtTime(f0,t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(60,f1),t0+dur);
+    g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(
+      Math.max(.004,Math.min(gainMax,5/(distM+26))),t0+.03);
+    g.gain.exponentialRampToValueAtTime(.001,t0+dur);
+    o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+dur+.03);
+  }catch(e){}
+}
+function __groundBirdStep(b,i,dt,t,px,pz,fleeR,speed,range){
+  /* 与斑鸠同套地面鸟步态: 受惊飞到另一片绿篱边, 平时踱着觅食 */
+  var dP=Math.hypot(px-b.x,pz-b.z),y=.15,flying=false;
+  if(b.fly>0){
+    b.fly+=dt/b.flyDur;
+    var u=Math.min(1,b.fly);
+    b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
+    y=.15+Math.sin(u*Math.PI)*2.4;
+    b.hd=Math.atan2(b.tx-b.fx,b.tz-b.fz);flying=true;
+    if(u>=1){b.fly=0;b.timer=2+((i*17)%9)}
+  }else if(dP<fleeR){
+    var cand=b.anchors.filter(function(a){
+      return Math.hypot(px-a[0],pz-a[1])>16});
+    var a=cand.length?cand[(i*5+Math.floor(t))%cand.length]
+                     :b.anchors[(b.ai+3)%b.anchors.length];
+    b.ai=b.anchors.indexOf(a);
+    b.fx=b.x;b.fz=b.z;b.tx=a[0]+b.ox;b.tz=a[1]+b.oz;
+    b.flyDur=Math.max(.9,Math.hypot(b.tx-b.fx,b.tz-b.fz)/8.5);
+    b.fly=.0001;flying=true;
+  }else{
+    b.timer-=dt;
+    if(b.timer<=0){
+      b.timer=2+((i*29)%11);
+      var an=b.anchors[b.ai];
+      b.tx=an[0]+b.ox+Math.sin(i*7.9+t*.19)*range;
+      b.tz=an[1]+b.oz+Math.cos(i*4.7+t*.23)*range*.75;
+    }
+    var dx=b.tx-b.x,dz=b.tz-b.z,d=Math.hypot(dx,dz);
+    if(d>.22){b.hd=Math.atan2(dx,dz);b.x+=dx/d*speed*dt;b.z+=dz/d*speed*dt}
+  }
+  return {y:y,flying:flying,dP:dP};
+}
+
+/* ---- A77 春日戴胜: 扇子冠+长嘴探土, 一份几何 CPU 扇翅 ---- */
+var __hoopoes=null,__hoopoeData=[],__hoopoeLevel=0,__hoopoeToasted=false;
+function __buildHoopoes(){
+  var anchors=__doveAnchors(),N=4;
+  var tan=new THREE.Color(0xc98a52),wingB=new THREE.Color(0x22202a),
+      wingW=new THREE.Color(0xf0e9da),crest=new THREE.Color(0xd9903f),
+      tipB=new THREE.Color(0x1c1a20);
+  __hoopoes=__birdMesh(N,33,function(v){
+    return v<6?tan:v<9?tan:v<18?crest:v<21?tipB:
+           v<27?(v%2?wingB:wingW):wingB;   /* 身6/头3/冠9/冠尖3/双翅6/尾6 */
+  });
+  for(var j=0;j<N;j++){
+    var a=anchors[(j*2+1)%anchors.length];
+    __hoopoeData.push({anchors:anchors,ai:(j*2+1)%anchors.length,
+      ox:-2.2,oz:2.6,x:a[0]-2.2,z:a[1]+2.6,tx:a[0]-2.2,tz:a[1]+2.6,
+      fx:0,fz:0,fly:0,flyDur:1,hd:j*1.71,ph:j*2.39,timer:2+j*2.1,call:6+j*5});
+  }
+}
+function updateHoopoes(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=hoopoeLevel(window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__hoopoes)__buildHoopoes();
+  if(!__hoopoes)return;
+  __hoopoeLevel+=(target-__hoopoeLevel)*Math.min(1,dt*1.2);
+  __hoopoes.visible=__hoopoeLevel>.02;
+  if(!__hoopoes.visible)return;
+  __hoopoes.material.opacity=.97*Math.min(1,__hoopoeLevel*1.8);
+  var pos=__hoopoes.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __hoopoeData.forEach(function(b,i){
+    var st=__groundBirdStep(b,i,dt,t,px,pz,4.2,.5,3.8);
+    var y=st.y,flying=st.flying;
+    if(st.dP<nearest)nearest=st.dP;
+    b.call-=dt;
+    if(b.call<=0){
+      b.call=9+((i*37)%17);
+      if(!flying&&st.dP<50&&__hoopoeLevel>.4){   /* 咕咕咕三声低鸣 */
+        __birdCall(st.dP,640,560,.16,.032);
+        setTimeout(function(){__birdCall(st.dP,640,560,.16,.032)},280);
+        setTimeout(function(){__birdCall(st.dP,620,540,.18,.03)},560);
+      }
+    }
+    var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
+    /* 长嘴往土里探: 一阵阵低头, 冠羽平时收着、受惊/探土时张开 */
+    var probe=flying?0:Math.max(0,Math.sin(t*2.3+b.ph*3))*.11;
+    var fan=flying?1:.35+.4*Math.max(0,Math.sin(t*2.3+b.ph*3));
+    var x=b.x,z=b.z,flap=flying?Math.sin(t*13+b.ph)*.95:.12;
+    var hx=x+fx*.16,hz=z+fz*.16,hy=y+.17-probe;
+    var verts=[
+      x+fx*.16,y+.07,z+fz*.16, x-rx*.07,y+.05,z-rz*.07, x+rx*.07,y+.05,z+rz*.07,
+      x-rx*.07,y+.05,z-rz*.07, x+rx*.07,y+.05,z+rz*.07, x-fx*.13,y+.05,z-fz*.13,
+      /* 头+长弯嘴 */ hx+fx*.2,hy-.05-probe*.6,hz+fz*.2,
+        hx-rx*.04,hy,hz-rz*.04, hx+rx*.04,hy,hz+rz*.04];
+    for(var k=-1;k<=1;k++){               /* 扇子冠: 三片羽冠张开 */
+      var ca=k*.55*fan,cx2=hx+fx*Math.sin(ca-.5)*.13,
+          cz2=hz+fz*Math.sin(ca-.5)*.13,cy2=hy+Math.cos(ca-.5)*.15;
+      verts.push(hx,hy+.02,hz, cx2-rx*.028,cy2,cz2-rz*.028,
+                 cx2+rx*.028,cy2,cz2+rz*.028);
+    }
+    verts.push(hx-fx*.02,hy+.19*fan,hz-fz*.02,
+      hx-rx*.05,hy+.13*fan,hz-rz*.05, hx+rx*.05,hy+.13*fan,hz+rz*.05);
+    [-1,1].forEach(function(sd){          /* 黑白条纹翅 */
+      var tipX=x+rx*sd*Math.cos(flap)*.34,tipZ=z+rz*sd*Math.cos(flap)*.34,
+          tipY=y+.08+Math.sin(flap)*.22;
+      verts.push(x+fx*.07,y+.08,z+fz*.07, tipX,tipY,tipZ, x-fx*.1,y+.05,z-fz*.1);
+    });
+    verts.push(x-fx*.12-rx*.045,y+.05,z-fz*.12-rz*.045,
+      x-fx*.32-rx*.05,y+.03,z-fz*.32-rz*.05, x-fx*.12+rx*.045,y+.05,z-fz*.12+rz*.045,
+      x-fx*.12+rx*.045,y+.05,z-fz*.12+rz*.045,
+      x-fx*.32-rx*.05,y+.03,z-fz*.32-rz*.05, x-fx*.32+rx*.05,y+.03,z-fz*.32+rz*.05);
+    var base=i*33*3;
+    for(var q=0;q<99;q++)pos.array[base+q]=verts[q];
+  });
+  pos.needsUpdate=true;
+  if(!__hoopoeToasted&&__hoopoeLevel>.5&&nearest<42&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __hoopoeToasted=true;
+    toast("草坪上的戴胜","一只戴胜顶着扇子一样的冠羽，长嘴一下下往土里探——春天它才回河南，冬天不在。");
+  }
+}
+
+/* ---- A78 雨后白鹡鸰: 湿地边小跑, 长尾上下摆 ---- */
+var __wagtails=null,__wagtailData=[],__wagtailLevel=0,__wagtailToasted=false;
+function __buildWagtails(){
+  var anchors=__doveAnchors(),N=5;
+  var white=new THREE.Color(0xf2f0ea),black=new THREE.Color(0x1e2026),
+      grey=new THREE.Color(0x8b9099);
+  __wagtails=__birdMesh(N,24,function(v){
+    return v<6?white:v<9?black:v<15?grey:v<18?white:black;
+    /* 白腹身6/黑头3/灰翅6/白尾基3/黑长尾6 */
+  });
+  for(var j=0;j<N;j++){
+    var a=anchors[(j+2)%anchors.length];
+    __wagtailData.push({anchors:anchors,ai:(j+2)%anchors.length,
+      ox:2.8,oz:-2.4,x:a[0]+2.8,z:a[1]-2.4,tx:a[0]+2.8,tz:a[1]-2.4,
+      fx:0,fz:0,fly:0,flyDur:1,hd:j*2.13,ph:j*3.07,timer:1+j*1.3,call:4+j*3});
+  }
+}
+function updateWagtails(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var wet=(typeof __wet!=="undefined")?__wet:0;
+  var target=wagtailLevel(wet,window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__wagtails)__buildWagtails();
+  if(!__wagtails)return;
+  __wagtailLevel+=(target-__wagtailLevel)*Math.min(1,dt*1.4);
+  __wagtails.visible=__wagtailLevel>.02;
+  if(!__wagtails.visible)return;
+  __wagtails.material.opacity=.97*Math.min(1,__wagtailLevel*1.8);
+  var pos=__wagtails.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __wagtailData.forEach(function(b,i){
+    var st=__groundBirdStep(b,i,dt,t,px,pz,3.4,.95,4.4); /* 小跑比斑鸠快 */
+    var y=st.y,flying=st.flying;
+    if(st.dP<nearest)nearest=st.dP;
+    b.call-=dt;
+    if(b.call<=0){
+      b.call=6+((i*41)%15);
+      if(st.dP<40&&__wagtailLevel>.4)__birdCall(st.dP,3200,2600,.09,.02);
+    }
+    var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
+    var wag=flying?.05:Math.sin(t*7.5+b.ph)*.075;  /* 长尾上下摆个不停 */
+    var peck=flying?0:Math.max(0,Math.sin(t*3.1+b.ph*2))*.06;
+    var x=b.x,z=b.z,flap=flying?Math.sin(t*16+b.ph)*.9:.1;
+    var verts=[
+      x+fx*.13,y+.06,z+fz*.13, x-rx*.055,y+.04,z-rz*.055, x+rx*.055,y+.04,z+rz*.055,
+      x-rx*.055,y+.04,z-rz*.055, x+rx*.055,y+.04,z+rz*.055, x-fx*.1,y+.04,z-fz*.1,
+      /* 黑头白脸 */ x+fx*.19,y+.13-peck,z+fz*.19,
+        x+fx*.1-rx*.035,y+.09-peck*.5,z+fz*.1-rz*.035,
+        x+fx*.1+rx*.035,y+.09-peck*.5,z+fz*.1+rz*.035];
+    [-1,1].forEach(function(sd){
+      var tipX=x+rx*sd*Math.cos(flap)*.24,tipZ=z+rz*sd*Math.cos(flap)*.24,
+          tipY=y+.06+Math.sin(flap)*.16;
+      verts.push(x+fx*.05,y+.06,z+fz*.05, tipX,tipY,tipZ, x-fx*.08,y+.04,z-fz*.08);
+    });
+    verts.push(x-fx*.09-rx*.035,y+.045,z-fz*.09-rz*.035,
+      x-fx*.09+rx*.035,y+.045,z-fz*.09+rz*.035, x-fx*.16,y+.04+wag*.4,z-fz*.16,
+      /* 黑长尾 */ x-fx*.14-rx*.03,y+.04+wag*.4,z-fz*.14-rz*.03,
+      x-fx*.34-rx*.035,y+.03+wag,z-fz*.34-rz*.035, x-fx*.14+rx*.03,y+.04+wag*.4,z-fz*.14+rz*.03,
+      x-fx*.14+rx*.03,y+.04+wag*.4,z-fz*.14+rz*.03,
+      x-fx*.34-rx*.035,y+.03+wag,z-fz*.34-rz*.035, x-fx*.34+rx*.035,y+.03+wag,z-fz*.34+rz*.035);
+    var base=i*24*3;
+    for(var q=0;q<72;q++)pos.array[base+q]=verts[q];
+  });
+  pos.needsUpdate=true;
+  if(!__wagtailToasted&&__wagtailLevel>.5&&nearest<40&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __wagtailToasted=true;
+    toast("雨后的白鹡鸰","湿地上几只白鹡鸰小跑着啄虫，长尾巴上下摆个不停——雨一停它们就来。");
+  }
+}
+
+/* ---- A79 树干啄木鸟: 抱干笃笃敲, 波浪式换树 ---- */
+var __peckers=null,__peckerData=[],__peckerLevel=0,__peckerToasted=false;
+function __peckerTrees(){
+  var crowns=(typeof __treeCrowns!=="undefined")?__treeCrowns:[];
+  var trees=crowns.filter(function(c){return c.kind!=="pine"&&c.r>2});
+  var picked=[];
+  if(trees.length>=6){
+    var stride=Math.max(1,Math.floor(trees.length/6));
+    for(var i=0;i<trees.length&&picked.length<6;i+=stride)
+      picked.push([trees[i].x,trees[i].z]);
+  }else picked=[[72,-20],[112,36],[28,-52],[-30,-44],[92,8],[57,90]];
+  return picked;
+}
+function __buildPeckers(){
+  var trees=__peckerTrees(),N=3;
+  var black=new THREE.Color(0x1e2026),white=new THREE.Color(0xf0ece2),
+      red=new THREE.Color(0xc23b2e);
+  __peckers=__birdMesh(N,21,function(v){
+    return v<6?white:v<9?red:v<15?black:white;
+    /* 白腹身6/红冠头3/黑翅尾6/白斑6 */
+  });
+  for(var j=0;j<N;j++){
+    var tr=trees[j*2%trees.length];
+    __peckerData.push({trees:trees,ti:j*2%trees.length,
+      x:tr[0],z:tr[1],ang:j*2.4,h:2.2+j*.9,fx:0,fz:0,fh:0,
+      tx:tr[0],tz:tr[1],th:2.2+j*.9,fly:0,flyDur:1,
+      ph:j*2.87,timer:7+j*6,knock:2+j*3});
+  }
+}
+function __peckerKnock(distM){
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{                                   /* 笃笃笃: 一串短敲 */
+    var t0=AC.currentTime,g=AC.createGain();
+    g.gain.value=Math.max(.005,Math.min(.04,7/(distM+24)));
+    g.connect(AC.destination);
+    for(var k=0;k<7;k++){
+      var o=AC.createOscillator(),og=AC.createGain(),st=t0+k*.075;
+      o.type="square";o.frequency.value=1500-k*60;
+      og.gain.setValueAtTime(.7,st);
+      og.gain.exponentialRampToValueAtTime(.001,st+.035);
+      o.connect(og).connect(g);o.start(st);o.stop(st+.05);
+    }
+  }catch(e){}
+}
+function updatePeckers(dt){
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var snowy=(typeof snow!=="undefined"&&snow);
+  var el=(window.__sunEl==null?20:window.__sunEl);
+  var target=woodpeckerLevel(window.__clothSeason||"mild",el,wx,snowy);
+  if(target>.01&&!__peckers)__buildPeckers();
+  if(!__peckers)return;
+  __peckerLevel+=(target-__peckerLevel)*Math.min(1,dt*1.1);
+  __peckers.visible=__peckerLevel>.02;
+  if(!__peckers.visible)return;
+  __peckers.material.opacity=.97*Math.min(1,__peckerLevel*1.8);
+  var pos=__peckers.geometry.attributes.position,
+      t=(typeof elapsed!=="undefined")?elapsed:0;
+  var px=(typeof player!=="undefined")?player.position.x:1e4,
+      pz=(typeof player!=="undefined")?player.position.z:1e4;
+  var nearest=1e4;
+  __peckerData.forEach(function(b,i){
+    var flying=false,x,z,y,hd;
+    if(b.fly>0){                          /* 波浪式飞到另一棵树 */
+      b.fly+=dt/b.flyDur;
+      var u=Math.min(1,b.fly);
+      x=b.fx+(b.tx-b.fx)*u;z=b.fz+(b.tz-b.fz)*u;
+      y=b.fh+(b.th-b.fh)*u+Math.sin(u*Math.PI)*2.2+Math.sin(u*22)*.35;
+      hd=Math.atan2(b.tx-b.fx,b.tz-b.fz);flying=true;
+      if(u>=1){b.fly=0;b.x=b.tx;b.z=b.tz;b.h=b.th;b.timer=8+((i*19)%13)}
+    }else{
+      b.timer-=dt;
+      if(b.timer<=0){                     /* 敲够了换一棵 */
+        var cand=b.trees.filter(function(tr){
+          return Math.hypot(px-tr[0],pz-tr[1])>14});
+        var tr=cand.length?cand[(i*3+Math.floor(t*.1))%cand.length]
+                          :b.trees[(b.ti+2)%b.trees.length];
+        b.ti=b.trees.indexOf(tr);
+        b.fx=b.x+Math.cos(b.ang)*.22;b.fz=b.z+Math.sin(b.ang)*.22;b.fh=b.h;
+        b.tx=tr[0];b.tz=tr[1];b.th=2+((i*23)%17)/10;
+        b.flyDur=Math.max(1.2,Math.hypot(b.tx-b.fx,b.tz-b.fz)/9);
+        b.fly=.0001;flying=true;x=b.fx;z=b.fz;y=b.fh;hd=b.ang;
+      }else{                              /* 抱着树干, 慢慢往上挪 */
+        b.ang+=dt*.05*Math.sin(t*.3+b.ph);
+        b.h+=Math.sin(t*.22+b.ph)*dt*.12;
+        if(b.h<1.6)b.h=1.6;if(b.h>4.6)b.h=4.6;
+        x=b.x+Math.cos(b.ang)*.22;z=b.z+Math.sin(b.ang)*.22;y=b.h;
+        hd=b.ang+Math.PI/2;
+      }
+    }
+    var dP=Math.hypot(px-x,pz-z);
+    if(dP<nearest)nearest=dP;
+    b.knock-=dt;
+    if(b.knock<=0){
+      b.knock=5+((i*31)%14);
+      if(!flying&&dP<55&&__peckerLevel>.4)__peckerKnock(dP);
+    }
+    var fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
+    /* 抱干时身子贴干斜着、尾巴撑住; 敲击一阵阵点头 */
+    var burst=flying?0:(Math.sin(t*.9+b.ph*2)>.35?1:0);
+    var nod=burst?Math.abs(Math.sin(t*26+b.ph))*.05:0;
+    var lean=flying?0:.1,flap=flying?Math.sin(t*15+b.ph)*.9:.08;
+    var hx=x+(flying?fx*.15:Math.cos(b.ang)*(.1+nod)),
+        hz=z+(flying?fz*.15:Math.sin(b.ang)*(.1+nod)),hy=y+.24-nod*.4;
+    var verts=[
+      hx,hy,hz, x-rx*.06,y+.02,z-rz*.06, x+rx*.06,y+.02,z+rz*.06,
+      x-rx*.06,y+.02,z-rz*.06, x+rx*.06,y+.02,z+rz*.06,
+      x-(flying?fx:Math.cos(b.ang))*.05,y-.16,z-(flying?fz:Math.sin(b.ang))*.05,
+      /* 红冠头+尖嘴 */ hx+(flying?fx:Math.cos(b.ang))*.13,hy+.03,
+        hz+(flying?fz:Math.sin(b.ang))*.13,
+        hx-rx*.04,hy+.05,hz-rz*.04, hx+rx*.04,hy+.05,hz+rz*.04];
+    [-1,1].forEach(function(sd){
+      var tipX=x+rx*sd*Math.cos(flap)*(flying?.3:.09),
+          tipZ=z+rz*sd*Math.cos(flap)*(flying?.3:.09),
+          tipY=y+.1+Math.sin(flap)*(flying?.18:.02)-lean;
+      verts.push(x,y+.14,z, tipX,tipY,tipZ, x,y-.06,z);
+    });
+    verts.push(x-rx*.05,y+.16,z-rz*.05, x+rx*.05,y+.16,z+rz*.05, x,y+.05,z,
+      x-rx*.045,y+.02,z-rz*.045, x+rx*.045,y+.02,z+rz*.045, x,y-.1,z);
+    var base=i*21*3;
+    for(var q=0;q<63;q++)pos.array[base+q]=verts[q];
+  });
+  pos.needsUpdate=true;
+  if(!__peckerToasted&&__peckerLevel>.5&&nearest<48&&
+     typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)){
+    __peckerToasted=true;
+    toast("树干上的啄木鸟","笃笃笃——一只啄木鸟抱着树干敲虫子，红冠子一抖一抖，敲够了飞去下一棵。");
+  }
+}
