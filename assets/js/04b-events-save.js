@@ -1,0 +1,1016 @@
+/* 重生之我在新郑二中上高三 · 04b-events-save.js
+   事件互动/选角色选班/存档码/留言箱/开放世界/建筑精细度
+   2026-12-23 继续拆分: index.html 按序加载的经典脚本, 全局共享, 顺序勿改。 */
+/* ============ 事件弹层 / 姿势 / 万物可互动 / 开放世界 ============ */
+var leaveUntil=0, pose=null, freeMode=false, flying=false, drone=false, noclip=false, moveMul=1;
+var identity="boy", outfitIdx=0, lateCount=0, flyUp=false, flyDown=false;
+function showEvent(title,html,choices){
+  paused=true;
+  $("evTitle").textContent=title; $("evTx").innerHTML=html;
+  var box=$("evChoices"); box.innerHTML="";
+  (choices||[{label:"知道了",fn:function(){}}]).forEach(function(ch){
+    var b=document.createElement("button"); b.className="rowbtn";
+    b.innerHTML="<span>"+ch.label+(ch.sub?"<br><small>"+ch.sub+"</small>":"")+"</span><span class='st'>→</span>";
+    b.onclick=function(){
+      $("eventOverlay").classList.add("hidden"); paused=false;
+      if(ch.fn)ch.fn(); renderStats();
+    };
+    box.appendChild(b);
+  });
+  $("eventOverlay").classList.remove("hidden");
+}
+function setPose(type,x,z,ry){
+  pose=type; player.position.x=x; player.position.z=z;
+  if(type!=="lie")player.position.y=0; else player.position.y=.62;
+  if(ry!=null)player.rotation.y=ry;
+  velY=0; airborne=false;
+}
+function applyPose(){
+  if(!pose)return;
+  var u=player.userData;
+  if(pose==="sit"){sitPose(player)}
+  else if(pose==="nap"){sitPose(player); u.hips.rotation.x=.82; u.hips.position.y=.56;
+    u.armL.rotation.x=-1.25; u.armR.rotation.x=-1.25; u.head.rotation.x=.4}
+  else if(pose==="lie"){
+    u.hips.position.y=.12; u.hips.rotation.x=-1.52;
+    u.legL.rotation.x=0; u.legR.rotation.x=0; u.armL.rotation.x=.15; u.armR.rotation.x=.15;
+    if(u.kneeL){u.kneeL.rotation.x=.1;u.kneeR.rotation.x=.14;u.elbowL.rotation.x=-.25;u.elbowR.rotation.x=-.25}
+  }
+}
+/* 篮球投篮 (2026-12-23 继续做 A40)
+   旧版三处假: 球直径 50cm 比篮筐(45cm)还大, 空心入网视觉上不可能;
+   室外不管站哪块场都往中间场篮筐飞; 球到筐口就定格消失式结束,
+   不弹不滚、篮网不动。现在球径改真 24cm, 投离自己最近的篮筐,
+   五种结果——空心/磕筐进/砸筐弹飞/打板偏出/三不沾, 进球篮网
+   绕筐甩起来, 没进的球落地弹跳滚动到停, 筐声/板声/弹地声分开。
+   纯逻辑 nearestHoop / ballOutcome 可单测。 */
+/*__ballPureStart*/
+function nearestHoop(x,z,hoops){
+  var best=null,bd=1e9;
+  (hoops||[]).forEach(function(h){
+    var d=(h.x-x)*(h.x-x)+(h.z-z)*(h.z-z);
+    if(d<bd){bd=d;best=h}
+  });
+  return best;
+}
+function ballOutcome(r){
+  return r<.34?"swish":r<.58?"rimIn":r<.82?"rimOut":r<.94?"boardOut":"airball";
+}
+/*__ballPureEnd*/
+var ballMesh, ballAnim=null, ballStreak=0;
+(function(){
+  ballMesh=new THREE.Mesh(new THREE.SphereGeometry(.12,18,14),
+    new THREE.MeshStandardMaterial({map:canvasTex(256,128,function(c,W,H){
+      c.fillStyle="#c96a2e";c.fillRect(0,0,W,H);
+      c.strokeStyle="#3a2416";c.lineWidth=4;
+      c.beginPath();c.moveTo(0,H/2);c.lineTo(W,H/2);c.stroke();
+      for(var i=0;i<4;i++){c.beginPath();c.moveTo(i*64,0);c.lineTo(i*64,H);c.stroke()}
+      c.beginPath();c.ellipse(64,H/2,30,60,0,0,7);c.stroke();
+      c.beginPath();c.ellipse(192,H/2,30,60,0,0,7);c.stroke();
+    }),roughness:.65}));
+  ballMesh.castShadow=true; ballMesh.position.set(-83,.12,21); scene.add(ballMesh);
+})();
+function ballClang(){   /* 砸筐的金属声, 不用旋律音糊弄 */
+  if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
+  try{
+    [1420,2130,2870].forEach(function(f,i){
+      var o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+      o.type="triangle"; o.frequency.value=f;
+      g.gain.setValueAtTime(.045/(i+1),t);
+      g.gain.exponentialRampToValueAtTime(.0001,t+.38);
+      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.4);
+    });
+  }catch(e){}
+}
+function shootBall(x,z,tx,ty,tz,cb,opt){
+  if(ballAnim)return;
+  var outcome=ballOutcome(Math.random());
+  var score=outcome==="swish"||outcome==="rimIn";
+  var dx=tx-x,dz=tz-z,dist=Math.max(1,Math.hypot(dx,dz));
+  dx/=dist; dz/=dist;
+  var px=-dz,pz=dx, side=(Math.random()<.5?-1:1);
+  var aimX=tx,aimY=ty,aimZ=tz;
+  if(outcome==="rimOut"){aimX+=px*side*.20; aimZ+=pz*side*.20}          /* 磕筐边 */
+  else if(outcome==="boardOut"){aimX+=dx*.34; aimZ+=dz*.34; aimY=3.38}  /* 打板 */
+  else if(outcome==="airball"){aimX-=dx*.55+px*side*.3; aimZ-=dz*.55+pz*side*.3; aimY=2.82}
+  ballAnim={phase:"fly",t:0,T:Math.max(.8,Math.min(1.35,.72+dist*.045)),
+    x:x,z:z,y0:1.72,aimX:aimX,aimY:aimY,aimZ:aimZ,rimX:tx,rimZ:tz,
+    apex:Math.max(3.65,ty+dist*.17),outcome:outcome,score:score,
+    dx:dx,dz:dz,px:px,pz:pz,side:side,net:(opt&&opt.net)||null,
+    vx:0,vy:0,vz:0,physT:0,cb:cb||null};
+  ballMesh.visible=true;
+  ballMesh.position.set(x,1.72,z);
+}
+function shootOutdoor(){
+  /* 室外五块球场十个篮筐 (01b 登记), 投离自己最近的那个 */
+  var hoop=nearestHoop(player.position.x,player.position.z,window.__hoops);
+  var tx=hoop?hoop.x:-83, tz=hoop?hoop.z:(player.position.z<21?7.58:34.42);
+  shootBall(player.position.x,player.position.z,tx,3.05,tz,function(score){
+    ensureLife(); life.shots++; if(typeof checkAch==="function")checkAch();
+    if(recordLifeActivity("court"))
+      setTimeout(function(){toast("自由活动完成","篮球场活动记上了，生活点 +1。")},1400);
+    renderStats();
+  },{net:hoop?hoop.net:null});
+}
+function ballResult(a){
+  if(a.score){
+    ballStreak++;
+    stats.mood=Math.min(100,stats.mood+6); renderStats();
+    chime([784,1046]);
+    toast(ballStreak>=3?"连进 "+ballStreak+" 个！":a.outcome==="swish"?"空心入网！":"磕筐进了！",
+      a.outcome==="swish"?"球穿网而过，篮网甩得老高。心情 +6"
+        :"球在筐沿上转了半圈，还是掉进去了。心情 +6");
+  }else{
+    ballStreak=0;
+    toast(a.outcome==="rimOut"?"砸筐弹飞":a.outcome==="boardOut"?"打板偏出":"三不沾",
+      a.outcome==="rimOut"?"哐当一声，球弹到一边去了。捡回来再来一个？"
+        :a.outcome==="boardOut"?"打板太正，球直直弹回来。"
+        :"短了，球从筐前直直掉下去。场边有人小声笑。");
+  }
+  var cb=a.cb; a.cb=null;
+  if(cb)cb(a.score);
+}
+function updateBall(dt){
+  /* 篮网甩动衰减 (没球在飞也要收尾) */
+  var nets=[];
+  (window.__hoops||[]).forEach(function(h){nets.push(h.net)});
+  if(window.__gymNetEast)nets.push(window.__gymNetEast);
+  nets.forEach(function(net){
+    if(!net||net.userData.swayT==null||net.userData.swayT>2.2)return;
+    net.userData.swayT+=dt;
+    var t=net.userData.swayT, amp=.30*Math.exp(-t*2.4)*Math.sin(t*11);
+    net.rotation.x=amp*(net.userData.swayDz||0);
+    net.rotation.z=-amp*(net.userData.swayDx||0);
+    net.scale.y=1+.16*Math.exp(-t*3)*Math.abs(Math.sin(t*9));
+    if(t>2.2){net.rotation.x=0;net.rotation.z=0;net.scale.y=1}
+  });
+  if(!ballAnim)return;
+  var a=ballAnim;
+  if(a.phase==="fly"){
+    a.t+=dt;
+    var u=Math.min(1,a.t/a.T), v=1-u;
+    ballMesh.position.set(
+      a.x+(a.aimX-a.x)*u,
+      v*v*a.y0+2*v*u*a.apex+u*u*a.aimY,
+      a.z+(a.aimZ-a.z)*u);
+    ballMesh.rotation.x+=dt*7*a.dz; ballMesh.rotation.z-=dt*7*a.dx;
+    if(u<1)return;
+    /* 到筐口/板面: 分结果转入穿网或物理弹跳 */
+    if(a.score){
+      a.phase="drop"; a.t=0;
+      if(a.outcome==="rimIn")ballClang();
+      if(a.net){a.net.userData.swayT=0;
+        a.net.userData.swayDx=a.dx; a.net.userData.swayDz=a.dz}
+    }else{
+      a.phase="phys"; a.physT=0;
+      if(a.outcome==="rimOut"){
+        ballClang();
+        a.vx=(a.px*a.side*1.6+a.dx*.7); a.vz=(a.pz*a.side*1.6+a.dz*.7); a.vy=2.3;
+      }else if(a.outcome==="boardOut"){
+        if(typeof stepSound==="function")stepSound("court",.8,0);
+        a.vx=-a.dx*2.1+a.px*a.side*.5; a.vz=-a.dz*2.1+a.pz*a.side*.5; a.vy=.7;
+      }else{ a.vx=a.dx*1.1; a.vz=a.dz*1.1; a.vy=-.4 }
+    }
+    ballResult(a);
+    return;
+  }
+  if(a.phase==="drop"){   /* 穿网: 被网兜住减速, 出网再落地弹 */
+    a.t+=dt;
+    var du=Math.min(1,a.t/.42);
+    ballMesh.position.set(a.rimX+a.dx*.07*du,
+      3.05-(3.05-.42)*du*du,
+      a.rimZ+a.dz*.07*du);
+    if(du>=1){a.phase="phys"; a.physT=0;
+      a.vx=a.dx*.75; a.vz=a.dz*.75; a.vy=-1.9}
+    return;
+  }
+  /* 物理段: 重力+弹跳(恢复 .62)+滚动摩擦, 停稳或超时收尾, 球留在原地 */
+  a.physT+=dt;
+  a.vy-=13.5*dt;
+  var p=ballMesh.position;
+  p.x+=a.vx*dt; p.y+=a.vy*dt; p.z+=a.vz*dt;
+  if(p.y<=.12){
+    p.y=.12;
+    if(Math.abs(a.vy)>1.15){
+      if(typeof stepSound==="function")
+        stepSound("court",Math.min(1,Math.abs(a.vy)/6.5),0);
+      a.vy=-a.vy*.62; a.vx*=.78; a.vz*=.78;
+    }else{
+      a.vy=0;
+      var fr=Math.exp(-dt*1.7); a.vx*=fr; a.vz*=fr;
+    }
+  }
+  ballMesh.rotation.x+=a.vz*dt/.12*.55;
+  ballMesh.rotation.z-=a.vx*dt/.12*.55;
+  if(a.physT>3.2||(p.y<=.121&&Math.hypot(a.vx,a.vz)<.22))ballAnim=null;
+}
+/* 操场计时跑 */
+var race=null, raceRing;
+(function(){
+  raceRing=new THREE.Mesh(new THREE.TorusGeometry(2.4,.12,8,32),
+    new THREE.MeshBasicMaterial({color:0xf2c94c,transparent:true,opacity:.95}));
+  raceRing.rotation.x=Math.PI/2; raceRing.position.y=.3; raceRing.visible=false; scene.add(raceRing);
+})();
+var RACE_PTS=[[-83,-152],[-122,-80],[-83,-8],[-44,-80]];
+function startRace(){
+  race={t:0,i:0}; raceRing.visible=true;
+  raceRing.position.set(RACE_PTS[0][0],.3,RACE_PTS[0][1]);
+  $("raceHud").classList.remove("hidden");
+  chime([880,880,1318]);
+  toast("计时跑开始","绕红跑道一圈，依次穿过金圈。Shift / 奔跑键冲起来！");
+}
+function updateRace(dt){
+  if(!race)return;
+  race.t+=dt;
+  $("raceHud").textContent="计时 "+race.t.toFixed(1)+" 秒 · 第 "+(race.i+1)+"/4 个金圈";
+  var p=RACE_PTS[race.i];
+  raceRing.rotation.z=elapsed*1.5;
+  if(Math.hypot(player.position.x-p[0],player.position.z-p[1])<5){
+    race.i++; chime([1046]);
+    if(race.i>=RACE_PTS.length){
+      var t=race.t; race=null; raceRing.visible=false; $("raceHud").classList.add("hidden");
+      stats.fatigue=Math.min(100,stats.fatigue+8); stats.mood=Math.min(100,stats.mood+8);
+      recordLifeActivity("track"); renderStats();
+      showEvent("冲线！","红跑道一圈，<b style='color:#f2c94c'>"+t.toFixed(1)+" 秒</b>。<br><br>"+
+        (t<58?"体育老师掐着表抬头：「校队缺人，你来不来？」":
+         t<85?"不快不慢，正好是高三的配速——坚持到底。":
+         "跑完就是胜利。青蓝看台边有人给你递水。"),
+        [{label:"再跑一圈",fn:function(){startRace()}},{label:"歇会儿",fn:function(){}}]);
+    }else raceRing.position.set(RACE_PTS[race.i][0],.3,RACE_PTS[race.i][1]);
+  }
+}
+/* 围墙围栏: 正常拦人, 可翻越, 自由模式穿过 */
+var FENCES=[[136,-168,136,-13.5],[136,29.5,136,168],[-148,-168,136,-168],[-148,-168,-148,56],
+  [-148,56,-114,128],[-114,128,-44,168],[-44,168,136,168]];
+function fenceHit(x,z){
+  var best=null,bd=1e9;
+  FENCES.forEach(function(s){
+    var dx=s[2]-s[0],dz=s[3]-s[1],L=dx*dx+dz*dz;
+    var t=Math.max(0,Math.min(1,((x-s[0])*dx+(z-s[1])*dz)/L));
+    var px=s[0]+dx*t,pz=s[1]+dz*t,d=Math.hypot(x-px,z-pz);
+    if(d<bd){bd=d;best={d:d,px:px,pz:pz,nx:-dz/Math.sqrt(L),nz:dx/Math.sqrt(L)}}
+  });
+  return best;
+}
+/* 伸缩门开关 */
+var gateOpen=.42, gateTarget=.42;  /* 默认敞开, 通道一眼可见; .3=全开 1.55=关闭 */
+function updateGate(dt){
+  gateOpen+=(gateTarget-gateOpen)*Math.min(1,dt*2.2);
+  (window.__gateSecs||[]).forEach(function(g){g.scale.z=gateOpen});
+}
+/* 当前可互动目标 */
+function currentAct(){
+  if(indoor&&indoor.mode==="building"&&bState){
+    var lx2=player.position.x-IN.x, lz2=player.position.z-IN.z, lv2=currentLevel();
+    var ds=bState.doors[lv2]||[], _near=null,_nd=1.9;
+    ds.forEach(function(dr){var dd=Math.abs(lx2-dr.x); if(dd<_nd&&Math.abs(lz2+bState.D/2)<2.2){_nd=dd;_near=dr}});
+    var _bay2=roomAt(lx2,lz2,lv2);
+    if(_near&&lz2<-0.6)
+        return (function(dr){return {label:(lz2<-bState.D/2?"回走廊 · ":"推门走进 ")+dr.room.n+(dr.which?(dr.which==="front"?" · 前门":" · 后门"):""),fn:function(){
+          /* 点互动就真进门 (同学: 寝室门像锁了——手机摇杆对不准门洞)。
+             普通房间门后是真室内, 同一场景跨过门槛; 食堂/两馆/浴室进富交互房间。 */
+          if(CONT_ROOM[dr.room.type]){
+            var _in=lz2>=-bState.D/2;
+            player.position.set(IN.x+dr.x+(_in?(dr.which==="front"?-.8:dr.which==="back"?.8:0):0),
+              lv2*FLOOR_H,IN.z+(_in?-bState.D/2-1.9:-bState.D/2+1.0));
+            player.rotation.y=_in?Math.PI:0; pitch=.14;
+            /* 镜头同步跨门: 进教室镜头在室内西侧看黑板, 回走廊镜头回走廊
+               (旧版镜头留走廊, 北墙整面挡住室内) */
+            if(_in){
+              var _small=dr.room.type==="dorm"||dr.room.type==="wc"||dr.room.type==="storage";
+              yaw=_small?-.15:-.85; camDist=_small?2.4:3.8;
+              camera.position.set(player.position.x-(_small?.4:2.6),player.position.y+2.3,
+                player.position.z+(_small?1.8:2.2));
+            }else{yaw=.3; camDist=4.2;
+              camera.position.set(player.position.x+1.2,player.position.y+2.6,player.position.z+4.0);
+            }
+            chime([523,659]);
+            return;
+          }
+          var b2=bState.b, fl=b2.floors[lv2];
+          buildingG.visible=false;
+          window.__enterDoor=dr.which||null;
+          enterRoom(b2,fl,dr.room);
+          indoor.mode="room"; indoor.ret={fi:lv2,x:dr.x,xs:dr.pair||null};
+        }}})(_near);
+    /* 房间里的事: 自己的座位/床铺/请假条走富交互房间, 其余步行逛 */
+    if(_bay2&&_bay2.room.mine)
+      return {label:"坐到自己座位上 · "+_bay2.room.n,fn:function(){
+        var b2=bState.b, fl=b2.floors[lv2];
+        buildingG.visible=false; enterRoom(b2,fl,_bay2.room);
+        indoor.mode="room";
+        indoor.ret={fi:lv2,x:_bay2.doors[1].x,xs:{back:_bay2.doors[0].x,front:_bay2.doors[1].x}};
+      }};
+    if(_bay2&&_bay2.room.type==="dorm")
+      return {label:"在宿舍歇会儿 · "+_bay2.room.n,fn:function(){
+        var b2=bState.b, fl=b2.floors[lv2];
+        buildingG.visible=false; enterRoom(b2,fl,_bay2.room);
+        indoor.mode="room"; indoor.ret={fi:lv2,x:_bay2.cx,xs:null};
+      }};
+    if(_bay2&&_bay2.room.type==="office"&&TEACH_LINKS[bState.b.id])
+      return {label:"找老师开请假条 · "+_bay2.room.n,fn:function(){
+        var b2=bState.b, fl=b2.floors[lv2];
+        buildingG.visible=false; enterRoom(b2,fl,_bay2.room);
+        indoor.mode="room"; indoor.ret={fi:lv2,x:_bay2.cx,xs:null};
+      }};
+    if((bState.stairs||[]).some(function(q){var u=(lx2-q.x0)*q.dir;
+        return u>-1.6&&u<bState.stair.len}))return {label:"楼梯间 · 走上去 / 走下来",fn:function(){
+      toast("楼梯间","双跑折返，水磨石踏步带防滑条，不锈钢扶手，休息平台有大窗。东西两头各一部，顶层再上一跑就到楼顶。")}};
+    if(lv2===0&&Math.abs(lx2-bState.entranceX)<2&&lz2>1)
+      return {label:"往外走 · 出"+bState.b.n,fn:function(){toast(bState.b.n,bState.teach?"敞开的走廊口, 直接走出去。":"门已经开了。")}};
+    return null;
+  }
+  if(indoor){
+    var best=null,bd=1e9;
+    indoorActs.forEach(function(a){
+      var d=Math.hypot(player.position.x-a.x,player.position.z-a.z);
+      if(d<a.r&&d<bd){bd=d;best=a}
+    });
+    return best;
+  }
+  if(onRoof)return {label:"下楼 · 回到"+onRoof.n+"门口",fn:function(){exitIndoor()}};
+  var m=nearMedal();
+  if(m)return {label:"收下纪念章 · "+m.def.n,medal:m};
+  if(typeof catAct==="function"){var ca=catAct(); if(ca)return ca}        /* 摸橘猫 (A46) */
+  if(typeof sweeperAct==="function"){var sa=sweeperAct(); if(sa)return sa} /* 保洁大爷 (A48) */
+  var bn=null,bdd=3.0;
+  npcs.concat(patrol.visible?[{g:patrol,name:"夜巡老师",teacher:true}]:[])
+      .concat(yue.visible?[{g:yue,name:"岳主任",teacher:true,director:true}]:[]).concat(xiaoman.visible?[{g:xiaoman,name:"林小满",crush:true}]:[]).concat(typeof friends!=="undefined"?friends:[]).forEach(function(n){
+    if(!n.g.visible)return;
+    var d=Math.hypot(player.position.x-n.g.position.x,player.position.z-n.g.position.z);
+    if(d<bdd){bdd=d;bn=n}
+  });
+  if(bn)return {label:"和"+bn.name+"说话",fn:function(){talkNPC(bn)}};
+  var la=!race?lifeActAt():null;
+  if(la)return {label:la.label+(ensureLife().acts[la.id]?" · 今天做过":""),fn:function(){openLifeAct(la)}};
+  var bb=null,be=5.0;
+  BUILDINGS.forEach(function(b){
+    var d=Math.hypot(player.position.x-b.x,player.position.z-b.z);
+    if(d<be){be=d;bb=b}
+  });
+  if(bb)return {label:(TEACH_LINKS[bb.id]?"直接走进去 · ":"往前走 · 推门进 ")+bb.n,fn:function(){
+    toast(bb.n,TEACH_LINKS[bb.id]?"教学楼没有楼门, 敞开走廊直接进。东西两头楼梯, 教室在北边一排。":"门已经开了——走进去，走廊楼梯每间房都自己逛。")}};
+  if(Math.hypot(player.position.x-132,player.position.z-8)<6)
+    return {label:gateTarget>1.2?"打开伸缩门":"开关不锈钢伸缩门",fn:function(){
+      gateTarget=gateTarget>1.2?.3:1.55; chime([440,554]);
+      toast(gateTarget>1.2?"伸缩门关上了":"伸缩门打开了",
+        gateTarget>1.2?"不锈钢门哗啦啦合拢，凤台路在栅栏外。":"通道敞开，进出随意。");
+    }};
+  var fh=fenceHit(player.position.x,player.position.z);
+  if(fh&&fh.d<2.4&&player.position.y<2)
+    return {label:"翻围栏",fn:function(){
+      var side=(player.position.x-fh.px)*fh.nx+(player.position.z-fh.pz)*fh.nz>=0?1:-1;
+      player.position.x=fh.px-fh.nx*side*2.2; player.position.z=fh.pz-fh.nz*side*2.2;
+      velY=5.5; airborne=true; jumpAnim.kind="run"; jumpAnim.variant=1;
+      jumpAnim.airT=0; jumpAnim.held=true; jumpAnim.cut=true; chime([659]);
+      toast("翻过去了","铁艺栏杆凉冰冰的。这一世胆子大了不少。");
+    }};
+  if(mode==="gao"&&taskIdx<schedule.length&&!dayOver){
+    var s=schedule[taskIdx];
+    if(Math.hypot(player.position.x-s.x,player.position.z-s.z)<8)
+      return {label:s.n,fn:function(){tryTask(true)}};
+  }
+  return null;
+}
+/* ---------- 选角色 ---------- */
+var OUTFITS=[
+ {kind:"tee",jacket:0xf2f0ea,print:0x1d2026,pants:0x1d2026,packC:0x22262c,shoe:0xf0ece0},
+ {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026,shoe:0xe8e2d2},
+ {kind:"jacket",jacket:0x3d5a7a,inner:0xf2f0ea,pants:0x1d2026,packC:0xa03424,shoe:0xf0ece0},
+ {kind:"hoodie",jacket:0xd8c9a8,pants:0x5a6a82,packC:0x3c5a3c,shoe:0xf4f0e6}];
+/* 自创角色: 默认就是用户本人 174cm/65kg 棕发白T黑裤; 同学可捏自己的 */
+var custom={name:"",hair:"short",hairC:0x4a3220,glasses:false,pack:true,h:174};
+function lookFrom(c,outfit,id){
+  var look={}; Object.keys(OUTFITS[outfit||0]).forEach(function(k){look[k]=OUTFITS[outfit||0][k]});
+  look.hairStyle=c.hair; look.pony=c.hair==="pony"||(!c.hair&&id==="girl");
+  look.hair=c.hairC; look.glasses=!!c.glasses; look.pack=c.pack!==false;
+  look.h=Math.max(1.52,Math.min(1.92,(c.h||174)/100)); look.face=0;
+  return look;
+}
+function applyAppearance(){
+  custom.name=($("customName")?$("customName").value:custom.name).trim().slice(0,8);
+  var pos=player.position.clone(), ry=player.rotation.y, vis=player.visible;
+  scene.remove(player);
+  player=person(lookFrom(custom,outfitIdx,identity));
+  player.position.copy(pos); player.rotation.y=ry; player.visible=vis;
+  if(custom.name){var t=nameSprite(custom.name,1.25,"#ffe2a0"); t.position.y=1.99; player.add(t)}
+}
+document.querySelectorAll("#hairRow button").forEach(function(b){
+  b.onclick=function(){custom.hair=b.dataset.h;
+    document.querySelectorAll("#hairRow button").forEach(function(x){x.classList.toggle("sel",x===b)}); chime([659])};
+});
+document.querySelectorAll("#hairCRow button").forEach(function(b){
+  b.onclick=function(){custom.hairC=+b.dataset.c;
+    document.querySelectorAll("#hairCRow button").forEach(function(x){x.classList.toggle("sel",x===b)}); chime([659])};
+});
+$("btnGlasses").onclick=function(){custom.glasses=!custom.glasses;
+  this.textContent="眼镜："+(custom.glasses?"戴着":"不戴"); this.classList.toggle("sel",custom.glasses)};
+$("btnPack").onclick=function(){custom.pack=!custom.pack;
+  this.textContent="书包："+(custom.pack?"背着":"不背"); this.classList.toggle("sel",custom.pack)};
+$("hSlider").oninput=function(){custom.h=+this.value; $("hLab").textContent=custom.h+" cm"};
+document.querySelectorAll("#idGrid .choice").forEach(function(b){
+  b.onclick=function(){
+    identity=b.dataset.id;
+    document.querySelectorAll("#idGrid .choice").forEach(function(x){x.classList.toggle("sel",x===b)});
+    chime([659]);
+  };
+});
+document.querySelectorAll("#outfitGrid .choice").forEach(function(b){
+  b.onclick=function(){
+    outfitIdx=+b.dataset.o;
+    document.querySelectorAll("#outfitGrid .choice").forEach(function(x){x.classList.toggle("sel",x===b)});
+    chime([784]);
+  };
+});
+$("btnCharBack").onclick=function(){$("charOverlay").classList.add("hidden")};
+$("btnStartDay").onclick=function(){
+  $("charOverlay").classList.add("hidden");
+  applyAppearance(); startGao();
+};
+/* ---------- 选自己的班: 作息/亮灯的窗/地图/纪念章/座位一起换 ---------- */
+function applyClass(n,quiet){
+  myClass=Math.max(1,Math.min(20,n|0));
+  var ci=classInfo();
+  schedule.forEach(function(x){ if(x.cls){x.p="高三"+myClass+"班（"+ci.where+"）"; x.x=ci.x; x.z=-59} });
+  places[2]={n:"立德楼（高三）· "+myClass+"班"+ci.floor,x:ci.x,z:-66,r:24};
+  var md=medals[2];
+  if(md){ md.def.x=ci.x; md.def.z=-58; md.def.n="高三"+myClass+"班";
+    md.def.t="行政楼北边第一栋，"+ci.where+"，亮着灯的那扇窗就是你们班。高一在这栋，高二搬去第二栋，高三又回来。";
+    md.g.position.x=ci.x; md.g.position.z=-58; }
+  if(typeof BUILDINGS!=="undefined")BUILDINGS[0].floors.forEach(function(fl){
+    fl.rooms.forEach(function(r){ if(r.type==="class")r.mine=isMyClass(r.n) });
+  });
+  var F=window.__gao3Facade;
+  if(F){
+    F.draw(F.tex.image.getContext("2d"),1520,680); F.tex.needsUpdate=true;
+    var wasVis=F.sprite.visible;
+    scene.remove(F.sprite);
+    labelSprites.splice(labelSprites.indexOf(F.sprite),1);
+    F.sprite=nameSprite("高三"+myClass+"班 · "+ci.floor,9,"#f2c94c");
+    F.sprite.position.set(ci.x,Math.min(21.6,ci.fi*3.7+6.4),-61.5);
+    F.sprite.visible=wasVis; scene.add(F.sprite); labelSprites.push(F.sprite);
+    F.glow.position.set(ci.x,ci.fi*3.7+2.2,-64.2);
+  }
+  $("classSt").textContent="高三"+myClass+"班";
+  $("classCharName").textContent="高三"+myClass+"班";
+  $("classCharSub").textContent=ci.where+" · 行政楼北边第一栋";
+  $("classPickNote").textContent="高三"+myClass+"班在"+ci.where+"。"+
+    (ci.ui===1?"西头挨着"+(ci.fi===0?"特快办公室":"空教室")+"，出门就是连廊和厕所，课间最方便。":
+     ci.ui===4?"东头挨着"+GAO3_FLOORS[ci.fi][5]+"，老师路过得勤。":"走廊中间，去哪头楼梯都差不多。");
+  var presets=document.querySelectorAll("#boardPresets button");
+  if(presets[1])presets[1].textContent=myClass+"班必胜";
+  $("boardInput").placeholder="比如：高考加油 · "+myClass+"班必胜";
+  document.querySelectorAll("#classGrid button").forEach(function(b){
+    b.classList.toggle("sel",+b.dataset.c===myClass);
+  });
+  if(mode==="gao")$("phase").textContent="重回高三 · 高三"+myClass+"班 · "+
+    {boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
+  if(!quiet)chime([659,880]);
+}
+(function(){
+  var grid=$("classGrid"), html="";
+  [4,3,2,1,0].forEach(function(fi){
+    html+='<span class="fl">'+FLOOR_CN[fi]+'楼</span>';
+    GAO3_FLOORS[fi].forEach(function(nm,ui){
+      if(!/班$/.test(nm))return;
+      var n=parseInt(nm,10);
+      html+='<button data-c="'+n+'"'+(n===myClass?' class="sel"':'')+'>'+nm+
+        '<small>'+(ui===1?"西头":ui===4?"东头":"&nbsp;")+'</small></button>';
+    });
+  });
+  grid.innerHTML=html;
+  grid.querySelectorAll("button").forEach(function(b){
+    b.onclick=function(){applyClass(+b.dataset.c)};
+  });
+  var backTo=null;
+  function openClass(from){
+    backTo=from;
+    if(from)$(from).classList.add("hidden");
+    $("classOverlay").classList.remove("hidden");
+  }
+  $("btnClassChar").onclick=function(){openClass("charOverlay")};
+  $("btnClassPause").onclick=function(){openClass("pauseOverlay")};
+  $("btnClassOk").onclick=function(){
+    $("classOverlay").classList.add("hidden");
+    if(backTo)$(backTo).classList.remove("hidden");
+    else paused=false;
+    backTo=null;
+    if(mode!=="menu")toast("高三"+myClass+"班",classInfo().where+"。蓝光柱、亮灯的窗和你的座位都换过去了。");
+  };
+  applyClass(myClass,true);
+})();
+
+/* ---------- 存档码 + 同学角色 (纯网页无服务器: 进度和角色装进一段码) ----------
+   实时联机/别人在线看见你需要服务器, 这个静态页做不到, 界面里实说了。
+   码里有: 捏的角色/身份/班级/纪念章/好感/状态/时间/作息进度/黑板字。 */
+var friends=[];
+function saveData(){
+  return {v:1,c:custom,o:outfitIdx,id:identity,cls:myClass,
+    md:medals.map(function(m){return m.got?1:0}).join(""),
+    crush:crush.pts,talks:crush.talks,stats:stats,t:Math.round(timeMin),life:ensureLife(),
+    task:taskIdx,done:doneCount,late:lateCount,board:boardState,campaign:campaign,mode:mode==="gao"?"gao":"roam"};
+}
+function encodeCode(d){
+  var bytes=new TextEncoder().encode(JSON.stringify(d)), bin="";
+  bytes.forEach(function(b){bin+=String.fromCharCode(b)});
+  return "XZEZ1."+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeCode(txt){
+  txt=String(txt||"").trim().replace(/\s+/g,"");
+  var i=txt.indexOf("XZEZ1."); if(i<0)throw new Error("没找到码");
+  /* 同学从微信整段复制时码前后常带中文和标点: 只取码本身那串字符,
+     后面跟的「就这个」「。」之类不进解码, 不然 atob 直接抛错、好码也读不出来 */
+  var m=txt.slice(i+6).match(/^[A-Za-z0-9_-]+/); if(!m)throw new Error("码不对");
+  var b64=m[0].replace(/-/g,"+").replace(/_/g,"/");
+  while(b64.length%4)b64+="=";
+  var bin=atob(b64), bytes=new Uint8Array(bin.length);
+  for(var q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);
+  var d=JSON.parse(new TextDecoder().decode(bytes));
+  if(!d||d.v!==1||!d.c)throw new Error("码不对");
+  return d;
+}
+function syncCustomUI(){
+  $("customName").value=custom.name||"";
+  document.querySelectorAll("#hairRow button").forEach(function(b){b.classList.toggle("sel",b.dataset.h===custom.hair)});
+  document.querySelectorAll("#hairCRow button").forEach(function(b){b.classList.toggle("sel",+b.dataset.c===custom.hairC)});
+  $("btnGlasses").textContent="眼镜："+(custom.glasses?"戴着":"不戴");
+  $("btnGlasses").classList.toggle("sel",!!custom.glasses);
+  $("btnPack").textContent="书包："+(custom.pack!==false?"背着":"不背");
+  $("btnPack").classList.toggle("sel",custom.pack!==false);
+  $("hSlider").value=custom.h||174; $("hLab").textContent=(custom.h||174)+" cm";
+  document.querySelectorAll("#idGrid .choice").forEach(function(b){b.classList.toggle("sel",b.dataset.id===identity)});
+  document.querySelectorAll("#outfitGrid .choice").forEach(function(b){b.classList.toggle("sel",+b.dataset.o===outfitIdx)});
+}
+function openSave(){
+  if($("customName"))custom.name=$("customName").value.trim().slice(0,8);
+  $("saveOut").value=encodeCode(saveData());
+  $("saveNote").textContent=friends.length?("校园里已经有 "+friends.length+" 位同学："+friends.map(function(f){return f.name}).join("、")):"";
+  $("pauseOverlay").classList.add("hidden");
+  $("saveOverlay").classList.remove("hidden"); paused=true;
+}
+$("btnSaveMenu").onclick=openSave;
+/* ============ 留言箱 (2026-12-21 用户微信: 同学直接在游戏里提意见) ============
+2026-12-22 接作者自己的 Cloudflare 匿名留言后端: 游戏内直接 POST,
+不用注册不用跳出。前端只有公开接口地址, 没有任何口令/token/邮箱。
+发送失败 (网络拦/超时) 留言不丢, 复制微信发兜底一直在。 */
+(function(){
+function openMsg(){ $("msgOverlay").classList.remove("hidden"); paused=true;
+$("msgOverlay").querySelector(".sheet").scrollTop=0;}
+$("btnMsgMenu").onclick=openMsg;
+$("btnMsgPause").onclick=function(){ $("pauseOverlay").classList.add("hidden"); openMsg()};
+$("btnMsgClose").onclick=function(){ $("msgOverlay").classList.add("hidden");
+if(mode!=="menu")paused=false};
+function msgBody(){
+var name=($("msgName").value||"").trim()||"没留名";
+var text=($("msgText").value||"").trim();
+var where=($("place").textContent||"").trim();
+var cls="高三"+(typeof myClass!=="undefined"?myClass:"?")+"班";
+var modeTx=mode==="gao"?"重回高三":(mode==="roam"?(snow?"雪夜校园":"漫游"):"主菜单");
+return {name:name,text:text,cls:cls,modeTx:modeTx,where:where,
+meta:"班级 "+cls+" · 模式 "+modeTx+
+(where?" · 当时在 "+where:"")+" · "+new Date().toLocaleString("zh-CN")};
+}
+$("btnMsgCopy").onclick=function(){
+var m=msgBody();
+if(m.text.length<2){ $("msgNote").textContent="先写两句再复制——哪儿不像、哪儿卡、想加什么都行。"; $("msgText").focus(); return}
+var all=""+m.name+"\n"+m.text+"\n（"+m.meta+"）";
+function done(){$("msgNote").textContent="复制好了，粘到微信发给作者也一样。"}
+if(navigator.clipboard&&navigator.clipboard.writeText)
+navigator.clipboard.writeText(all).then(done,function(){fallback()});
+else fallback();
+function fallback(){ var t=$("msgText"); t.value=all; t.focus(); t.select();
+try{document.execCommand("copy");done()}catch(e){$("msgNote").textContent="已经全选了，长按复制就行。"}}
+};
+var msgSending=false;
+$("btnMsgSend").onclick=function(){
+if(msgSending)return;
+var m=msgBody();
+if(m.text.length<2){ $("msgNote").textContent="先写两句再发——哪儿不像、哪儿卡、想加什么都行。";
+$("msgText").focus(); return}
+msgSending=true;
+var btn=$("btnMsgSend"); btn.disabled=true; btn.textContent="发送中…";
+$("msgNote").textContent="正在发……";
+function finish(){msgSending=false; btn.disabled=false; btn.textContent="发给作者"}
+function fail(why){finish();
+$("msgNote").textContent=why+"留言还留在这儿没丢：再点一次「发给作者」，或者点「复制留言」粘到微信发给作者，一样算数。"}
+var ctrl=null, timer=null;
+try{ ctrl=new AbortController();
+timer=setTimeout(function(){ctrl.abort()},12000)}catch(e){}
+fetch("https://xinzheng-feedback.gaozizhan800.workers.dev/",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({nickname:m.name,message:m.text,"class":m.cls,
+mode:m.modeTx,location:m.where,time:new Date().toISOString()}),
+signal:ctrl?ctrl.signal:undefined
+}).then(function(r){
+if(timer)clearTimeout(timer);
+if(r.ok){ finish(); $("msgText").value="";
+$("msgNote").textContent="收到了，谢谢你。作者会定期汇总看，看过再决定改不改。想再写一条直接写就行。";
+if(typeof chime==="function")chime([659,880]); return}
+if(r.status===429){ fail("发得太勤了，歇一会儿再发。"); return}
+fail("没发出去——留言箱那边回了个错（"+r.status+"）。");
+},function(){
+if(timer)clearTimeout(timer);
+fail("没发出去——网络拦了一下，或者等太久了。");
+});
+};
+})();
+$("btnSavePause").onclick=openSave;
+$("btnSaveClose").onclick=function(){$("saveOverlay").classList.add("hidden"); if(mode!=="menu")paused=false};
+$("btnCopyCode").onclick=function(){
+  var t=$("saveOut"); t.select();
+  function ok(){$("saveNote").textContent="复制好了。发微信给同学，或者存备忘录里，下次粘回来。"}
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(t.value).then(ok,function(){document.execCommand("copy"); ok()});
+  else{document.execCommand("copy"); ok()}
+};
+$("btnDlCode").onclick=function(){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([$("saveOut").value],{type:"text/plain"}));
+  a.download="新郑二中-存档码.txt"; a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
+};
+$("btnLoadCode").onclick=function(){
+  var d; try{d=decodeCode($("saveIn").value)}catch(e){
+    $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
+  custom=d.c; outfitIdx=d.o||0; identity=d.id||"boy";
+  syncCustomUI(); applyClass(d.cls||12,true); applyAppearance();
+  medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
+  crush.pts=d.crush||0; crush.talks=d.talks||0;
+  life=d.life||newLife(); ensureLife();   /* 旧存档没有校园生活时从零开始 */
+  checkAch(true);   /* 旧存档已达成的成就静默补解锁, 不一进游戏弹一串 */
+  if(d.stats)stats=d.stats; boardState=d.board||{};
+  $("saveOverlay").classList.add("hidden");
+  if(d.mode==="gao"){
+    campaign=(d.campaign&&typeof d.campaign.day==="number")?d.campaign:null;
+    if(campaign)ensureCampaign();
+    startGao();
+    timeMin=Math.max(345,Math.min(1345,d.t||345));
+    taskIdx=Math.max(0,Math.min(schedule.length-1,d.task||0));
+    doneCount=d.done||0; lateCount=d.late||0;
+    if(d.stats)stats=d.stats;
+    ensureStats();   /* 旧存档没有学力/人缘/零花钱时补默认 */
+    medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
+    crush.pts=d.crush||0;
+  }else $("btnRoam").onclick();
+  $("medalN").textContent=medalCount()+"/14"; renderStats(); applySky();
+  toast("存档回来了","高三"+myClass+"班 · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
+    " · 生活点 "+ensureLife().points+"。人还是站在大门口，路都认得。");
+};
+$("btnFriendCode").onclick=function(){
+  var d; try{d=decodeCode($("saveIn").value)}catch(e){
+    $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
+  var name=String(d.c.name||"同学").replace(/[<>&"']/g,"").trim().slice(0,8)||"同学";
+  d.cls=Math.max(1,Math.min(20,parseInt(d.cls,10)||12));
+  if(friends.some(function(f){return f.name===name})){
+    $("saveNote").textContent=name+" 已经在校园里了。"; return}
+  var g=person(lookFrom(d.c,d.o||0,d.id||"boy"));
+  g.position.set(124-friends.length*2.2,0,12+friends.length*1.4);
+  var tag=nameSprite(name+" · "+(d.cls||12)+"班",1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
+  friends.push({g:g,name:name,cls:d.cls||12,idx:friends.length%6,wait:0,
+    route:[[124,12],[84,12],[66,-20],[66,-44],[28,-52],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]});
+  $("saveNote").textContent=name+"（高三"+(d.cls||12)+"班）到大门口了，会在校园里逛，凑近能跟 TA 说话。";
+  chime([659,880]);
+  if(mode==="menu")$("btnRoam").onclick();
+  $("saveOverlay").classList.add("hidden"); paused=false;
+  toast(name+" 来了","就在大门口附近，头顶挂着名牌。TA 按自己的路线逛校园——这是角色码，不是实时联机。");
+};
+function updateFriends(dt){
+  friends.forEach(function(f){
+    f.g.visible=mode!=="menu";
+    if(!f.g.visible||paused)return;
+    if(f.wait>0){f.wait-=dt; animatePerson(f.g,0,dt); return}
+    var t=f.route[f.idx%f.route.length], dx=t[0]-f.g.position.x, dz=t[1]-f.g.position.z, dd=Math.hypot(dx,dz);
+    if(dd<1.6){f.idx++; if(Math.random()<.35)f.wait=2+Math.random()*4; return}
+    var sp=2.3;
+    f.g.position.x+=dx/dd*sp*dt; f.g.position.z+=dz/dd*sp*dt;
+    var tg=Math.atan2(dx,dz), df=((tg-f.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    f.g.rotation.y+=df*Math.min(1,dt*7); animatePerson(f.g,sp,dt);
+  });
+}
+$("btnQuality").onclick=function(){
+  var cur=$("qSt").textContent;
+  if(cur==="自动"){            /* 流畅: 手动锁定, 自动不再改回去 */
+    __qManual=true; __qLevel=3; __prCur=.8;
+    $("qSt").textContent="流畅";
+  }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 */
+    __qManual=true; __qLevel=0; __prCur=IS_TOUCH?1.2:1.5;
+    $("qSt").textContent="精细";
+  }else{                       /* 回自动: 动态分辨率按帧 P50 自己调 */
+    __qManual=false; __qLevel=0; __prCur=__prCap;
+    $("qSt").textContent="自动";
+  }
+  __applyPR(); __applyQuality(); __perfLabel();
+};
+
+/* 黑板涂鸦 */
+document.querySelectorAll("#boardPresets button").forEach(function(b){
+  b.onclick=function(){$("boardInput").value=b.textContent};
+});
+$("btnBoardCancel").onclick=function(){$("boardOverlay").classList.add("hidden");paused=false};
+$("btnBoardOk").onclick=function(){
+  var v=$("boardInput").value.trim().slice(0,24);
+  if(window.__boardKey)boardState[window.__boardKey]=v;
+  if(boardRedraw)boardRedraw();
+  $("boardOverlay").classList.add("hidden"); paused=false; chime([880,1108]);
+  toast("写上去了",v?"「"+v+"」——粉笔字在黑板角落，值日生擦黑板前它都在。":"黑板角落擦干净了。");
+};
+/* ---------- 开放世界开关 ---------- */
+function setFree(on){
+  freeMode=on;
+  $("freeSt").textContent=on?"开":"关";
+  $("freePanel").classList.toggle("hidden",!on);
+  if(!on){flying=false;drone=false;noclip=false;moveMul=1;
+    document.body.classList.remove("flying");
+    if(!firstPerson)player.visible=true;
+    $("flySt").textContent="关";$("droneSt").textContent="关";$("noclipSt").textContent="关";
+    $("speedMulSt").textContent="×1";
+    if(mode==="roam")manualTime=false;
+  }
+  syncTimeUI(); renderTeleports();
+}
+$("btnFree").onclick=function(){
+  setFree(!freeMode);
+  toast(freeMode?"开放世界开启":"回到正常模式",
+    freeMode?"飞行、穿墙、地图传送、时间天气、变速——校园和校外都归你。":"脚踏实地，从校门进出。");
+};
+$("btnFly").onclick=function(){
+  flying=!flying; drone=false; if(!firstPerson)player.visible=true;
+  document.body.classList.toggle("flying",flying);
+  $("flySt").textContent=flying?"开":"关"; $("droneSt").textContent="关";
+  if(flying){onRoof=null;player.position.y=Math.max(player.position.y,7);velY=0;airborne=false;
+    toast("飞起来了","空格上升 · C 下降。红砖楼、蓝屋顶、凤台路，全在下面。")}
+};
+$("btnDrone").onclick=function(){
+  drone=!drone; flying=drone;
+  document.body.classList.toggle("flying",flying);
+  player.visible=!drone&&!firstPerson;
+  $("droneSt").textContent=drone?"开":"关"; $("flySt").textContent=flying?"开":"关";
+  if(drone){onRoof=null;player.position.y=Math.max(player.position.y,34);camDist=16;pitch=.62;
+    toast("无人机视角","航拍里的新校区，这次由你来飞。")}
+};
+$("btnNoclip").onclick=function(){
+  noclip=!noclip; $("noclipSt").textContent=noclip?"开":"关";
+  toast(noclip?"穿墙开启":"穿墙关闭",noclip?"建筑、围墙、家具都拦不住你。":"墙又是墙了。");
+};
+$("btnSpeedMul").onclick=function(){
+  moveMul=moveMul>=5?1:moveMul===1?2:moveMul===2?3:5;
+  $("speedMulSt").textContent="×"+moveMul;
+};
+function syncTaskToTime(){
+  if(mode!=="gao")return;
+  var i=0; while(i<schedule.length&&schedule[i].e<=timeMin)i++;
+  taskIdx=Math.min(i,schedule.length-1); dayOver=false;
+}
+$("timeSlider").addEventListener("input",function(){
+  manualTime=true; timeMin=+this.value; syncTaskToTime(); syncTimeUI(); applySky();
+});
+document.querySelectorAll("#weatherRow button").forEach(function(b){
+  b.onclick=function(){setWeather(b.dataset.w)};
+});
+function togglePhoto(){
+  document.body.classList.toggle("photo");
+  if(document.body.classList.contains("photo"))closeOverlays();
+}
+$("btnPhoto").onclick=function(){closeOverlays();togglePhoto()};
+$("photoExit").onclick=togglePhoto;
+$("btnExitIndoor").onclick=function(){exitIndoor();closeOverlays()};
+[["btnUp",function(v){flyUp=v}],["btnDown",function(v){flyDown=v}]].forEach(function(q){
+  var el=$(q[0]);
+  el.addEventListener("pointerdown",function(e){e.preventDefault();q[1](true)});
+  ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+    el.addEventListener(ev,function(){q[1](false)})});
+});
+/* 地图点选传送 */
+function teleportTo(x,z,label,yawVal,pitchVal,distVal){
+  indoor=null; onRoof=null; pose=null; interiorG.visible=false; clearInterior();
+  $("btnExitIndoor").classList.add("hidden");
+  player.position.set(x,flying?Math.max(player.position.y,8):0,z);
+  if(yawVal!=null){yaw=yawVal;pitch=pitchVal==null?.15:pitchVal;camDist=distVal||14;player.rotation.y=yawVal+Math.PI}
+  camera.position.set(x+Math.sin(yaw)*12,5.5,z+Math.cos(yaw)*12);
+  $("mapOverlay").classList.add("hidden");
+  $("pauseOverlay").classList.add("hidden");   /* 样板验收机位从暂停菜单传送, 不关层会挡画面 */
+  paused=false;
+  toast(label,"到了。"); chime([784,1046]);
+}
+function renderTeleports(){
+  var grid=$("tpGrid"); if(!grid)return;
+  grid.innerHTML="";
+  if(!freeMode){
+    var b=document.createElement("button");
+    b.innerHTML="开启开放世界<small>飞行 · 传送 · 天气 · 时间</small>";
+    b.onclick=function(){setFree(true)};
+    grid.appendChild(b); return;
+  }
+  var lide=BUILDINGS[0];
+  var items=[
+    ["东校门正面",function(){teleportTo(148,8,"东校门正面 · 灰石牌坊金字",Math.PI/2,.05,17)}],
+    ["轴线广场",function(){teleportTo(116,8,"轴线广场 · 正对行政楼",Math.PI/2,.08,15)}],
+    ["立德楼前",function(){teleportTo(28,-40,"立德楼前 · 宣传栏红旗",0,.08,16)}],
+    ["教室门口",function(){   /* 三楼教室前门外: 门开后是真课桌黑板, 步行连续进 */
+      enterBuildingWalk(lide);
+      var dr=bState.doors[2].filter(function(d){return d.which==="front"})[2];
+      player.position.set(IN.x+dr.x,2*FLOOR_H,IN.z-0.85);
+      player.rotation.y=Math.PI; indoor.floor=lide.floors[2];
+      yaw=0.35; pitch=.12; camDist=4.4;
+      camera.position.set(player.position.x+1.5,player.position.y+2.6,player.position.z+4.2);
+      $("mapOverlay").classList.add("hidden"); paused=false;
+      toast(dr.room.n+"门口","门后是真教室：课桌、黑板、北窗。直接走进去，再从后门出来。");
+    }],
+    ["男生宿舍门口",function(){
+      var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];
+      enterBuildingWalk(b);
+      var dr=bState.doors[1][2];
+      player.position.set(IN.x+dr.x,FLOOR_H,IN.z-0.85);
+      player.rotation.y=Math.PI; indoor.floor=b.floors[1];
+      yaw=0.12; pitch=.1; camDist=5.2;
+      camera.position.set(player.position.x+0.7,player.position.y+2.7,player.position.z+5);
+      $("mapOverlay").classList.add("hidden"); paused=false;
+      toast(dr.room.n+"门口","门后是真宿舍：上下铺、书桌、衣柜。直接走进去。");
+    }],
+    ["食堂门口",function(){
+      var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];
+      enterBuildingWalk(b);
+      var dr=bState.doors[0][0];
+      player.position.set(IN.x+dr.x,0,IN.z-0.85);
+      player.rotation.y=Math.PI; indoor.floor=b.floors[0];
+      yaw=0.12; pitch=.1; camDist=5.4;
+      camera.position.set(player.position.x+0.7,2.9,player.position.z+5.2);
+      $("mapOverlay").classList.add("hidden"); paused=false;
+      toast("食堂门口","开门看得见餐桌和打饭窗口，走进去就是食堂大厅。");
+    }],
+    ["高三"+myClass+"班（我的班）",function(){var ci=classInfo();
+      enterRoom(lide,lide.floors[ci.fi],lide.floors[ci.fi].rooms[ci.ui+1])}],
+    ["西侧连廊厕所",function(){          /* 立德楼三楼连廊: 落下朝北看洞口, 厕所在西边 (南男北女, 面朝厕所左男右女) */
+      enterBuildingWalk(lide);
+      player.position.set(IN.x+bState.teach.bridgeX+.4,2*FLOOR_H,IN.z-11.2);
+      player.rotation.y=Math.PI;
+      indoor.floor=lide.floors[2]; yaw=0; pitch=.1; camDist=5.4;
+      camera.position.set(player.position.x,player.position.y+2.6,player.position.z+5);
+      $("mapOverlay").classList.add("hidden"); paused=false;
+      toast("西侧连廊","厕所在西边：南边男厕所、北边女厕所。往北穿过洞口就到第二栋，中间没有墙。");
+    }],
+    ["操场",function(){teleportTo(-40,-58,"操场 · 红跑道青蓝看台",Math.PI/2,.16,16)}],
+    ["学生食堂一层",function(){var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
+    ["男生宿舍一间",function(){var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];enterRoom(b,b.floors[2],b.floors[2].rooms[1])}],
+    ["宿舍区",function(){teleportTo(92,98,"男生宿舍",Math.PI,.1,15)}],
+["浴室",function(){teleportTo(-35,88,"浴室 · 北墙与食堂齐平 · 三层",0,.1,15)}],
+    ["特快办公室",function(){enterRoom(lide,lide.floors[0],lide.floors[0].rooms[1])}],
+    ["行政楼大厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="admin"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
+    ["艺术馆报告厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="art"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
+    ["体育馆球场",function(){var b=BUILDINGS.filter(function(q){return q.id==="gym"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
+    ["校外凤台路",function(){teleportTo(150,26,"凤台路",Math.PI/2,.1,15)}],
+    ["实验楼",function(){teleportTo(94,-90,"实验楼 · U型东侧相连",0,.1,15)}],
+    ["行政楼顶",function(){goRoof(BUILDINGS.filter(function(q){return q.id==="admin"})[0])}],
+    ["立德楼屋脊",function(){goRoof(lide)}],
+    ["篮球场",function(){teleportTo(-83,46,"篮球场 · 操场正南五块",0,.15,15)}],
+    ["女生宿舍",function(){teleportTo(26,62,"女生宿舍",Math.PI,.1,15)}],
+    ["保安亭 · 零食小山",function(){teleportTo(124,2,"保安亭")}],
+    ["西环路",function(){teleportTo(-138,104,"西南西环路")}]
+  ];
+  lide.floors.forEach(function(fl,i){
+    items.splice(3+i,0,["立德楼"+fl.n+"走廊",function(){
+      enterBuildingWalk(lide);                       /* 真实叠层走廊, 楼梯可逐层走 */
+      player.position.set(IN.x-7,i*FLOOR_H,IN.z+.6);
+      /* 镜头在走廊内东侧往西看 (旧版镜头退到栏板外柱子里, 半屏是墙看不见人) */
+      indoor.floor=fl; yaw=1.25; pitch=.12; camDist=4.6;
+      camera.position.set(player.position.x+4.2,player.position.y+2.4,player.position.z+1.2);
+      $("mapOverlay").classList.add("hidden"); paused=false;
+    }]);
+  });
+  items.forEach(function(it){
+    var b=document.createElement("button"); b.textContent=it[0];
+    b.onclick=it[1]; grid.appendChild(b);
+  });
+}
+
+
+/* ============ 建筑精细度 + 围栏大路一致性 (低成本细节, 不牺牲帧率) ============ */
+(function(){
+  var pipeM=new THREE.MeshStandardMaterial({color:0xd4d8dc,roughness:.4,metalness:.5});
+  var plinthM=mat(0x4a4640,.9), trimM=mat(0xf0e8d8,.8);
+  var acM=new THREE.MeshStandardMaterial({map:canvasTex(128,96,function(c,W,H){
+    c.fillStyle="#ccd0d4";c.fillRect(0,0,W,H);
+    c.strokeStyle="#8f959c";c.lineWidth=3;c.strokeRect(3,3,W-6,H-6);
+    c.beginPath();c.arc(42,H/2,30,0,7);c.stroke();
+    for(var i=0;i<8;i++){c.beginPath();c.moveTo(42,H/2);
+      c.lineTo(42+Math.cos(i*.79)*29,H/2+Math.sin(i*.79)*29);c.stroke()}
+    c.fillStyle="#9aa0a6";
+    for(var q=0;q<5;q++)c.fillRect(86,16+q*14,34,5);
+  }),roughness:.55,metalness:.25});
+  /* 基座/落水管/空调已在参数化立面里逐间做, 这里不再叠第二层 (旧版重影来源) */
+  /* 入口台阶防滑条 */
+  BUILDINGS.forEach(function(b){
+    for(var i=0;i<3;i++)box(3.4,.05,.16,mat(0x3a3e45,.8),b.x,.1+i*.14,b.z+(i-1)*.55).castShadow=false;
+  });
+  /* 校门金字立体层 (横梁字再叠两层浮雕) */
+  var goldTx=canvasTex(2048,244,function(c,W,H){
+    c.clearRect(0,0,W,H);
+    var word="河南省新郑市第二中学",cell=W/word.length;
+    c.font="900 172px 'Kaiti SC','STKaiti','KaiTi','Songti SC','SimSun',serif";
+    c.textAlign="center";c.textBaseline="middle";
+    var gold=c.createLinearGradient(0,20,0,H-20);
+    gold.addColorStop(0,"#fff0bc");gold.addColorStop(.4,"#eec65c");
+    gold.addColorStop(.65,"#c9931f");gold.addColorStop(1,"#f6dc8c");
+    for(var k=0;k<word.length;k++){
+      c.fillStyle="rgba(96,66,8,.95)";c.fillText(word[k],cell*(k+.5)+5,H/2+8);
+      c.fillStyle=gold;c.fillText(word[k],cell*(k+.5),H/2+2);
+    }
+  });
+  [.03,.07].forEach(function(off){   /* 浮雕字贴着梁面, 侧面看不悬空 */
+    [1,-1].forEach(function(sd){
+      var s=new THREE.Mesh(new THREE.PlaneGeometry(21.6,1.82),
+        new THREE.MeshStandardMaterial({map:goldTx,transparent:true,roughness:.28,metalness:.55}));
+      s.rotation.y=sd>0?Math.PI/2:-Math.PI/2;
+      s.position.set(136+(sd>0?2.04+off:-2.64-off),7.35,8); scene.add(s);
+    });
+  });
+  /* 围栏内侧绿篱 + 行道树 */
+  function hedgeLine(x1,z1,x2,z2){
+    var len=Math.hypot(x2-x1,z2-z1), a=Math.atan2(z2-z1,x2-x1);
+    var h=box(len,.95,1.2,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),
+      (x1+x2)/2,.48,(z1+z2)/2);
+    h.rotation.y=-a; __hedges.push(h);
+  }
+  hedgeLine(132.5,-162,132.5,-18); hedgeLine(132.5,34,132.5,162);
+  hedgeLine(-140,-164.5,128,-164.5); hedgeLine(-144.5,-160,-144.5,50);
+  hedgeLine(-40,164.5,128,164.5);
+  for(var i=0;i<11;i++){tree(130,-158+i*14,1.05); tree(130,42+i*12,1.0)}
+  for(i=0;i<14;i++)tree(-134+i*20,-161.5,1.1,true);
+  for(i=0;i<9;i++)tree(-141.5,-150+i*24,1.05,true);
+  /* 凤台路: 中央绿化带 (斑马线处断开) + 车道线 + 双臂路灯 */
+  var medianM=new THREE.MeshStandardMaterial({color:0x4c6b3c,roughness:1});
+  window.__grassMats=window.__grassMats||[];   /* 中央绿化带跟草坪一起枯荣 (A38) */
+  window.__grassMats.push({m:medianM,base:[medianM.color.r,medianM.color.g,medianM.color.b]});
+  [[-160,300],[168,290]].forEach(function(q){
+    flat(2.6,q[1],medianM,155,q[0],.075);
+    box(.35,.24,q[1],mat(0xc9c5ba,1),153.6,.12,q[0]).castShadow=false;
+    box(.35,.24,q[1],mat(0xc9c5ba,1),156.4,.12,q[0]).castShadow=false;
+    var h=box(1.5,.8,q[1]-6,new THREE.MeshStandardMaterial({color:0x3d5c33,roughness:1,flatShading:true}),
+      155,.55,q[0]);
+    __hedges.push(h);
+  });
+  for(i=0;i<22;i++){ if(Math.abs(-270+i*26-8)>16)tree(155,-270+i*26,.9) }
+  for(var d=-300;d<310;d+=10){
+    if(Math.abs(d-8)<9)continue;
+    flat(.3,4.6,mat(0xe9e6da,1),149.8,d,.072);
+    flat(.3,4.6,mat(0xe9e6da,1),160.2,d,.072);
+  }
+  function streetLamp(x,z,ry){
+    var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0; scene.add(g);
+    var pole=new THREE.Mesh(new THREE.CylinderGeometry(.08,.14,9.5,8),mat(0x9aa2ac,.35));
+    pole.position.y=4.75; pole.castShadow=true; g.add(pole);
+    [-1,1].forEach(function(sd){
+      var arm=box(2.6,.1,.1,mat(0x9aa2ac,.35),sd*1.25,9.55,0,g); arm.rotation.z=sd*.1;
+      box(.85,.16,.34,mat(0x333a44,.5),sd*2.6,9.72,0,g);
+      var bulb=new THREE.Mesh(new THREE.PlaneGeometry(.72,.26),
+        new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xffe2b0,emissiveIntensity:0,side:THREE.DoubleSide}));
+      bulb.rotation.x=Math.PI/2; bulb.position.set(sd*2.6,9.62,0); g.add(bulb); lampBulbs.push(bulb);
+      var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:0,
+        depthWrite:false,blending:THREE.AdditiveBlending}));
+      sp.scale.set(4.2,4.2,1); sp.position.set(sd*2.6,9.6,0); g.add(sp); lampGlows.push(sp);
+    });
+  }
+  for(i=0;i<15;i++){ if(Math.abs(-260+i*38-8)>15)streetLamp(155,-260+i*38,0) }  /* 斑马线处不立杆 */
+  /* 西南弧形西环路: 车道线 + 路灯 + 行道树 */
+  for(i=0;i<=20;i++){
+    var a=Math.PI*(.86+i*.036), r=225;
+    var wx=40+Math.cos(a)*r, wz=-20-Math.sin(a)*r;
+    var dash=flat(.3,4.4,mat(0xe9e6da,1),wx,wz,.07);
+    dash.rotation.z=-a+Math.PI/2;
+    if(i%3===0)streetLamp(40+Math.cos(a)*212,-20-Math.sin(a)*212,-a);
+    if(i%2===0)tree(40+Math.cos(a)*242,-20-Math.sin(a)*242,1.05,true);
+  }
+})();
+
+
+/* 下午第三节周测去实验楼 + 室内锚点 */
+(function(){
+  var ex=schedule.filter(function(x){return x.t===920})[0];
+  if(ex){ex.n="下午第三节 · 周测"; ex.p="实验楼（考试时才开灯）"; ex.x=94; ex.z=-92; ex.alt=null;
+    ex.say="平时安安静静的实验楼，今天整栋灯全亮。监考老师在门口收手机，草稿纸自备。";}
+})();
+function effPos(){return indoor?indoor.anchor:player.position}
+function resetWorld(){
+  indoor=null; onRoof=null; pose=null; race=null;
+  if(typeof interiorG!=="undefined"){interiorG.visible=false; clearInterior();
+    buildingG.visible=false; clearBuilding(); bState=null; bLight.intensity=0}
+  $("btnExitIndoor").classList.add("hidden"); $("raceHud").classList.add("hidden");
+  raceRing.visible=false; player.position.y=0;
+}
+
+
+/* 每栋楼真实门洞位置与进门方向 (立面上的门, 不是楼前光圈) */
+(function(){
+  var cfg={lide:[26,-64.8,0,-1],teach2:[28,-96.8,0,-1],teach3:[28,-128.8,0,-1],
+    labW:[94,-97.1,0,-1],lab:[94,-129.1,0,-1],admin:[62,8,-1,0],annexA:[28,15.1,0,-1],art:[72.5,-70,1,0],gym:[73.5,78,1,0],
+    canteen:[-61.5,80,-1,0],boy1:[92,110.2,0,1],boy2:[92,144.2,0,1],
+    girl1:[26,74.2,0,1],girl2:[26,110.2,0,1],
+    teacher:[-36,110.2,0,1],bath:[-35,76.8,0,-1],guard:[130.8,-8.5,-1,0]};
+  BUILDINGS.forEach(function(b){
+    var c=cfg[b.id]; if(!c)return;
+    b.x=c[0]; b.z=c[1]; b.dir=[c[2],c[3]];
+    if(b.ring)b.ring.position.set(b.x-b.dir[0]*1.6,.14,b.z-b.dir[1]*1.6);
+  });
+})();
+

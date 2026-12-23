@@ -1,0 +1,1276 @@
+/* 重生之我在新郑二中上高三 · 04a-catalog-npc.js
+   楼栋目录/NPC作息流动/好感/岳主任巡逻/事件弹层/选角色选班/存档码/留言箱/开放世界开关
+   2026-12-23 拆多文件: 与 index.html 按序加载的经典脚本, 全局共享, 顺序勿改。 */
+"use strict";
+/* ============ 全校楼栋目录: 每栋可进, 每层每间有门牌 ============ */
+var CN=["一","二","三","四","五","六","七","八","九"];
+function mkFloors(n,make){
+  var out=[];
+  for(var f=1;f<=n;f++){
+    var rooms=make(f);
+    out.push({n:CN[f-1]+"楼",rooms:[{n:CN[f-1]+"楼走廊",type:"corridor",doors:rooms}].concat(rooms)});
+  }
+  return out;
+}
+function classRooms(f,per,offices){
+  var r=[];
+  for(var i=1;i<=per;i++)r.push({n:f+"0"+i+"教室",type:"class"});
+  if(offices)r.push({n:CN[f-1]+"楼教师办公室",type:"office"});
+  return r;
+}
+function dormRooms(f,visit,teacher){
+  var r=[];
+  for(var i=1;i<=6;i++)r.push({n:f+"0"+i+(teacher?"室":"宿舍"),type:"dorm",visit:visit,teacher:teacher});
+  r.push({n:CN[f-1]+"楼宿管室",type:"office"});
+  return r;
+}
+var BUILDINGS=[
+ {id:"lide",n:"立德楼（高三）",x:26,z:-59,note:"行政楼北边第一栋 · 五层真实分布。开敞走廊白柱深棕栏板，东西楼梯，西端连廊通另外两栋，厕所在连廊上。",
+  roof:{x:28,z:-72,y:22.2,w:56,d:4.6,label:"立德楼屋脊"},
+  floors:GAO3_FLOORS.map(function(row,fi){
+    var rooms=row.map(function(nm){
+      if(nm==="空教室")return {n:CN[fi]+"楼空教室",type:"empty"};
+      if(nm.indexOf("办公室")>=0)return {n:nm,type:"office"};
+      return {n:"高三"+nm,type:"class",mine:nm===myClass+"班"};
+    });
+    return {n:CN[fi]+"楼",rooms:[{n:CN[fi]+"楼走廊",type:"corridor",doors:rooms}].concat(rooms)};
+  })},
+ {id:"teach2",n:"教学楼 · 第二栋",x:28,z:-92,note:"高二那年搬来过这栋。开敞走廊、白柱、栏板金字。",
+  roof:{x:28,z:-104,y:22.2,w:56,d:4.6,label:"第二栋屋脊"},
+  floors:mkFloors(5,function(f){return classRooms(f,5,true)})},
+ {id:"teach3",n:"教学楼 · 北栋",x:28,z:-124,note:"教学楼群最北一栋，楼前方形树池和水泥院落。",
+  roof:{x:28,z:-136,y:22.2,w:56,d:4.6,label:"北栋屋脊"},
+  floors:mkFloors(5,function(f){return classRooms(f,5,true)})},
+ {id:"labW",n:"实验楼 · 南栋",x:94,z:-92,note:"实验楼整体是U型：南北两栋东侧由东翼相连，院落向西开口。平时安静，考试才开——实验楼是考试的地方。",
+  roof:{x:94,z:-104,y:22.2,w:40,d:4.6,label:"实验楼南栋屋脊"},
+  floors:mkFloors(5,function(f){
+    var r=[];
+    for(var i=0;i<4;i++)r.push({n:f+"0"+(i+1)+" 考场",type:"lab"});
+    r.push({n:CN[f-1]+"楼考务室",type:"office"}); return r;})},
+ {id:"lab",n:"实验楼",x:94,z:-124,note:"艺术馆北边，U型东翼把南北两栋连成一体。平时没人、安安静静，只有考试时灯全亮。",
+  roof:{x:94,z:-136,y:22.2,w:40,d:4.6,label:"实验楼屋脊"},
+  floors:mkFloors(5,function(f){
+    var r=[];
+    for(var i=0;i<4;i++)r.push({n:f+"0"+(i+1)+" 考场",type:"lab"});
+    r.push({n:CN[f-1]+"楼考务室",type:"office"});
+    return r;
+  })},
+ {id:"admin",n:"行政楼",x:68,z:8,note:"米白方砖、深棕雨棚，正对校门。立面红字：新时代 新思想 · 新目标 新征程。",
+  roof:{x:50,z:8,y:36.3,w:15,d:27,label:"行政楼楼顶"},
+  floors:(function(){
+    var out=[{n:"一楼",rooms:[{n:"行政楼大厅",type:"lobby"},{n:"一楼值班办公室",type:"office"},{n:"接待室",type:"office"},
+      {n:"值班室",type:"office"},{n:"一楼走廊",type:"corridor",
+        doors:[{n:"接待室",type:"office"},{n:"值班室",type:"office"}]}]}];
+    var names=["行政办公室","教务办公室","会议室","资料室","档案室","年级办公室","接待会议室","办公室"];
+    for(var f=2;f<=9;f++){
+      var rooms=[];
+      for(var i=0;i<4;i++)rooms.push({n:CN[f-1]+"楼"+names[(f+i*2)%names.length],type:"office"});
+      out.push({n:CN[f-1]+"楼",rooms:[{n:CN[f-1]+"楼走廊",type:"corridor",doors:rooms}].concat(rooms)});
+    }
+    return out;
+  })()},
+ {id:"annexA",n:"行政楼西侧附楼",x:28,z:19,note:"行政楼西侧单层白平顶附楼，米白方砖和行政楼同材质，南边是停车场。官方14栋主体清单里没单列它、门上小牌也看不清，具体是干什么的还没确证，先不编名字。",
+  floors:mkFloors(1,function(f){
+    return [{n:"附楼一层",type:"office"},{n:"附楼房间",type:"office"}]})},
+ {id:"art",n:"艺术馆",x:69,z:-70,note:"校门北边亮蓝大屋顶，墙角金色竖排三字。晚会和成人仪式都在这儿。",
+  roof:{x:98,z:-70,y:15.9,w:40,d:5,label:"艺术馆蓝屋顶"},
+  floors:[
+   {n:"一楼",rooms:[{n:"剧场大厅",type:"art"},{n:"艺术教室（一）",type:"class"},{n:"艺术教室（二）",type:"class"},{n:"器材室",type:"storage"}]},
+   {n:"二楼",rooms:[{n:"排练厅",type:"art"},{n:"艺术教室（三）",type:"class"},{n:"活动教室",type:"class"},{n:"教师办公室",type:"office"}]}]},
+ {id:"gym",n:"体育馆",x:70,z:78,note:"行政楼东南，玻璃转角、无障碍坡道。男生宿舍就在它南边。",
+  roof:{x:98,z:78,y:15.9,w:38,d:5,label:"体育馆蓝屋顶"},
+  floors:[
+   {n:"一楼",rooms:[{n:"室内篮球场",type:"gym"},{n:"器材室",type:"storage"}]},
+   {n:"二楼",rooms:[{n:"体育教师办公室",type:"office"},{n:"器材室",type:"storage"}]}]},
+ {id:"canteen",n:"食堂",x:-56,z:80,note:"西南角白屋顶，正方形平面，三层：一二层学生食堂，三层教师食堂。铃一响，全校往这儿冲。",
+  roof:{x:-81,z:80,y:14.5,w:32,d:32,label:"食堂白屋顶"},
+  floors:[
+   {n:"一层",rooms:[{n:"学生食堂（一层）",type:"canteen"}]},  /* 用户确认: 校园没有超市 */
+   {n:"二层",rooms:[{n:"学生食堂（二层）",type:"canteen"}]},
+   {n:"三层",rooms:[{n:"教师食堂（三层）",type:"canteen"}]}]},
+ {id:"boy1",n:"男生宿舍 · 一栋",x:92,z:104,note:"东南角体育馆南边。22:20 熄灯，卧谈会才刚刚开始。",
+  roof:{x:92,z:118,y:23.2,w:44,d:4.6,label:"男生宿舍楼顶"},
+  floors:mkFloors(6,function(f){return dormRooms(f,false,false)})},
+ {id:"boy2",n:"男生宿舍 · 二栋",x:92,z:138,note:"绿色车棚南边一栋，南环路边。",
+  roof:{x:92,z:152,y:23.2,w:50,d:4.4,label:"男生宿舍二栋楼顶"},
+  floors:mkFloors(6,function(f){return dormRooms(f,false,false)})},
+ {id:"girl1",n:"女生宿舍 · 一栋",x:26,z:68,note:"行政楼南边，和食堂体育馆一线。参观模式：看一眼整齐的床铺就走，不翻东西。",
+  roof:{x:26,z:82,y:23.2,w:50,d:4.6,label:"女生宿舍楼顶"},
+  floors:mkFloors(6,function(f){return dormRooms(f,true,false)})},
+ {id:"girl2",n:"女生宿舍 · 二栋",x:26,z:104,note:"车棚南边一栋，参观模式。",
+  roof:{x:26,z:118,y:23.2,w:50,d:4.4,label:"女生宿舍二栋楼顶"},
+  floors:mkFloors(6,function(f){return dormRooms(f,true,false)})},
+ {id:"teacher",n:"教师公寓",x:-36,z:104,note:"食堂东南。备课桌的灯常常亮到很晚。",
+  roof:{x:-36,z:118,y:23.2,w:46,d:4.4,label:"教师公寓楼顶"},
+  floors:mkFloors(6,function(f){return dormRooms(f,false,true)})},
+ {id:"bath",n:"浴室",x:-35,z:80,note:"食堂东北边、北墙与食堂北墙齐平、教师公寓正北，三层：一层教师浴室，二层男生，三层女生。晚自习下课到熄灯前那二十分钟，这儿最热闹。",
+floors:[
+{n:"一层",rooms:[{n:"教师浴室（一层）",type:"bath",who:"teacher"}]},
+{n:"二层",rooms:[{n:"男生浴室（二层）",type:"bath",who:"boy"}]},
+{n:"三层",rooms:[{n:"女生浴室（三层）",type:"bath",who:"girl"}]}]},
+{id:"guard",n:"保安亭",x:130.5,z:-3.5,note:"监控墙、登记本，和一整架暂存零食。亭子旁边的零食堆得跟个小山一样。",
+  floors:[{n:"值班室",rooms:[{n:"保安亭值班室",type:"guard"}]}]}
+];
+/* 入口金圈 */
+BUILDINGS.forEach(function(b){
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(1.35,.06,8,30),
+    new THREE.MeshBasicMaterial({color:0xf2c94c,transparent:true,opacity:.75}));
+  ring.rotation.x=Math.PI/2; ring.position.set(b.x,.14,b.z); scene.add(ring);
+  b.ring=ring;
+});
+function buildStorage(room){
+  var w=10,d=7.5,g=interiorG;
+  roomShell(w,d,{plate:room.n,floor:"tile",low:0xb0b6ba});
+  for(var s=0;s<3;s++){
+    var x=-3.4+s*3.4;
+    for(var lv=0;lv<4;lv++){
+      box(2.9,.07,.7,mat(0x5a6a72,.5),x,.3+lv*.58,-d/2+1.0,g);
+      for(var b=0;b<6;b++){
+        if((b*3+lv+s)%8===0)continue;
+        var ball=new THREE.Mesh(new THREE.SphereGeometry(.24,12,9),
+          mat([0xc96a2e,0xe8e6dc,0x2b5f9e,0xe8a13a][(b+lv)%4],.65));
+        ball.position.set(x-1.15+b*.46,.58+lv*.58,-d/2+1.0); g.add(ball);
+      }
+    }
+    [-1.45,1.45].forEach(function(o){box(.08,2.3,.7,mat(0x4a5560,.5),x+o,1.15,-d/2+1.0,g)});
+  }
+  /* 垫子摞 + 跳绳羽毛球 + 画架 */
+  for(var i=0;i<6;i++)box(2.2,.18,1.2,mat(i%2?0x2b5f9e:0x3c7a5c,.95),-3.6,.12+i*.19,2.2,g);
+  for(i=0;i<5;i++){
+    var e=new THREE.Group(); e.position.set(1.2+i*.9,0,2.6); e.rotation.y=-.3+i*.12; g.add(e);
+    [-.3,.3].forEach(function(o){var l=box(.06,1.7,.06,mat(0x8a6a4a,.7),o,.85,0,e);l.rotation.z=o>0?.18:-.18});
+    box(.75,.95,.05,mat(0xf0ead8,.9),0,1.05,.06,e);
+    box(.6,.75,.03,mat([0x7d9ab4,0xc4a06a,0x8aa87a,0xc98a9a,0x9a8ac0][i],.9),0,1.05,.1,e);
+  }
+  box(1.4,.9,.8,mat(0x8a7a62,.9),4.2,.45,.6,g);
+  toast(room.n,"球、垫子、画架都收在这儿，体育课和美术课的后勤仓库。");
+  return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
+}
+function clearInterior(){
+  for(var i=interiorG.children.length-1;i>=0;i--){
+    var c=interiorG.children[i];
+    if(c===indoorLight||c===indoorAmb)continue;
+    interiorG.remove(c);
+    c.traverse(function(m){if(m.geometry)m.geometry.dispose()});
+  }
+  indoorActs=[]; indoorCols=[]; boardRedraw=null; window.__classClock=null;
+}
+function enterRoom(b,floor,room){
+  clearInterior();
+  if(typeof buildingG!=="undefined")buildingG.visible=false;   /* 房间与整栋楼室内互斥, 防叠场 */
+  indoor={b:b,mode:"room",floor:floor,room:room,
+    anchor:room.mine?{x:14.5,z:-35.5}:b.id==="canteen"?{x:-49,z:16}:
+           b.id==="lab"?{x:74,z:-73.5}:{x:b.x,z:b.z}};
+  onRoof=null; pose=null; flying=false; drone=false; document.body.classList.remove("flying");
+  lightOn=true; windowOpen=false;
+  indoorLight.intensity=60; indoorAmb.intensity=26;
+  interiorG.visible=true;
+  var built;
+  if(room.type==="class")built=buildClassroom(room,false);
+  else if(room.type==="empty")built=buildClassroom(room,true);
+  else if(room.type==="office")built=buildOffice(room);
+  else if(room.type==="lab")built=buildLab(room);
+  else if(room.type==="dorm")built=buildDorm(room);
+  else if(room.type==="corridor")built=buildCorridor(room);
+  else if(room.type==="canteen")built=buildCanteen(room);
+  else if(room.type==="storage")built=buildStorage(room);
+  else if(room.type==="wc")built=buildWC(room);
+ else if(room.type==="bath")built=buildBath(room);
+  else built=buildHall(room);
+  indoor.w=built.w; indoor.d=built.d;
+  var _which=window.__enterDoor||null; window.__enterDoor=null;
+  if(built.spawns){   /* 教室: 前门进落在东头前门里, 后门进落在西头后门里 */
+    var _sp=built.spawns[_which]||built.spawns.front;
+    player.position.set(IN.x+_sp[0],0,IN.z+_sp[1]);
+    /* 镜头往屋子中间退, 不挤进门边墙角 (旧版前门镜头挤东南角, 正对倒计时牌挡满屏) */
+    player.rotation.y=Math.PI; yaw=(_which==="back")?.55:-.55; pitch=.14;
+  }else if(built.entry){
+    player.position.set(IN.x+built.entry[0],built.entry[2]||0,IN.z+built.entry[1]);
+    yaw=built.entryYaw!=null?built.entryYaw:-.55;
+    player.rotation.y=Math.PI+yaw; pitch=.14;
+  }else{
+    player.position.set(IN.x+(-built.w/2+2.1),0,IN.z+built.d/2-1.5);
+    player.rotation.y=Math.PI-.5; yaw=-.55; pitch=.14;
+  }
+  camDist=room.type==="gym"||room.type==="art"||room.type==="canteen"?8.5:built.spawns?3.6:4.8;
+  camera.position.set(   /* 进门第一帧镜头在屋内, 且在 yaw 方向上, 不从墙角飘进来 */
+    Math.max(IN.x-indoor.w/2+.5,Math.min(IN.x+indoor.w/2-.5,player.position.x+Math.sin(yaw)*3.2)),2.4,
+    Math.max(IN.z-indoor.d/2+.5,Math.min(IN.z+indoor.d/2-.5,player.position.z+Math.cos(yaw)*3.2)));
+  $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
+  $("btnExitIndoor").classList.remove("hidden");
+  paused=false; velY=0; airborne=false;
+  $("place").textContent=b.n+" · "+floor.n+" · "+room.n;
+  chime([523,659]);
+}
+function exitIndoor(){
+  if(indoor&&indoor.mode==="building"){exitBuildingWalk();return}
+  if(onRoof){var rb=onRoof; onRoof=null;
+    player.position.set(rb.x,0,rb.z); $("btnExitIndoor").classList.add("hidden"); return}
+  if(!indoor)return;
+  var b=indoor.b; indoor=null; pose=null; bState=null;
+  interiorG.visible=false; buildingG.visible=false; clearInterior(); clearBuilding();
+  player.position.set(b.x,0,b.z); player.rotation.y=0; yaw=0; pitch=.27; camDist=9.5;
+  camera.position.set(b.x,5,b.z+10);
+  $("btnExitIndoor").classList.add("hidden");
+}
+function goRoof(b){
+  indoor=null; interiorG.visible=false; clearInterior();
+  onRoof=b; pose=null; flying=false; document.body.classList.remove("flying");
+  player.position.set(b.roof.x-b.roof.w/4,b.roof.y,b.roof.z);
+  yaw=2.4; pitch=.3; camDist=12;
+  camera.position.set(b.roof.x-14,b.roof.y+6,b.roof.z+12);
+  $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
+  $("btnExitIndoor").classList.remove("hidden");
+  paused=false; velY=0; airborne=false;
+  toast(b.roof.label,"爬梯上来，整个新校区都在脚下：蓝顶、红跑道、凤台路。互动下楼。");
+  chime([659,880,1108]);
+}
+function openBuilding(b,fromIndoor){
+  paused=true;
+  $("dirTitle").textContent=b.n;
+  $("dirNote").textContent=b.note+" 点房间直接推门进去。";
+  var body=$("dirBody"); body.innerHTML="";
+  b.floors.forEach(function(fl){
+    var h=document.createElement("div"); h.className="secTitle"; h.textContent=fl.n; body.appendChild(h);
+    var grid=document.createElement("div"); grid.className="roomGrid"; body.appendChild(grid);
+    fl.rooms.forEach(function(rm){
+      var btn=document.createElement("button");
+      if(rm.mine)btn.className="mine";
+      btn.innerHTML=(rm.mine?"★ ":"")+rm.n+(rm.type==="empty"?"<small>桌椅摞着</small>":
+        rm.type==="corridor"?"<small>白柱 · 栏板金字</small>":"");
+      btn.onclick=function(){enterRoom(b,fl,rm)};
+      grid.appendChild(btn);
+    });
+  });
+  if(b.roof){
+    var h2=document.createElement("div"); h2.className="secTitle"; h2.textContent="楼顶"; body.appendChild(h2);
+    var g2=document.createElement("div"); g2.className="roomGrid"; body.appendChild(g2);
+    var rb=document.createElement("button");
+    rb.innerHTML="爬梯上"+b.roof.label+"<small>看全景</small>";
+    rb.onclick=function(){goRoof(b)}; g2.appendChild(rb);
+  }
+  $("btnDirClose").textContent=fromIndoor?"离开这栋楼":"不进去了";
+  $("btnDirClose").onclick=function(){
+    $("dirOverlay").classList.add("hidden");
+    if(fromIndoor)exitIndoor();
+    paused=false;
+  };
+  $("dirOverlay").classList.remove("hidden");
+  $("dirOverlay").querySelector(".sheet").scrollTop=0;
+}
+
+
+/* ============ NPC 按真实作息全校流动 + 老师 + 夜巡 + 跑操方阵 ============ */
+var NODES={boy:[92,102],girl:[26,66],lide:[26,-57],canteen:[-54,80],track:[-42,-80],
+  lab:[94,-92],gate:[124,8],tdorm:[-36,102],a:[124.5,104],b:[124.5,58],c:[108,14]   /* 绕开广场雕像台基 */,d:[124.5,-44],
+  e:[-18,58],f:[-18,8],g:[-18,-44],h:[-14,100],i:[-45,58],j:[-55,64],k:[-30,-44],l:[66,-44],
+  m:[66,-92],n:[-34,-62],o:[60.5,58],p:[6,143],q:[-58,104],s:[108,36],w:[-8,66]};
+var EDGES=[["boy","a"],["a","b"],["b","s"],["s","c"],["c","d"],["d","l"],["l","m"],["m","lab"],["gate","c"],
+  ["girl","w"],["w","h"],["h","e"],["e","f"],["f","g"],["g","lide"],["lide","l"],["g","l"],["g","k"],
+  ["k","n"],["n","track"],["k","j"],["j","i"],["j","canteen"],["i","e"],["e","o"],["o","b"],
+  ["tdorm","h"],["tdorm","q"],["q","j"],["h","p"],["girl","e"],["o","girl"]];
+function routeBetween(a,b){
+  if(a===b)return [];
+  var dist={},prev={},seen={}; dist[a]=0;
+  for(var it=0;it<60;it++){
+    var u=null,best=1e9;
+    Object.keys(dist).forEach(function(k){if(!seen[k]&&dist[k]<best){best=dist[k];u=k}});
+    if(!u||u===b)break; seen[u]=1;
+    EDGES.forEach(function(e){
+      var v=e[0]===u?e[1]:e[1]===u?e[0]:null; if(!v)return;
+      var w=best+Math.hypot(NODES[u][0]-NODES[v][0],NODES[u][1]-NODES[v][1]);
+      if(dist[v]==null||w<dist[v]){dist[v]=w;prev[v]=u}
+    });
+  }
+  var path=[],cur=b,guard=0;
+  while(cur&&cur!==a&&guard++<30){path.unshift(NODES[cur]);cur=prev[cur]}
+  return path;
+}
+/* 补学生人潮 + 老师 */
+(function(){
+  var extra=["同学G","同学H","同学I","同学J","同学K","同学L","同学M","同学N"];
+  extra.forEach(function(nm,i){
+    var route=npcRoutes[(i*3+1)%npcRoutes.length];
+    var g=person(npcLooks[(i*5+2)%npcLooks.length]);
+    g.position.set(route[i%route.length][0]+2,0,route[i%route.length][1]-2);
+    var tag=nameSprite(nm,1.45,"#e8e2d2"); tag.position.y=2.0; g.add(tag);
+    npcs.push({g:g,route:route,idx:(i+2)%route.length,speed:1.8+Math.random()*.8,wait:0,name:nm});
+  });
+  [["班主任",0],["语文老师",1],["数学老师",2],["英语老师",1]].forEach(function(q,i){
+    var g=person(teacherLooks[q[1]]);
+    g.position.set(14+i*6,0,-54);
+    var tag=nameSprite(q[0],1.5,"#f0d9a8"); tag.position.y=2.0; g.add(tag);
+    npcs.push({g:g,route:npcRoutes[7],idx:i%5,speed:1.6,wait:0,name:q[0],teacher:true});
+  });
+  npcs.forEach(function(n,i){
+    n.home=n.teacher?"tdorm":(i%5===1||i%5===3)?"girl":"boy";
+    n.hub=n.home; n.path=[]; n.off=[((i*37)%7-3)*.55,((i*53)%7-3)*.55]   /* 偏移收小: 不被挤进路边楼墙 */; n.inside=false;
+  });
+})();
+var __npcPhase="";
+function phaseFor(teacher){
+  var t=timeMin;
+  if(teacher){
+    if(t<365)return ["tdorm",1]; if(t<720)return ["lide",1]; if(t<760)return ["canteen",1];
+    if(t<815)return ["tdorm",1]; if(t<920)return ["lide",1]; if(t<965)return ["lab",1];
+    if(t<1060)return ["lide",1]; if(t<1090)return ["canteen",1]; if(t<1320)return ["lide",1];
+    return ["tdorm",1];
+  }
+  if(t<352)return ["home",1]; if(t<430)return ["lide",1]; if(t<452)return ["canteen",1];
+  if(t<558)return ["lide",1]; if(t<582)return ["track",0]; if(t<720)return ["lide",1];
+  if(t<745)return ["canteen",1]; if(t<788)return ["lide",1]; if(t<815)return ["nap",1];
+  if(t<918)return ["lide",1]; if(t<965)return ["lab",1]; if(t<1060)return ["lide",1];
+  if(t<1085)return ["canteen",1]; if(t<1320)return ["lide",1]; return ["home",1];
+}
+function assignNPCPhases(force){
+  var key=phaseFor(false)[0]+"|"+phaseFor(true)[0];
+  if(!force&&key===__npcPhase)return;
+  __npcPhase=key;
+  npcs.forEach(function(n,i){
+    var ph=phaseFor(n.teacher), dest=ph[0];
+    if(dest==="home")dest=n.home;
+    if(dest==="nap")dest=i%2?n.home:"lide";
+    if(force){
+      var start=NODES[n.hub]||NODES[n.home];
+      n.g.position.set(start[0]+n.off[0]*2,0,start[1]+n.off[1]*2);
+      n.g.visible=true;
+    }
+    if(dest!==n.hub||force){
+      n.path=routeBetween(n.hub,dest); n.hub=dest; n.inside=!!ph[1];
+      if(n.path.length)n.g.visible=true;
+      else if(n.inside&&mode==="gao")n.g.visible=false;
+    }
+  });
+}
+/* ---- 活校园反应: 同学不再穿人而过 ----
+   互相避让(0.9m 分离)、给玩家让出 0.95m、玩家冲过来时侧身躲开并抬手、
+   走近 7m 内转头看玩家。只动 NPC 的位置/头/手臂, 不改路线与作息;
+   高三模式时间快进时 NPC 速度过高则整套跳过, 不耽误赶课。
+   室内/屋顶/飞行/菜单不触发。证据档位: 通用生活常识, 非校园事实。 */
+var _pv={x:0,z:0,px:null,pz:null};
+function _playerVel(dt){
+  var p=player.position;
+  if(_pv.px!=null&&dt>0){
+    var vx=(p.x-_pv.px)/dt, vz=(p.z-_pv.pz)/dt;
+    if(Math.hypot(vx,vz)>14){vx=0;vz=0}              /* 传送/进门挪位不算冲刺 */
+    var k=1-Math.exp(-dt*7);
+    _pv.x+=(vx-_pv.x)*k; _pv.z+=(vz-_pv.z)*k;
+  }
+  _pv.px=p.x; _pv.pz=p.z;
+}
+function npcReact(g,dt,sp,noArms){
+  if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;
+  var u=g.userData, st=u._react||(u._react={look:0,dodge:0,side:1,cool:0});
+  st.cool-=dt;
+  var gp=g.position;
+  /* 与其他同学/巡逻的人分离, 不重叠穿模 */
+  var others=npcs.map(function(n){return n.g});
+  if(typeof xiaoman!=="undefined")others.push(xiaoman);
+  if(typeof yue!=="undefined")others.push(yue);
+  for(var i=0;i<others.length;i++){
+    var o=others[i]; if(o===g||!o.visible)continue;
+    var ox=gp.x-o.position.x, oz=gp.z-o.position.z;
+    if(Math.abs(ox)>.9||Math.abs(oz)>.9)continue;
+    var od=Math.hypot(ox,oz);
+    if(od>.001&&od<.9){
+      var push=(.9-od)*Math.min(1,dt*5);
+      gp.x+=ox/od*push; gp.z+=oz/od*push;
+    }
+  }
+  var dx=player.position.x-gp.x, dz=player.position.z-gp.z, d=Math.hypot(dx,dz);
+  /* 转头看玩家: 只转头不转身, 余光范围外不硬扭脖子 */
+  var wantLook=0;
+  if(d<7&&d>.01){
+    var rel=((Math.atan2(dx,dz)-g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    if(Math.abs(rel)<1.85)wantLook=Math.max(-.85,Math.min(.85,rel))*(1-Math.max(0,d-4.5)/2.5);
+  }
+  st.look+=(wantLook-st.look)*(1-Math.exp(-dt*6));
+  if(u.head)u.head.rotation.y+=(st.look-u.head.rotation.y)*Math.min(1,dt*9);
+  if(d<.01)return;
+  var ux=dx/d, uz=dz/d;                              /* NPC -> 玩家 */
+  var closing=-(_pv.x*ux+_pv.z*uz);                  /* 玩家朝 NPC 冲的速度 */
+  var pSpeed=Math.hypot(_pv.x,_pv.z);
+  if(st.cool<=0&&d<3.6&&closing>3.2){                /* 冲过来了: 侧身让开 */
+    st.dodge=.55; st.cool=1.6;
+    st.side=(_pv.x*uz-_pv.z*ux)>=0?-1:1;             /* 往离玩家冲刺线更远的那侧躲 */
+  }
+  if(st.dodge>0){
+    st.dodge-=dt;
+    var amt=Math.min(1,st.dodge*2.4);
+    if(pSpeed>.5){
+      gp.x+=(-_pv.z/pSpeed)*st.side*2.7*amt*dt;
+      gp.z+=(_pv.x/pSpeed)*st.side*2.7*amt*dt;
+    }
+    if(u.torso)u.torso.rotation.z+=st.side*.16*amt;  /* 侧身 */
+    if(!noArms){                                      /* 抬手护一下, 不是投降 */
+      u.armL.rotation.z+=(-.75-u.armL.rotation.z)*amt*.8;
+      u.armR.rotation.z+=(.75-u.armR.rotation.z)*amt*.8;
+      u.elbowL.rotation.x+=(-1.15-u.elbowL.rotation.x)*amt*.8;
+      u.elbowR.rotation.x+=(-1.15-u.elbowR.rotation.x)*amt*.8;
+    }
+  }
+  if(d<.95){                                          /* 让出一步: 被挤到就退开, 不穿人 */
+    var back=(.95-d)*Math.min(1,dt*(closing>2?14:8));
+    gp.x-=ux*back; gp.z-=uz*back;
+  }
+}
+function updateNPCs(dt){
+  _playerVel(dt);
+  if(mode==="gao")assignNPCPhases(false);
+  npcs.forEach(function(n){
+    if(paused&&mode!=="menu"){animatePerson(n.g,0,dt);return}
+    if(mode==="gao"){
+      if(!n.path||!n.path.length){
+        if(n.hub==="track"&&n.g.visible){          /* 操场上绕圈跑操 */
+          n.path=[[-83,-150],[-120,-80],[-83,-10],[-46,-80]];
+        }else{animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
+      }
+      var t=n.path[0], tx=t[0]+n.off[0], tz=t[1]+n.off[1];
+      var dx=tx-n.g.position.x, dz=tz-n.g.position.z, d=Math.hypot(dx,dz);
+      var sp=Math.min(30,(n.teacher?2.6:3.4)+speeds[speedIdx]*2.4)*(timePaused?0:1);
+      if(d<1.6){ n.path.shift();
+        if(!n.path.length&&n.inside)n.g.visible=false;   /* 进楼了 */
+        return;
+      }
+      n.g.position.x+=dx/d*Math.min(d,sp*dt); n.g.position.z+=dz/d*Math.min(d,sp*dt);
+      var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+      n.g.rotation.y+=diff*Math.min(1,dt*8);
+      snowStepNPC(n,sp,dt);                    /* 雪天赶课路上也留脚印 */
+      animatePerson(n.g,Math.min(9,sp),dt);
+      npcReact(n.g,dt,sp);
+      return;
+    }
+    /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
+    var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
+    /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站 */
+    var _rain=(typeof weather!=="undefined"&&weather==="rain");
+    var _spd=n.speed*(_rain?(n.g.userData.hasUmb?1.1:1.5):1);
+    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
+    if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
+      if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
+      return}
+    n.g.position.x+=ddx/dd*_spd*dt; n.g.position.z+=ddz/dd*_spd*dt;
+    var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    n.g.rotation.y+=df*Math.min(1,dt*7);
+    snowStepNPC(n,_spd,dt);                    /* 雪天漫游也留脚印 */
+    animatePerson(n.g,_spd,dt);
+    npcReact(n.g,dt,_spd);
+  });
+}
+/* NPC 对话 (原创台词) */
+var NPC_LINES={
+ teacher:["「走廊里别跑——哦，是你啊。卷子改完了吗？」","「这周周测在实验楼，提前把草稿纸备好。」",
+   "「困就课间趴一会儿，上课别趴。听见没？」","「6:20 到班，一分钟都别迟。」"],
+ student:["「食堂今天鸡腿限量，下课铃一响就得冲。」","「你数学最后一道做出来没？借我看看过程。」",
+   "「保安亭那零食小山又高了，山顶好像是我的薯片。」","「午休就二十五分钟，我趴桌都能做个梦。」",
+   "「海棠花开了，立德楼前边那棵最好看。」","「特快办公室请假最快，红章一盖就走。」",
+   "「实验楼平时一个人没有，考试那天灯全亮。」","「熄灯后宿管的手电可准了，别在走廊晃。」",
+   "「大课间跑操我们班旗举得最高。」","「走读生今天运气好，兜里两包辣条都没被摸出来。」",
+   "「刚才班里一说话，老师头都不回就一句『继续继续』，全班立刻静音。」",
+   "「课间别去连廊男厕所晃，岳主任一天查八趟，比铃还准时。」"],
+ director:["「全校哪儿我不管？大门、食堂、宿舍、连廊厕所——你说个我没去过的地方。」",
+   "「课间十分钟，男厕所最热闹。我一天查八趟，比上课还准时。」",
+   "「跑什么？没说你。……你跑什么？」",
+   "「你们班主任找不着的人，来问我。我这本子比点名册还全。」",
+   "「连廊就这么宽，厕所就那两个门。跟我玩捉迷藏，你们还嫩点。」",
+   "「继续说啊咋不说了 不是可能说吗」——他站在班门口，屋里瞬间没声了啊。",
+   "「有个学生该有的样子没有。嫩一群啊，听话啊，别给我找事儿啊。」",
+   "「你记啊：高三了，心收一收啊。卷子不会自己写完啊。」"]};
+/* ---- 好感度 (同学提议的恋爱功能): 虚构NPC林小满, 清水向 ----
+   不是任何真实学生。立德楼前/海棠树下/食堂路上能碰见她: 聊天、送零食、
+   借笔记、放学同路慢慢攒好感, 陌生→眼熟→朋友→心动, 台词随阶段变。 */
+var crush={pts:0,talks:0,seen:{}};
+function crushStage(){return crush.pts>=70?3:crush.pts>=40?2:crush.pts>=15?1:0}
+function crushAdd(n,msg){
+  var before=crushStage(); crush.pts=Math.min(100,crush.pts+n);
+  if(typeof checkAch==="function")setTimeout(checkAch,900);
+  relFor("林小满").pts=Math.max(relFor("林小满").pts,crush.pts);
+  stats.mood=Math.min(100,stats.mood+4); renderStats();
+  if(crushStage()>before){
+    var ev=["","她冲你点点头：「又是你啊。{C}班的，对吧？」——眼熟了。",
+      "她把笔记推过来：「我整理的错题，你拿去看。别弄丢，弄丢了请我喝奶茶。」——朋友了。",
+      "晚自习下课，她在立德楼前站了一会儿，看见你才走：「……顺路，一起吧。」——心动了。"][crushStage()];
+    ev=ev.replace("{C}",myClass).replace("{F}",classInfo().floor);
+    setTimeout(function(){toast("林小满 · 好感 "+crush.pts,ev)},600);
+  }else if(msg)toast("林小满 · 好感 "+crush.pts,msg);
+}
+var CRUSH_LINES=[
+ ["「嗯？你找我有事吗？」她抱着卷子，礼貌地停下脚步。","「{C}班的？你们班在立德楼{F}吧。」"],
+ ["「又是你。数学最后一道你做出来没？我卡了两节晚自习。」","「海棠开了你看见没？立德楼前边那棵，我每天绕过去看一眼。」","「岳主任刚从连廊过去，你现在去厕所正好撞上。」"],
+ ["「你来了正好，帮我看看这道题——我请你吃食堂的鸡腿。」","「我妈说高三别想别的。……我就是随便一说，你别多想。」","「周测在实验楼，你坐我斜后边。别踢我椅子啊。」"],
+ ["「今天晚自习下课……你走哪条路？」她问得很随意，耳朵有点红。","「毕业照那天，你站我旁边行不行？就、就是个子正好。」","「考完试，我们去大门口拍张照吧。三年了，还没拍过。」"]];
+function talkCrush(){
+  crush.talks++; recordLifeTalk("林小满");
+  var st=crushStage(), ls=CRUSH_LINES[st];
+  var line=ls[Math.floor(Math.random()*ls.length)].replace("{C}",myClass).replace("{F}",classInfo().floor);
+  var stageN=["陌生","眼熟","朋友","心动"][st];
+  var opts=[
+    {label:"聊聊最近的卷子",sub:"好感 +3",fn:function(){crushAdd(3,"聊着聊着就到教学楼了。她说下次把错题本带给你看。")}},
+    {label:"递一包零食",sub:"兜里藏的 · 好感 +6",fn:function(){
+      crushAdd(6,st<1?"她愣了一下：「……谢谢。保安没摸出来？」":"「你怎么知道我喜欢这个！」她拆开先递给你一块。")}},
+    {label:"借笔记",sub:"好感 +4",fn:function(){
+      crushAdd(4,"笔记字迹工工整整，最后一页夹着一张海棠花瓣做的书签。") }}];
+  if(timeMin>=1020||st>=2)opts.push({label:"放学同路走一段",sub:"好感 +8",fn:function(){
+    crushAdd(8,"路灯把两个人的影子拉得很长。谁都没说话，又好像说了很多。快到宿舍时岳主任的手电扫过来，你俩同时加快脚步，然后一起笑出声。")}});
+  opts.push({label:"先走了，卷子还没写完",sub:"",fn:function(){}});
+  showEvent("林小满 · "+stageN+"（好感 "+crush.pts+"）",
+    line+"<br><br><span style='color:#93a0ba'>高三的校园里，有些路一个人走是赶时间，两个人走就成了散步。</span>",opts);
+}
+function talkNPC(n){
+  if(n.crush){talkCrush();return}
+  recordLifeTalk(n.name);
+  var r=relFor(n.name), stage=relStage(r.pts), canGain=canGainRel(n.name);
+  function choice(label,fx,pts,msg,helped){
+    return {label:label,
+      sub:fxText(fx)+(canGain?" · 熟悉度 +"+pts:" · 今天已经聊过"),
+      fn:function(){
+        applyFx(fx);
+        if(helped&&canGain)ensureLife().helped++;
+        addRel(n.name,pts,msg);
+        renderStats();
+      }};
+  }
+  if(n.route&&n.cls){
+    var fl=["「你也重生回来了？走，去立德楼看看咱班窗户还亮不亮。」",
+      "「别去连廊男厕所，岳主任刚过去。真的，我亲眼看见的。」",
+      "「食堂鸡腿还是那个味儿。下课一起冲，你跑快点占座。」",
+      "「大门口取东西那个架子，我的红袋子还在那儿呢。」",
+      "「三年了，这校园闭着眼都能走。……就是实验楼考试才去。」"];
+    showEvent(n.name+" · 高三"+n.cls+"班 · "+stage,
+      fl[Math.floor(Math.random()*fl.length)]+
+      "<br><br><span style='color:#93a0ba'>同学用角色码请进来的，TA 本人不在对面实时操作。熟悉度 "+r.pts+"。</span>",
+      [choice("一起逛两步",{mood:5,social:3},8,"绕着立德楼走了一圈，聊的全是这一世才懂的事。"),
+       choice("约着下课冲食堂",{mood:4,social:4,hunger:3},8,"说好了：铃一响，你占座，TA 排队。"),
+       choice("聊聊最近的卷子",{study:1,mood:3,social:2},6,"互相把错题讲了一遍，两个人都通了。"),
+       {label:"回头见",sub:"",fn:function(){}}]);
+    return;
+  }
+  var lines=n.director?NPC_LINES.director:n.teacher?NPC_LINES.teacher:NPC_LINES.student;
+  var line=lines[Math.floor(Math.random()*lines.length)];
+  if(r.pts>=45&&!n.director)line="「又是你。最近状态看着不错。」"+line;
+  else if(r.pts>=10&&!n.director)line="「哎，是你啊。」"+line;
+  var opts;
+  if(n.director){
+    opts=[
+      choice("主动打招呼：「主任好」",{mood:2,social:2},7,"他点点头，本子都没翻：「嗯，脚步快点，铃要响了。」"),
+      choice("请教怎么才能不迟到",{sleep:3,mood:2},7,"「提前五分钟出寝室，比什么闹钟都管用。」他说得像一条校规。"),
+      choice("说说班里最近状态",{social:3,mood:2},6,"他听完在本子上记了两笔：「行，我心里有数了。」")];
+  }else if(n.teacher){
+    opts=[
+      choice("请教一道卡住的题",{study:2,fatigue:2,mood:2},8,"老师把过程一步步写给你看，卡了三天的那一步通了。"),
+      choice("聊聊最近的状态",{mood:5,sleep:2},7,"「别光熬夜，效率比时长重要。」这句话今天听进去了一点。"),
+      choice("汇报错题订正完了",{study:1,social:2,mood:3},6,"老师翻了翻错题本：「这才像高三的样子。」")];
+  }else{
+    opts=[
+      choice("聊聊最近的卷子",{study:1,mood:3,social:2},7,"两个人把最难那道题拆开讲，讲着讲着都会了。"),
+      choice("约着去操场走一圈",{mood:5,social:3,fatigue:2},8,"红跑道上走了一圈，话比步子还多。"),
+      choice("帮 TA 个小忙",{social:4,mood:3},9,"搬卷子、借红笔、占座位——小事最攒人缘。",true)];
+  }
+  opts.push({label:"赶时间，先走了",sub:"",fn:function(){}});
+  showEvent(n.name+" · "+stage+"（熟悉度 "+r.pts+"）",
+    line+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+
+    (n.director?"岳主任夹着本子，脚步没停，眼睛已经扫到下一个路口了":
+     mode==="gao"?"大家都按作息赶着走，认真聊一次才攒熟悉度":"黄昏的校园，谁也不急")+"</span>",
+    opts);
+}
+/* ---- 岳主任全校巡逻 (用户梗: 啥都管) ----
+   一圈走遍: 大门保安亭 → 立德楼前 → 两段西侧连廊男厕所 (停最久, 重点查) →
+   操场 → 食堂 → 女生宿舍 → 男生宿舍, 夹着记名本。玩家在旁边时会听见他查岗。
+   进连廊男厕所还能撞上他逮抽烟的现场 (buildWC), 教学楼走廊里他也巡楼。 */
+var xiaoman, xmIdx=0, xmWait=0;
+(function(){
+  xiaoman=person({detail:1,h:1.66,kind:"hoodie",jacket:0xe8d8e2,pants:0x4a5a72,pony:true,packC:0xc96a8a,hair:0x241c18,face:1});
+  xiaoman.position.set(20,0,-52);
+  var tag=nameSprite("林小满",1.3,"#ffd9e2"); tag.position.y=1.98; xiaoman.add(tag);
+  xiaoman.visible=false;
+})();
+var XM_ROUTE=[[20,-52,6],[44,-52,4],[66,-44,0],[66,8,0],[40,20,5],[8,48,0],[-30,58,0],[-45,72,6],[-18,58,0],[8,20,0],[8,-36,0]];
+function updateXiaoman(dt){
+  xiaoman.visible=mode!=="menu";
+  if(!xiaoman.visible||paused)return;
+  if(xmWait>0){xmWait-=dt; animatePerson(xiaoman,0,dt); npcReact(xiaoman,dt,0); return}
+  var pt=XM_ROUTE[xmIdx], dx=pt[0]-xiaoman.position.x, dz=pt[1]-xiaoman.position.z, d=Math.hypot(dx,dz);
+  if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
+  var sp=2.2;
+  xiaoman.position.x+=dx/d*sp*dt; xiaoman.position.z+=dz/d*sp*dt;
+  var tg=Math.atan2(dx,dz), df=((tg-xiaoman.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+  xiaoman.rotation.y+=df*Math.min(1,dt*7); animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp);
+}
+var yue, yueIdx=0, yueWait=0, yueCool=0, yueFace=0;
+(function(){
+  yue=yueProps(person(YUE_LOOK)); yue.userData.noIdle=1;   /* 查岗扫视, 不玩手机伸懒腰 */
+  yue.position.set(118,0,2);
+  var tag=nameSprite("岳主任",1.55,"#ffe2a0"); tag.position.y=2.02; yue.add(tag);
+  yue.visible=false;
+})();
+/* [x,z,停留秒,查岗点,停下朝向]  连廊厕所在西边, 站院落东头面朝西盯男厕门 */
+var YUE_ROUTE=[
+ [124,4,5,"gate",Math.PI/2],[120,-20,0],[120,-44,0],[66,-44,0],
+ [28,-56,4,"lide",Math.PI],[66,-44,0],[66,-88,0],[5.5,-88,8,"wc",-Math.PI/2],
+ [66,-88,0],[66,-120,0],[5.5,-120,8,"wc",-Math.PI/2],[66,-120,0],
+ [66,-150,0],[-18,-150,0],[-30,-80,3,"track",-Math.PI/2],[-30,-20,0],[-30,40,0],
+ [-52,58,0],[-54,80,5,"canteen",-Math.PI/2],[-52,58,0],[-40,58,0],[-18,58,0],
+ [26,66,4,"dorm",0],[57,66,0],[57,100,0],[86,102,5,"dorm",0],
+ [120,100,0],[120,36,0],[124,12,0]];
+var YUE_SPOTS={
+ gate:["「兜里鼓鼓囊囊的，掏出来看看。……辣条啊。行，保安亭那小山又添一包。」",
+       "「走读生进门先摸兜，今天我亲自站这儿，运气就别指望了。」"],
+ lide:["「立德楼的，铃都响了，走廊里晃的那几个是哪个班的？」",
+       "「高三了啊，脚步快一点，卷子不等人。」"],
+ wc:["「连廊男厕所，课间我一天查八趟。你们跑得过铃，跑不过我。」",
+     "「门别关严实——我数三下，里头的自己出来。」",
+     "「闻见味儿没有？我这鼻子，比监控好使。」"],
+ track:["「跑操掉队的我都记着呢。……开玩笑的，赶紧跟上。」"],
+ canteen:["「排队排队！鸡腿跑不了，你们再挤，我可站窗口边上了。」",
+          "「吃完把碗放回收处啊，我在这儿看着呢啊。」"],
+ dorm:["「熄灯前我再来一趟。走廊里晃的，自己先想好理由。」",
+       "「寝室卫生明天查，被子叠成豆腐块的加分，叠成馒头的……也行吧。」"]};
+function updateYue(dt){
+  updateXiaoman(dt);
+  yue.visible=mode!=="menu";
+  if(!yue.visible||paused)return;
+  yueCool-=dt;
+  if(yueWait>0){                                    /* 停下查岗: 左右扫视 */
+    yueWait-=dt; animatePerson(yue,0,dt); npcReact(yue,dt,0);
+    yue.rotation.y=yueFace+Math.sin(elapsed*.9)*.38;
+    return;
+  }
+  var pt=YUE_ROUTE[yueIdx], dx=pt[0]-yue.position.x, dz=pt[1]-yue.position.z, d=Math.hypot(dx,dz);
+  if(d<1.4){
+    yueIdx=(yueIdx+1)%YUE_ROUTE.length;
+    if(pt[2]){
+      yueWait=pt[2]; yueFace=pt[4]!=null?pt[4]:yue.rotation.y;
+      if(pt[3]&&yueCool<=0&&!indoor&&!onRoof&&
+         Math.hypot(player.position.x-yue.position.x,player.position.z-yue.position.z)<17){
+        var ls=YUE_SPOTS[pt[3]];
+        toast("岳主任 · 查岗",ls[Math.floor(Math.random()*ls.length)]);
+        yueCool=35;
+      }
+    }
+    return;
+  }
+  var sp=mode==="gao"?Math.min(14,3+speeds[speedIdx]*1.2):2.9;   /* 步子比谁都快 */
+  yue.position.x+=dx/d*Math.min(d,sp*dt); yue.position.z+=dz/d*Math.min(d,sp*dt);
+  var tg=Math.atan2(dx,dz), df=((tg-yue.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+  yue.rotation.y+=df*Math.min(1,dt*7);
+  animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp);
+}
+/* 夜巡手电 */
+var patrol, patrolSpot, patrolCone, patrolIdx=0, patrolCool=0;
+(function(){
+  patrol=person({detail:1,kind:"jacket",jacket:0x24365a,inner:0x9ec0d8,pants:0x1d2636,pack:false});
+  patrol.userData.noIdle=1; patrol.userData.noUmb=1;   /* 手里有手电, 不做待机动作也不撑伞 */
+  patrol.position.set(57,0,80);
+  var tag=nameSprite("夜巡老师",1.5,"#f0d9a8"); tag.position.y=2.0; patrol.add(tag);
+  box(.23,.09,.25,mat(0x1d2636,.7),0,1.75,0,patrol);
+  patrol.userData.armR.rotation.x=-1.2;
+  box(.06,.06,.22,mat(0x22262c,.4),.21,1.18,.6,patrol);          /* 手电 */
+  patrolSpot=new THREE.SpotLight(0xffe8b8,0,26,.42,.55,1.2);
+  scene.add(patrolSpot); scene.add(patrolSpot.target);
+  patrolCone=new THREE.Mesh(new THREE.ConeGeometry(3.4,12,20,1,true),
+    new THREE.MeshBasicMaterial({color:0xffe2a0,transparent:true,opacity:.13,
+      side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+  scene.add(patrolCone);
+  patrol.visible=false; patrolCone.visible=false;
+})();
+var PATROL_ROUTE=[[57,88],[90,102],[120,104],[120,140],[80,138],[57,124],[24,88],[-18,86],[-18,132],[30,152],[57,122]];
+function updatePatrol(dt){
+  var night=timeMin>=1305||timeMin<320;
+  patrol.visible=night&&mode!=="menu"; patrolCone.visible=patrol.visible;
+  patrolSpot.intensity=patrol.visible?180:0;
+  if(!patrol.visible||paused)return;
+  var t=PATROL_ROUTE[patrolIdx], dx=t[0]-patrol.position.x, dz=t[1]-patrol.position.z, d=Math.hypot(dx,dz);
+  if(d<1.6)patrolIdx=(patrolIdx+1)%PATROL_ROUTE.length;
+  else{
+    var sp=mode==="gao"?Math.min(16,3+speeds[speedIdx]*1.4):2.6;
+    patrol.position.x+=dx/d*sp*dt; patrol.position.z+=dz/d*sp*dt;
+    patrol.rotation.y=Math.atan2(dx,dz);
+    animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true);   /* 手电手不抬 */
+    patrol.userData.armR.rotation.x=-1.2;
+  }
+  var fx=Math.sin(patrol.rotation.y+Math.sin(elapsed*.8)*.5),
+      fz=Math.cos(patrol.rotation.y+Math.sin(elapsed*.8)*.5);
+  patrolSpot.position.set(patrol.position.x,1.6,patrol.position.z);
+  patrolSpot.target.position.set(patrol.position.x+fx*13,.2,patrol.position.z+fz*13);
+  patrolCone.position.set(patrol.position.x+fx*6,1.0,patrol.position.z+fz*6);
+  patrolCone.rotation.set(0,0,0);
+  patrolCone.rotateY(Math.atan2(fx,fz));
+  patrolCone.rotateX(-Math.PI/2+.12);
+  /* 22:20 后在宿舍外被手电照到 */
+  patrolCool-=dt;
+  if(mode==="gao"&&timeMin>=1340&&!indoor&&!onRoof&&patrolCool<=0&&!dayOver){
+    var pd=Math.hypot(player.position.x-patrol.position.x,player.position.z-patrol.position.z);
+    if(pd<13){
+      patrolCool=25; stats.mood=Math.max(0,stats.mood-9); renderStats(); chime([392,330]);
+      showEvent("手电光扫过来了","「哪个班的？！熄灯了还在外头晃！」<br><br>光柱定在你身上，跑是来不及了。",
+        [{label:"老实报班级，赶紧回寝",sub:"心情 -9",fn:function(){
+            toast("记名了","夜巡老师在本子上写了两笔：「高三"+myClass+"班，明天早读见。」");}},
+         {label:"说去接热水了",sub:"一半机会蒙混",fn:function(){
+            if(Math.random()<.5){stats.mood=Math.min(100,stats.mood+5);
+              toast("蒙混过关","「暖壶呢？……行了行了，赶紧回去。」");}
+            else toast("没蒙过去","「空着手接热水？名字写上。」");
+            renderStats();}}]);
+    }
+  }
+}
+/* 大课间跑操方阵: 四个班沿跑道真跑 (班旗领队 + 橙马甲教师跟跑)
+   跑道几何与 01b 贴图同源: 操场中心 (-83,-80), 外沿半宽 46.4m/半长 81.4m,
+   方阵跑中圈道 R=40.5, 直道半长 L=35 (81.4-46.4), 逆时针。
+   96 名学生六个部件各一份 InstancedMesh (6 draw), 步伐同班同步带微小个体差。 */
+/* __runPathStart */
+var RUN_CX=-83, RUN_CZ=-80, RUN_R=40.5, RUN_L=35;
+var RUN_P=4*RUN_L+2*Math.PI*RUN_R;
+function runPathPoint(s){
+  s=((s%RUN_P)+RUN_P)%RUN_P;
+  var straight=2*RUN_L, bend=Math.PI*RUN_R;
+  if(s<straight) return {x:RUN_CX+RUN_R, z:RUN_CZ+RUN_L-s, hx:0, hz:-1};            /* 东直道向北 */
+  s-=straight;
+  if(s<bend){ var a=s/RUN_R; return {x:RUN_CX+RUN_R*Math.cos(a), z:RUN_CZ-RUN_L-RUN_R*Math.sin(a),
+    hx:-Math.sin(a), hz:-Math.cos(a)}; }                                            /* 北弯道 */
+  s-=bend;
+  if(s<straight) return {x:RUN_CX-RUN_R, z:RUN_CZ-RUN_L+s, hx:0, hz:1};             /* 西直道向南 */
+  s-=straight;
+  var a2=Math.PI+s/RUN_R;
+  return {x:RUN_CX+RUN_R*Math.cos(a2), z:RUN_CZ+RUN_L-RUN_R*Math.sin(a2),
+    hx:-Math.sin(a2), hz:-Math.cos(a2)};                                            /* 南弯道 */
+}
+/* __runPathEnd */
+var runGroup=new THREE.Group(); scene.add(runGroup);
+var runParts=null, runFlags=[], runTeachers=[], runDist=0;
+(function(){
+  var NAMES=["高三12班","高三11班","高三10班","高三9班"];
+  var COLS=6, ROWS=4, N=NAMES.length*COLS*ROWS;
+  function inst(geo,count,shadow){
+    var m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({roughness:.92}),count);
+    m.frustumCulled=false; m.castShadow=!!shadow; runGroup.add(m); return m;
+  }
+  var legGeo=new THREE.BoxGeometry(.15,.88,.17); legGeo.translate(0,-.44,0);
+  var armGeo=new THREE.BoxGeometry(.11,.62,.13); armGeo.translate(0,-.31,0);
+  runParts={
+    torso:inst(new THREE.BoxGeometry(.37,.58,.21),N,true),
+    head:inst(new THREE.SphereGeometry(.104,9,7),N,true),
+    hair:inst(new THREE.SphereGeometry(.109,9,6,0,Math.PI*2,0,Math.PI*.55),N,false),
+    legL:inst(legGeo,N,true), legR:inst(legGeo,N,true),
+    armL:inst(armGeo,N,false), armR:inst(armGeo,N,false),
+    scarf:inst(new THREE.TorusGeometry(.085,.028,7,14),N,false)   /* 冬日围巾 (A39) */
+  };
+  var tops=[0xf2f0ea,0x2c3138,0x9ec0d8,0xd8d2c4,0x35424e,0x7a3a30,0x4a5a72];
+  var legs=[0x1d2026,0x4a5a72,0x2c3138,0x5a5148];
+  var skins=[0xe8bd96,0xdfae82,0xf0c8a4];
+  var hairs=[0x1e1a18,0x2c2118,0x141210,0x3a2a1c];
+  var col=new THREE.Color(), idx=0;
+  NAMES.forEach(function(nm,ci){
+    for(var r=0;r<ROWS;r++)for(var q=0;q<COLS;q++,idx++){
+      var top=tops[(r*3+q+ci*2)%tops.length];
+      runParts.torso.setColorAt(idx,col.setHex(top));
+      runParts.armL.setColorAt(idx,col.setHex(top));
+      runParts.armR.setColorAt(idx,col.setHex(top));
+      runParts.legL.setColorAt(idx,col.setHex(legs[(r+q+ci)%legs.length]));
+      runParts.legR.setColorAt(idx,col.setHex(legs[(r+q+ci)%legs.length]));
+      runParts.head.setColorAt(idx,col.setHex(skins[(r+q)%skins.length]));
+      runParts.hair.setColorAt(idx,col.setHex(hairs[(r*2+q+ci)%hairs.length]));
+      runParts.scarf.setColorAt(idx,col.setHex(
+        [0xa03424,0xd8c9a8,0x35486e,0x8a5a6e,0x3c5a3c,0xc96a2e][(r+q*2+ci)%6]));
+    }
+    var fg=new THREE.Group(); runGroup.add(fg);
+    var pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,3.4,7),mat(0xc9ced4,.4));
+    pole.position.y=1.7; fg.add(pole);
+    var flagM=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.35,10,4),new THREE.MeshStandardMaterial({
+      side:THREE.DoubleSide,roughness:.9,map:canvasTex(440,270,function(c,W,H){
+        c.fillStyle="#b81f14";c.fillRect(0,0,W,H);
+        c.strokeStyle="#f2c94c";c.lineWidth=6;c.strokeRect(10,10,W-20,H-20);
+        c.fillStyle="#ffe2a0";c.font="900 76px 'Songti SC',serif";c.textAlign="center";c.textBaseline="middle";
+        c.fillText(nm,W/2,H/2+2);
+      })}));
+    flagM.position.set(1.12,2.65,0); fg.add(flagM);
+    runFlags.push({g:fg,mesh:flagM,base:flagM.geometry.attributes.position.array.slice()});
+    var t=person({kind:"tee",jacket:0xe87e1e,print:0xf2c94c,pants:0x22262c,pack:false});  /* 橙马甲 */
+    runGroup.add(t); runTeachers.push(t);
+  });
+  Object.keys(runParts).forEach(function(k){
+    if(runParts[k].instanceColor)runParts[k].instanceColor.needsUpdate=true;
+  });
+  runGroup.visible=false;
+})();
+var __runDummy=new THREE.Object3D();
+function updateRunGroup(dt){
+  var show=(mode==="gao"||mode==="roam")&&timeMin>=552&&timeMin<588;
+  runGroup.visible=show;
+  if(!show)return;
+  var spd=timePaused?0:Math.min(14,3.1+speeds[speedIdx]*2.4);
+  runDist+=spd*dt;
+  var COLS=6, ROWS=4, idx=0, d=__runDummy;
+  for(var ci=0;ci<4;ci++){
+    var s0=runDist+ci*30;                       /* 四个班沿跑道错开 30m */
+    for(var r=0;r<ROWS;r++)for(var q=0;q<COLS;q++,idx++){
+      var back=r*1.5, side=(q-(COLS-1)/2)*1.25;
+      var pt=runPathPoint(s0-back);
+      var rx=-pt.hz, rz=pt.hx;                  /* 右手边方向 */
+      var px=pt.x+rx*side, pz=pt.z+rz*side;
+      var phase=(runDist-back)*Math.PI*2/2.4+((r*7+q*3+ci)%5)*.05;  /* 同班齐步, 个体微差 */
+      var sw=Math.sin(phase), bob=Math.abs(Math.cos(phase))*.055;
+      var yaw=Math.atan2(pt.hx,pt.hz);
+      function put(mesh,ox,oy,oz,rx2,sc){
+        d.position.set(px+rx*ox,oy+bob,pz+rz*ox);
+        d.rotation.set(rx2||0,yaw,0,"YXZ");
+        if(sc)d.scale.set(sc[0],sc[1],sc[2]); else d.scale.set(1,1,1);
+        d.updateMatrix(); mesh.setMatrixAt(idx,d.matrix);
+      }
+      /* 四季穿衣 (A39): 隆冬方阵衣身加厚+约半数围巾, 冷季略厚, 夏日照旧 */
+      var _ck=window.__clothSeason||"mild";
+      var _bulk=_ck==="winter"?[1.16,1.02,1.30]:_ck==="cold"?[1.08,1,1.15]:[1,1,1];
+      var _armBulk=_ck==="winter"?[1.32,1,1.32]:_ck==="cold"?[1.16,1,1.16]:[1,1,1];
+      put(runParts.torso,0,1.18,0,.10,_bulk);
+      put(runParts.head,0,1.62,0,.06,[.8,1.1,.93]);
+      put(runParts.hair,0,1.63,0,.06,[.82,1.06,.96]);
+      put(runParts.scarf,0,1.50,0,1.35,
+        ((_ck==="winter"||_ck==="cold")&&idx%2===0)?[1,.8,1]:[.001,.001,.001]);
+      put(runParts.legL,-.10,.90,0,sw*.78);
+      put(runParts.legR,.10,.90,0,-sw*.78);
+      put(runParts.armL,-.25,1.43,0,-sw*.95,_armBulk);
+      put(runParts.armR,.25,1.43,0,sw*.95,_armBulk);
+    }
+    /* 班旗在队前 2.4m, 旗面迎风抖 */
+    var fp=runPathPoint(s0+2.4), fl=runFlags[ci];
+    fl.g.position.set(fp.x-fp.hz*2.2,0,fp.z+fp.hx*2.2);
+    fl.g.rotation.y=Math.atan2(fp.hx,fp.hz)-Math.PI/2;
+    var pos=fl.mesh.geometry.attributes.position;
+    for(var vi=0;vi<pos.count;vi++){
+      var vx=fl.base[vi*3];
+      pos.setZ(vi,Math.sin(elapsed*7+vx*2.6+ci)*.13*((vx+1.1)/2.2));
+    }
+    pos.needsUpdate=true;
+    /* 教师在方阵右侧跟跑 */
+    var tp=runPathPoint(s0-2.2), t=runTeachers[ci];
+    t.position.set(tp.x-tp.hz*4.9,0,tp.z+tp.hx*4.9);
+    t.rotation.y=Math.atan2(tp.hx,tp.hz);
+    animatePerson(t,spd,dt);
+  }
+  Object.keys(runParts).forEach(function(k){runParts[k].instanceMatrix.needsUpdate=true});
+}
+/* 实验楼考试开灯 */
+var labLights;
+(function(){
+  labLights=new THREE.Mesh(new THREE.PlaneGeometry(30,15.5),new THREE.MeshBasicMaterial({
+    transparent:true,depthWrite:false,map:canvasTex(1024,380,function(c,W,H){
+      c.clearRect(0,0,W,H);
+      for(var f=0;f<4;f++)for(var q=0;q<10;q++){
+        var x=36+q*100,y=26+f*92;
+        var gr=c.createLinearGradient(0,y,0,y+62);
+        gr.addColorStop(0,"rgba(255,230,170,.97)");gr.addColorStop(1,"rgba(255,190,100,.92)");
+        c.fillStyle=gr;c.fillRect(x,y,74,62);
+        c.fillStyle="rgba(120,80,36,.85)";
+        c.fillRect(x+35,y,4,62);c.fillRect(x,y+29,74,4);
+        c.fillStyle="rgba(90,62,38,.6)";
+        for(var s=0;s<3;s++){c.beginPath();c.arc(x+16+s*22,y+48,7,0,7);c.fill()}
+      }
+    })}));
+  labLights.position.set(88,8.4,-129.3);   /* 只贴北栋南面院落段, 东翼西墙x=104以东不贴 */ labLights.visible=false; scene.add(labLights);
+})();
+
+
+/* ============ 活校园: 篮球场半场 3v3 (2026-12-23 A44) ============
+   球场以前只有玩家一个人投篮, 同学从不在场上打。现在午饭间
+   (12:20-13:05) 和晚饭间 (17:40-18:10)——高三真实能打球的
+   两个空档——中间场北半场有一局半场 3v3: 持球人运球探步、
+   传球、突破、跳投, 防守人压低重心张开手臂贴着防, 投丢了
+   一群人挤到篮下抢板, 进球换发。拍球声/打铁声/刷网声按距离
+   出, 人走近了才听得见。雨雪天收场 (跟鸽群同一条规矩)。
+   六个人部件全实例化 (身/头/发/双腿/双臂/围巾 8 份 + 球),
+   只多 9 个 draw。四季穿衣跟跑操方阵同一套 (隆冬加厚+围巾,
+   夏日短裤露腿)。证据档位: 通用生活常识 (饭间打球), 非校园
+   事实, 不编地理——场地取既有中间场北半场与登记篮筐 (01b)。 */
+/*__PICKUP_PURE__*/
+function pickupActive(mode,tMin,wx,snowy){ /* 午饭间+晚饭间才开打, 上课/晚自习没人 */
+  if(mode!=="gao"&&mode!=="roam")return 0;
+  if(wx==="rain"||snowy)return 0;
+  return ((tMin>=740&&tMin<785)||(tMin>=1060&&tMin<1090))?1:0;
+}
+function pickupDecision(r){ /* 持球人下一步: 传球找空位 / 直接投 / 突破一步再说 */
+  return r<.38?"pass":r<.78?"shoot":"drive";
+}
+function shotMakeProb(dist){ /* 越近越准: 篮下六成八, 三分线外三成上下 */
+  return Math.max(.28,Math.min(.68,.68-Math.max(0,dist)*.045));
+}
+function arcPoint(x0,y0,z0,x1,y1,z1,apex,u){ /* 二次贝塞尔弧线, 与玩家投篮同一条公式 */
+  var v=1-u;
+  return [x0+(x1-x0)*u, v*v*y0+2*v*u*apex+u*u*y1, z0+(z1-z0)*u];
+}
+function defendSpot(mx,mz,hx,hz,k){ /* 防守站位: 盯的人与篮筐之间, k 越大越贴筐 */
+  return [mx+(hx-mx)*k, mz+(hz-mz)*k];
+}
+function clampCourt(x,z){ /* 北半场边界: 中间场 x -90.2..-75.8, z 5.6..20.6 */
+  return [Math.max(-90.2,Math.min(-75.8,x)), Math.max(5.6,Math.min(20.6,z))];
+}
+/*__PICKUP_PURE_END__*/
+var __PICK_HOOP={x:-83,z:7.58,y:3.05};
+var __pickParts=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
+    __pick={opacity:0,poss:0,handler:0,phase:"reset",t:0,decideT:3,
+      probeT:0,score:[0,0],toasted:false,season:"",windowKey:"",
+      ballMode:"held",bx:-83,by:1,bz:15.5,bt:0,bT:1,
+      fx:0,fy:0,fz:0,tx2:0,ty2:0,tz2:0,apex:3.6,make:false,
+      vx:0,vy:0,vz:0,dribPh:0,lastBounce:0};
+(function(){
+  var N=6;
+  function inst(geo,shadow){
+    var m=new THREE.MeshStandardMaterial({roughness:.92,transparent:true,opacity:0});
+    __pickMats.push(m);
+    var im=new THREE.InstancedMesh(geo,m,N);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.frustumCulled=false; im.castShadow=!!shadow; im.visible=false;
+    scene.add(im); return im;
+  }
+  var legGeo=new THREE.BoxGeometry(.15,.88,.17); legGeo.translate(0,-.44,0);
+  var armGeo=new THREE.BoxGeometry(.11,.62,.13); armGeo.translate(0,-.31,0);
+  __pickParts={
+    torso:inst(new THREE.BoxGeometry(.37,.58,.21),true),
+    head:inst(new THREE.SphereGeometry(.104,9,7),true),
+    hair:inst(new THREE.SphereGeometry(.109,9,6,0,Math.PI*2,0,Math.PI*.55),false),
+    legL:inst(legGeo,true), legR:inst(legGeo,true),
+    armL:inst(armGeo,false), armR:inst(armGeo,false),
+    scarf:inst(new THREE.TorusGeometry(.085,.028,7,14),false)
+  };
+  /* 两队靠上衣深浅分 (没有校服, 各穿各的): 0队浅色, 1队深色 */
+  var tops=[[0xf2f0ea,0xd8d2c4,0x9ec0d8],[0x2c3138,0x35424e,0x5a2e28]];
+  var skins=[0xe8bd96,0xdfae82,0xf0c8a4,0xe8bd96,0xdfae82,0xf0c8a4];
+  var hairs=[0x1e1a18,0x2c2118,0x141210,0x3a2a1c,0x1e1a18,0x2c2118];
+  var col=new THREE.Color();
+  for(var i=0;i<N;i++){
+    var team=i<3?0:1, top=tops[team][i%3];
+    __pickParts.torso.setColorAt(i,col.setHex(top));
+    __pickParts.armL.setColorAt(i,col.setHex(top));
+    __pickParts.armR.setColorAt(i,col.setHex(top));
+    __pickParts.head.setColorAt(i,col.setHex(skins[i]));
+    __pickParts.hair.setColorAt(i,col.setHex(hairs[i]));
+    __pickParts.scarf.setColorAt(i,col.setHex(
+      [0xa03424,0xd8c9a8,0x35486e,0x8a5a6e,0x3c5a3c,0xc96a2e][i]));
+    __pickPlayers.push({team:team,x:-83+(i%3-1)*5,z:13+(team?2.5:0),
+      hd:Math.PI,phase:i*1.7,spd:0,jump:0,jumpT:9,crouch:0,armUp:0,
+      hgt:.95+((i*37)%10)/90,skin:skins[i]});
+  }
+  Object.keys(__pickParts).forEach(function(k){
+    if(__pickParts[k].instanceColor)__pickParts[k].instanceColor.needsUpdate=true;
+  });
+  __pickBall=new THREE.Mesh(new THREE.SphereGeometry(.12,18,14),
+    new THREE.MeshStandardMaterial({transparent:true,opacity:0,roughness:.65,
+      map:canvasTex(256,128,function(c,W,H){
+        c.fillStyle="#c96a2e";c.fillRect(0,0,W,H);
+        c.strokeStyle="#3a2416";c.lineWidth=4;
+        c.beginPath();c.moveTo(0,H/2);c.lineTo(W,H/2);c.stroke();
+        for(var j=0;j<4;j++){c.beginPath();c.moveTo(j*64,0);c.lineTo(j*64,H);c.stroke()}
+        c.beginPath();c.ellipse(64,H/2,30,60,0,0,7);c.stroke();
+        c.beginPath();c.ellipse(192,H/2,30,60,0,0,7);c.stroke();
+      })}));
+  __pickBall.castShadow=true; __pickBall.visible=false; scene.add(__pickBall);
+  __pickMats.push(__pickBall.material);
+})();
+function __pickSeasonLegs(key){ /* 夏日短裤露腿, 冷季长裤; 只在换季时刷一次颜色 */
+  var col=new THREE.Color(), pants=[0x1d2026,0x4a5a72,0x2c3138,0x5a5148,0x35424e,0x22262c];
+  __pickPlayers.forEach(function(p,i){
+    var c=key==="summer"?p.skin:pants[i];
+    __pickParts.legL.setColorAt(i,col.setHex(c));
+    __pickParts.legR.setColorAt(i,col.setHex(c));
+  });
+  if(__pickParts.legL.instanceColor)__pickParts.legL.instanceColor.needsUpdate=true;
+  if(__pickParts.legR.instanceColor)__pickParts.legR.instanceColor.needsUpdate=true;
+}
+function __pickSound(kind,vol){ /* 拍球闷响 / 刷网沙声, 没解锁声音不硬开 */
+  if(typeof AC==="undefined"||!AC||AC.state!=="running"||vol<=.002)return;
+  try{
+    var t=AC.currentTime;
+    if(kind==="drib"){
+      var o=AC.createOscillator(),g=AC.createGain();
+      o.type="sine";
+      o.frequency.setValueAtTime(105,t);
+      o.frequency.exponentialRampToValueAtTime(58,t+.09);
+      g.gain.setValueAtTime(vol,t);
+      g.gain.exponentialRampToValueAtTime(.0001,t+.11);
+      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.13);
+    }else{ /* swish */
+      var len=Math.floor(AC.sampleRate*.22), buf=AC.createBuffer(1,len,AC.sampleRate),
+          d=buf.getChannelData(0);
+      for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+      var src=AC.createBufferSource(); src.buffer=buf;
+      var f=AC.createBiquadFilter(); f.type="bandpass"; f.frequency.value=1900; f.Q.value=.7;
+      var g2=AC.createGain(); g2.gain.value=vol;
+      src.connect(f).connect(g2).connect(AC.destination); src.start();
+    }
+  }catch(e){}
+}
+var __pickDummy=new THREE.Object3D();
+function updatePickup(dt){
+  if(!__pickParts)return;
+  var wx=(typeof weather!=="undefined")?weather:"clear";
+  var on=pickupActive(typeof mode!=="undefined"?mode:"menu",
+    typeof timeMin!=="undefined"?timeMin:0,wx,
+    (typeof snow!=="undefined"&&snow));
+  __pick.opacity+=((on?1:0)-__pick.opacity)*Math.min(1,dt*1.3);
+  var vis=__pick.opacity>.02;
+  __pickMats.forEach(function(m){m.opacity=__pick.opacity});
+  Object.keys(__pickParts).forEach(function(k){__pickParts[k].visible=vis});
+  __pickBall.visible=vis;
+  if(!vis)return;
+  var H=__PICK_HOOP, P=__pick, ps=__pickPlayers;
+  var season=window.__clothSeason||"mild";
+  if(season!==P.season){P.season=season;__pickSeasonLegs(season)}
+  /* 新的一局 (午饭间/晚饭间各开一次): 比分清零, 站位重置 */
+  var wk=on?(timeMin<900?"lunch":"dinner"):"";
+  if(wk&&wk!==P.windowKey){
+    P.windowKey=wk; P.score=[0,0]; P.poss=0; P.handler=0;
+    P.phase="reset"; P.t=0; P.ballMode="held";
+    ps.forEach(function(p,i){p.x=-83+(i%3-1)*5;p.z=13+(p.team?2.5:0);p.jumpT=9});
+  }
+  if(!wk)P.windowKey="";
+  var px=(typeof player!=="undefined")?player.position.x:999,
+      pz=(typeof player!=="undefined")?player.position.z:999;
+  var dPlayer=Math.hypot(px+83,pz-13);
+  var volNear=Math.max(0,1-dPlayer/34);
+  if(on&&!P.toasted&&dPlayer<30&&typeof mode!=="undefined"&&mode!=="menu"){
+    P.toasted=true;
+    if(typeof toast==="function")
+      toast("半场 3v3 打上了","午饭间和晚饭间，中间场北半场总有一局：运球、传球、突破、跳投，投丢了抢板，进球换发。站场边看一会儿，拍球声都听得见。");
+  }
+  function mates(){return ps.filter(function(p,i){return p.team===P.poss&&i!==P.handler})}
+  function defenders(){return ps.filter(function(p){return p.team!==P.poss})}
+  function moveTo(p,tx,tz,maxSpd){
+    var c=clampCourt(tx,tz); tx=c[0]; tz=c[1];
+    var dx=tx-p.x,dz=tz-p.z,dd=Math.hypot(dx,dz);
+    var want=Math.min(maxSpd,dd*2.2);
+    p.spd+=(want-p.spd)*Math.min(1,dt*7);
+    if(dd>.05){
+      var step=Math.min(dd,p.spd*dt);
+      p.x+=dx/dd*step; p.z+=dz/dd*step;
+      var wantHd=Math.atan2(dx,dz);
+      var dh=((wantHd-p.hd+Math.PI*3)%(Math.PI*2))-Math.PI;
+      p.hd+=Math.max(-dt*6,Math.min(dt*6,dh));
+    }
+    p.phase+=p.spd*dt*2.35;
+    return dd;
+  }
+  function faceHoop(p){
+    var wantHd=Math.atan2(H.x-p.x,H.z-p.z);
+    var dh=((wantHd-p.hd+Math.PI*3)%(Math.PI*2))-Math.PI;
+    p.hd+=Math.max(-dt*6,Math.min(dt*6,dh));
+  }
+  var handler=ps[P.handler];
+  /* 无球站位: 进攻两翼拉开, 防守贴在人和筐之间 */
+  var spots=[[-89.2,11.8],[-76.8,11.8]];
+  var ms=mates(), ds=defenders();
+  function offBall(){
+    ms.forEach(function(p,i){
+      var s=spots[i%2];
+      var jx=Math.sin(elapsed*.5+i*2.4)*.7, jz=Math.cos(elapsed*.4+i*1.9)*.5;
+      moveTo(p,s[0]+jx,s[1]+jz,2.6); faceHoop(p);
+      p.crouch+=((.06)-p.crouch)*Math.min(1,dt*6);
+    });
+    var men=[handler].concat(ms);
+    ds.forEach(function(p,i){
+      var man=men[i%3];
+      var s=defendSpot(man.x,man.z,H.x,H.z,i===0?.16:.24);
+      moveTo(p,s[0],s[1],3.4);
+      var wantHd=Math.atan2(man.x-p.x,man.z-p.z);
+      var dh=((wantHd-p.hd+Math.PI*3)%(Math.PI*2))-Math.PI;
+      p.hd+=Math.max(-dt*7,Math.min(dt*7,dh));
+      p.crouch+=((.15)-p.crouch)*Math.min(1,dt*6);
+    });
+    handler.crouch+=((.08)-handler.crouch)*Math.min(1,dt*6);
+  }
+  P.t+=dt;
+  if(P.phase==="reset"){ /* 进球换发/抢板后: 持球人运到弧顶, 其余落位 */
+    P.ballMode="held";
+    var dd=moveTo(handler,-83,15.6,3.2); faceHoop(handler);
+    offBall();
+    if(dd<.6||P.t>2.6){P.phase="dribble";P.t=0;P.decideT=2.4+Math.random()*2.4;P.probeT=0}
+  }else if(P.phase==="dribble"){
+    P.ballMode="held";
+    P.probeT-=dt;
+    if(P.probeT<=0){ /* 探步: 弧顶左右晃, 偶尔压一步向里 */
+      P.probeT=1.1+Math.random()*1.3;
+      P.probeX=-83+(Math.random()*7-3.5);
+      P.probeZ=13.2+Math.random()*2.6;
+    }
+    moveTo(handler,P.probeX||-83,P.probeZ||15,2.5); faceHoop(handler);
+    offBall();
+    P.decideT-=dt;
+    if(P.decideT<=0){
+      var distH=Math.hypot(handler.x-H.x,handler.z-H.z);
+      var dec=pickupDecision(Math.random());
+      if(distH<3.6&&dec==="drive")dec="shoot";
+      if(dec==="pass"){
+        var recv=ms[Math.floor(Math.random()*ms.length)];
+        P.phase="pass"; P.t=0; P.ballMode="fly";
+        P.fx=P.bx; P.fy=P.by; P.fz=P.bz;
+        P.tx2=recv.x; P.ty2=1.25; P.tz2=recv.z; P.apex=1.9;
+        P.bT=.42; P.recv=ps.indexOf(recv);
+      }else if(dec==="drive"){
+        P.phase="drive"; P.t=0;
+      }else{
+        P.phase="shoot"; P.t=0; handler.jumpT=0;
+        P.make=Math.random()<shotMakeProb(distH);
+      }
+    }
+  }else if(P.phase==="drive"){ /* 突破: 压低重心往篮下冲, 到近处出手或分球 */
+    P.ballMode="held";
+    var side=handler.x<-83?1:-1;
+    moveTo(handler,H.x+side*1.1,H.z+2.1,4.6); faceHoop(handler);
+    handler.crouch+=((.2)-handler.crouch)*Math.min(1,dt*8);
+    offBall();
+    var distD=Math.hypot(handler.x-H.x,handler.z-H.z);
+    if(distD<2.6||P.t>1.6){
+      if(Math.random()<.3){ /* 突分 */
+        var recv2=ms[Math.floor(Math.random()*ms.length)];
+        P.phase="pass"; P.t=0; P.ballMode="fly";
+        P.fx=P.bx; P.fy=P.by; P.fz=P.bz;
+        P.tx2=recv2.x; P.ty2=1.25; P.tz2=recv2.z; P.apex=1.9;
+        P.bT=.4; P.recv=ps.indexOf(recv2);
+      }else{
+        P.phase="shoot"; P.t=0; handler.jumpT=0;
+        P.make=Math.random()<shotMakeProb(distD);
+      }
+    }
+  }else if(P.phase==="pass"){
+    offBall();
+    var rp=ps[P.recv];
+    moveTo(rp,P.tx2,P.tz2,2.2); faceHoop(rp);
+    moveTo(handler,handler.x,handler.z,1); faceHoop(handler);
+    if(P.t>=P.bT){
+      P.handler=P.recv; P.phase="dribble"; P.t=0;
+      P.decideT=1.8+Math.random()*2.6; P.probeT=0; P.ballMode="held";
+    }
+  }else if(P.phase==="shoot"){
+    offBall();
+    moveTo(handler,handler.x,handler.z,.6); faceHoop(handler);
+    if(P.t>=.26&&P.ballMode==="held"){ /* 起跳到最高点出手 */
+      P.ballMode="fly"; P.bt=0;
+      var distS=Math.hypot(handler.x-H.x,handler.z-H.z);
+      P.fx=handler.x; P.fy=1.95; P.fz=handler.z;
+      if(P.make){P.tx2=H.x;P.ty2=H.y;P.tz2=H.z}
+      else{ /* 砸筐边: 落点偏出筐口 */
+        var a=Math.random()*Math.PI*2;
+        P.tx2=H.x+Math.cos(a)*.26; P.ty2=H.y+.02; P.tz2=H.z+Math.sin(a)*.26;
+      }
+      P.apex=Math.max(3.6,H.y+distS*.16);
+      P.bT=Math.max(.75,Math.min(1.25,.68+distS*.05));
+    }
+    if(P.ballMode==="fly"&&P.bt>=P.bT){
+      if(P.make){
+        P.score[P.poss]++;
+        P.ballMode="drop"; P.bt=0;
+        __pickSound("swish",.10*volNear);
+        var hoop=(window.__hoops||[]).filter(function(h){
+          return Math.abs(h.x-H.x)<.1&&Math.abs(h.z-H.z)<.1})[0];
+        if(hoop&&hoop.net){hoop.net.userData.swayT=0;
+          hoop.net.userData.swayDx=0; hoop.net.userData.swayDz=1}
+      }else{
+        P.ballMode="phys";
+        P.vx=(P.tx2-H.x)*3.2+(Math.random()-.5)*1.4;
+        P.vz=(P.tz2-H.z)*3.2+1.1; P.vy=1.6;
+        if(typeof ballClang==="function"&&volNear>.25)ballClang();
+        P.phase="rebound"; P.t=0;
+        ps.forEach(function(p){ /* 篮下的人起跳抢板 */
+          if(Math.hypot(p.x-H.x,p.z-H.z)<4.6)p.jumpT=0;
+        });
+      }
+    }
+    if(P.ballMode==="drop"&&P.bt>.45){ /* 进球换发: 防守队拿球回弧顶 */
+      var nd=ds[0],ndd=1e9;
+      ds.forEach(function(p){var d=Math.hypot(p.x-H.x,p.z-H.z);
+        if(d<ndd){ndd=d;nd=p}});
+      P.poss=nd.team; P.handler=ps.indexOf(nd);
+      P.phase="reset"; P.t=0; P.ballMode="held";
+    }
+  }else if(P.phase==="rebound"){
+    /* 球弹开, 近处三个人扑过去, 先到先得 */
+    var sorted=ps.slice().sort(function(a,b){
+      return Math.hypot(a.x-P.bx,a.z-P.bz)-Math.hypot(b.x-P.bx,b.z-P.bz)});
+    sorted.forEach(function(p,i){
+      if(i<3)moveTo(p,P.bx,P.bz,4.2);
+      else{var s=spots[i%2];moveTo(p,s[0],s[1]+2.5,2.4);faceHoop(p)}
+      p.crouch+=((.08)-p.crouch)*Math.min(1,dt*6);
+    });
+    var grabber=sorted[0];
+    if(P.by<1.35&&Math.hypot(grabber.x-P.bx,grabber.z-P.bz)<.85){
+      P.poss=grabber.team; P.handler=ps.indexOf(grabber);
+      P.phase="reset"; P.t=0; P.ballMode="held";
+    }else if(P.t>3.2){ /* 球滚远了, 最近的人捡回来 */
+      P.poss=grabber.team; P.handler=ps.indexOf(grabber);
+      P.phase="reset"; P.t=0; P.ballMode="held";
+    }
+  }
+  /* 球的位置 */
+  if(P.ballMode==="held"){
+    P.dribPh+=dt*5.4;
+    var bounce=Math.abs(Math.sin(P.dribPh));
+    var bIdx=Math.floor(P.dribPh/Math.PI);
+    if(bIdx!==P.lastBounce){P.lastBounce=bIdx;
+      __pickSound("drib",.14*volNear)}
+    var fx2=Math.sin(handler.hd),fz2=Math.cos(handler.hd);
+    var rx2=fz2,rz2=-fx2;
+    P.bx=handler.x+rx2*.44+fx2*.22;
+    P.bz=handler.z+rz2*.44+fz2*.22;
+    P.by=.12+.72*bounce;
+  }else if(P.ballMode==="fly"){
+    P.bt+=dt;
+    var u=Math.min(1,P.bt/P.bT);
+    var pt=arcPoint(P.fx,P.fy,P.fz,P.tx2,P.ty2,P.tz2,P.apex,u);
+    P.bx=pt[0]; P.by=pt[1]; P.bz=pt[2];
+  }else if(P.ballMode==="drop"){
+    P.bt+=dt;
+    var du=Math.min(1,P.bt/.45);
+    P.bx=H.x; P.bz=H.z+.06*du; P.by=H.y-(H.y-.4)*du*du;
+  }else if(P.ballMode==="phys"){
+    P.vy-=13.5*dt;
+    P.bx+=P.vx*dt; P.by+=P.vy*dt; P.bz+=P.vz*dt;
+    if(P.by<=.12){
+      P.by=.12;
+      if(Math.abs(P.vy)>1.1){
+        __pickSound("drib",Math.min(.16,.05+Math.abs(P.vy)*.02)*volNear);
+        P.vy=-P.vy*.62; P.vx*=.78; P.vz*=.78;
+      }else{P.vy=0;var fr=Math.exp(-dt*1.7);P.vx*=fr;P.vz*=fr}
+    }
+    var cc=clampCourt(P.bx,P.bz); P.bx=cc[0]; P.bz=cc[1];
+  }
+  __pickBall.position.set(P.bx,P.by,P.bz);
+  __pickBall.rotation.x+=dt*3;
+  /* 写实例矩阵 (照跑操方阵: 部件偏移 + 步态摆动) */
+  var d=__pickDummy;
+  var bulk=season==="winter"?[1.16,1.02,1.30]:season==="cold"?[1.08,1,1.15]:[1,1,1];
+  var armBulk=season==="winter"?[1.32,1,1.32]:season==="cold"?[1.16,1,1.16]:[1,1,1];
+  ps.forEach(function(p,i){
+    if(p.jumpT<.62)p.jumpT+=dt;
+    var jumpY=p.jumpT<.62?Math.sin(p.jumpT/.62*Math.PI)*.42:0;
+    var sw=Math.sin(p.phase)*Math.min(1,p.spd/2.6);
+    var bob=Math.abs(Math.cos(p.phase))*.045*Math.min(1,p.spd/2.6);
+    var baseY=bob+jumpY-p.crouch*.55;
+    var rx3=Math.cos(p.hd),rz3=-Math.sin(p.hd); /* 右手边方向 */
+    var isHandler=i===P.handler&&(P.phase==="dribble"||P.phase==="drive"||P.phase==="reset");
+    var shooting=i===P.handler&&P.phase==="shoot"&&P.t<.7;
+    var defending=p.team!==P.poss;
+    function put(mesh,ox,oy,rx4,rz4,sc){
+      d.position.set(p.x+rx3*ox,oy+baseY,p.z+rz3*ox);
+      d.rotation.set(rx4||0,p.hd,rz4||0,"YXZ");
+      if(sc)d.scale.set(sc[0]*p.hgt,sc[1]*p.hgt,sc[2]*p.hgt);
+      else d.scale.set(p.hgt,p.hgt,p.hgt);
+      d.updateMatrix(); mesh.setMatrixAt(i,d.matrix);
+    }
+    put(__pickParts.torso,0,1.18,.12+p.crouch*.5,0,bulk);
+    put(__pickParts.head,0,1.62,.05,0,[.8,1.1,.93]);
+    put(__pickParts.hair,0,1.63,.05,0,[.82,1.06,.96]);
+    put(__pickParts.scarf,0,1.50,1.35,0,
+      ((season==="winter"||season==="cold")&&i%2===0)?[1,.8,1]:[.001,.001,.001]);
+    var legSw=defending&&p.spd<1.6?sw*.3:sw*.72;
+    put(__pickParts.legL,-.10,.90-p.crouch*.4,legSw,defending?.14:0);
+    put(__pickParts.legR,.10,.90-p.crouch*.4,-legSw,defending?-.14:0);
+    /* 手臂: 持球右手拍球 / 投篮双手上举 / 防守张开 / 其余跑动摆臂 */
+    var armLx=-sw*.8,armRx=sw*.8,armLz=.08,armRz=-.08;
+    if(isHandler){armRx=-.55+Math.sin(P.dribPh)*.5;armRz=-.35;armLx=-.3}
+    else if(shooting){armRx=2.9;armLx=2.55;armRz=-.15;armLz=.15}
+    else if(defending){armLz=1.05;armRz=-1.05;armLx=-.25;armRx=-.25}
+    else if(P.phase==="rebound"&&jumpY>.05){armRx=2.8;armLx=2.8}
+    put(__pickParts.armL,-.25,1.43-p.crouch*.45,armLx,armLz,armBulk);
+    put(__pickParts.armR,.25,1.43-p.crouch*.45,armRx,armRz,armBulk);
+  });
+  Object.keys(__pickParts).forEach(function(k){
+    __pickParts[k].instanceMatrix.needsUpdate=true;
+  });
+}
