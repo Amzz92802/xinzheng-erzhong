@@ -293,10 +293,12 @@
     var m=new THREE.Mesh(new THREE.PlaneGeometry(2.2,7.5),
       new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.7}));
     m.rotation.y=Math.PI/2; m.position.set(60.16,11.5,-72); scene.add(m);
-    /* 景观石 */
+    /* 景观石 (2026-12-23 用户截图: 求真石太靠近教学楼, 往前边放——
+       从楼东南角 (63,-60.5) 南移 5.5m 到楼前院落 (61.8,-55), 离南墙约 10m,
+       也让开教学楼东路路面) */
     var stone=new THREE.Mesh(new THREE.DodecahedronGeometry(1.5,0),
       new THREE.MeshStandardMaterial({color:0xb4b0a6,roughness:.95,flatShading:true}));
-    stone.position.set(63,1.15,-60.5); stone.scale.set(1.25,1.05,.62); stone.rotation.y=-.4;
+    stone.position.set(61.8,1.15,-55); stone.scale.set(1.25,1.05,.62); stone.rotation.y=-.4;
     stone.castShadow=true; stone.receiveShadow=true; scene.add(stone);
     var carve=new THREE.Mesh(new THREE.PlaneGeometry(1.5,2.0),new THREE.MeshStandardMaterial({transparent:true,roughness:.8,
       map:canvasTex(200,280,function(c,W,H){
@@ -304,8 +306,8 @@
         c.font="900 104px 'Kaiti SC','KaiTi','Songti SC',serif"; c.textAlign="center"; c.textBaseline="middle";
         c.fillText("求",W/2,72); c.fillText("真",W/2,196);
       })}));
-    carve.position.set(63.4,1.2,-59.55); carve.rotation.y=.25; scene.add(carve);
-    colliders.push({x1:61.4,x2:64.6,z1:-61.4,z2:-59.6});
+    carve.position.set(62.2,1.2,-54.05); carve.rotation.y=.25; scene.add(carve);
+    colliders.push({x1:60.2,x2:63.4,z1:-55.9,z2:-54.1});
     /* 木花箱 + 绿色垃圾桶 */
     box(1.9,.9,1.15,0x7a3a26,59.5,.45,-57.5);
     var sh=new THREE.Mesh(new THREE.IcosahedronGeometry(.78,1),
@@ -613,15 +615,24 @@ function buildWetGround(){
 function updateWetGround(dt){
   if(!__wetBuilt)buildWetGround();
   var raining=typeof weather!=="undefined"&&weather==="rain";
+  var foggy=typeof weather!=="undefined"&&weather==="fog";
   var snowy=typeof snow!=="undefined"&&snow;
-  __wet=wetStep(__wet,raining,Math.min(dt,.1),snowy);
+  if(foggy&&!snowy&&__wet<.45)__wet=Math.min(.45,__wet+Math.min(dt,.1)/90);   /* 雾气慢慢洇湿地面, 不成洼 (A50) */
+  else __wet=wetStep(__wet,raining,Math.min(dt,.1),snowy);
   var lamp=window.__lampF==null?0:window.__lampF;
   var show=__wet>.02&&!snowy;
   __puddleMesh.visible=show; __streakMesh.visible=show&&lamp>.03;
   if(!show){__wetLast=__wet;return}
   __puddleMesh.material.opacity=.14+.52*__wet;
-  /* 白天洼面映灰天, 夜里映路灯暖光 */
+  /* 白天洼面映灰天, 夜里映路灯暖光; 霜晨洼面冻上一层白 (A52) */
   __puddleMesh.material.color.setHex(0xaebfcc).lerp(new THREE.Color(0xffc890),lamp*.75);
+  if(typeof frostLevel==="function"){
+    var fr=frostLevel(window.__clothSeason||"mild",
+      typeof timeMin!=="undefined"?timeMin:720,
+      window.__sunEl==null?20:window.__sunEl,
+      typeof weather!=="undefined"?weather:"clear",snowy);
+    if(fr>.05)__puddleMesh.material.color.lerp(new THREE.Color(0xe4edf2),fr*.72);
+  }
   __streakMesh.material.opacity=__wet*lamp*.4;
   if(Math.abs(__wet-__wetLast)<.004)return;   /* 湿润度没怎么变就不重算矩阵 */
   __wetLast=__wet;
@@ -650,7 +661,7 @@ function rainbowAlpha(el,age,wet){
   return .8*sunF*ageF*wetF;
 }
 function cloudShadowAlpha(el,wx,snowy){
-  if(snowy||wx==="rain"||wx==="snow")return 0;
+  if(snowy||wx==="rain"||wx==="snow"||wx==="fog")return 0;   /* 雾里没有云影 (A50) */
   return .17*__smooth01((el-5)/13);                          /* 太阳够高影子才实 */
 }
 function shadowOffsetLen(el,h){
@@ -708,7 +719,7 @@ function updateSkyFx(dt){
   var az=(window.__sunAz==null?180:window.__sunAz)*Math.PI/180;
   var antiX=-Math.sin(az), antiZ=Math.cos(az);       /* 背对太阳的水平方向 */
   __rainbowAge+=dt;
-  var ra=(typeof weather!=="undefined"&&(weather==="rain"||weather==="snow"))?0:
+  var ra=(typeof weather!=="undefined"&&(weather==="rain"||weather==="snow"||weather==="fog"))?0:
     rainbowAlpha(el,__rainbowAge,__wet);
   __rainbow.visible=ra>.004;
   if(__rainbow.visible){
@@ -977,10 +988,11 @@ function ambienceMix(tMin,wx,seasonG,isIndoor){
     ambRamp(t,570,660)*(1-ambRamp(t,1020,1140)):0;             /* 只有夏天、上午到傍晚 */
   var night=Math.max(ambRamp(t,1140,1230),1-ambRamp(t,240,330));
   var crickets=(seasonG==="winter")?0:night;                   /* 冬天夜里没虫 */
-  var wind=.3+.3*night+(wx==="rain"?.45:wx==="snow"?.3:wx==="dusk"?.15:0);
+  var wind=.3+.3*night+(wx==="rain"?.45:wx==="snow"?.3:wx==="dusk"?.15:wx==="fog"?-.2:0);
   if(wx==="rain"){birds*=.08;cicadas=0;crickets*=.15}
   if(wx==="snow"){birds=0;cicadas=0;crickets=0}
-  wind=Math.min(1,wind);
+  if(wx==="fog"){birds*=.25;cicadas=0;crickets*=.4}   /* 雾里声音闷, 鸟也懒得叫 (A50) */
+  wind=Math.max(.05,Math.min(1,wind));
   if(isIndoor){birds*=.15;cicadas*=.15;crickets*=.15;wind*=.4}
   return {birds:birds,cicadas:cicadas,crickets:crickets,wind:wind};
 }
@@ -1146,26 +1158,28 @@ function crowdBlip(level,bright){
 function setWeather(w,quiet){
   var wasRain=weather==="rain";
   weather=w;
-  if(wasRain&&w!=="rain"&&w!=="snow"){__rainbowAge=0;   /* 雨刚停: 彩虹计时开始 */
+  if(wasRain&&w!=="rain"&&w!=="snow"&&w!=="fog"){__rainbowAge=0;   /* 雨刚停: 彩虹计时开始 (转雾不出虹) */
     if(__wet<.5)__wet=.5}                               /* 阵雨过后地面是湿的 */
   rainPts.visible=(w==="rain");
   setRainAudio(w==="rain");
   if(w==="snow"){ if(!snow)$("btnSnow").onclick(); if(mode!=="gao"){manualTime=true; timeMin=20*60+25;} }
   else if(snow)$("btnSnow").onclick();
   if(w==="dusk"&&mode!=="gao"){manualTime=true; timeMin=sunEvent("set")-14;}
+  if(w==="fog"&&mode!=="gao"){manualTime=true; timeMin=sunEvent("rise")+18;}   /* 晨雾落在日出后不久 (A50) */
   if(w==="clear"&&mode!=="gao"){manualTime=true; timeMin=10*60+20;}
   if(w==="rain"&&mode==="roam"&&!manualTime){/* 雨按现实时间下 */}
   document.querySelectorAll("#weatherRow button").forEach(function(b){
     b.classList.toggle("sel",b.dataset.w===w)});
   syncTimeUI(); applySky();
-  var bow=wasRain&&w!=="rain"&&w!=="snow"&&
+  var bow=wasRain&&w!=="rain"&&w!=="snow"&&w!=="fog"&&
     rainbowAlpha(sunPos(timeMin).el,10,Math.max(__wet,.6))>.12;
   var bowDir=["北边","东北边","东边","东南边","南边","西南边","西边","西北边"]
     [Math.round(((sunPos(timeMin).az+180)%360)/45)%8];
-  if(!quiet)toast(bow?"雨停了":({clear:"晴天",dusk:"粉紫黄昏",snow:"雪夜",rain:"下雨了"}[w]),
+  if(!quiet)toast(bow?"雨停了":({clear:"晴天",dusk:"粉紫黄昏",snow:"雪夜",rain:"下雨了",fog:"晨雾"}[w]),
     bow?bowDir+"出彩虹了，地面还湿着，抬头看看。":
     w==="dusk"?(mode==="gao"?"这一天日落 ":"新郑今天日落 ")+fmt(sunEvent("set"))+"，晚霞正好。":
     w==="rain"?"雨点打在连廊顶上，操场上没人了。":
+    w==="fog"?"教学楼只剩轮廓，路灯一盏盏晕在雾里，跑操照常。":
     w==="snow"?"双头路灯、绿篱上的雪，就是照片里那晚。":"蓝天白云，红砖楼晒得发烫。");
 }
 function syncTimeUI(){

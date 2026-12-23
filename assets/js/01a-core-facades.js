@@ -2655,7 +2655,7 @@ function __treeProto(kind,idx){
 var __windU={value:0}, __windS={value:.3}, __windT=0;
 window.__windNow=.3;
 function windGust(t,w){
-  var base=w==="rain"?1.0:w==="snow"?.62:w==="dusk"?.3:.38;
+  var base=w==="rain"?1.0:w==="snow"?.62:w==="fog"?.12:w==="dusk"?.3:.38;   /* 雾天没风, 雾才聚得住 (A50) */
   var g=.72+.28*Math.sin(t*.37)+.18*Math.sin(t*.91+1.7)+.1*Math.sin(t*2.3+.6);
   return base*Math.max(.25,Math.min(1.3,g));
 }
@@ -2716,20 +2716,30 @@ function makeTree(kind,seed,bare){
       greens[mi%greens.length]));
     snowGeos.push(xform(new THREE.IcosahedronGeometry(r*.92,1),x,y+r*(sy||.86)*.42,z,rx,ry,rz,1,.34,1));
   }
+  /* 干冠衔接 (2026-12-23 用户截图: 树干和树叶分离): 旧版分枝细短够不到冠底,
+     隆冬收冠 (scale .6) 又把冠底抬高, 干顶与冠之间悬空。现分枝加长加粗伸进
+     冠团、补中央主干直插冠心 (夏藏冠里、冬露枝), 收冠枢轴下移 (见 __styleTree),
+     全校树都走 makeTree, 一处修全校。 */
   if(kind==="poplar"){
     trunkSeg(0,1.9,0,.2,.1,3.8,0,(R()-.5)*.06);
+    trunkSeg(0,4.4,0,.09,.04,2.4,0,(R()-.5)*.05);          /* 主干直插冠心 */
+    for(var pb=0;pb<3;pb++){ var pa=pb*2.1+R()*.8;
+      trunkSeg(Math.cos(pa)*.45,4.0,Math.sin(pa)*.45,.06,.03,1.6,
+        Math.sin(pa)*.7,-Math.cos(pa)*.7); }
     if(!bare){ blob(0,4.6,0,1.25,1.7,0); blob(.35,6.6,.15,1.1,1.8,1);
       blob(-.25,8.4,-.1,.92,1.9,2); blob(0,10.0,0,.62,1.8,3); }
   }else if(kind==="pine"){
     trunkSeg(0,1.1,0,.22,.13,2.2,0,.16);
     trunkSeg(.32,2.6,0,.12,.07,1.7,0,-.3);
+    trunkSeg(.1,3.9,0,.07,.035,1.8,0,-.12);                /* 主干续进云片冠 */
     if(!bare){ blob(-.9,3.1,.3,1.5,.34,0); blob(1.0,3.7,-.3,1.35,.34,1);
       blob(-.3,4.5,-.5,1.2,.36,2); blob(.35,5.3,.2,1.0,.4,1); }
   }else{
     trunkSeg(0,1.35,0,.26,.15,2.7,0,(R()-.5)*.08);
+    trunkSeg(0,3.6,0,.13,.06,2.2,(R()-.5)*.07,(R()-.5)*.07);   /* 中央主干插进冠心 */
     for(var b=0;b<4;b++){ var a=b*1.7+R()*.8;
-      trunkSeg(Math.cos(a)*.7,3.2,Math.sin(a)*.7,.09,.045,1.9,
-        Math.sin(a)*.62,-Math.cos(a)*.62); }
+      trunkSeg(Math.cos(a)*.85,3.45,Math.sin(a)*.85,.11,.045,2.7,
+        Math.sin(a)*.58,-Math.cos(a)*.58); }
     if(!bare){
       blob(0,5.6,0,2.25,.88,1);
       for(var c=0;c<5;c++){ var a2=c*1.26+R()*.7, d=1.55+R()*.7;
@@ -2751,7 +2761,7 @@ function makeTree(kind,seed,bare){
     /* 四季树冠注册 (A37): 材质色乘顶点色换季, 冠团绕冠心缩放显疏密,
        雪盖同变换跟着冠走; 迟建的树 (窗外景) 立刻按当前季节上色 */
     var _se={mat:crownMat,crown:crown,cap:cap,kind:kind,
-      cy:kind==="poplar"?6.8:kind==="pine"?4.0:5.6,
+      cy:kind==="poplar"?5.4:kind==="pine"?4.0:4.6,   /* 收冠枢轴压到枝顶附近, 冠底不抬离干顶 (A55) */
       jr:.92+((seed*7919)%1)*.16, jg:.94+((seed*104729)%1)*.12};
     window.__seasonTrees=window.__seasonTrees||[];
     window.__seasonTrees.push(_se);

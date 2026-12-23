@@ -794,7 +794,9 @@ var runParts=null, runFlags=[], runTeachers=[], runDist=0;
 })();
 var __runDummy=new THREE.Object3D();
 function updateRunGroup(dt){
-  var show=(mode==="gao"||mode==="roam")&&timeMin>=552&&timeMin<588;
+  var show=(mode==="gao"||mode==="roam")&&timeMin>=552&&timeMin<588&&
+    !(typeof weather!=="undefined"&&weather==="rain")&&
+    !(typeof snow!=="undefined"&&snow);   /* 雨雪大课间不跑操 (雾天照常, A50) */
   runGroup.visible=show;
   if(!show)return;
   var spd=timePaused?0:Math.min(14,3.1+speeds[speedIdx]*2.4);
@@ -883,7 +885,7 @@ var labLights;
 /*__PICKUP_PURE__*/
 function pickupActive(mode,tMin,wx,snowy){ /* 午饭间+晚饭间才开打, 上课/晚自习没人 */
   if(mode!=="gao"&&mode!=="roam")return 0;
-  if(wx==="rain"||snowy)return 0;
+  if(wx==="rain"||wx==="fog"||snowy)return 0;   /* 雾里看不见篮筐, 不打了 (A50) */
   return ((tMin>=740&&tMin<785)||(tMin>=1060&&tMin<1090))?1:0;
 }
 function pickupDecision(r){ /* 持球人下一步: 传球找空位 / 直接投 / 突破一步再说 */

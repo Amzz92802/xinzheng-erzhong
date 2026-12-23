@@ -148,6 +148,8 @@ function weatherActMod(){
   if(se)return {fx:se.actFx,note:se.name+" · "+se.wxName+"："+se.tip};
   if(typeof weather!=="undefined"&&weather==="rain")
     return {fx:{mood:-2,fatigue:2},note:"下雨天户外活动更累。"};
+  if(typeof weather!=="undefined"&&weather==="fog")
+    return {fx:{mood:-1,fatigue:1},note:"雾天操场只看得见半圈，户外活动打折。"};
   if(snow)return {fx:{mood:3,fatigue:2},note:"雪天活动心情好，脚下小心。"};
   return {fx:{},note:""};
 }

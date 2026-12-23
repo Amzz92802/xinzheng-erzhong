@@ -128,6 +128,12 @@ function applySky(){
     skyDome.material.uniforms.top.value.lerp(new THREE.Color(0x55626e),.75);
     skyDome.material.uniforms.hor.value.lerp(new THREE.Color(0x8a959e),.75);
     scene.fog.near=55; scene.fog.far=320;
+  }else if(typeof weather!=="undefined"&&weather==="fog"){   /* 晨雾 (A50): 近处还清, 远楼只剩轮廓 */
+    var fogC=new THREE.Color(sp.el<2?0x9aa4b2:0xc3ccd4);
+    scene.background.lerp(fogC,.82); scene.fog.color.lerp(fogC,.88);
+    skyDome.material.uniforms.top.value.lerp(fogC,.85);
+    skyDome.material.uniforms.hor.value.lerp(fogC,.9);
+    scene.fog.near=16; scene.fog.far=168;
   }else if(snow){scene.fog.near=95;scene.fog.far=500}
   else{scene.fog.near=255;scene.fog.far=920}  /* 真实尺度校园南北336m, 雾不能吞掉对面 */
   if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;renderer.shadowMap.needsUpdate=true}
@@ -145,10 +151,20 @@ function applySky(){
       renderer.shadowMap.needsUpdate=true;}
   })();
   sun.color.copy(_c1.setHex(a.sun).lerp(_c2.setHex(b.sun),k));
-  sun.intensity=mix("si")*((typeof weather!=="undefined"&&weather==="rain")?.42:1);
+  sun.intensity=mix("si")*((typeof weather!=="undefined"&&weather==="rain")?.42:
+    (typeof weather!=="undefined"&&weather==="fog")?.36:1);   /* 雾里太阳只剩一团白光 */
   hemi.intensity=mix("hi")*1.02;
+  window.__hemiBase=hemi.intensity; window.__sunBase=sun.intensity;  /* 雷闪逐帧叠加的底 (A57) */
+  if(window.__flashF>0){   /* 夏日远雷闪 (A57): 天光抬一截, 压着亮度不刺眼 */
+    hemi.intensity+=window.__flashF*.55;
+    sun.intensity+=window.__flashF*.4;
+    skyDome.material.uniforms.top.value.lerp(new THREE.Color(0xbcc8dc),window.__flashF*.45);
+    skyDome.material.uniforms.hor.value.lerp(new THREE.Color(0xd4dce8),window.__flashF*.4);
+  }
   renderer.toneMappingExposure=mix("exp");
-  var lamp=mix("lamp"); if(snow||(typeof weather!=="undefined"&&weather==="rain"))lamp=Math.max(lamp,.85);
+  var lamp=mix("lamp");
+  if(snow||(typeof weather!=="undefined"&&weather==="rain"))lamp=Math.max(lamp,.85);
+  if(typeof weather!=="undefined"&&weather==="fog")lamp=Math.max(lamp,.9);   /* 雾天路灯不灭, 一盏盏晕在雾里 */
   window.__lampF=lamp; window.__sunEl=sp.el; window.__sunAz=sp.az;   /* 入夜逐盏点亮/鸟群归巢/彩虹云影读这些 */
   /* 共用材质的实例化灯泡统一调; 独立 mesh 的灯泡(高杆灯/标语杆/街灯)逐盏起辉,
      在 updateDuskLamps 里按各自门槛调, 这里不碰免得每 0.12s 闪一下 */
@@ -182,25 +198,29 @@ function applySky(){
   if(typeof starPts!=="undefined"&&starPts){
     starPts.position.copy(camera.position);
     starPts.material.opacity=Math.max(0,Math.min(1,(-sp.el-3)/8))*
-      ((typeof weather!=="undefined"&&(weather==="rain"||weather==="snow"))?.12:1);
-    moonSpr.visible=sp.el<7&&mp.el>-1&&mp.illum>.03;
+      ((typeof weather!=="undefined"&&(weather==="rain"||weather==="snow"||weather==="fog"))?.05:1);
+    moonSpr.visible=sp.el<7&&mp.el>-1&&mp.illum>.03&&
+      !(typeof weather!=="undefined"&&weather==="fog");
     if(moonSpr.visible&&typeof drawMoonPhase==="function")drawMoonPhase(mp.phase);
     moonSpr.material.opacity=.4+.6*mp.illum;
     moonSpr.position.copy(camera.position).addScaledVector(moonDir,690);
     sunSpr.visible=sp.el>-2.5&&!(typeof weather!=="undefined"&&weather==="rain");
     sunSpr.position.copy(camera.position).addScaledVector(dir,690);
-    sunSpr.material.opacity=sp.el<4?.95:.55;
+    sunSpr.material.opacity=(typeof weather!=="undefined"&&weather==="fog")?.34:
+      sp.el<4?.95:.55;   /* 雾里太阳是毛玻璃后面的一团白 */
     sunSpr.material.color.setHex(sp.el<4?0xffa470:0xffe4b0);
   }
   __leds.forEach(function(t){t.offset.x=(elapsed*.05)%1});
   if(typeof birdFlock!=="undefined"){
-    birdFlock.visible=sp.el>-7&&!(typeof weather!=="undefined"&&weather==="rain")&&!snow;   /* 黄昏降高归巢后再隐, 不半空消失 */
-    leafPts.visible=sp.el>-8&&!snow&&!(typeof weather!=="undefined"&&weather==="rain")&&
+    birdFlock.visible=sp.el>-7&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&!snow;   /* 黄昏降高归巢后再隐, 不半空消失; 雾里鸟不飞 */
+    leafPts.visible=sp.el>-8&&!snow&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&
     (window.__leafFall==null||window.__leafFall>.03);   /* 冬天不飘叶 (A37) */
   }
   clouds.forEach(function(c){c.children.forEach(function(m){
-    m.material.opacity=(typeof weather!=="undefined"&&weather==="rain")?.96:.22+(1-lamp)*.7;
+    m.material.opacity=(typeof weather!=="undefined"&&weather==="rain")?.96:
+      (typeof weather!=="undefined"&&weather==="fog")?.9:.22+(1-lamp)*.7;
     m.material.color.setHex((typeof weather!=="undefined"&&weather==="rain")?0x707c88:
+      (typeof weather!=="undefined"&&weather==="fog")?0xb8c0c8:
       sp.el<4&&sp.el>-8?0xf0b8c4:0xffffff);
   })});
   return lamp;
