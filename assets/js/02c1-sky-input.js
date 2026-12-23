@@ -180,13 +180,13 @@ function applySky(){
     skyDome.material.uniforms.top.value.lerp(fogC,.85);
     skyDome.material.uniforms.hor.value.lerp(fogC,.9);
     scene.fog.near=16; scene.fog.far=168;
-  }else if(snow){scene.fog.near=95;scene.fog.far=500}
-  else{scene.fog.near=255;scene.fog.far=920}  /* 真实尺度校园南北336m, 雾不能吞掉对面 */
+  }else if(snow){scene.fog.near=IS_PHONE?80:95;scene.fog.far=IS_PHONE?420:500}
+  else{scene.fog.near=IS_PHONE?190:255;scene.fog.far=IS_PHONE?660:920}  /* 真实尺度校园南北336m, 雾不能吞掉对面; 手机雾收近 (A149, 此前每 .12s 被这里覆盖回 920, A148 的收近没生效) */
   if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;renderer.shadowMap.needsUpdate=true}
   if(window.__skyDateKey&&window.__shDateKey!==window.__skyDateKey){
     window.__shDateKey=window.__skyDateKey;renderer.shadowMap.needsUpdate=true}
   (function(){ /* 阴影预算: 游戏里只罩人物周围140m, 影子才实; 主菜单罩全校 */
-    var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:64;
+    var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:(IS_PHONE?56:64);   /* 手机阴影罩再收一圈 (A149): 阴影遍少画远处投射体 */
     var cx=menu||typeof player==="undefined"?0:Math.round(player.position.x/24)*24;
     var cz=menu||typeof player==="undefined"?0:Math.round(player.position.z/24)*24;
     if(window.__shKey!==R+"|"+cx+"|"+cz){window.__shKey=R+"|"+cx+"|"+cz;
@@ -451,6 +451,16 @@ function trapFocusIndex(count,idx,shift){
   if(!shift&&idx===count-1)return 0;
   return -1;
 }
+/* 状态同步 (A144-A146): 人物显隐只由无人机/第一人称决定, 切视角、
+   进楼、回菜单再进游戏都走同一判定; 关掉地图/暂停/生活后只要还有
+   任一面板开着就仍暂停; Esc 在没有必须做决定的面板时先退拍照。 */
+function playerVisibleFor(droneOn,firstPersonOn){
+  return !droneOn&&!firstPersonOn}
+function overlayPausedAfterClose(openCount){return openCount>0}
+function escapePhotoAllowed(photoOn,blockingOpen){
+  return !!photoOn&&!blockingOpen}
+function shouldFocusTopOverlay(openCount,activeInsideTop){
+  return openCount>0&&!activeInsideTop}
 /*__inputPureEnd*/
 function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
 function __activeHiddenFocusable(){
@@ -581,14 +591,39 @@ function resetTransientInput(){
   window.flyUp=false; window.flyDown=false;
   var b=$("btnBino"); if(b)b.classList.remove("on");
 }
+/* 鼠标锁定体验 (A147): 以前只有没锁时底部有一行小提示, 真锁上后
+   画面上没有任何字说怎么放出来, 电脑玩家不知道按 Esc。进游戏先
+   在顶栏下方露几秒「点画面锁定 / Esc 释放」, 第一次真锁上再露
+   几秒「按 Esc 释放鼠标」, 都不挡画面、自己消失; 打开任何面板
+   立刻释放 (MutationObserver + 看门狗双保险), 关掉面板点画面
+   重新锁定; Esc 自己释放后留 1.8 秒宽限, 这期间点画面只拖动
+   转视角、不抢回锁定, 免得想点右上角按钮点偏了又被锁回去
+   (也正好盖住浏览器 Esc 后约1秒的重新锁定冷却)。面板打开的
+   程序释放不设宽限, 关面板马上点画面就能锁。 */
+var __lockGraceUntil=0, __lockIntentional=false, __lockHinted=false, __lockToastTimer=null;
+function showLockToast(html,ms){
+  var el=$("lockToast"); if(!el||!matchMedia("(pointer:fine)").matches)return;
+  el.innerHTML=html; el.classList.add("on");
+  if(__lockToastTimer)clearTimeout(__lockToastTimer);
+  __lockToastTimer=setTimeout(function(){el.classList.remove("on")},ms||4000);
+}
+function hideLockToast(){ var el=$("lockToast");
+  if(__lockToastTimer){clearTimeout(__lockToastTimer);__lockToastTimer=null}
+  if(el)el.classList.remove("on"); }
+function showLockEntryHint(){
+  if(typeof camMode!=="undefined"&&camMode!==0)return;
+  showLockToast("<b>点画面</b>锁定鼠标转视角 · 锁定后按 <b>Esc</b> 释放鼠标",5200);
+}
 function unlockMouse(){ observing=false; __binoPointerId=null;
   var b=$("btnBino"); if(b)b.classList.remove("on");
-  if(document.pointerLockElement)document.exitPointerLock(); }
+  hideLockToast();
+  if(document.pointerLockElement){__lockIntentional=true;document.exitPointerLock()} }
 function lockMouse(){
   if(typeof camMode==="undefined"||camMode!==0||mode==="menu"||paused)return;
   if(!matchMedia("(pointer:fine)").matches||document.pointerLockElement)return;
   if(document.body.classList.contains("photo"))return;
-  /* Esc 释放后浏览器有约1秒冷却, 冷却内点击会拒绝锁定: 静默失败, 拖动转视角仍可用, 再点一次即锁 */
+  if(__anyOverlayOpen())return;                 /* 面板开着不锁, 光标留给选项 */
+  if(performance.now()<__lockGraceUntil)return; /* Esc 宽限内不抢回 (A147) */
   try{var _pl=renderer.domElement.requestPointerLock(); if(_pl&&_pl.catch)_pl.catch(function(){})}catch(_e){}
 }
 renderer.domElement.addEventListener("pointerdown",function(e){
@@ -614,7 +649,16 @@ addEventListener("mousemove",function(e){
   if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
 });
 document.addEventListener("pointerlockchange",function(){
-  if(!document.pointerLockElement)observing=false;
+  if(document.pointerLockElement){
+    __lockIntentional=false; __lockGraceUntil=0;
+    if(!__lockHinted){__lockHinted=true;
+      showLockToast("鼠标已锁定转视角 · 按 <b>Esc</b> 释放鼠标",4200)}
+    return;
+  }
+  observing=false;
+  /* 不是程序释放的 (Esc/浏览器收回) 才设宽限, 防点偏误锁 (A147) */
+  if(!__lockIntentional)__lockGraceUntil=performance.now()+1800;
+  __lockIntentional=false;
 });
 addEventListener("blur",resetTransientInput);
 /* 切后台收尾: 松开全部瞬时输入 (A115), 停环境声; 回来重置帧时钟,
@@ -638,12 +682,21 @@ document.addEventListener("visibilitychange",function(){
    顺带维护锁定提示与望远镜遮罩的显隐。面板大多置 paused=true, 一处兜底全覆盖。 */
 setInterval(function(){
   var inGame=typeof camMode!=="undefined"&&mode!=="menu";
-  if(document.pointerLockElement&&(!inGame||paused||camMode!==0||
+  var overlayOpen=__anyOverlayOpen();
+  var massingOn=typeof massing!=="undefined"&&massing;
+  if(document.pointerLockElement&&(!inGame||paused||camMode!==0||overlayOpen||massingOn||
      document.body.classList.contains("photo")))unlockMouse();
   var hint=$("lockHint");
-  if(hint)hint.classList.toggle("hidden",!(inGame&&camMode===0&&!paused&&
-    !document.pointerLockElement&&!document.body.classList.contains("photo")&&
-    matchMedia("(pointer:fine)").matches));
+  if(hint){
+    hint.classList.toggle("hidden",!(inGame&&camMode===0&&!paused&&!overlayOpen&&!massingOn&&
+      !document.pointerLockElement&&!document.body.classList.contains("photo")&&
+      matchMedia("(pointer:fine)").matches));
+    /* Esc 宽限内如实说稍等, 不让人以为点画面坏了 (A147) */
+    var tx=performance.now()<__lockGraceUntil?
+      "鼠标已释放 · 稍等一下再<b>点画面</b>重新锁定":
+      "<b>点画面</b>锁定鼠标转视角 · 按住<b>右键</b>望远镜 · <b>Esc</b> 释放鼠标";
+    if(hint.__tx!==tx){hint.__tx=tx;hint.innerHTML=tx}
+  }
   if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo"))){
     observing=false; __binoPointerId=null;
     var bb2=$("btnBino"); if(bb2)bb2.classList.remove("on");
@@ -651,6 +704,16 @@ setInterval(function(){
   var bb=$("btnBino"); if(bb)bb.style.display=(inGame&&camMode===0)?"":"none";   /* 望远只给第三人称 */
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
 },160);
+/* 面板一开立刻放鼠标 (A147): 不等看门狗那 160ms, 事件/地图/暂停
+   弹出来光标马上能点选项; 关掉面板后点画面重新锁定。 */
+if(window.MutationObserver){
+  var __lockOverlayObserver=new MutationObserver(function(){
+    if(document.pointerLockElement&&__anyOverlayOpen())unlockMouse();
+  });
+  document.querySelectorAll(".overlay").forEach(function(ov){
+    __lockOverlayObserver.observe(ov,{attributes:true,attributeFilter:["class"]});
+  });
+}
 addEventListener("pointermove",function(e){
   if(!drag||e.pointerId!==drag.id)return;
   var _dx=e.clientX-drag.x, _dy=e.clientY-drag.y;
@@ -711,7 +774,14 @@ $("btnJump").addEventListener("pointerup",function(e){e.preventDefault();jumpRel
 $("btnJump").addEventListener("pointercancel",function(){jumpRelease()});
 $("btnJump").addEventListener("lostpointercapture",function(){jumpRelease()});
 $("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();interact()});
-$("btnRun").onclick=function(){runToggle=!runToggle;this.style.background=runToggle?"rgba(232,192,122,.85)":"";this.style.color=runToggle?"#16233c":""};
+function syncRunToggle(){
+  var b=$("btnRun"); if(!b)return;
+  b.style.background=runToggle?"rgba(232,192,122,.85)":"";
+  b.style.color=runToggle?"#16233c":"";
+  b.setAttribute("aria-pressed",runToggle?"true":"false");
+}
+$("btnRun").onclick=function(){runToggle=!runToggle;syncRunToggle()};
+syncRunToggle();
 /* 手机举望远镜: 按住「望远」不放, 另一只手右半屏滑动看风景, 松开放下; 只给第三人称 */
 (function(){
   var b=$("btnBino"); if(!b)return;
@@ -925,9 +995,10 @@ function toggleView(){
   observing=false; binoAmt=0; binoProp.visible=false; binoFxUpdate();
   camMode=(camMode+1)%4;
   moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0; accelLeanS=0;   /* 切视角清掉第三人称动量, 不带进其他人称 */
-  if(camMode!==0){ if(document.pointerLockElement)document.exitPointerLock();
+  if(camMode!==0){ unlockMouse();   /* 程序释放不设 Esc 宽限 (A147) */
     pitch=Math.max(-.12,pitch); camYS=null; landDip=0; sprintAmt=0; }
-  firstPerson=(camMode===2); player.visible=!firstPerson;
+  firstPerson=(camMode===2);
+  player.visible=playerVisibleFor(typeof drone!=="undefined"&&drone,firstPerson);
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
     camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
@@ -935,10 +1006,14 @@ function toggleView(){
 }
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
-  if($("endOverlay").classList.contains("hidden"))paused=false;
+  /* A145: 以前只看结算面板, 事件/存档/留言等还开着时关地图或暂停
+     也会把游戏放行。现在只要还有任一 overlay 没关就保持暂停。 */
+  paused=overlayPausedAfterClose(
+    document.querySelectorAll(".overlay:not(.hidden)").length);
 }
 /* Esc 关最上面一层, 走各面板自己的关闭按钮逻辑 (班级回上一层、
-   存档/留言恢复暂停状态、黑板不写入)。事件选择/摸兜/结算必须做决定,不关。 */
+   存档/留言恢复暂停状态、黑板不写入)。事件选择/摸兜/结算必须做决定,不关;
+   没有面板时先退拍照, 不让 Esc 在拍照模式里按了没反应 (A145)。 */
 function escapeOverlay(){
   var top=[["classOverlay","btnClassOk"],["saveOverlay","btnSaveClose"],
     ["msgOverlay","btnMsgClose"],["boardOverlay","btnBoardCancel"],
@@ -947,20 +1022,47 @@ function escapeOverlay(){
     var o=$(top[i][0]), b=$(top[i][1]);
     if(o&&!o.classList.contains("hidden")){if(b)b.click();return}
   }
-  if(!$("eventOverlay").classList.contains("hidden")||
+  var blocking=!$("eventOverlay").classList.contains("hidden")||
      !$("snackOverlay").classList.contains("hidden")||
-     !$("endOverlay").classList.contains("hidden"))return;
+     !$("endOverlay").classList.contains("hidden");
+  if(blocking)return;
+  if(escapePhotoAllowed(document.body.classList.contains("photo"),blocking)&&
+     typeof togglePhoto==="function"){togglePhoto();return}
   closeOverlays();
 }
 document.querySelectorAll("[data-close]").forEach(function(b){b.onclick=closeOverlays});
-$("btnPause").onclick=function(){paused=true;$("pauseOverlay").classList.remove("hidden")};
+$("btnPause").onclick=function(){
+  paused=true;
+  /* A145: 时间在游戏里一直走, 暂停菜单的时间滑杆/天气选中态打开时
+     先跟当前状态对齐, 不然一碰滑杆就跳回旧时刻。 */
+  if(typeof syncTimeUI==="function")syncTimeUI();
+  if(typeof syncWeatherRow==="function"&&typeof weather!=="undefined")
+    syncWeatherRow(weather);
+  $("snowSt").textContent=snow?"开":"关";
+  $("pauseOverlay").classList.remove("hidden");
+};
 $("btnView").onclick=toggleView;
 var labelsOn=true;
 $("btnLabels").onclick=function(){
   labelsOn=!labelsOn;
   labelSprites.forEach(function(s){s.visible=labelsOn}); $("labSt").textContent=labelsOn?"开":"关";
 };
-function setSnow(on,quiet){
+function setSnow(on,quiet,keepWeather){
+  /* A143: 暂停菜单单独开雪以前只切雪景, weather 还停在下雨/晴天,
+     雨点雨声和天气行选中态都不跟着变; 漫游里拨到 20:25 却没切
+     手动时间, 下一帧又被现实钟拽回去。直接开关统一走天气状态。 */
+  if(!keepWeather&&typeof syncWeatherState==="function"){
+    syncWeatherState(weatherForSnowToggle(!!on));
+    if(on&&!quiet){
+      if(snowToggleManualTime(mode,true)){
+        manualTime=true; timeMin=20*60+25;
+        if(typeof syncTimeUI==="function")syncTimeUI();
+      }
+      toast("雪夜","就是你照片里那晚：教学楼走廊一排亮灯、院落树池积雪、双头路灯。站到走廊栏板边看看。");
+      applySky();
+    }
+    return;
+  }
   snow=!!on; snowPts.visible=snow; snowGround.visible=snow; snowCover.visible=snow;
   (window.__barrelSnow||[]).forEach(function(c){c.visible=snow});
   if(window.__grassTufts)__grassTufts.visible=!snow;
@@ -974,13 +1076,30 @@ function setSnow(on,quiet){
      不动树, 季节以关键日为准 (A37) */
   if(mode!=="gao"&&typeof applyTreeSeason==="function")
     applyTreeSeason(snow?seasonTreeLook("winter"):treeLookForMonth(shanghaiNow().m));
-  if(snow&&!quiet){ if(mode==="roam")timeMin=20*60+25; toast("雪夜","就是你照片里那晚：教学楼走廊一排亮灯、院落树池积雪、双头路灯。站到走廊栏板边看看。"); }
+  if(snow&&!quiet){
+    if(typeof snowToggleManualTime==="function"&&snowToggleManualTime(mode,true)){
+      manualTime=true; timeMin=20*60+25;
+    }
+    toast("雪夜","就是你照片里那晚：教学楼走廊一排亮灯、院落树池积雪、双头路灯。站到走廊栏板边看看。");
+  }
   applySky();
 }
 $("btnSnow").onclick=function(){setSnow(!snow)};
 function goMenu(){
-  observing=false; binoAmt=0; binoProp.visible=false; player.visible=true;
-  if(document.pointerLockElement)document.exitPointerLock();
+  observing=false; binoAmt=0; binoProp.visible=false;
+  unlockMouse();   /* 程序释放不设 Esc 宽限 (A147) */
+  /* A144: 回主菜单把开放世界/导航网格/拍照/奔跑开关一并收掉。
+     以前飞行、无人机、穿墙、变速和 nav 网格会带进下一局, 出生点
+     在地面却还飞着, 按钮文字也跟实际状态对不上。天气与手动时间
+     仍按 A121 保留, 进漫游时如实提示。 */
+  if(typeof stopNavPilot==="function"&&typeof navPilotOn!=="undefined"&&navPilotOn)
+    stopNavPilot();
+  if(typeof setFree==="function"&&typeof freeMode!=="undefined"&&freeMode)
+    setFree(false);
+  document.body.classList.remove("photo","flying");
+  resetTransientInput();
+  runToggle=false; syncRunToggle();
+  player.visible=true;   /* 主菜单背景里能看见人物; 进游戏再按视角同步 */
   mode="menu"; paused=false; marker.visible=false; dayOver=false;
   $("hud").classList.add("hidden"); $("menu").classList.remove("hidden");
   $("endOverlay").classList.add("hidden"); closeOverlays(); paused=false;

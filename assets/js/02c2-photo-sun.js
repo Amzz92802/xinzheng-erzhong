@@ -1176,29 +1176,46 @@ function clearSkyNote(el){
 }
 function roamEntryKind(manual,snowOn){return snowOn?"snow":manual?"manual":"real"}
 function freeOffReturnsReal(w,snowOn){return w==="clear"&&!snowOn}
+/* A143: 单独开/关雪也是一种天气切换; 漫游开雪要切手动时间,
+   高三开雪只换天气不动钟表。 */
+function weatherForSnowToggle(on){return on?"snow":"clear"}
+function snowToggleManualTime(modeName,on){
+  return !!on&&modeName==="roam"}
 /*__weatherPureEnd*/
+/* 天气单一状态源 (A143): weather、雨点、雨声、雪景、天气行选中态
+   一处同步。暂停菜单单独开雪、高三季节天气、天气行都走这里,
+   不再出现雪景开着 weather 还是下雨、雨声没人关的情况。 */
+function syncWeatherRow(w){
+  document.querySelectorAll("#weatherRow button").forEach(function(b){
+    var on=b.dataset.w===w;
+    b.classList.toggle("sel",on);
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+}
+function syncWeatherState(w){
+  weather=w;
+  if(typeof rainPts!=="undefined"&&rainPts)rainPts.visible=(w==="rain");
+  setRainAudio(w==="rain");
+  if(typeof setSnow==="function")setSnow(w==="snow",true,true);
+  syncWeatherRow(w);
+  return w;
+}
 function setWeather(w,quiet){
   if(!weatherChangesSky(mode,w)){
-    document.querySelectorAll("#weatherRow button").forEach(function(b){
-      b.classList.toggle("sel",b.dataset.w===weather)});
+    syncWeatherRow(weather);
     if(!quiet)toast("粉紫黄昏","高三这一天不动车表——日落 "+fmt(sunEvent("set"))+
       "，到了那会儿天自己就粉紫了。想直接落到黄昏，去漫游里点它。");
     return;
   }
   var wasRain=weather==="rain";
-  weather=w;
   if(wasRain&&w!=="rain"&&w!=="snow"&&w!=="fog"){__rainbowAge=0;   /* 雨刚停: 彩虹计时开始 (转雾不出虹) */
     if(__wet<.5)__wet=.5}                               /* 阵雨过后地面是湿的 */
-  rainPts.visible=(w==="rain");
-  setRainAudio(w==="rain");
-  if(w==="snow"){ if(!snow)$("btnSnow").onclick(); if(mode!=="gao"){manualTime=true; timeMin=20*60+25;} }
-  else if(snow)$("btnSnow").onclick();
+  syncWeatherState(w);
+  if(w==="snow"&&mode!=="gao"){manualTime=true; timeMin=20*60+25;}
   if(w==="dusk"&&mode!=="gao"){manualTime=true; timeMin=sunEvent("set")-14;}
   if(w==="fog"&&mode!=="gao"){manualTime=true; timeMin=sunEvent("rise")+18;}   /* 晨雾落在日出后不久 (A50) */
   if(w==="clear"&&mode!=="gao"){manualTime=true; timeMin=10*60+20;}
   if(w==="rain"&&mode==="roam"&&!manualTime){/* 雨按现实时间下 */}
-  document.querySelectorAll("#weatherRow button").forEach(function(b){
-    b.classList.toggle("sel",b.dataset.w===w)});
   syncTimeUI(); applySky();
   var bow=wasRain&&w!=="rain"&&w!=="snow"&&w!=="fog"&&
     rainbowAlpha(sunPos(timeMin).el,10,Math.max(__wet,.6))>.12;

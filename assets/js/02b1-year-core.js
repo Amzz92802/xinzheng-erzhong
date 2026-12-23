@@ -132,13 +132,15 @@ function currentSeason(){return (mode==="gao"&&campaign)?seasonForDay(campaign.d
 function applySeasonWeather(){
   var se=currentSeason(); if(!se)return null;
   ensureLife(); life.seasons[se.g]=1;
-  weather=se.wx;
-  if(typeof rainPts!=="undefined"&&rainPts)rainPts.visible=(se.wx==="rain");
-  if(typeof setSnow==="function")setSnow(se.wx==="snow",true);
+  /* A143: 季节天气也走单一状态源, 上一局的雨声不会带进晴天关键日 */
+  if(typeof syncWeatherState==="function")syncWeatherState(se.wx);
+  else{
+    weather=se.wx;
+    if(typeof rainPts!=="undefined"&&rainPts)rainPts.visible=(se.wx==="rain");
+    if(typeof setSnow==="function")setSnow(se.wx==="snow",true,true);
+  }
   if(typeof leafPts!=="undefined"&&leafPts)leafPts.material.color.setHex(se.leaf);
   if(typeof applyTreeSeason==="function")applyTreeSeason(seasonTreeLook(se.tree));   /* 树冠跟关键日季节 (A37) */
-  document.querySelectorAll("#weatherRow button").forEach(function(b){
-    b.classList.toggle("sel",b.dataset.w===se.wx)});
   applySky();
   return se;
 }

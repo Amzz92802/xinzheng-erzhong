@@ -6,8 +6,18 @@
 function enterGame(){
   if(typeof __resetPerfWindow==="function")__resetPerfWindow();   /* 基线只算进游戏后的帧,不混主菜单 */
   labelSprites.forEach(function(s){s.visible=labelsOn});
+  /* A144: 进游戏先把上一局的拍照/瞬时输入/奔跑开关收干净, 人物
+     显隐按当前视角与无人机状态同步 (第一人称回菜单再进不再露模型)。 */
+  document.body.classList.remove("photo");
+  if(typeof resetTransientInput==="function")resetTransientInput();
+  runToggle=false;
+  if(typeof syncRunToggle==="function")syncRunToggle();
+  if(typeof syncFreeStateUI==="function")syncFreeStateUI();
+  else player.visible=!firstPerson;
   $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
   document.body.classList.add("playing"); paused=false; velY=0; airborne=false; snackArmed=true;
+  /* 进游戏先说清鼠标怎么锁/怎么放 (A147), 顶栏下方露几秒自己消失 */
+  if(typeof showLockEntryHint==="function")showLockEntryHint();
   if(!window.__rotHintDone){window.__rotHintDone=true;   /* 竖屏横屏提示只露9秒, 之后不再挡画面 */
     setTimeout(function(){$("rotateHint").classList.add("gone")},9000)}
   $("medalN").textContent=medalCount()+"/14"; chime([523,659,784]);
@@ -113,7 +123,8 @@ function startGao(){
 $("btnGao").onclick=function(){$("charOverlay").classList.remove("hidden")};
 $("btnSnowMenu").onclick=function(){
   $("btnRoam").onclick();
-  if(!snow)$("btnSnow").onclick();
+  /* A143: 下雪版入口也走统一天气状态, 不留雨点/雨声/旧选中态 */
+  if(!snow||weather!=="snow")setWeather("snow",true);
   manualTime=true; timeMin=20*60+25;
   /* 出生在教学楼院落: 雪夜照片的机位——开敞走廊一排暖灯、树池积雪、双头路灯 */
   player.position.set(16,0,-52); player.rotation.y=Math.PI;
@@ -7124,7 +7135,10 @@ var last=performance.now(), elapsed=0, hudTick=0;
    暂停菜单画质行; 进游戏头 240 帧记基线。动态分辨率按 P50 细档升降像素比
    (目标 P50≤20ms), 阴影图按 P50 分档, 手动画质选择锁定不再被自动改回去。 */
 var __qLevel=0,__qLast=0,__qManual=false,__qUp=0,__qToasted=false;
-var __prCap=LOWGPU?.3:(IS_TOUCH?1.25:1.75), __prCur=__prCap;
+var __prChangeAt=0,__shChangeAt=0;   /* 档位变更冷却 (A149): 改像素比要重分配绘图缓冲、开关阴影要全材质重编译, 本身就是一顿卡+一股热, 不能每 600ms 来一次 */
+/* 手机档 (A148): 像素比上限 1.05、起步 1.0, 自动降档下限 0.5 */
+var __prCap=LOWGPU?.3:(IS_PHONE?1.05:IS_TOUCH?1.25:1.75),
+    __prCur=IS_PHONE&&!LOWGPU?1.0:__prCap;
 var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
 window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
 function __resetPerfWindow(){
@@ -7145,13 +7159,15 @@ function __applyPR(){
 }
 function __adaptQuality(now){
   if(__qLast){var d=now-__qLast;
-    if(d>0&&d<1000){__perfBuf.push(d); if(__perfBuf.length>600)__perfBuf.shift(); __perfFrames++}}
+    if(d>0&&d<1000){__perfBuf.push(d); if(__perfBuf.length>240)__perfBuf.shift(); __perfFrames++}}
   __qLast=now;
-  if(now-__perfAt<1000||__perfBuf.length<20)return;
+  if(now-__perfAt<(IS_PHONE?600:1000)||__perfBuf.length<20)return;
   __perfAt=now;
-  var sorted=__perfBuf.slice().sort(function(a,b){return a-b});
+  /* 只看最近约 120 帧判档 (A148): 旧版 600 帧缓冲把刚变卡的帧稀释掉,
+     手机已经烫了 P50 还没反应过来。基线/显示仍用同一窗口。 */
+  var sorted=__perfBuf.slice(-120).sort(function(a,b){return a-b});
   var p50=sorted[Math.floor(sorted.length*.5)], p95=sorted[Math.floor(sorted.length*.95)];
-  var mean=__perfBuf.reduce(function(a,b){return a+b},0)/__perfBuf.length;
+  var mean=sorted.reduce(function(a,b){return a+b},0)/sorted.length;
   if(!__perfBase&&__perfFrames>150&&mode!=="menu")
     __perfBase={p50:p50,p95:p95,fps:1000/mean,pr:__prCur};
   window.__perf={p50:p50,p95:p95,fps:1000/mean,frames:__perfFrames,baseline:__perfBase,
@@ -7159,22 +7175,32 @@ function __adaptQuality(now){
     triangles:renderer.info.render.triangles,manual:__qManual};
   __perfLabel();
   if(LOWGPU||__qManual)return;   /* 主菜单也降档: 全校背景是最重的一幕,不能等进游戏才自救 */
-  /* 动态分辨率: P50>20ms 降一细档, P50<17.5ms 连续两轮升一档, 不一降到底 */
-  if(p50>20&&__prCur>.55){
-    __prCur=Math.max(.55,__prCur-.12); __applyPR(); __qUp=0;   /* 真机P50 22ms反馈: 降得快一点、降得深一点 */
+  /* 动态分辨率 (A149 按锁帧上限重新校准): 手机锁 60 帧后帧间隔下限
+     就是 16.7ms, A148 的升档线 15.5ms 永远够不着 (降下去升不回来),
+     降档线 19ms 又太敏感 (稳 50 帧也一路降到 0.5 糊掉)。新线: P50
+     >24ms (约 42 帧以下) 才降, 越卡降得越狠; 回到接近满帧 (<17.5ms)
+     连续四轮才小步升。两次改像素比至少隔 1.5 秒。桌面保持原细档。 */
+  var _prFloor=IS_PHONE?.5:.55;
+  var _drop=IS_PHONE?(p50>42?.28:(p50>32?.18:(p50>24?.10:0))):(p50>20?.12:0);
+  if(_drop>0&&__prCur>_prFloor&&now-__prChangeAt>1500){
+    __prCur=Math.max(_prFloor,__prCur-_drop); __applyPR(); __qUp=0; __prChangeAt=now;
     if(!__qToasted&&mode!=="menu"){__qToasted=true;
       if(typeof toast==="function")toast("已自动调流畅","帧 P50 "+p50.toFixed(0)+"ms，动态分辨率降了一档，校园和人物都不变。暂停菜单里能调。");}
-  }else if(p50<17.5&&__prCur<__prCap){
-    if(++__qUp>=2){__qUp=0;__prCur=Math.min(__prCap,__prCur+.07);__applyPR()}
+  }else if(p50<(IS_PHONE?17.5:17.5)&&__prCur<__prCap){
+    if(++__qUp>=(IS_PHONE?4:2)&&now-__prChangeAt>1500){__qUp=0;__prCur=Math.min(__prCap,__prCur+(IS_PHONE?.05:.07));__applyPR();__prChangeAt=now}
   }else __qUp=0;
-  /* 阴影档: 只在真卡时降, 流畅了逐档升回 */
-  var shTarget=p50>36?3:(p50>27?2:(p50>21?1:0));
-  if(shTarget>__qLevel){__qLevel=shTarget;__applyQuality()}
-  else if(shTarget<__qLevel&&p50<18){__qLevel--;__applyQuality()}
+  /* 阴影档 (A149 同步校准+冷却): 关阴影要全材质重编译, 阈值抬到真卡
+     才关 (P50>38), 档位变更至少隔 4 秒, 升回要接近满帧, 不横跳。 */
+  var shTarget=IS_PHONE?(p50>38?3:(p50>30?2:(p50>24?1:0)))
+                       :(p50>36?3:(p50>27?2:(p50>21?1:0)));
+  if(now-__shChangeAt>4000){
+    if(shTarget>__qLevel){__qLevel=shTarget;__applyQuality();__shChangeAt=now}
+    else if(shTarget<__qLevel&&p50<(IS_PHONE?17.5:18)){__qLevel--;__applyQuality();__shChangeAt=now}
+  }
   window.__perf.pr=__prCur; window.__perf.level=__qLevel; __perfLabel();
 }
 function __applyQuality(){
-  var sh=[IS_TOUCH?1024:1536,896,640,0][__qLevel];
+  var sh=(IS_PHONE?[768,640,512,0]:[IS_TOUCH?1024:1536,896,640,0])[__qLevel];
   if(sh===0){ if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;
     scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})} }
   else{
@@ -7191,32 +7217,37 @@ var __lodAt=0;
 function __zoneLOD(){
   if(mode==="menu"||elapsed-__lodAt<.5)return; __lodAt=elapsed;
   var px=player.position.x, pz=player.position.z;
+  /* 手机剔除距离整体收近 (A148): 远处看不清的东西不画、不投阴影 */
+  var _dLab=IS_PHONE?110:170,_dTag=IS_PHONE?36:48,_dNpc=IS_PHONE?82:125,
+      _dCast=IS_PHONE?34:55,_dMedal=IS_PHONE?90:140,_dLamp=IS_PHONE?58:95,
+      _dTree=IS_PHONE?68:115;
   if(typeof labelsOn!=="undefined")labelSprites.forEach(function(sp){
-    sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<170});
+    sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab});
   npcs.forEach(function(n){
     var _nd=Math.hypot(n.g.position.x-px,n.g.position.z-pz);
-    if(n.tag)n.tag.visible=_nd<48;
-    /* 远处同学整人剔除 (每人约60个mesh, 125m外看不清先不画; 高三模式visible表示进楼, 不动) */
-    if(mode!=="gao")n.g.visible=_nd<125;
-    /* 55m外不投阴影: 阴影图只画近处人物 */
+    if(n.tag)n.tag.visible=_nd<_dTag;
+    /* 远处同学整人剔除 (每人约60个mesh, 看不清先不画; 高三模式visible表示进楼, 不动) */
+    if(mode!=="gao")n.g.visible=_nd<_dNpc;
+    /* 远处不投阴影: 阴影图只画近处人物 */
     if(!n._castMeshes){n._castMeshes=[];n.g.traverse(function(m){
       if(m.isMesh&&m.castShadow)n._castMeshes.push(m)})}
-    var _wantCast=_nd<55;
+    var _wantCast=n._castOn?_nd<_dCast+9:_nd<_dCast;   /* 迟滞 (A149): 临界距离来回走不再反复开关投射、反复重绘整张阴影图 */
     if(n._castOn!==_wantCast){n._castOn=_wantCast;
       n._castMeshes.forEach(function(m){m.castShadow=_wantCast});
       renderer.shadowMap.needsUpdate=true}
   });
   medals.forEach(function(m){ if(!m.got){
-    var near=Math.hypot(m.def.x-px,m.def.z-pz)<140;
+    var near=Math.hypot(m.def.x-px,m.def.z-pz)<_dMedal;
     m.g.children[2].visible=near; m.g.children[3].visible=near; }});
   if(typeof lampGlows!=="undefined")lampGlows.forEach(function(sp){
     if(sp.userData.wx!=null)
-      sp.visible=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<95});
+      sp.visible=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<_dLamp});
   if(typeof __treeCrowns!=="undefined"){
     var shDirty=false;
     __treeCrowns.forEach(function(t){
       if(!t.crown)return;
-      var want=Math.hypot(t.x-px,t.z-pz)<115;
+      var _td=Math.hypot(t.x-px,t.z-pz);
+      var want=t.crown.castShadow?_td<_dTree+14:_td<_dTree;   /* 同上迟滞 (A149) */
       if(t.crown.castShadow!==want){t.crown.castShadow=want;shDirty=true}
     });
     if(shDirty)renderer.shadowMap.needsUpdate=true;

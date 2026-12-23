@@ -161,7 +161,8 @@ function enterRoom(b,floor,room){
   indoor={b:b,mode:"room",floor:floor,room:room,
     anchor:room.mine?{x:14.5,z:-35.5}:b.id==="canteen"?{x:-49,z:16}:
            b.id==="lab"?{x:74,z:-73.5}:{x:b.x,z:b.z}};
-  onRoof=null; pose=null; flying=false; drone=false; document.body.classList.remove("flying");
+  onRoof=null; pose=null;
+  if(typeof stopFlightState==="function")stopFlightState();   /* A144: 按钮文字/人物显隐一起同步 */
   lightOn=true; windowOpen=false;
   indoorLight.intensity=60; indoorAmb.intensity=26;
   interiorG.visible=true;
@@ -215,7 +216,8 @@ function exitIndoor(){
 }
 function goRoof(b){
   indoor=null; interiorG.visible=false; clearInterior();
-  onRoof=b; pose=null; flying=false; document.body.classList.remove("flying");
+  onRoof=b; pose=null;
+  if(typeof stopFlightState==="function")stopFlightState();   /* A144: 无人机上楼顶也要把人物露回来 */
   player.position.set(b.roof.x-b.roof.w/4,b.roof.y,b.roof.z);
   yaw=2.4; pitch=.3; camDist=12;
   camera.position.set(b.roof.x-14,b.roof.y+6,b.roof.z+12);
@@ -421,12 +423,14 @@ function updateNPCs(dt){
   if(mode==="gao")assignNPCPhases(false);
   npcs.forEach(function(n,ni){
     if(paused&&mode!=="menu")return;   /* 暂停真冻结, 不再后台演待机动作 */
-    /* 动画 LOD: 不可见的人只走路线不算关节; 82m 外隔帧动画、dt 翻倍,
-       步态速度不变。近处同学照旧每帧, 避让和待机动作不受影响。 */
+    /* 动画 LOD: 不可见的人只走路线不算关节; 远处隔帧动画、dt 放大,
+       步态速度不变。近处同学照旧每帧, 避让和待机动作不受影响。
+       手机 (A148) 46m 外隔帧、90m 外四帧算一次, 关节计算大头先砍。 */
     var _focus=(mode==="menu")?camera.position:player.position;
     var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
-    var _far=_dist>82, _animDt=_far?dt*2:dt;
-    var _skipAnim=!n.g.visible||(_far&&((__npcFrame+ni)&1));
+    var _div=_dist>(IS_PHONE?90:1e9)?4:(_dist>(IS_PHONE?46:82)?2:1);
+    var _animDt=dt*_div;
+    var _skipAnim=!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
     function anim(spd){
       if(_skipAnim)return;
       animatePerson(n.g,spd,_animDt);

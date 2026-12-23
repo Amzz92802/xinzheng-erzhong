@@ -479,6 +479,7 @@ function enterBuildingWalk(b,opt){
            b.id==="lab"||b.id==="labW"?{x:74,z:-73.5}:
            b.id.indexOf("boy")===0?{x:76,z:68}:b.id.indexOf("girl")===0?{x:20,z:60}:{x:b.x,z:b.z}};
   onRoof=null; pose=null;
+  if(typeof stopFlightState==="function")stopFlightState();   /* A144: 传送进楼不带着飞行/无人机状态 */
   if(opt&&opt.lx!=null){
     /* 从连廊门洞/东西两端开口进来: 落点就在开口内侧, 朝向沿行进方向 */
     player.position.set(IN.x+opt.lx,0,IN.z+(opt.lz||0));

@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.23 · a105";
+var GAME_VERSION="2026.12.24 · a109";
 window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 
@@ -84,15 +84,23 @@ var LOWGPU=(function(){
     return /SwiftShader|llvmpipe|Software|Basic Render/i.test(name);
   }catch(e){return false}
 })();
+var IS_TOUCH=("ontouchstart" in window)||(navigator.maxTouchPoints||0)>0;
+/* 手机性能档 (A148, 用户实测特别卡+发烫, 卡到二楼都上不去):
+   粗指针为主 + 小屏才算手机, 触屏笔记本仍走桌面档。手机关抗锯齿
+   (MSAA 带宽大户)、像素比起步 1.0、阴影改普通 PCF+768、远平面
+   和雾收近做深度剔除; 帧率还低时 06a 的自动降档再往下压。 */
+var IS_PHONE=IS_TOUCH&&matchMedia("(pointer:coarse)").matches&&
+  Math.min(screen.width||9999,screen.height||9999)<900;
 var renderer;
-try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU,powerPreference:"high-performance"})}
+try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU&&!IS_PHONE,powerPreference:"high-performance"})}
 catch(e){window.__loadFailed=true;var _lt=$("loadTx");
   if(_lt)_lt.textContent="这个浏览器没打开三维画面（WebGL）。换个浏览器，或关掉省电/无痕模式再试。";
   if(typeof __loadRetry==="function")__loadRetry(); throw e}
-var IS_TOUCH=("ontouchstart" in window)||(navigator.maxTouchPoints||0)>0;
-renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_TOUCH?1.25:1.75)); /* 弱GPU也保住可读分辨率, 手机略降一档 */
+renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_PHONE?1.0:IS_TOUCH?1.25:1.75));
 renderer.setSize(VW(),VH());
-renderer.shadowMap.enabled=!LOWGPU; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.enabled=!LOWGPU;
+renderer.shadowMap.type=IS_PHONE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
 renderer.domElement.setAttribute("role","img");
@@ -125,11 +133,11 @@ function glRecover(why){
 }
 var scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9fc3e8);
-scene.fog=new THREE.Fog(0xaac6e2,300,900);
-var camera=new THREE.PerspectiveCamera(VW()<VH()*0.8?74:58,VW()/VH(),.1,1600);
+scene.fog=new THREE.Fog(0xaac6e2,IS_PHONE?240:300,IS_PHONE?720:900);
+var camera=new THREE.PerspectiveCamera(VW()<VH()*0.8?74:58,VW()/VH(),.1,IS_PHONE?750:1600);
 camera.position.set(230,110,190);
 var sun=new THREE.DirectionalLight(0xfff0d6,2.6);
-sun.castShadow=true; sun.shadow.mapSize.set(IS_TOUCH?1024:1536,IS_TOUCH?1024:1536);
+sun.castShadow=true; sun.shadow.mapSize.set(IS_PHONE?768:IS_TOUCH?1024:1536,IS_PHONE?768:IS_TOUCH?1024:1536);
 sun.shadow.camera.left=-280;sun.shadow.camera.right=280;sun.shadow.camera.top=280;sun.shadow.camera.bottom=-280;
 sun.shadow.camera.far=800; sun.shadow.bias=-0.0002; sun.shadow.normalBias=.05; sun.shadow.radius=2.2;
 scene.add(sun); scene.add(sun.target);
@@ -167,7 +175,7 @@ function box(w,h,d,c,x,y,z,parent){
   if(mm&&mm.userData&&mm.userData.texName)geo=boxPhotoGeo(w,h,d,mm.userData.texScale);
   var m=new THREE.Mesh(geo,mm);
   m.position.set(x||0,y||0,z||0);m.castShadow=!LOWGPU;m.receiveShadow=true;(parent||scene).add(m);return m}
-function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=(typeof IS_PHONE!=="undefined"&&IS_PHONE)?2:4;return t}   /* 手机各向异性减半省带宽 (A149) */
 var colliders=[], mapRects=[], labelSprites=[];
 /* ============ 照片纹理材质库 (2026-12-22 学 Kingway Zuel Online 实机方法) ============
    颜色取自用户真实校园照片 (教学楼院落/校门/门内广场) 的平均色, 砖缝/铺砖缝
@@ -2027,7 +2035,7 @@ function photoTex(name){
   if(!__photoTex[name]){
     var t=new THREE.TextureLoader().load("data:image/jpeg;base64,"+__TEX_B64[name]);
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-    t.anisotropy=Math.min(IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
+    t.anisotropy=Math.min(IS_PHONE?2:IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
   }
   return __photoTex[name];
 }
@@ -2042,7 +2050,7 @@ function photoMat(name,scale,tint,rough){
 function photoMatRep(name,rx,ry,tint,rough){
   var t=photoTex(name).clone(); t.needsUpdate=true;
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-  t.anisotropy=Math.min(IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(IS_PHONE?2:IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy());
   t.repeat.set(rx,ry);
   return new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
 }

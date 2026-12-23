@@ -186,6 +186,7 @@ function toggleMassing(on){
       "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
       "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
       "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进一间教室→东楼梯上三楼进中间教室→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮手机发烫第二轮（a109）</b> 停在主菜单手机只画 30 帧、开面板暂停时 20 帧，不再满速烧；横屏时 HUD 毛玻璃关掉改实底（此前横屏宽度超了竖屏规则、模糊又开回来）；动态分辨率按锁 60 帧重新校准——稳 50 帧不再一路降到糊、流畅了能升回来，改档加冷却不再反复重分配缓冲；阴影剔除加迟滞，临界距离来回走不反复重绘阴影图；帧率掉到 15 帧上下走路爬楼不再慢动作。手机真机帧率与发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮性能终稿</b> 帧时长环形采样算 P50/P95，暂停菜单画质行实时显示、进游戏记基线；动态分辨率按 P50 细档升降像素比（目标≤20ms），阴影图分档、手动画质锁定；照片纹理 768→512 压缩（307KB→149KB，显存约省一半）；24 盏路灯实例化（96 个 mesh→3 个 draw）；LOD 扩到路灯光晕与远树阴影；阴影罩半径收至 64m、室外关室内点光源；门动画只算本层。验收看暂停菜单 P50。<br>"+
       "<b>本轮全校逐栋自查</b> 16 栋可进的楼逐栋跑导航寻路自检，抓到两处真问题：浴室更衣柜整排堵在门后（推门撞柜、房间不通），已挪到西段给门口留路，柜门也翻到朝房间一面；教学楼/实验楼从教室深处往外寻路会卡在课桌区，已先吸附到可走地面再拉路线。修后逐栋复测全过。<br>"+
       "<b>本轮校园人声</b> 按真实作息表出声：早读整栋朗读、课间走廊声浪、食堂嘈杂、大课间操场、午休安静、上课翻书低语、熄灯卧谈，室内外隔墙分档；点一下画面解锁声音。<br>"+
@@ -233,6 +234,7 @@ function toggleMassing(on){
       "<b>本轮声音开关与不干等</b> 以前铃声、脚步、鸟鸣虫鸣、课间人声全没有开关，只能调手机音量。现在暂停菜单「声音」开/小/关三档，全部声音过一个总音量，切档不爆音；加载时有文件没下来、或等太久，加载页会出现「重新加载」按钮，不用干等；游戏内部万一有一处连着报错、画面像卡住，会直接提示刷新或去留言箱（留言自动带版本号），不再闷着冻住。<br>"+
       "<b>本轮稳健收尾</b> 同学转发的存档码里就算混进网页代码也只当文字显示、不执行；超大粘贴直接拒绝不卡页面；留言发送期间新写的内容不会被成功回执误删；浏览器没打开三维画面时明说原因给重试；来电/切后台后声音能自己恢复；每个面板读屏能报出标题。<br>"+
       "<b>本轮夜里亮窗真建出来+跟作息熄灯</b> 自查发现一件大事：以前夜里教学楼宿舍的窗其实全是黑的——亮窗那层代码在建筑换成模型时被架空了，从来没建出来，逐间亮窗的逻辑一直空转。这轮按深度层同一张参数表真建：教学楼三栋、实验楼、宿舍五栋、行政楼、食堂共 481 扇亮窗，亮窗率对夜景照片（教学楼约三成六、行政楼只亮几扇），冷白日光灯为主、少数暖光、每扇明暗不一样，走廊吊灯是暖的。亮灭还跟作息走：晚自习教学楼全亮，22:20 熄灯后宿舍整栋暗下来只剩零星几扇和走廊灯，食堂饭点最亮、深夜灭，行政楼夜里只剩值班室。开下雪版或者拖时间到晚上九点，站院落里看。顺带修了键盘空格键：Tab 到按钮上按空格现在能激活按钮了。<br>"+
+      "<b>本轮状态同步</b> 自查抓到几处状态各管各的：暂停菜单单独开雪时雨点雨声不收、天气行还亮着旧天气，漫游开雪拨到雪夜又被现实钟拽回去；进楼上楼顶后开放世界按钮还写着「开」，无人机隐藏的人物露不回来，回主菜单再进游戏还带着飞行穿墙变速；还有面板开着关地图会把游戏放行，拍照模式按 Esc 没反应，暂停菜单时间滑杆停在旧时刻。这轮全部收成单一状态源：天气/雨声/雪景一处同步，开放世界按钮与人物显隐一处对齐，回主菜单收掉开放世界和导航网格，面板打开焦点落标题读屏能报层。<br>"+
       "<b>已知问题清单（自查入表，证据在仓库 docs/06）</b>A19 入夜路灯齐亮→逐盏起辉窗灯逐间亮（门槛/闪烁单测）；A20 绑骨未试→样例管线接通后自有角色已 Mixamo 真绑骨进游戏（见 A35）；A21/A22 教学楼平面感→深度层三栋默认开 9001 实例；A23 第二批实验楼/宿舍/行政/两馆/食堂平面图开窗法（洞口侧壁进深、不用CSG）做完，全校 30115 实例/361k 三角，十机位同机位对比；A24 深度层分 47 块视锥剔除（地面机位三角省 57%~94%），真机 P50 待回填；A25 环境声四层（鸟/蝉/虫/风）合成接入，混音逻辑单测 15/15；A26 夜景对照操场照片（亮窗冷白为主/教学楼约38%/行政楼约9%/球场高杆灯照亮/深紫夜空）；A27 教学楼西山墙/行政楼西面/宿舍腰线逐栋对照（深度层31358实例、机位K）；A28 夏日扇风+绑骨坐姿回退；A29 教室吊扇按季节转；A30 夜景第二批（高杆灯冷白大光晕/草皮光池/行道树长影）；A31 人声层按作息驱动；A32 雨天湿地面水洼+路灯反光、补齐缺席的12盏路灯；A33 雨后彩虹+云影；A34 大课间跑操方阵真跑+国旗五星；A35 Mixamo真绑骨换上（步频按自然速度校准）；A36 全校统一风场（树冠阵风横扫/国旗云落叶雨雪同风）；A37 四季树冠（落叶乔木换色收冠/松常青/海棠只春天开/落叶量随季节，单测31/31）；A38 四季地面（草坪草丛枯荣/绿篱常青压暗/树下落叶积层，人造草常绿，单测22/22）；A39 四季穿衣（隆冬羽绒服围巾/冷季长袖/夏日全员短袖/冷天哈气/方阵加厚）；A40 投篮真物理（真球径24cm/最近篮筐/五种结果/篮网甩动/弹跳滚动/连进计数）；A41 高三太阳月亮按这一年日期（高考日出5:15/隆冬7:35/真月相真位置，单测11关键日）；A42 凤台路车流（四车道靠右+电动车非机动车道/密度按时段/跟车不穿模/夜里车灯光池）+春夏花坛蝴蝶；A43 行政广场鸽群（啄食踱步/按来速惊飞连锁炸窝/盘旋落回/夜雨雪收巢）；A44 篮球场半场3v3（午饭间/晚饭间开打/运球传球突破跳投/防守贴防/抢板换发/拍球打铁刷网声按距离）；A45 宿舍阳台晾衣（五栋北阳台232件/风场摆动+着色器布面波浪/下雨逐件收/雪天僵硬/隆冬厚衣，单测10/10）；浴室/附楼未确证留白。待真机复测：卡顿档位、黑屏抢救。等素材：各楼正立面平拍、报告厅尺寸、浴室外观、附楼用途、校门南字墙、崇德楼。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
@@ -270,11 +272,34 @@ document.querySelectorAll("#massBar [data-cam]").forEach(function(b){
   addEventListener("wheel",function(e){
     if(massing)massCam.r=Math.max(60,Math.min(700,massCam.r*(1+e.deltaY*.001)))},{passive:true});
 })();
+/*__frameCapPureStart*/
+/* 帧间隔上限 (A149 闲置限帧): 游戏中手机锁 60 帧 (A148, 120Hz 屏不
+   空转一倍); 主菜单环绕镜头慢, 手机 30 帧足够; 暂停/面板打开时画面
+   本来就冻结, 手机 20 帧、桌面 30 帧只为天气/时间滑杆留反馈; 白模
+   手机 30 帧。停在菜单或面板里不再满速烧 GPU——发烫有一半是这么来的。 */
+function frameCapMs(isPhone,modeName,isPaused,isMassing){
+  if(isMassing)return isPhone?33:0;
+  if(modeName==="menu")return isPhone?33:0;
+  if(isPaused)return isPhone?50:33;
+  return isPhone?15.5:0;
+}
+/*__frameCapPureEnd*/
 function frame(now){
   requestAnimationFrame(frame);
-  __adaptQuality(now);
+  var _mode=(typeof mode!=="undefined")?mode:"menu";
+  var _idle=_mode==="menu"||(typeof paused!=="undefined"&&paused)||massing;
+  var _cap=frameCapMs(IS_PHONE,_mode,typeof paused!=="undefined"&&paused,massing);
+  if(_cap&&now-(window.__lastR||0)<_cap)return;
+  /* 闲置限帧的帧间隔是自己定的, 不能喂给帧率统计 (A149): 不然菜单
+     33ms/暂停 50ms 会被当成卡顿, 误触发降分辨率关阴影。重置采样钟,
+     回到游戏第一帧也不把闲置间隔算进去。 */
+  if(_idle)__qLast=0; else __adaptQuality(now);
   if(LOWGPU&&now-(window.__lastR||0)<220)return; window.__lastR=now;
-  var dt=Math.min(.05,(now-last)/1000); last=now;
+  /* dt 上限 .05→.07 (A149): 帧率掉到 15 帧上下时旧上限让游戏整体
+     慢动作 (走路爬楼都变慢, 「二楼上不去」有它一份)。0.07 单步
+     奔跑约 0.52m, 碰撞是推出式+室内钳制, 不穿墙; 再低帧仍慢动作
+     保物理稳定。 */
+  var dt=Math.min(.07,(now-last)/1000); last=now;
   var frozen=massing||(paused&&mode!=="menu");
   if(!frozen)elapsed+=dt;   /* 暂停/白模时动画时钟也冻住,恢复不跳相位 */
   if(massing&&massScene){   /* 白模校准: 游戏冻结, 只转白模机位 */
@@ -363,7 +388,13 @@ var __reducedMotion=window.matchMedia?matchMedia("(prefers-reduced-motion: reduc
 /* 减少动态 (A110): 系统开了 prefers-reduced-motion, 镜头步伐晃/落地沉/冲刺 FOV 全收掉,
    移动本身不变; 主菜单环绕此前已停, 这次补齐游戏内镜头。 */
 function camFxScale(reduced){return reduced?0:1}
-function ambientDivisor(modeName,p50,lowGpu){
+function ambientDivisor(modeName,p50,lowGpu,phone){
+  /* 手机小生物降频更狠 (A148): 起步分三组, 卡时四/六组, dt 同步放大速度不变 */
+  if(phone){
+    if(modeName==="menu"||lowGpu||p50>28)return 6;
+    if(p50>20)return 4;
+    return 3;
+  }
   if(modeName==="menu"||lowGpu||p50>30)return 4;
   if(p50>22)return 3;
   return 2;
@@ -371,7 +402,7 @@ function ambientDivisor(modeName,p50,lowGpu){
 /*__ambientDivisorPureEnd*/
 function __secondaryFx(name,dt,slot){
   var f=window[name]; if(typeof f!=="function")return;
-  var slow=mode==="menu"||LOWGPU||(window.__perf&&window.__perf.p50>26);
+  var slow=mode==="menu"||LOWGPU||IS_PHONE||(window.__perf&&window.__perf.p50>26);
   if(slow&&((__fxFrame+slot)&1))return;
   f(slow?dt*2:dt);
 }
@@ -472,7 +503,7 @@ function tick(dt){
      每组 dt 按组数放大, 移动速度不变, 只是更新率降下来。 */
   if(!__ambList)__ambList=["updateDragonflies","updateSparrows","updateSwallows","updateSnowmen","updateBats","updateSnails","updateDew","updateEaveDrips","updateAcDrips","updateGlassGlint","updateGeese","updateIcicles","updateBees","updateMagpies","updateLeafDevils","updateLampMidges","updateDoves","updateCicadaShells","updateCrows","updateHoopoes","updateWagtails","updatePeckers","updateHoppers","updateGroundMist","updateOwls","updateLadybugs","updateCrickets","updateWhitewash","updateAnts","updateWorms","updateSnowDrops","updateNests","updateWebs","updateGeckos","updateMeteors","updateMantises","updateShrooms","updateHedgehogs","updateDapple","updateKatydids","updateDandelions","updateMosquitoes","updateMeltDrips","updateShimmer","updatePetals","updateFrostPanes","updateMilkyWay","updateKites"].map(function(n){
     return typeof window[n]==="function"?window[n]:null}).filter(Boolean);
-  var __ambDiv=ambientDivisor(mode,window.__perf?window.__perf.p50:0,LOWGPU);
+  var __ambDiv=ambientDivisor(mode,window.__perf?window.__perf.p50:0,LOWGPU,IS_PHONE);
   window.__ambDiv=__ambDiv;
   __ambFrame=(__ambFrame+1)%__ambDiv;
   for(var __ai=__ambFrame;__ai<__ambList.length;__ai+=__ambDiv)__ambList[__ai](dt*__ambDiv);
@@ -1027,14 +1058,50 @@ layoutViewport();
   box(.09,.035,.02,mat(0xc9a45c,.4),-.09,1.36,.115,guard);            /* 胸牌 */
   var tag=nameSprite("门卫",1.25,"#e8e2d2"); tag.position.y=2.02; guard.add(tag);
 })();
-/* 面板无障碍 (A136): 每个 overlay 标 dialog 并指向自己的标题,
-   读屏打开面板先报这是哪一层; 标题动态变的事件/结算面板靠 labelledby 跟随。 */
+/* 面板无障碍 (A136/A146): 每个 overlay 标 dialog 并指向自己的标题,
+   读屏打开面板先报这是哪一层; 标题动态变的事件/结算面板靠 labelledby
+   跟随。A146 再把焦点真落到最上面一层标题上: 以前只标了语义, 焦点
+   还留在面板后面的 HUD 按钮上, 读屏不报、Tab 第一站也绕。关掉一层
+   回到下一层标题; 全关掉把藏起来的焦点清掉。只聚焦标题不聚焦输入框,
+   手机打开留言箱不会自己弹键盘。 */
+function focusTopOverlay(){
+  var ovs=document.querySelectorAll(".overlay:not(.hidden)");
+  var top=ovs.length?ovs[ovs.length-1]:null;
+  var ae=document.activeElement;
+  if(!top){
+    if(ae&&ae.closest&&ae.closest(".overlay.hidden"))ae.blur();
+    return;
+  }
+  if(!shouldFocusTopOverlay(ovs.length,!!(ae&&top.contains(ae))))return;
+  var h=top.querySelector("h2");
+  if(h){
+    h.tabIndex=-1;
+    try{h.focus({preventScroll:true})}catch(e){h.focus()}
+  }
+}
 document.querySelectorAll(".overlay").forEach(function(ov){
   var h=ov.querySelector("h2"); if(!h)return;
   if(!h.id)h.id=ov.id+"Title";
+  h.tabIndex=-1;
   ov.setAttribute("role","dialog"); ov.setAttribute("aria-modal","true");
   ov.setAttribute("aria-labelledby",h.id);
 });
+if(window.MutationObserver){
+  var __overlayFocusQueued=false;
+  var __overlayObserver=new MutationObserver(function(){
+    if(__overlayFocusQueued)return;
+    __overlayFocusQueued=true;
+    setTimeout(function(){
+      __overlayFocusQueued=false;
+      focusTopOverlay();
+    },0);
+  });
+  document.querySelectorAll(".overlay").forEach(function(ov){
+    __overlayObserver.observe(ov,{attributes:true,attributeFilter:["class"]});
+  });
+}
+if(typeof syncWeatherRow==="function")syncWeatherRow(weather);
+if(typeof syncFreeStateUI==="function")syncFreeStateUI();
 /* boot: 主菜单先给一幕黄昏校园, 点漫游才切新郑现实时间 */
 timeMin=sunEvent("set")-24;
 applyTreeSeason(treeLookForMonth(shanghaiNow().m),true);   /* 菜单背景树先按真实月份 (A37) */

@@ -881,10 +881,10 @@ function updateFriends(dt){
 $("btnQuality").onclick=function(){
   var cur=$("qSt").textContent;
   if(cur==="自动"){            /* 流畅: 手动锁定, 自动不再改回去 */
-    __qManual=true; __qLevel=3; __prCur=.8;
+    __qManual=true; __qLevel=3; __prCur=IS_PHONE?.7:.8;
     $("qSt").textContent="流畅";
-  }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 */
-    __qManual=true; __qLevel=0; __prCur=IS_TOUCH?1.2:1.5;
+  }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 (手机上限 1.05, A148) */
+    __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.05:IS_TOUCH?1.2:1.5;
     $("qSt").textContent="精细";
   }else{                       /* 回自动: 动态分辨率按帧 P50 自己调 */
     __qManual=false; __qLevel=0; __prCur=__prCap;
@@ -910,20 +910,34 @@ $("btnBoardOk").onclick=function(){
   toast("写上去了",v?"「"+v+"」——粉笔字在黑板角落，值日生擦黑板前它都在。":"黑板角落擦干净了。");
 };
 /* ---------- 开放世界开关 ---------- */
+/* 开放世界状态单一同步 (A144): 以前进房间/上楼顶只改 flying/drone
+   变量, 暂停菜单还写着「开」, 无人机隐藏的人物也露不回来。现在
+   按钮文字、飞行升降按钮、人物显隐一处对齐。 */
+function syncFreeStateUI(){
+  document.body.classList.toggle("flying",!!flying);
+  $("freeSt").textContent=freeMode?"开":"关";
+  $("freePanel").classList.toggle("hidden",!freeMode);
+  $("flySt").textContent=flying?"开":"关";
+  $("droneSt").textContent=drone?"开":"关";
+  $("noclipSt").textContent=noclip?"开":"关";
+  $("speedMulSt").textContent="×"+moveMul;
+  if(typeof player!=="undefined"&&player)
+    player.visible=playerVisibleFor(drone,firstPerson);
+}
+function stopFlightState(){
+  flying=false; drone=false; flyUp=false; flyDown=false;
+  syncFreeStateUI();
+}
 function setFree(on){
   freeMode=on;
-  $("freeSt").textContent=on?"开":"关";
-  $("freePanel").classList.toggle("hidden",!on);
   if(!on){flying=false;drone=false;noclip=false;moveMul=1;
-    document.body.classList.remove("flying");
-    if(!firstPerson)player.visible=true;
-    $("flySt").textContent="关";$("droneSt").textContent="关";$("noclipSt").textContent="关";
-    $("speedMulSt").textContent="×1";
+    flyUp=false; flyDown=false;
     /* 关开放世界只在晴天无雪时把钟交回现实 (A123): 黄昏/晨雾/雪夜
        预设是暂停菜单里选的, 开关一次开放世界不该把钟跳走、天气还留着 */
     if(mode==="roam"&&freeOffReturnsReal(weather,snow)){
       manualTime=false; timeMin=shanghaiNow().min;}
   }
+  syncFreeStateUI();
   syncTimeUI(); renderTeleports();
 }
 $("btnFree").onclick=function(){
@@ -932,27 +946,24 @@ $("btnFree").onclick=function(){
     freeMode?"飞行、穿墙、地图传送、时间天气、变速——校园和校外都归你。":"脚踏实地，从校门进出。");
 };
 $("btnFly").onclick=function(){
-  flying=!flying; drone=false; if(!firstPerson)player.visible=true;
-  document.body.classList.toggle("flying",flying);
-  $("flySt").textContent=flying?"开":"关"; $("droneSt").textContent="关";
+  flying=!flying; drone=false; flyUp=false; flyDown=false;
+  syncFreeStateUI();
   if(flying){onRoof=null;player.position.y=Math.max(player.position.y,7);velY=0;airborne=false;
     toast("飞起来了","空格上升 · C 下降。红砖楼、蓝屋顶、凤台路，全在下面。")}
 };
 $("btnDrone").onclick=function(){
-  drone=!drone; flying=drone;
-  document.body.classList.toggle("flying",flying);
-  player.visible=!drone&&!firstPerson;
-  $("droneSt").textContent=drone?"开":"关"; $("flySt").textContent=flying?"开":"关";
+  drone=!drone; flying=drone; flyUp=false; flyDown=false;
+  syncFreeStateUI();
   if(drone){onRoof=null;player.position.y=Math.max(player.position.y,34);camDist=16;pitch=.62;
     toast("无人机视角","航拍里的新校区，这次由你来飞。")}
 };
 $("btnNoclip").onclick=function(){
-  noclip=!noclip; $("noclipSt").textContent=noclip?"开":"关";
+  noclip=!noclip; syncFreeStateUI();
   toast(noclip?"穿墙开启":"穿墙关闭",noclip?"建筑、围墙、家具都拦不住你。":"墙又是墙了。");
 };
 $("btnSpeedMul").onclick=function(){
   moveMul=moveMul>=5?1:moveMul===1?2:moveMul===2?3:5;
-  $("speedMulSt").textContent="×"+moveMul;
+  syncFreeStateUI();
 };
 function syncTaskToTime(){
   if(mode!=="gao")return;
@@ -988,7 +999,9 @@ function teleportTo(x,z,label,yawVal,pitchVal,distVal){
   camera.position.set(x+Math.sin(yaw)*12,5.5,z+Math.cos(yaw)*12);
   $("mapOverlay").classList.add("hidden");
   $("pauseOverlay").classList.add("hidden");   /* 样板验收机位从暂停菜单传送, 不关层会挡画面 */
-  paused=false;
+  paused=overlayPausedAfterClose(
+    document.querySelectorAll(".overlay:not(.hidden)").length);
+  syncFreeStateUI();
   toast(label,"到了。"); chime([784,1046]);
 }
 function renderTeleports(){
