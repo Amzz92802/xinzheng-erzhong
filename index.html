@@ -7,27 +7,27 @@
 <meta name="theme-color" content="#101a2a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23101a2a'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23e8c07a' font-family='serif' font-weight='bold'%3E%E6%A0%A1%3C/text%3E%3C/svg%3E">
 <title>重生之我在新郑二中上高三</title>
-<link rel="stylesheet" href="assets/style.css?v=20261223be">
+<link rel="stylesheet" href="assets/style.css?v=20261223cls">
 <!-- 18 个脚本并行预下载、仍按序执行, 首屏少等一串串行请求 -->
 <link rel="preload" as="script" href="assets/three.min.js">
-<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261223be">
-<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261223be">
+<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261223cls">
+<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261223cls">
 </head>
 <body>
 <div id="app">
@@ -104,7 +104,7 @@
   <div class="roomGrid" id="tpGrid"></div>
   <div class="placeList" id="placeList"></div>
   <h2 style="font-size:18px;margin-top:18px">立德楼（高三）分布</h2>
-  <div class="note">行政楼北边第一栋，东端山墙挂着「立德楼」 · 每层西 → 东。走近南立面能看到每间教室的班牌，亮着灯的那扇是你选的班。</div>
+  <div class="note">行政楼北边第一栋，东端山墙挂着「立德楼」 · 每层西 → 东。走近南立面能看到每间教室的班牌，选了班级后，★和亮灯标的是你的班；没选就不特别标哪一间。</div>
   <div id="floorPlan"></div>
   <h2 style="font-size:18px;margin-top:18px">一日作息</h2>
   <div class="note">6:20到班 · 一天15节课加早读 · 午休25分钟 · 22:20熄灯</div>
@@ -115,7 +115,7 @@
 <div class="overlay hidden" id="pauseOverlay"><div class="sheet" style="max-width:460px">
   <h2>课间休息</h2><div class="note">《重生之我在新郑二中上高三》——时间先停一停。下雪版在主菜单和这里都能开。</div>
   <div style="height:10px"></div>
-  <button class="rowbtn" id="btnClassPause"><span>我的班级<br><small>高三 1–20 班 · 立德楼真实楼层，作息和亮灯的窗都跟过去</small></span><span class="st" id="classSt">高三12班</span></button>
+  <button class="rowbtn" id="btnClassPause"><span>我的班级（可选）<br><small>不选就是通用高三学生；选了高三 1–20 班，作息和亮灯的窗才跟过去</small></span><span class="st" id="classSt">通用</span></button>
   <button class="rowbtn" id="btnLifePause"><span>校园生活 · 今日小目标<br><small>自由活动、同学熟悉度、食堂加餐、这一年日记——日常过成什么样，分数和结局都记得</small></span><span class="st" id="lifeSt">0/3</span></button>
 <button class="rowbtn" id="btnNavPilot"><span>导航网格 · 全校楼栋<br><small>navmesh 可视化（绿走廊/蓝房间/橙门洞/紫楼梯/青连廊）+ NPC 按黄线实走；人在哪栋楼就看哪栋（教学楼含西侧连廊段），不在楼里点开进立德楼一楼</small></span><span class="st" id="navSt">关</span></button>
   <button class="rowbtn" id="btnLide"><span>建筑深度层 · 全校<br><small id="lideSub">三栋教学楼 + 实验楼/宿舍/行政楼/两馆/食堂：按平面开间开窗、洞口侧壁进深，默认开；点一下关掉同机位对比</small></span><span class="st" id="lideSt">全校开</span></button>
@@ -163,8 +163,8 @@
     <button class="choice" data-id="girl">女生住校生<small>大门口重生<br>家在行政楼南边女生宿舍</small></button>
     <button class="choice" data-id="commuter">走读生<small>大门口重生<br>进门可能被摸兜，看运气</small></button>
   </div>
-  <div class="secTitle">你在几班</div>
-  <button class="rowbtn" id="btnClassChar"><span><b id="classCharName">高三12班</b><br><small id="classCharSub">立德楼三楼 · 行政楼北边第一栋</small></span><span class="st">选班级 →</span></button>
+  <div class="secTitle">班级（可选）</div>
+  <button class="rowbtn" id="btnClassChar"><span><b id="classCharName">通用高三学生</b><br><small id="classCharSub">主角不预设班级，不选也能直接开始；想回自己班再选 1–20 班</small></span><span class="st">可选 →</span></button>
   <div class="secTitle">今天穿什么</div>
   <div class="choiceGrid four" id="outfitGrid">
     <button class="choice sel" data-o="0"><span class="sw" style="background:linear-gradient(180deg,#f2f0ea 55%,#1d2026 55%)"></span>白T黑裤<small>最常见的那身</small></button>
@@ -205,9 +205,9 @@
 <div class="overlay hidden" id="boardOverlay"><div class="sheet" style="max-width:440px">
   <h2>黑板角落</h2><div class="note">粉笔就在讲台上。写一句吧，值日生擦黑板前它都在。</div>
   <div style="height:12px"></div>
-  <input class="txtin" id="boardInput" maxlength="24" placeholder="比如：高考加油 · 12班必胜">
+  <input class="txtin" id="boardInput" maxlength="24" placeholder="比如：高考加油 · 我们班必胜">
   <div class="chipRow" id="boardPresets">
-    <button>高考加油</button><button>12班必胜</button><button>下课去食堂</button><button>这一世好好过</button>
+    <button>高考加油</button><button>我们班必胜</button><button>下课去食堂</button><button>这一世好好过</button>
   </div>
   <button class="close" id="btnBoardOk">写上去</button>
   <button class="rowbtn" id="btnBoardCancel" style="justify-content:center">算了</button>
@@ -222,11 +222,12 @@
 </div></div>
 
 <div class="overlay hidden" id="classOverlay"><div class="sheet" style="max-width:520px">
-  <h2>高三 · 你在几班</h2>
-  <div class="note">那时候高三就是行政楼北边第一栋，立德楼。下面就是楼的样子：五楼在上、一楼在下，每排西 → 东（班号西大东小，西头空教室、东头学科办公室）。选好以后，早读上课的蓝光柱、楼上亮灯的窗、地图和自己的座位都换到你的班。高一高二的分布还没核准，先不乱编。</div>
+  <h2>高三 · 班级（可选）</h2>
+  <div class="note">那时候高三就是行政楼北边第一栋，立德楼。下面就是楼的样子：五楼在上、一楼在下，每排西 → 东（班号西大东小，西头空教室、东头学科办公室）。主角默认是通用高三学生，不预设哪个班，也不特意标 12 班。不选可以直接开始；想回自己班再选，选好以后早读上课的蓝光柱、楼上亮灯的窗、地图和自己的座位才换到你的班。高一高二的分布还没核准，先不乱编。</div>
   <div id="classGrid"></div>
   <div class="note" id="classPickNote"></div>
-  <button class="close" id="btnClassOk">就这个班</button>
+  <button class="rowbtn" id="btnClassNone"><span>不选班 · 通用高三学生<br><small>哪个班都不特别标，作息目标只指到立德楼</small></span><span class="st">通用</span></button>
+  <button class="close" id="btnClassOk">就这样</button>
 </div></div>
 
 <div class="overlay hidden" id="saveOverlay"><div class="sheet" style="max-width:480px">
@@ -244,9 +245,9 @@
 
 <div class="overlay hidden" id="msgOverlay"><div class="sheet" style="max-width:480px">
 <h2>留言箱</h2>
-<div class="note">试玩的同学直接在这儿提意见：哪栋楼不像、哪儿卡住走不动、少了什么、想加什么梗，都行。<b>不用注册、不用跳出去</b>，写完点「发给作者」就发走了，作者会定期汇总看，看过再决定改不改。为了好定位问题，会附上你选的班级、模式和游戏里当前位置；昵称不填也行。</div>
+<div class="note">试玩的同学直接在这儿提意见：哪栋楼不像、哪儿卡住走不动、少了什么、想加什么梗，都行。<b>不用注册、不用跳出去</b>，写完点「发给作者」就发走了，作者会定期汇总看，看过再决定改不改。为了好定位问题，会附上你选的班级（没选就是通用高三学生）、模式和游戏里当前位置；昵称不填也行。</div>
 <div class="secTitle">你是谁（昵称就行）</div>
-<input class="txtin" id="msgName" maxlength="24" placeholder="比如：12班的 / 小猴子 / 路过的校友">
+<input class="txtin" id="msgName" maxlength="24" placeholder="比如：高三的 / 小猴子 / 路过的校友">
 <div class="secTitle">留言</div>
 <textarea class="txtin" id="msgText" rows="5" maxlength="1200" placeholder="比如：浴室门口那条路其实没那么宽；三楼连廊厕所门口少个水池子；希望加个跑操方阵……"></textarea>
 <div class="note" id="msgNote"></div>
@@ -268,23 +269,23 @@ function __lp(i){var b=document.getElementById("loadBar"),t=document.getElementB
 function __lerr(){var t=document.getElementById("loadTx");if(t)t.textContent="有文件没加载下来，检查网络后刷新试试"}
 </script>
 <script src="assets/three.min.js" onload="__lp(0)" onerror="__lerr()"></script>
-<script src="assets/js/01a-core-facades.js?v=20261223be" onload="__lp(1)" onerror="__lerr()"></script>
-<script src="assets/js/01b-ground-buildings.js?v=20261223be" onload="__lp(2)" onerror="__lerr()"></script>
-<script src="assets/js/01c-gate-trees-far.js?v=20261223be" onload="__lp(3)" onerror="__lerr()"></script>
-<script src="assets/js/02a-people-state.js?v=20261223be" onload="__lp(4)" onerror="__lerr()"></script>
-<script src="assets/js/02b1-year-core.js?v=20261223be" onload="__lp(5)" onerror="__lerr()"></script>
-<script src="assets/js/02b2-year-diary-ending.js?v=20261223be" onload="__lp(6)" onerror="__lerr()"></script>
-<script src="assets/js/02c1-sky-input.js?v=20261223be" onload="__lp(7)" onerror="__lerr()"></script>
-<script src="assets/js/02c2-photo-sun.js?v=20261223be" onload="__lp(8)" onerror="__lerr()"></script>
-<script src="assets/js/03a-params-stairs.js?v=20261223be" onload="__lp(9)" onerror="__lerr()"></script>
-<script src="assets/js/03b-westend-streets.js?v=20261223be" onload="__lp(10)" onerror="__lerr()"></script>
-<script src="assets/js/03c-rooms-classroom.js?v=20261223be" onload="__lp(11)" onerror="__lerr()"></script>
-<script src="assets/js/03d-rooms-rest.js?v=20261223be" onload="__lp(12)" onerror="__lerr()"></script>
-<script src="assets/js/04a-catalog-npc.js?v=20261223be" onload="__lp(13)" onerror="__lerr()"></script>
-<script src="assets/js/04b-events-save.js?v=20261223be" onload="__lp(14)" onerror="__lerr()"></script>
-<script src="assets/js/05a-walkin-rooms.js?v=20261223be" onload="__lp(15)" onerror="__lerr()"></script>
-<script src="assets/js/05b-navmesh.js?v=20261223be" onload="__lp(16)" onerror="__lerr()"></script>
-<script src="assets/js/06a-modes-loop.js?v=20261223be" onload="__lp(17)" onerror="__lerr()"></script>
-<script src="assets/js/06b-massing-boot.js?v=20261223be" onload="__lp(18)" onerror="__lerr()"></script>
+<script src="assets/js/01a-core-facades.js?v=20261223cls" onload="__lp(1)" onerror="__lerr()"></script>
+<script src="assets/js/01b-ground-buildings.js?v=20261223cls" onload="__lp(2)" onerror="__lerr()"></script>
+<script src="assets/js/01c-gate-trees-far.js?v=20261223cls" onload="__lp(3)" onerror="__lerr()"></script>
+<script src="assets/js/02a-people-state.js?v=20261223cls" onload="__lp(4)" onerror="__lerr()"></script>
+<script src="assets/js/02b1-year-core.js?v=20261223cls" onload="__lp(5)" onerror="__lerr()"></script>
+<script src="assets/js/02b2-year-diary-ending.js?v=20261223cls" onload="__lp(6)" onerror="__lerr()"></script>
+<script src="assets/js/02c1-sky-input.js?v=20261223cls" onload="__lp(7)" onerror="__lerr()"></script>
+<script src="assets/js/02c2-photo-sun.js?v=20261223cls" onload="__lp(8)" onerror="__lerr()"></script>
+<script src="assets/js/03a-params-stairs.js?v=20261223cls" onload="__lp(9)" onerror="__lerr()"></script>
+<script src="assets/js/03b-westend-streets.js?v=20261223cls" onload="__lp(10)" onerror="__lerr()"></script>
+<script src="assets/js/03c-rooms-classroom.js?v=20261223cls" onload="__lp(11)" onerror="__lerr()"></script>
+<script src="assets/js/03d-rooms-rest.js?v=20261223cls" onload="__lp(12)" onerror="__lerr()"></script>
+<script src="assets/js/04a-catalog-npc.js?v=20261223cls" onload="__lp(13)" onerror="__lerr()"></script>
+<script src="assets/js/04b-events-save.js?v=20261223cls" onload="__lp(14)" onerror="__lerr()"></script>
+<script src="assets/js/05a-walkin-rooms.js?v=20261223cls" onload="__lp(15)" onerror="__lerr()"></script>
+<script src="assets/js/05b-navmesh.js?v=20261223cls" onload="__lp(16)" onerror="__lerr()"></script>
+<script src="assets/js/06a-modes-loop.js?v=20261223cls" onload="__lp(17)" onerror="__lerr()"></script>
+<script src="assets/js/06b-massing-boot.js?v=20261223cls" onload="__lp(18)" onerror="__lerr()"></script>
 </body>
 </html>

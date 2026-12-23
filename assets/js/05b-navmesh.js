@@ -280,12 +280,12 @@ function navFindPath3(sfi,sx,sz,tfi,tx,tz){
   return {pts:pts,len:len,polys:seq.length,method:method};
 }
 function navRouteSpec(){
-  /* 按本栋房间表取名取点: 西端间/一楼靠东一间/上层一间, 进房点取门内侧
-     (立德楼即特快办公室/2班/12班; 单层楼上层退回一楼) */
+  /* 按本栋房间表取名取点: 西端间/一楼靠东一间/上层中间一间, 进房点取门内侧。
+     验收路线不绑定主角班级, 也不拿 12 班当默认目的地; 单层楼上层退回一楼。 */
   var W=bState.W, NF=bState.b.floors.length, upFi=Math.min(2,NF-1);
   var layout=bState.roomsByFloor[0], upLayout=bState.roomsByFloor[upFi];
   var west=layout[0], roomA=layout[Math.min(3,layout.length-1)];
-  var roomB=upLayout[Math.min(1,upLayout.length-1)];
+  var roomB=upLayout[Math.floor((upLayout.length-1)/2)];
   function doorIn(lay,last){var d=lay.doors[last?lay.doors.length-1:0];
     return [d.x,-3.05]}
   var bridge=null;

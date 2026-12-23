@@ -791,7 +791,7 @@ function buildClassroom(room,empty){
     classWin(-1.55,1,1.9,2); classWin(1.55,1,1.9,2);        /* 南: 走廊侧两扇 */
     classWin(-2.4,-1,3.2,4); classWin(1.9,-1,2.2,3);     /* 北: 西组四扇/东组三扇 */
     /* ---- 窗外实体景: 南走廊 + 院落 + 对面楼; 北院落 + 对面楼 ---- */
-    var GY=-8;   /* 教室按三楼高度看下去的院落地面 (12班在三楼) */
+    var GY=-8;   /* 通用教室样板按三楼高度看下去的院落地面 */
     function oppositeBuilding(zc,flip){
       var bg=new THREE.Group(); bg.position.set(0,0,zc); g.add(bg);
       box(56,18.5,12,photoMat("brick-pink",1.35),0,GY+9.25,0,bg).castShadow=false;  /* 粉红砖主体 */

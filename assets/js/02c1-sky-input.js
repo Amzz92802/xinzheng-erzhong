@@ -545,7 +545,7 @@ function tryTask(manual){
     showEvent("大课间跑操","各班方块已经集合，队前红底黄字的班旗举得老高，橙马甲的体育老师掐着表。<br><br>口号声从操场这头传到那头。",
       [{label:"跟着队伍跑完",sub:"疲劳 +7 · 心情 +8",fn:function(){
           stats.fatigue=Math.min(100,stats.fatigue+7);stats.mood=Math.min(100,stats.mood+8);
-          toast("跑完了",myClass+"班的口号最响。回教室的路上全是汗味和笑声。");}},
+          toast("跑完了",(myClass?myClass+"班":"大家")+"的口号最响。回教室的路上全是汗味和笑声。");}},
        {label:"在后面划水",sub:"疲劳 +2 · 可能被点名",fn:function(){
           stats.fatigue=Math.min(100,stats.fatigue+2);
           if(Math.random()<.4){stats.mood=Math.max(0,stats.mood-4);
@@ -784,7 +784,7 @@ function drawMap(){
       g[i?"lineTo":"moveTo"](cx+Math.cos(a)*r,cy+Math.sin(a)*r)}
     g.closePath(); g.fill(); g.strokeStyle="#7a5200"; g.lineWidth=2; g.stroke()})();
   g.font="600 20px 'PingFang SC',sans-serif";
-  [["行政楼",50,8],["行政楼西侧附楼",28,-10],["立德楼·高三"+myClass+"班",28,-72],["第二栋教学楼",28,-104],["北栋教学楼",28,-136],
+  [["行政楼",50,8],["行政楼西侧附楼",28,-10],[myClass?"立德楼·高三"+myClass+"班":"立德楼（高三）",28,-72],["第二栋教学楼",28,-104],["北栋教学楼",28,-136],
    ["实验楼南栋",94,-104],["实验楼北栋",94,-136],["艺术馆·报告厅",98,-70],["体育馆",98,78],
    ["男生宿舍一栋",92,118],["男生宿舍二栋",92,152],["女生宿舍一栋",26,82],["女生宿舍二栋",26,118],
    ["教师公寓",-36,118],["浴室",-35,69],["食堂",-81,80],["操场",-83,-80],["篮球场",-83,21],["★ 学校大门",122,24]].forEach(function(p){
@@ -812,8 +812,8 @@ function drawMap(){
   }).join("");
   $("floorPlan").innerHTML=[4,3,2,1,0].map(function(fi){
     return '<span class="fl">'+["一","二","三","四","五"][fi]+'楼</span>'+GAO3_FLOORS[fi].map(function(n){
-      var cls=n===myClass+"班"?"mine":n==="空教室"?"empty":n.indexOf("办公室")>=0?"off":"";
-      return '<span class="'+cls+'">'+(n===myClass+"班"?"★"+n:n)+'</span>';
+      var cls=myClass>0&&n===myClass+"班"?"mine":n==="空教室"?"empty":n.indexOf("办公室")>=0?"off":"";
+      return '<span class="'+cls+'">'+(myClass>0&&n===myClass+"班"?"★"+n:n)+'</span>';
     }).join("");
   }).join("");
   if(typeof renderTeleports==="function")renderTeleports();

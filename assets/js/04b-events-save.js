@@ -424,12 +424,43 @@ document.querySelectorAll("#outfitGrid .choice").forEach(function(b){
 });
 $("btnCharBack").onclick=function(){$("charOverlay").classList.add("hidden")};
 $("btnStartDay").onclick=function(){
+  /* 主角默认通用高三学生: 不选班也直接睁眼, 班级只是可选的个人化设置 */
   $("charOverlay").classList.add("hidden");
   applyAppearance(); startGao();
 };
 /* ---------- 选自己的班: 作息/亮灯的窗/地图/纪念章/座位一起换 ---------- */
 function applyClass(n,quiet){
-  myClass=Math.max(1,Math.min(20,n|0));
+  n=n|0;
+  if(n<1||n>20){ /* 通用高三学生: 哪个班都不特别标, 全走通用说法 */
+    myClass=0;
+    schedule.forEach(function(x){ if(x.cls){x.p="立德楼 · 高三教室"; x.x=28; x.z=-59} });
+    places[2]={n:"立德楼（高三）",x:28,z:-66,r:24};
+    var md0=medals[2];
+    if(md0){ md0.def.x=28; md0.def.z=-58; md0.def.n="立德楼";
+      md0.def.t="行政楼北边第一栋，高三都在这儿。高一在这栋，高二搬去第二栋，高三又回来。不选班也不影响玩；想回自己班时选一下，亮着灯的那扇窗就是你们班。";
+      md0.g.position.x=28; md0.g.position.z=-58; }
+    if(typeof BUILDINGS!=="undefined")BUILDINGS[0].floors.forEach(function(fl){
+      fl.rooms.forEach(function(r){ if(r.type==="class")r.mine=false });
+    });
+    var F0=window.__gao3Facade;
+    if(F0){ F0.draw(F0.tex.image.getContext("2d"),1520,680); F0.tex.needsUpdate=true;
+      if(F0.sprite.parent)F0.sprite.parent.remove(F0.sprite);
+      var li=labelSprites.indexOf(F0.sprite); if(li>=0)labelSprites.splice(li,1);
+      F0.glow.visible=false; }
+    $("classSt").textContent="通用";
+    $("classCharName").textContent="通用高三学生";
+    $("classCharSub").textContent="主角不预设班级，不选也能直接开始；想回自己班再选 1–20 班";
+    $("classPickNote").textContent="现在是通用高三学生，哪个班都不特别标。点上面任意一个班，才会把这一世换到那个班。";
+    $("btnClassOk").textContent="就这样 · 通用高三学生";
+    if(mode==="gao")$("phase").textContent="重回高三 · 通用高三学生 · "+
+      {boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
+    var presets0=document.querySelectorAll("#boardPresets button");
+    if(presets0[1])presets0[1].textContent="我们班必胜";
+    $("boardInput").placeholder="比如：高考加油 · 我们班必胜";
+    document.querySelectorAll("#classGrid button").forEach(function(b){b.classList.remove("sel")});
+    return;
+  }
+  myClass=n;
   var ci=classInfo();
   schedule.forEach(function(x){ if(x.cls){x.p="高三"+myClass+"班（"+ci.where+"）"; x.x=ci.x; x.z=-59} });
   places[2]={n:"立德楼（高三）· "+myClass+"班"+ci.floor,x:ci.x,z:-66,r:24};
@@ -443,12 +474,13 @@ function applyClass(n,quiet){
   var F=window.__gao3Facade;
   if(F){
     F.draw(F.tex.image.getContext("2d"),1520,680); F.tex.needsUpdate=true;
-    var wasVis=F.sprite.visible;
-    scene.remove(F.sprite);
-    labelSprites.splice(labelSprites.indexOf(F.sprite),1);
+    if(F.sprite.parent)F.sprite.parent.remove(F.sprite);
+    var li2=labelSprites.indexOf(F.sprite); if(li2>=0)labelSprites.splice(li2,1);
     F.sprite=nameSprite("高三"+myClass+"班 · "+ci.floor,9,"#f2c94c");
     F.sprite.position.set(ci.x,Math.min(21.6,ci.fi*3.7+6.4),-61.5);
-    F.sprite.visible=wasVis; scene.add(F.sprite); labelSprites.push(F.sprite);
+    F.sprite.visible=(typeof labelsOn==="undefined"||labelsOn);
+    scene.add(F.sprite); labelSprites.push(F.sprite);
+    F.glow.visible=true;
     F.glow.position.set(ci.x,ci.fi*3.7+2.2,-64.2);
   }
   $("classSt").textContent="高三"+myClass+"班";
@@ -463,6 +495,7 @@ function applyClass(n,quiet){
   document.querySelectorAll("#classGrid button").forEach(function(b){
     b.classList.toggle("sel",+b.dataset.c===myClass);
   });
+  $("btnClassOk").textContent="就这个班";
   if(mode==="gao")$("phase").textContent="重回高三 · 高三"+myClass+"班 · "+
     {boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
   if(!quiet)chime([659,880]);
@@ -488,14 +521,18 @@ function applyClass(n,quiet){
     if(from)$(from).classList.add("hidden");
     $("classOverlay").classList.remove("hidden");
   }
+  window.__openClassPicker=openClass;
   $("btnClassChar").onclick=function(){openClass("charOverlay")};
   $("btnClassPause").onclick=function(){openClass("pauseOverlay")};
+  $("btnClassNone").onclick=function(){applyClass(0)};
   $("btnClassOk").onclick=function(){
     $("classOverlay").classList.add("hidden");
     if(backTo)$(backTo).classList.remove("hidden");
     else paused=false;
     backTo=null;
-    if(mode!=="menu")toast("高三"+myClass+"班",classInfo().where+"。蓝光柱、亮灯的窗和你的座位都换过去了。");
+    if(mode!=="menu")toast(myClass?"高三"+myClass+"班":"通用高三学生",
+      myClass?classInfo().where+"。蓝光柱、亮灯的窗和你的座位都换过去了。"
+             :"不预设班级，哪个班都不特别标；作息目标只指到立德楼。");
   };
   applyClass(myClass,true);
 })();
@@ -564,7 +601,7 @@ function msgBody(){
 var name=($("msgName").value||"").trim()||"没留名";
 var text=($("msgText").value||"").trim();
 var where=($("place").textContent||"").trim();
-var cls="高三"+(typeof myClass!=="undefined"?myClass:"?")+"班";
+var cls=(typeof myClass!=="undefined"&&myClass)?"高三"+myClass+"班":"通用高三学生（未选班）";
 var modeTx=mode==="gao"?"重回高三":(mode==="roam"?(snow?"雪夜校园":"漫游"):"主菜单");
 return {name:name,text:text,cls:cls,modeTx:modeTx,where:where,
 meta:"班级 "+cls+" · 模式 "+modeTx+
@@ -634,7 +671,7 @@ $("btnLoadCode").onclick=function(){
   var d; try{d=decodeCode($("saveIn").value)}catch(e){
     $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
   custom=d.c; outfitIdx=d.o||0; identity=d.id||"boy";
-  syncCustomUI(); applyClass(d.cls||12,true); applyAppearance();
+  syncCustomUI(); applyClass(d.cls|0,true); applyAppearance();
   medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
   crush.pts=d.crush||0; crush.talks=d.talks||0;
   life=d.life||newLife(); ensureLife();   /* 旧存档没有校园生活时从零开始 */
@@ -654,22 +691,22 @@ $("btnLoadCode").onclick=function(){
     crush.pts=d.crush||0;
   }else $("btnRoam").onclick();
   $("medalN").textContent=medalCount()+"/14"; renderStats(); applySky();
-  toast("存档回来了","高三"+myClass+"班 · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
+  toast("存档回来了",(myClass?"高三"+myClass+"班":"通用高三学生")+" · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
     " · 生活点 "+ensureLife().points+"。人还是站在大门口，路都认得。");
 };
 $("btnFriendCode").onclick=function(){
   var d; try{d=decodeCode($("saveIn").value)}catch(e){
     $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
   var name=String(d.c.name||"同学").replace(/[<>&"']/g,"").trim().slice(0,8)||"同学";
-  d.cls=Math.max(1,Math.min(20,parseInt(d.cls,10)||12));
+  d.cls=parseInt(d.cls,10); if(!(d.cls>=1&&d.cls<=20))d.cls=0;
   if(friends.some(function(f){return f.name===name})){
     $("saveNote").textContent=name+" 已经在校园里了。"; return}
   var g=person(lookFrom(d.c,d.o||0,d.id||"boy"));
   g.position.set(124-friends.length*2.2,0,12+friends.length*1.4);
-  var tag=nameSprite(name+" · "+(d.cls||12)+"班",1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
-  friends.push({g:g,name:name,cls:d.cls||12,idx:friends.length%6,wait:0,
+  var tag=nameSprite(d.cls?name+" · "+d.cls+"班":name,1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
+  friends.push({g:g,name:name,cls:d.cls,idx:friends.length%6,wait:0,
     route:[[124,12],[84,12],[66,-20],[66,-44],[28,-52],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]});
-  $("saveNote").textContent=name+"（高三"+(d.cls||12)+"班）到大门口了，会在校园里逛，凑近能跟 TA 说话。";
+  $("saveNote").textContent=name+(d.cls?"（高三"+d.cls+"班）":"")+"到大门口了，会在校园里逛，凑近能跟 TA 说话。";
   chime([659,880]);
   if(mode==="menu")$("btnRoam").onclick();
   $("saveOverlay").classList.add("hidden"); paused=false;
@@ -839,8 +876,9 @@ function renderTeleports(){
       $("mapOverlay").classList.add("hidden"); paused=false;
       toast("食堂门口","开门看得见餐桌和打饭窗口，走进去就是食堂大厅。");
     }],
-    ["高三"+myClass+"班（我的班）",function(){var ci=classInfo();
-      enterRoom(lide,lide.floors[ci.fi],lide.floors[ci.fi].rooms[ci.ui+1])}],
+    myClass?["高三"+myClass+"班（我的班）",function(){var ci=classInfo();
+      enterRoom(lide,lide.floors[ci.fi],lide.floors[ci.fi].rooms[ci.ui+1])}]
+      :["选我的班（可选）",function(){if(window.__openClassPicker)window.__openClassPicker("mapOverlay")}],
     ["西侧连廊厕所",function(){          /* 立德楼三楼连廊: 落下朝北看洞口, 厕所在西边 (南男北女, 面朝厕所左男右女) */
       enterBuildingWalk(lide);
       player.position.set(IN.x+bState.teach.bridgeX+.4,2*FLOOR_H,IN.z-11.2);

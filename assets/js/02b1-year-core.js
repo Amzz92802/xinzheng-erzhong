@@ -163,7 +163,7 @@ function setupExamDay(){
   var ci=(typeof classInfo==="function")?classInfo():{x:20,where:""};
   [[580,"上午第三节"],[920,"下午第三节"]].forEach(function(q){
     var n=schedule.filter(function(x){return x.t===q[0]})[0]; if(!n)return;
-    n.n=q[1]; n.p="高三"+myClass+"班（"+ci.where+"）"; n.x=ci.x; n.z=-59; n.cls=true; n.alt=null; n.exam=null;
+    n.n=q[1]; n.p=myClass?"高三"+myClass+"班（"+ci.where+"）":"立德楼 · 高三教室"; n.x=ci.x; n.z=-59; n.cls=true; n.alt=null; n.exam=null;
     n.fx={fatigue:5,sleep:-3,hunger:3,mood:1}; n.say="四十分钟，笔没停过。"; n.subj=n.baseSubj||null; n.subjK=n.baseSubjK||1;
   });
   var ex=campaignDay().exam; if(!ex)return;

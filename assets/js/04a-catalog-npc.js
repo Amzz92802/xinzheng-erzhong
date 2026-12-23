@@ -31,7 +31,7 @@ var BUILDINGS=[
     var rooms=row.map(function(nm){
       if(nm==="空教室")return {n:CN[fi]+"楼空教室",type:"empty"};
       if(nm.indexOf("办公室")>=0)return {n:nm,type:"office"};
-      return {n:"高三"+nm,type:"class",mine:nm===myClass+"班"};
+      return {n:"高三"+nm,type:"class",mine:myClass>0&&nm===myClass+"班"};
     });
     return {n:CN[fi]+"楼",rooms:[{n:CN[fi]+"楼走廊",type:"corridor",doors:rooms}].concat(rooms)};
   })},
@@ -490,7 +490,7 @@ function crushAdd(n,msg){
     var ev=["","她冲你点点头：「又是你啊。{C}班的，对吧？」——眼熟了。",
       "她把笔记推过来：「我整理的错题，你拿去看。别弄丢，弄丢了请我喝奶茶。」——朋友了。",
       "晚自习下课，她在立德楼前站了一会儿，看见你才走：「……顺路，一起吧。」——心动了。"][crushStage()];
-    ev=ev.replace("{C}",myClass).replace("{F}",classInfo().floor);
+    ev=myClass?ev.replace("{C}",myClass).replace("{F}",classInfo().floor):ev.replace("{C}班的，对吧？","立德楼那边的，对吧？");
     setTimeout(function(){toast("林小满 · 好感 "+crush.pts,ev)},600);
   }else if(msg)toast("林小满 · 好感 "+crush.pts,msg);
 }
@@ -502,7 +502,8 @@ var CRUSH_LINES=[
 function talkCrush(){
   crush.talks++; recordLifeTalk("林小满");
   var st=crushStage(), ls=CRUSH_LINES[st];
-  var line=ls[Math.floor(Math.random()*ls.length)].replace("{C}",myClass).replace("{F}",classInfo().floor);
+  var line=ls[Math.floor(Math.random()*ls.length)];
+  line=myClass?line.replace("{C}",myClass).replace("{F}",classInfo().floor):line.replace("{C}班的？你们班在立德楼{F}吧。","立德楼那边的？高三的吧。");
   var stageN=["陌生","眼熟","朋友","心动"][st];
   var opts=[
     {label:"聊聊最近的卷子",sub:"好感 +3",fn:function(){crushAdd(3,"聊着聊着就到教学楼了。她说下次把错题本带给你看。")}},
@@ -704,7 +705,7 @@ function updatePatrol(dt){
       patrolCool=25; stats.mood=Math.max(0,stats.mood-9); renderStats(); chime([392,330]);
       showEvent("手电光扫过来了","「哪个班的？！熄灯了还在外头晃！」<br><br>光柱定在你身上，跑是来不及了。",
         [{label:"老实报班级，赶紧回寝",sub:"心情 -9",fn:function(){
-            toast("记名了","夜巡老师在本子上写了两笔：「高三"+myClass+"班，明天早读见。」");}},
+            toast("记名了","夜巡老师在本子上写了两笔：「"+(myClass?"高三"+myClass+"班":"高三的")+"，明天早读见。」");}},
          {label:"说去接热水了",sub:"一半机会蒙混",fn:function(){
             if(Math.random()<.5){stats.mood=Math.min(100,stats.mood+5);
               toast("蒙混过关","「暖壶呢？……行了行了，赶紧回去。」");}
@@ -738,7 +739,7 @@ function runPathPoint(s){
 var runGroup=new THREE.Group(); scene.add(runGroup);
 var runParts=null, runFlags=[], runTeachers=[], runDist=0;
 (function(){
-  var NAMES=["高三12班","高三11班","高三10班","高三9班"];
+  var NAMES=["高三5班","高三6班","高三7班","高三8班"];
   var COLS=6, ROWS=4, N=NAMES.length*COLS*ROWS;
   function inst(geo,count,shadow){
     var m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({roughness:.92}),count);

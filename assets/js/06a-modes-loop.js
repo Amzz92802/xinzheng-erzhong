@@ -35,6 +35,7 @@ $("btnRoam").onclick=function(){
 };
 
 function startGao(){
+  /* 主角默认通用高三学生; myClass=0 也能完整走高三作息, 目标只指到立德楼 */
   mode="gao"; resetWorld(); enterGame(); dayOver=false; taskIdx=0; doneCount=0; dayEventCount=0; dayWarned={};
   lateCount=0; leaveUntil=0; manualTime=true;
   if(campaign&&campaign.finished&&campaign.postStage!=="choose")life=newLife();
@@ -80,12 +81,12 @@ function startGao(){
   npcs.forEach(function(n){n.hub=n.home;n.path=[];n.g.visible=true});
   __npcPhase=""; assignNPCPhases(true);
   var _day=campaignDay();
-  $("phase").textContent=_day.label+" · "+_season.name+" · "+_season.wxName+" · 高三"+myClass+"班 · 学力 "+Math.round(stats.study);
+  $("phase").textContent=_day.label+" · "+_season.name+" · "+_season.wxName+" · "+(myClass?"高三"+myClass+"班":"通用高三学生")+" · 学力 "+Math.round(stats.study);
   toast("5:45 · "+_day.label+" · "+_season.name+" · "+_season.wxName+(campaign.repeat?" · 复读第"+campaign.repeat+"年":""),
     _season.desc+" "+
     (_day.exam?"今天"+(_day.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+_day.exam.name+"，别迟到、别缺考（缺考高考结算扣15分）。":"")+
     "这一天日出 "+fmt(sunEvent("rise"))+"、日落 "+fmt(sunEvent("set"))+"。"+
-    "6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
+    (myClass?"6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。":"6:20 到立德楼早读。")+"上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
   applySky();
   if(_day.intro&&campaign.introDay!==campaign.day){
     campaign.introDay=campaign.day;

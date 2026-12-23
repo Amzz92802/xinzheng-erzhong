@@ -379,16 +379,19 @@ var GAO3_FLOORS=[
  ["空教室","16班","15班","14班","13班","物理办公室"],
  ["空教室","20班","19班","18班","17班","化学办公室"]];
 /* 选自己的班 (2026-12-21 同学提议, 用户拍板先做高三): 只用上面确证的 1-20 班分布,
-   高一高二分布未确证不编。那时候高三就是行政楼北边第一栋立德楼, 默认 12 班。 */
-var myClass=12;
+   高一高二分布未确证不编。那时候高三就是行政楼北边第一栋立德楼。
+   2026-12-23 用户定: 主角默认通用高三学生, 不预设班级, 也不特意标12班。
+   myClass=0 表示不选班、直接玩; 玩家主动选了 1-20 班, 才亮灯/挂金字牌。 */
+var myClass=0;
 var FLOOR_CN=["一","二","三","四","五"];
 function classInfo(n){
   n=n||myClass;
+  if(!n||n<1||n>20)return {n:0,fi:0,ui:0,x:28,floor:"",where:"立德楼（高三）"};
   var fi=Math.floor((n-1)/4), ui=GAO3_FLOORS[fi].indexOf(n+"班");
   return {n:n,fi:fi,ui:ui,x:3+ui*10,floor:FLOOR_CN[fi]+"楼",
     where:"立德楼"+FLOOR_CN[fi]+"楼 · 从西数第"+(ui+1)+"间"};
 }
-function isMyClass(roomName){return roomName==="高三"+myClass+"班"}
+function isMyClass(roomName){return myClass>0&&roomName==="高三"+myClass+"班"}
 (function(){ /* 南立面班牌: 一张透明贴图画完 30 间, 空教室暗窗, 自己班亮灯 (换班重画) */
   var drawFacade=function(c,W,H){
     c.clearRect(0,0,W,H);
@@ -396,7 +399,7 @@ function isMyClass(roomName){return roomName==="高三"+myClass+"班"}
     GAO3_FLOORS.forEach(function(row,fi){
       var top=H-(fi+1)*fh;
       row.forEach(function(name,ui){
-        var cx=ui*uw+uw/2, mine=(name===myClass+"班"), empty=(name==="空教室"), office=name.indexOf("办公室")>=0;
+        var cx=ui*uw+uw/2, mine=(myClass>0&&name===myClass+"班"), empty=(name==="空教室"), office=name.indexOf("办公室")>=0;
         /* 班牌 */
         var label=/班$/.test(name)?"高三"+name:name;
         var pw=office?150:122, ph=38, px=cx-pw/2-78, py=top+fh*.16; /* 牌在门楣上, 不挡窗 */  /* 班牌在门楣上方, 栏板(1.1m)遮不住 */
@@ -414,9 +417,10 @@ function isMyClass(roomName){return roomName==="高三"+myClass+"班"}
   var plane=new THREE.Mesh(new THREE.PlaneGeometry(60,18.5),
     new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.6,polygonOffset:true,polygonOffsetFactor:-2}));
   plane.position.set(28,9.25,-65.12); scene.add(plane);   /* 班牌贴走廊内墙面 */
-  var s=nameSprite("高三12班 · 三楼",9,"#f2c94c"); s.position.set(13,13.8,-61.5); scene.add(s); labelSprites.push(s);
+  /* 金字牌+亮窗光晕只属于玩家选的班: 没选之前不挂场景、不进名牌列表 (LOD 会按距离重开 visible) */
+  var s=nameSprite("我的班",9,"#f2c94c"); s.visible=false;
   var glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex0(),transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));
-  glow.scale.set(10,5.5,1); glow.position.set(13,9.6,-64.2); scene.add(glow);
+  glow.scale.set(10,5.5,1); glow.visible=false; scene.add(glow);
   window.__gao3Facade={tex:t,draw:drawFacade,sprite:s,glow:glow};
 })();
 function glowTex0(){ return canvasTex(128,128,function(g){
