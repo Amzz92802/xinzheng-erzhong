@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a116";
+var GAME_VERSION="2026.12.24 · a120";
 window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 
@@ -129,8 +129,8 @@ renderer.domElement.addEventListener("webglcontextrestored",function(){
 });
 function glRecover(why){
   try{
-    var __roots=[];
-    if(typeof scene!=="undefined")__roots.push(scene);
+    var __roots=(typeof scene!=="undefined"&&typeof __sceneRoots==="function")
+      ?__sceneRoots():[];   /* 含摘出去的室外/室内组 (A159) */
     /* 远处同学整组摘出场景 (A156), 上下文恢复时也要标脏重传 */
     if(typeof npcs!=="undefined")npcs.forEach(function(n){if(!n.g.parent)__roots.push(n.g)});
     if(typeof friends!=="undefined")friends.forEach(function(n){if(!n.g.parent)__roots.push(n.g)});
@@ -171,6 +171,43 @@ function __freezeWorlds(root){
     }
   });
   return n;
+}
+/* 场景分区摘挂 (A159): 室内场景在 z=430 独立搭、远平面把室外整片
+   裁掉 (A150), 可 three 的 updateMatrixWorld 不看 visible——室外全校
+   几千个对象每帧照样逐个遍历、逐个判视锥, 上课爬楼时手机 CPU 白烧
+   (A158 只停了室外系统的计算, 遍历和剔除判定还在)。boot 收尾把
+   室外世界收进 __outdoorRoot 一组 (根在原点, 世界坐标不变), 进楼
+   整组摘出场景、出楼挂回; 反过来室外时 buildingG/interiorG 两组
+   室内也摘掉 (visible=false 照样被遍历), 进哪种室内挂哪组。
+   天空/星月/降水粒子/主角/特殊人物/灯光留在 scene 不进组。 */
+var __outdoorRoot=null;
+/*__scenePartitionPureStart*/
+function scenePartitionWant(isIndoor,indoorMode){
+  return {outdoor:!isIndoor,
+    building:!!isIndoor&&indoorMode==="building",
+    interior:!!isIndoor&&indoorMode==="room"};
+}
+/*__scenePartitionPureEnd*/
+function __setAttached(obj,want){
+  if(!obj)return;
+  if(want){if(!obj.parent)scene.add(obj)}
+  else if(obj.parent===scene)scene.remove(obj);
+}
+function __syncScenePartition(){
+  var isIn=typeof indoor!=="undefined"&&!!indoor;
+  var want=scenePartitionWant(isIn,isIn?indoor.mode:null);
+  __setAttached(__outdoorRoot,want.outdoor);
+  if(typeof buildingG!=="undefined")__setAttached(buildingG,want.building);
+  if(typeof interiorG!=="undefined")__setAttached(interiorG,want.interior);
+}
+/* 上下文恢复/画质切换要遍历全部材质标脏: 摘出去的组也要算上,
+   不然在室内丢了上下文, 出楼室外材质没重传会黑一片。 */
+function __sceneRoots(){
+  var r=[scene];
+  if(__outdoorRoot&&!__outdoorRoot.parent)r.push(__outdoorRoot);
+  if(typeof buildingG!=="undefined"&&!buildingG.parent)r.push(buildingG);
+  if(typeof interiorG!=="undefined"&&!interiorG.parent)r.push(interiorG);
+  return r;
 }
 /*__shadowFlushPureStart*/
 /* 阴影图重绘合并 (A154, A155 再放宽): 走动时树冠/同学投射开关、
@@ -3126,6 +3163,27 @@ function updateTreeFade(dt){
 /* 室内遮挡淡出: 镜头和人之间的墙/隔断/家具自动变透明, 不再糊一面墙。
    材质是共享缓存的, 淡出前给该 mesh 换一份克隆材质, 恢复时换回原材质。 */
 var __fadedIndoor=[], __indoorFadeT=0, __raycaster=null;
+var __occList=null, __occAge=9;
+/* 遮挡名单 (A160): 以前每 .08s 对 buildingG/interiorG 整树射线,
+   InstancedMesh 的 raycast 会逐实例算矩阵——整栋楼几千个课桌椅
+   实例每秒扫十二遍, 而命中过滤本来就把实例网格排除在淡出之外,
+   纯白扫。现在先筛一份真遮挡物名单 (非实例、够大块、非透明:
+   墙/楼板/栏板/门扇), 射线只查名单; 名单每 1.5s 重筛一次,
+   换楼换房间自动跟上。淡出效果与旧版一致。 */
+function __occluders(groups,dt){
+  __occAge+=dt;
+  if(__occList&&__occAge<1.5)return __occList;
+  __occAge=0; __occList=[];
+  groups.forEach(function(gr){gr.traverse(function(m){
+    if(!m.isMesh||m.isInstancedMesh||Array.isArray(m.material))return;
+    var mat0=m.userData.__origMat||m.material;
+    if(!mat0||mat0.transparent)return;
+    if(!m.geometry.boundingSphere)m.geometry.computeBoundingSphere();
+    if(m.geometry.boundingSphere.radius<.55)return;   /* 小物件/人物部件不挡镜头 */
+    __occList.push(m);
+  })});
+  return __occList;
+}
 function __restoreIndoorFade(){
   __fadedIndoor.forEach(function(m){
     if(m.userData.__origMat){m.material=m.userData.__origMat; delete m.userData.__origMat;}
@@ -3148,7 +3206,7 @@ function updateIndoorFade(dt){
   if(typeof interiorG!=="undefined"&&interiorG.visible)groups.push(interiorG);
   if(typeof buildingG!=="undefined"&&buildingG.visible)groups.push(buildingG);
   if(!groups.length)return;
-  var hits=__raycaster.intersectObjects(groups,true), now=[];
+  var hits=__raycaster.intersectObjects(__occluders(groups,.08),false), now=[];   /* .08=本函数节流间隔 */
   for(var i=0;i<hits.length;i++){
     var m=hits[i].object;
     if(!m.isMesh||m.isInstancedMesh||Array.isArray(m.material)||m.material.transparent||now.indexOf(m)>=0)continue;

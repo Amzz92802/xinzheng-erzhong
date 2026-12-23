@@ -266,6 +266,7 @@ function applySky(){
   if(typeof birdFlock!=="undefined"){
     birdFlock.visible=sp.el>-7&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&!snow;   /* 黄昏降高归巢后再隐, 不半空消失; 雾里鸟不飞 */
     leafPts.visible=sp.el>-8&&!snow&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&
+    !(typeof indoor!=="undefined"&&indoor)&&   /* 教室里不飘叶 (A158) */
     (window.__leafFall==null||window.__leafFall>.03);   /* 冬天不飘叶 (A37) */
   }
   clouds.forEach(function(c){c.children.forEach(function(m){

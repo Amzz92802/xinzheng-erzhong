@@ -486,25 +486,29 @@ function stairSpec(fh){
   s.len=s.entry+s.run+s.land;
   return s;
 }
-function geoBatch(g){
+/* bandFn(x,y,z) 可选 (A160): 返回非 null 时按带分袋, flush 后
+   im.userData.__band=带号, 调用方按带显隐 (楼内房间带按层剔除)。
+   不传 bandFn 时与旧版完全一致: 一种材质一个袋。 */
+function geoBatch(g,bandFn){
   var bags={};
-  function bag(kind,material){
-    var k=kind+"|"+material.uuid;
-    if(!bags[k])bags[k]={kind:kind,mat:material,list:[]};
+  function bag(kind,material,band){
+    var k=kind+"|"+material.uuid+"|"+(band==null?"":band);
+    if(!bags[k])bags[k]={kind:kind,mat:material,list:[],band:band==null?null:band};
     return bags[k];
   }
   return {
     box:function(material,w,h,d,x,y,z,rz,ry){
       var q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ry||0,rz||0));
-      bag("box",material).list.push(new THREE.Matrix4().compose(
+      bag("box",material,bandFn?bandFn(x,y,z):null).list.push(new THREE.Matrix4().compose(
         new THREE.Vector3(x,y,z),q,new THREE.Vector3(w,h,d)));
     },
     tube:function(material,r,ax,ay,az,bx,by,bz){
       var a=new THREE.Vector3(ax,ay,az), b=new THREE.Vector3(bx,by,bz);
       var v=b.clone().sub(a), len=v.length(); if(len<.001)return;
       var q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
-      bag("cyl",material).list.push(new THREE.Matrix4().compose(
-        a.add(b).multiplyScalar(.5),q,new THREE.Vector3(r,len,r)));
+      var mid=a.add(b).multiplyScalar(.5);
+      bag("cyl",material,bandFn?bandFn(mid.x,mid.y,mid.z):null).list.push(new THREE.Matrix4().compose(
+        mid,q,new THREE.Vector3(r,len,r)));
     },
     flush:function(){
       Object.keys(bags).forEach(function(k){
@@ -514,6 +518,7 @@ function geoBatch(g){
           b.mat,b.list.length);
         b.list.forEach(function(m,i){im.setMatrixAt(i,m)});
         im.instanceMatrix.needsUpdate=true;
+        if(b.band!=null)im.userData.__band=b.band;
         im.castShadow=!LOWGPU; im.receiveShadow=true; __freeze(im); g.add(im);   /* A152 静态批次 */
       });
       bags={};

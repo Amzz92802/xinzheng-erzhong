@@ -28,7 +28,7 @@ function enterGame(){
 $("btnRoam").onclick=function(){
   mode="roam"; resetWorld(); enterGame(); marker.visible=false;
   $("statsWrap").classList.add("hidden");
-  npcs.forEach(function(n){n.present=true;__setPersonAttached(n.g,true)});
+  npcs.forEach(function(n){n.present=true});   /* A161: 远人不挂, 站定后 __zoneLOD(true) 只挂近人 */
   /* 出生点 (2026-12-21 朋友反馈): 学校进门的大门口内侧。牌坊在x136, 通道z4.6-11.4,
      人站在门里3米多、正中面朝校园, 镜头退在牌坊门洞下 —— 门柱门洞在身后框着,
      眼前是进校主路、白色雕像和行政楼。不卡门墙/字墙, 开局也不弹摸兜 (走远再回来才查) */
@@ -50,7 +50,7 @@ $("btnRoam").onclick=function(){
   else toast("手动时间 · "+fmt(timeMin),
     "天空停在你上次调的那一刻（"+({clear:"晴天",dusk:"粉紫黄昏",rain:"下雨",fog:"晨雾",snow:"雪夜"}[weather]||weather)+
     "）。暂停菜单里点「回到新郑现实时间」能切回来。");
-  applySky();
+  applySky(); __zoneLOD(true);   /* A161 */
 };
 
 function startGao(){
@@ -97,7 +97,7 @@ function startGao(){
   player.position.set(129.5,0,8); player.rotation.y=-Math.PI/2;
   yaw=Math.PI/2; camDist=9.5; snackArmed=false;
   camera.position.set(138.5,3.8,8);
-  npcs.forEach(function(n){n.hub=n.home;n.path=[];n.present=true;__setPersonAttached(n.g,true)});
+  npcs.forEach(function(n){n.hub=n.home;n.path=[];n.present=true});   /* A161 同漫游 */
   __npcPhase=""; assignNPCPhases(true);
   var _day=campaignDay();
   $("phase").textContent=_day.label+" · "+_season.name+" · "+_season.wxName+" · "+(myClass?"高三"+myClass+"班":"通用高三学生")+" · 学力 "+Math.round(stats.study);
@@ -106,7 +106,7 @@ function startGao(){
     (_day.exam?"今天"+(_day.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+_day.exam.name+"，别迟到、别缺考（缺考高考结算扣15分）。":"")+
     "这一天日出 "+fmt(sunEvent("rise"))+"、日落 "+fmt(sunEvent("set"))+"。"+
     (myClass?"6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。":"6:20 到立德楼早读。")+"上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
-  applySky();
+  applySky(); __zoneLOD(true);   /* A161 */
   if(_day.intro&&campaign.introDay!==campaign.day){
     campaign.introDay=campaign.day;
     var _intro=_day.intro;
@@ -131,7 +131,7 @@ $("btnSnowMenu").onclick=function(){
   yaw=0; pitch=.18; camDist=11; camera.position.set(16,3.4,-41);
   $("phase").textContent="雪夜 · 下雪版";
   toast("下雪了","立德楼走廊栏杆上系着红横幅，桶装水靠着柱脚，雪压在栏板上。走进走廊里看看；暂停菜单里能关掉雪。");
-  applySky();
+  applySky(); __zoneLOD(true);   /* A161: 换了出生点, 按新位置再剔一轮 */
 };
 
 /* ============ Blender 重建模型 (2026-12-22 第一阶段) ============
@@ -7089,14 +7089,16 @@ function setLideSample(level,silent){
     var built=buildLideSample();
     lideSample.base=built; scene.add(built.group);
   }
-  lideSample.clones.forEach(function(c){scene.remove(c)});
+  lideSample.clones.forEach(function(c){if(c.parent)c.parent.remove(c)});
   lideSample.clones=[];
   var mult=[0,1,4,16][level];
   lideSample.base.group.visible=level>0;
   for(var i=1;i<mult;i++){
     var c=lideSample.base.group.clone();
     c.position.z=0.002*i; c.visible=true;
-    scene.add(c); lideSample.clones.push(c);
+    /* 压力克隆也进室外组 (A159): 在室内切压力档, 克隆不留在 scene
+       里逐帧遍历; 开机首建时组还没收, 先进 scene, boot 一并收走 */
+    (__outdoorRoot||scene).add(c); lideSample.clones.push(c);
   }
   var names=["关·对比","全校开","压力×4","压力×16"];
   if(st)st.textContent=names[level];
@@ -7353,16 +7355,22 @@ function __applyQuality(){
      只在档位真变时走 (冷却在 __adaptQuality)。 */
   var wantType=(IS_PHONE&&__qLevel>=2)?THREE.BasicShadowMap
     :(IS_PHONE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap);
+  /* 材质标脏要覆盖摘出去的室外/室内组 (A159), 不然在室内切档,
+     出楼室外材质还用旧阴影采样程序 */
+  function __dirtyMats(){
+    __sceneRoots().forEach(function(root){root.traverse(function(m){
+      if(m.material)(Array.isArray(m.material)?m.material:[m.material])
+        .forEach(function(mm){mm.needsUpdate=true})})});
+  }
   if(renderer.shadowMap.type!==wantType){
     renderer.shadowMap.type=wantType;
-    scene.traverse(function(m){if(m.material)
-      (Array.isArray(m.material)?m.material:[m.material]).forEach(function(mm){mm.needsUpdate=true})});
+    __dirtyMats();
   }
   if(sh===0){ if(renderer.shadowMap.enabled){renderer.shadowMap.enabled=false;
-    scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})} }
+    __dirtyMats()} }
   else{
     if(!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;
-      scene.traverse(function(m){if(m.material)m.material.needsUpdate=true})}
+      __dirtyMats()}
     if(sun.shadow.mapSize.x!==sh){sun.shadow.mapSize.set(sh,sh);
       if(sun.shadow.map){sun.shadow.map.dispose(); sun.shadow.map=null}
       renderer.shadowMap.needsUpdate=true;}
@@ -7390,8 +7398,13 @@ function depthChunkVisible(dist,radius,wasVisible){
 }
 /*__npcLodPureEnd*/
 var __lodAt=0;
-function __zoneLOD(){
-  if(elapsed-__lodAt<.5)return; __lodAt=elapsed;
+/* A161: 进场/传送后强制立刻剔一轮。旧版进漫游/高三把 24 名同学
+   全挂进场景、名牌全亮, __zoneLOD 又有 .5 秒节流, 头半秒手机要
+   遍历绘制约 1400 个远人部件——进场那一下的卡和热有它一份。
+   现在入口只标 present、人站定后 force 剔, 远人根本不进场景;
+   传送同理, 不再落地半秒近人缺席、远人照画。 */
+function __zoneLOD(force){
+  if(!force&&elapsed-__lodAt<.5)return; __lodAt=elapsed;
   var _menu=mode==="menu";
   var px=_menu?camera.position.x:player.position.x,
       pz=_menu?camera.position.z:player.position.z;

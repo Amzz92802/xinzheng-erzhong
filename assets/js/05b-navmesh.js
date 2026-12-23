@@ -585,6 +585,13 @@ function checkThresholds(dt){
     }
     var lv=currentLevel();
     indoor.floor=bState.b.floors[lv];
+    /* 房间带按层剔除 (A160): 只在层带变化时切显隐, 平时零成本 */
+    if(bState.__roomBands&&bState.__roomBands.length){
+      var _bk=Math.floor(player.position.y/FLOOR_H)+"/"+Math.ceil(player.position.y/FLOOR_H);
+      if(bState.__bandKey!==_bk){bState.__bandKey=_bk;
+        bState.__roomBands.forEach(function(rb){
+          rb.o.visible=roomBandVisible(rb.band,player.position.y,FLOOR_H,rb.slab)});}
+    }
     var _stairHere=(bState.stairs||[]).filter(function(q){
       var u=(lx-q.x0)*q.dir; return u>-.1&&u<bState.stair.len+.1})[0];
     var _bayHere=roomAt(lx,lz,lv);
@@ -632,10 +639,12 @@ function checkThresholds(dt){
     /* 走廊 NPC */
     var _inClass=(typeof isClassTime==="function")&&isClassTime();
     bWalkers.forEach(function(w){
-      /* 上课时走廊没人 (都在教室里), 只剩岳主任巡楼; 课间全涌出来接水上厕所 */
-      w.g.visible=!_inClass||w.yue;
+      /* 上课时走廊没人 (都在教室里), 只剩岳主任巡楼; 课间全涌出来接水上厕所。
+         隔两层以上的走廊人隔着楼板看不见, 不画也不算关节 (A160),
+         路线照走, 爬到相邻层自动回来 */
+      w.g.visible=(!_inClass||w.yue)&&Math.abs(w.lv-lv)<=1;
+      w.t+=dt*w.speed*(_inClass?1:1.35);   /* 路线推进与显隐无关, 先走再判画不画 */
       if(!w.g.visible)return;
-      w.t+=dt*w.speed*(_inClass?1:1.35);
       var W2=bState.W, span=W2-4;
       var ph=((w.t%(span*2))+span*2)%(span*2);
       var x=ph<span?-W2/2+2+ph:W2/2-2-(ph-span);

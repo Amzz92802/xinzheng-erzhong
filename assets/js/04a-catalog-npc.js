@@ -610,7 +610,9 @@ function talkNPC(n){
 function __setPersonAttached(g,want){
   g.visible=!!want;
   if(want){if(!g.parent)scene.add(g)}
-  else if(g.parent===scene)scene.remove(g);
+  /* 从任意父级摘 (A159): 同学开机先收进室外组, 远处剔除要能把人
+     从组里也摘掉, 不然室外时 24 人约 1400 个部件照样逐帧遍历 */
+  else if(g.parent)g.parent.remove(g);
 }
 function personNear(g){
   if(mode==="menu")return false;

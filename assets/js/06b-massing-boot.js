@@ -186,6 +186,10 @@ function toggleMassing(on){
       "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
       "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
       "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进一间教室→东楼梯上三楼进中间教室→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮手机性能第十三轮（a120）</b> 进漫游/重回高三/下雪版那一下，以前把 24 名同学全挂进场景、建筑名牌全亮，距离剔除又隔半秒才跑——头半秒手机要遍历绘制约 1400 个远处同学的部件，进场卡一下、热一下有它一份。现在入口只标在场、人站定立刻按距离剔一轮，远人根本不进场景、近人照常在；地图传送和验收机位落地也立刻按新位置剔，不再落地半秒近处同学缺席、远处照画。校园样子和玩法不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第十二轮（a119）</b> 进楼之后还有两处白烧：一是门后房间带整栋楼每层都画——人在三楼，一楼教室的课桌椅、坐着的学生、黑板隔着两层楼板也逐个送显卡；现在房间内景按层分带，只画你所在的那一层（爬楼梯时上下两层都留，房间楼板兼上一层天花多留一层），走廊栏板柱子照旧整面都在，院落里抬头看楼不变。二是镜头遮挡淡出每 0.08 秒对整栋楼做一遍射线检测，几千个课桌椅实例被逐个算一遍、最后还全被过滤掉不用；现在先筛一份真遮挡物名单（墙、楼板、栏板、门扇）只查名单。隔两层以上的走廊同学也停画停算、路线照走。校园样子不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第十一轮（a118）</b> 上一轮室内停算了室外系统，可室外全校几千个对象（楼、树、地面、深度层、同学、小生物）每帧还是被逐个遍历、逐个判看不看得见——藏起来也没用，引擎照样一个个点名，上课爬楼这段时间手机照样白烧。现在室外世界收成一组：进楼整组摘出场景、出楼自动挂回，室内每帧只遍历教室走廊自己那几十个对象；反过来在室外时，上一栋楼的室内也整组摘掉不点名。天空、星月、雨雪、主角和同学路线作息都不受影响，校园样子不变。手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
+      "<b>本轮手机性能第十轮（a117）</b> 人在教室和走廊里时，室外校园整片本来就被镜头裁掉看不见，可凤台路车流、广场鸽群、球场 3v3、橘猫、保洁大爷、跑操方阵和四十多套小生物以前照样每帧算位置、往显卡传数据，上课爬楼这段时间手机白烧；现在室内整组停算、出楼自动续上，同学路线作息、雷闪、路灯窗灯照常。顺带修了个真问题：雪花雨点落叶以玩家为中心，以前人在教室里也照样下，现在室内停、出楼恢复，楼顶照常下。室外手机再加一层：离你 170 米外的大件（车流/鸽群/3v3/保洁/方阵）隔着楼和雾看不见，整组跳过走近自动回来，主菜单和桌面不变。手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机性能第九轮（a116）</b> 楼墙、地面、树冠、衣服这些粗糙非金属材质以前每像素都算一遍 PBR 高光和环境反射，高光宽到几乎看不见却全屏付费；现在手机上这类材质改走只算漫反射的着色，颜色贴图自发光都保留，玻璃、金属和亮面照旧是原来的质感，校舍和座椅模型同规则。建筑深度层以前只有视锥剔除，200 米外宿舍的窗框柱头照样逐个送显卡，现在手机上 175 米外的深度分块整块不画（那个距离构件不到一个像素），走近自动回来。校园样子基本不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机性能第八轮（a115）</b> 环境反射以前全校每个材质每像素都采样（楼墙地面衣服粗糙度都高、反射看不见却全屏付费），现在手机只给玻璃/金属/低粗糙亮面挂环境图，普通材质着色器里整段反射不存在，少掉的环境光由天光补回，校园样子基本不变；远处同学/林小满/岳主任/夜巡/保洁大爷/同学角色以前只是藏起来、每人约 60 个部件每帧照样遍历重算矩阵，现在整组摘出场景、凑近再挂回来，路线照走；人物球面/圆柱分段手机降一档（法线平滑看不出棱）；真卡到自动 2 档时阴影采样再降一档。手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机性能第七轮（a114）</b> 夜巡老师的手电聚光灯以前白天也常驻着色器（强度为零、全校材质每像素多算一盏灯），现在跟人一起显隐，白天和远处整盏退出；路灯光晕和星点白天透明度为零却逐个占绘制，现在整层不画，黄昏照常逐盏起辉；各楼入口金圈远处不画；阴影图重绘手机合并到至多约 1.1 秒一张（重绘是走动时最贵的一帧）；鸽群惊飞判定先筛广场附近的同学、不再每只鸽子扫全校，没上路的车不再每帧重写零矩阵，伸缩门和室外门关稳后不再每帧写。校园样子不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
@@ -310,6 +314,10 @@ function frame(now){
   /* 远平面按场景收放 (A150): 室内只画室内, 上楼顶/出楼/白模自动放回 */
   var _far=cameraFarFor(IS_PHONE,typeof indoor!=="undefined"&&!!indoor,massing);
   if(camera.far!==_far){camera.far=_far;camera.updateProjectionMatrix()}
+  /* 场景分区摘挂 (A159): 进楼摘室外整组、室外摘室内两组, tick 前
+     先对齐 (室内遮挡淡出射线查的组在场景里), tick 里进出楼切换
+     后渲染前再对齐一次, 当帧画面就对。只查三个 parent, 几乎零成本。 */
+  __syncScenePartition();
   var frozen=massing||(paused&&mode!=="menu");
   if(!frozen)elapsed+=dt;   /* 暂停/白模时动画时钟也冻住,恢复不跳相位 */
   if(massing&&massScene){   /* 白模校准: 游戏冻结, 只转白模机位 */
@@ -333,6 +341,7 @@ function frame(now){
       toast("校园有一处没跑起来","画面可能停在原地。刷新一下页面就能回来；要是还这样，在留言箱写一句（会自动带上版本号），作者好定位。",true);
     }
   }
+  __syncScenePartition();   /* A159: tick 里刚进/出楼, 渲染前再对齐分区 */
   __flushShadow(now);   /* A154: 阴影重绘请求合并后在这里统一发 */
   if(glLost)return;   /* 上下文丢了等恢复事件, 别硬画 */
   try{ renderer.render(scene,camera); glErrStreak=0; }
@@ -417,6 +426,23 @@ function ambientDivisor(modeName,p50,lowGpu,phone){
   return 2;
 }
 /*__ambientDivisorPureEnd*/
+/*__outdoorFxPureStart*/
+/* 室内停室外系统 + 手机远处大件跳过 (A158): 室内场景在 z=430 独立
+   搭、镜头远平面 220/240m, 室外校园整片被裁掉看不见——可车流/鸽群/
+   3v3/橘猫/保洁/跑操方阵/46 套小生物以前照样每帧算位置、上传实例
+   矩阵, 上课爬楼这段时间手机白烧。室内整组停算, 出楼自动续上
+   (状态冻结在原地, 没人看见的那段不演); 同学/岳主任/夜巡路线与
+   作息照走, 雷闪闪光、路灯窗灯照常。雪/雨/落叶粒子以玩家为中心,
+   以前人在教室里也照样下——室内隐藏停算, 楼顶照常下。
+   室外手机再加一层: 锚点在 170m 外的大件 (凤台路车流/广场鸽群与
+   保洁/球场 3v3/跑操方阵) 整组跳过, 那个距离隔着楼和雾看不见;
+   主菜单背景照常演, 桌面不变。 */
+function precipVisible(on,isIndoor){return !!on&&!isIndoor}
+function outdoorFxActive(isIndoor){return !isIndoor}
+function farFxSkip(isPhone,modeName,dist,limit){
+  return !!isPhone&&modeName!=="menu"&&dist>limit;
+}
+/*__outdoorFxPureEnd*/
 function __secondaryFx(name,dt,slot){
   var f=window[name]; if(typeof f!=="function")return;
   var slow=mode==="menu"||LOWGPU||IS_PHONE||(window.__perf&&window.__perf.p50>26);
@@ -425,6 +451,14 @@ function __secondaryFx(name,dt,slot){
 }
 function tick(dt){
   __fxFrame++;
+  /* 降水/落叶粒子室内同步 (A158): 暂停菜单里切雪/雨也要立刻对,
+     放在暂停早退之前; 出楼下一帧自动恢复, 状态源仍是 snow/weather */
+  var _inFx=typeof indoor!=="undefined"&&!!indoor;
+  if(typeof snowPts!=="undefined"&&snowPts)
+    snowPts.visible=precipVisible(typeof snow!=="undefined"&&snow,_inFx);
+  if(typeof rainPts!=="undefined"&&rainPts)
+    rainPts.visible=precipVisible(typeof weather!=="undefined"&&weather==="rain",_inFx);
+  if(_inFx&&typeof leafPts!=="undefined"&&leafPts)leafPts.visible=false;
   if(paused&&mode!=="menu"){
     /* 暂停真冻结: NPC/车流/小生物/天气粒子都不再后台跑。
        只保留季节换装渐变和路灯起辉,让暂停菜单里改天气/拖时间仍有反馈。 */
@@ -481,7 +515,7 @@ function tick(dt){
     Math.hypot(m.def.x-camera.position.x,m.def.z-camera.position.z)<(IS_PHONE?95:150)){
     m.g.rotation.y=elapsed*1.6+i; m.g.position.y=1.7+Math.sin(elapsed*2.2+i*1.3)*.22} });   /* A153: 远处纪念章不转, 省矩阵更新 */
   if(marker.visible)marker.userData.ring.scale.setScalar(1+Math.sin(elapsed*3.4)*.14);
-  if(snow){
+  if(precipVisible(snow,_inFx)){   /* A158: 教室里不下雪, 也不白算粒子 */
     var sp=snowPts.geometry.attributes.position;
     snowPts.position.set(player.position.x,0,player.position.z);
     for(var j=0;j<sp.count;j++){
@@ -510,39 +544,63 @@ function tick(dt){
     }
     rp.needsUpdate=true;
   }
-  /* 次要环境隔帧: 主菜单或帧 P50>26ms 时, 雨圈/彩虹/晾衣/蒸汽等慢系统
-     分两槽轮流跑、dt 翻倍; 车流/鸽群/3v3/橘猫/雷闪等要跟手或卡时机的仍每帧。 */
-  __secondaryFx("updateRainFx",dt,0);
-  __secondaryFx("updateSkyFx",dt,1);          /* 雨后彩虹 + 云影飘过地面 */
-  __secondaryFx("updateSnowPrints",dt,0);     /* 雪地脚印淡出 */
-  if(typeof updateDuskLamps==="function")updateDuskLamps(dt);     /* 入夜路灯逐盏起辉/窗灯逐间亮 */
-  if(typeof updateTraffic==="function")updateTraffic(dt);         /* 凤台路车流 (A42) */
-  __secondaryFx("updateButterflies",dt,1);    /* 春夏花坛蝴蝶 (A42) */
-  if(typeof updatePigeons==="function")updatePigeons(dt);       /* 行政广场鸽群 (A43) */
-  if(typeof updatePickup==="function")updatePickup(dt);         /* 篮球场半场3v3 (A44) */
-  __secondaryFx("updateLaundry",dt,0);        /* 宿舍阳台晾衣 (A45) */
-  if(typeof updateCat==="function")updateCat(dt);               /* 校园橘猫 (A46) */
-  __secondaryFx("updateSteam",dt,1);          /* 食堂蒸汽 (A47) */
-  if(typeof updateSweeper==="function")updateSweeper(dt);       /* 保洁大爷扫广场 (A48) */
-  __secondaryFx("updateFireflies",dt,0);      /* 夏夜萤火虫 (A51) */
-  __secondaryFx("updateFrost",dt,1);          /* 冬晨霜 (A52) */
-  __secondaryFx("updateFluff",dt,0);          /* 春日飘絮 (A56) */
-  if(typeof updateThunder==="function")updateThunder(dt);       /* 夏日雷阵雨 (A57) */
-  /* 小生物自适应降频: 流畅时分两组, 卡时分三/四组, 主菜单直接四组;
-     每组 dt 按组数放大, 移动速度不变, 只是更新率降下来。 */
-  if(!__ambList)__ambList=["updateDragonflies","updateSparrows","updateSwallows","updateSnowmen","updateBats","updateSnails","updateDew","updateEaveDrips","updateAcDrips","updateGlassGlint","updateGeese","updateIcicles","updateBees","updateMagpies","updateLeafDevils","updateLampMidges","updateDoves","updateCicadaShells","updateCrows","updateHoopoes","updateWagtails","updatePeckers","updateHoppers","updateGroundMist","updateOwls","updateLadybugs","updateCrickets","updateWhitewash","updateAnts","updateWorms","updateSnowDrops","updateNests","updateWebs","updateGeckos","updateMeteors","updateMantises","updateShrooms","updateHedgehogs","updateDapple","updateKatydids","updateDandelions","updateMosquitoes","updateMeltDrips","updateShimmer","updatePetals","updateFrostPanes","updateMilkyWay","updateKites"].map(function(n){
-    return typeof window[n]==="function"?window[n]:null}).filter(Boolean);
-  var __ambDiv=ambientDivisor(mode,window.__perf?window.__perf.p50:0,LOWGPU,IS_PHONE);
-  window.__ambDiv=__ambDiv;
-  __ambFrame=(__ambFrame+1)%__ambDiv;
-  for(var __ai=__ambFrame;__ai<__ambList.length;__ai+=__ambDiv)__ambList[__ai](dt*__ambDiv);
+  if(typeof updateDuskLamps==="function")updateDuskLamps(dt);     /* 入夜路灯逐盏起辉/窗灯逐间亮 (室内也算: 出楼窗灯是对的) */
+  if(typeof updateThunder==="function")updateThunder(dt);       /* 夏日雷阵雨 (A57, 闪光雷声室内也要) */
+  /* 室外活校园整组 (A158): 室内看不见就整组停算, 出楼续上; 室外
+     手机锚点 170m 外的大件整组跳过。次要环境隔帧规则不变。 */
+  if(outdoorFxActive(_inFx)){
+    var _fxFar=function(x,z,lim){
+      return farFxSkip(IS_PHONE,mode,
+        Math.hypot(player.position.x-x,player.position.z-z),lim)};
+    __secondaryFx("updateRainFx",dt,0);
+    __secondaryFx("updateSkyFx",dt,1);          /* 雨后彩虹 + 云影飘过地面 */
+    __secondaryFx("updateSnowPrints",dt,0);     /* 雪地脚印淡出 */
+    if(typeof updateTraffic==="function"&&!_fxFar(150,8,210))updateTraffic(dt);   /* 凤台路车流 (A42) */
+    __secondaryFx("updateButterflies",dt,1);    /* 春夏花坛蝴蝶 (A42) */
+    if(typeof updatePigeons==="function"&&!_fxFar(100,8,170))updatePigeons(dt);   /* 行政广场鸽群 (A43) */
+    if(typeof updatePickup==="function"&&!_fxFar(-83,13,170))updatePickup(dt);   /* 篮球场半场3v3 (A44) */
+    __secondaryFx("updateLaundry",dt,0);        /* 宿舍阳台晾衣 (A45) */
+    if(typeof updateCat==="function"&&
+       !(typeof __cat!=="undefined"&&__cat&&_fxFar(__cat.x,__cat.z,170)))
+      updateCat(dt);                            /* 校园橘猫 (A46, 跟人时离人近照常算) */
+    __secondaryFx("updateSteam",dt,1);          /* 食堂蒸汽 (A47) */
+    if(typeof updateSweeper==="function"&&!_fxFar(100,8,170))updateSweeper(dt);   /* 保洁大爷扫广场 (A48) */
+    else if(typeof __sweeper!=="undefined"&&__sweeper&&
+       typeof __setPersonAttached==="function"){
+      /* 传送/进楼后停算的大爷若还挂在场景里, 60 个部件照样逐帧遍历;
+         摘出去, 回广场 updateSweeper 按距离重新挂回 (A158) */
+      __setPersonAttached(__sweeper.g,false);
+      __sweeper.props.forEach(function(p){p.visible=false});
+    }
+    __secondaryFx("updateFireflies",dt,0);      /* 夏夜萤火虫 (A51) */
+    __secondaryFx("updateFrost",dt,1);          /* 冬晨霜 (A52) */
+    __secondaryFx("updateFluff",dt,0);          /* 春日飘絮 (A56) */
+    /* 小生物自适应降频: 流畅时分两组, 卡时分三/四组, 主菜单直接四组;
+       每组 dt 按组数放大, 移动速度不变, 只是更新率降下来。 */
+    if(!__ambList)__ambList=["updateDragonflies","updateSparrows","updateSwallows","updateSnowmen","updateBats","updateSnails","updateDew","updateEaveDrips","updateAcDrips","updateGlassGlint","updateGeese","updateIcicles","updateBees","updateMagpies","updateLeafDevils","updateLampMidges","updateDoves","updateCicadaShells","updateCrows","updateHoopoes","updateWagtails","updatePeckers","updateHoppers","updateGroundMist","updateOwls","updateLadybugs","updateCrickets","updateWhitewash","updateAnts","updateWorms","updateSnowDrops","updateNests","updateWebs","updateGeckos","updateMeteors","updateMantises","updateShrooms","updateHedgehogs","updateDapple","updateKatydids","updateDandelions","updateMosquitoes","updateMeltDrips","updateShimmer","updatePetals","updateFrostPanes","updateMilkyWay","updateKites"].map(function(n){
+      return typeof window[n]==="function"?window[n]:null}).filter(Boolean);
+    var __ambDiv=ambientDivisor(mode,window.__perf?window.__perf.p50:0,LOWGPU,IS_PHONE);
+    window.__ambDiv=__ambDiv;
+    __ambFrame=(__ambFrame+1)%__ambDiv;
+    for(var __ai=__ambFrame;__ai<__ambList.length;__ai+=__ambDiv)__ambList[__ai](dt*__ambDiv);
+  }
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
     window.__clkMin=Math.floor(timeMin); window.__classClock();
     if(boardRedraw)boardRedraw();   /* 前黑板本节科目/倒计时跟着走 */
   }
-  updateRunGroup(dt);   /* 大课间跑操方阵沿跑道跑 (04a) */
+  /* 大课间跑操方阵 (04a): 室内/手机离操场 215m 外整组停算 (A158),
+     回到能看见的距离 updateRunGroup 先按作息定显隐再画, 不留僵尸方阵 */
+  if(outdoorFxActive(_inFx)&&
+     !farFxSkip(IS_PHONE,mode,Math.hypot(player.position.x+83,player.position.z+80),215))
+    updateRunGroup(dt);
+  else if(typeof runGroup!=="undefined"&&runGroup)runGroup.visible=false;
+  if(_inFx&&typeof __sweeper!=="undefined"&&__sweeper&&
+     typeof __setPersonAttached==="function"){
+    __setPersonAttached(__sweeper.g,false);
+    __sweeper.props.forEach(function(p){p.visible=false});
+  }
 
   if(mode==="menu"){
     /* 主菜单机位: 黄昏低空环绕行政广场-立德楼, 楼体填满画面而不是沙盘俯视 */
@@ -1152,6 +1210,35 @@ if(IS_PHONE&&window.__envTex){   /* A156: 只给玻璃/金属/低粗糙挂环境
     });
   });
 }
+/* 室外世界收进一组 (A159): 根在原点世界坐标不变; 天空/星月/降水
+   粒子跟镜头或玩家走、主角与特殊人物有自己的摘挂、灯光要常驻
+   着色器判定, 这些留在 scene, 其余 (楼/树/地面/深度层/同学/小
+   生物/车流鸽群等) 全进组, 进楼整组摘出。同学进组后靠
+   __setPersonAttached 从组里摘/挂回 scene (A156 远人剔除不变)。 */
+(function(){
+  var keep=new Set();
+  [sun,sun.target,hemi,amb,skyDome,player,interiorG,buildingG,bLight,
+   typeof starPts!=="undefined"?starPts:null,
+   typeof moonSpr!=="undefined"?moonSpr:null,
+   typeof sunSpr!=="undefined"?sunSpr:null,
+   typeof snowPts!=="undefined"?snowPts:null,
+   typeof rainPts!=="undefined"?rainPts:null,
+   typeof leafPts!=="undefined"?leafPts:null,
+   typeof xiaoman!=="undefined"?xiaoman:null,
+   typeof yue!=="undefined"?yue:null,
+   typeof patrol!=="undefined"?patrol:null,
+   typeof patrolSpot!=="undefined"?patrolSpot:null,
+   typeof patrolSpot!=="undefined"&&patrolSpot?patrolSpot.target:null,
+   typeof patrolCone!=="undefined"?patrolCone:null
+  ].forEach(function(o){if(o)keep.add(o)});
+  __outdoorRoot=new THREE.Group(); __outdoorRoot.name="outdoorRoot";
+  var top=0,nodes=0;
+  scene.children.slice().forEach(function(o){
+    if(!keep.has(o)){__outdoorRoot.add(o); top++}});
+  scene.add(__outdoorRoot);
+  __outdoorRoot.traverse(function(){nodes++});
+  window.__partitionStats={outdoorTop:top,outdoorNodes:nodes};
+})();
 __freezeWorlds(scene);   /* A154: 全校建完, 静态对象世界矩阵一并冻结 */
 /* 加载进度已在 index.html 按文件真实推进, 这里只收尾亮菜单 */
 $("loadBar").firstElementChild.style.width="100%";

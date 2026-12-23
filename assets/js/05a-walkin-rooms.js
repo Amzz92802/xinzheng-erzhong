@@ -6,6 +6,20 @@
    正常模式禁止按钮/点门瞬移; 门洞遮挡时按需加载, 玩家步行连续通过。
    地图传送只在自由模式保留。 */
 var buildingG=new THREE.Group(); buildingG.position.set(IN.x,0,IN.z); buildingG.visible=false; scene.add(buildingG);
+/*__roomBandPureStart*/
+/* 房间带按层剔除 (A160): 门后房间带 (走廊北墙以北) 的课桌/人物/
+   黑板/隔墙以前整栋楼每层都画, 人在三楼, 一楼教室的桌椅隔着两层
+   楼板也逐实例送 GPU。房间内景只可能从本层走廊窗/门看见, 爬楼梯
+   在两层之间时上下两层都可能瞥见, 所以只画玩家高度所在的层带
+   (正好在层面上只画一层, 爬梯中画相邻两层)。房间楼板例外: 它
+   同时是上一层的天花, 多留一层。走廊/栏板/柱子不分带照旧全画
+   (院落里抬头看得见整面走廊, 不能藏)。 */
+function roomBandOf(y,floorH){return Math.max(0,Math.floor(y/floorH))}
+function roomBandVisible(band,playerY,floorH,isSlab){
+  var lo=Math.floor(playerY/floorH), hi=Math.ceil(playerY/floorH);
+  return band>=lo&&band<=hi+(isSlab?1:0);
+}
+/*__roomBandPureEnd*/
 var bState=null, bWalkers=[], bFans=[], fanIm=null, fanDiscIm=null;
 var fanSpin={ang:0,spd:0};
 /* 吊扇转速按季节: 夏日全速、春秋慢转、冬天停 (与扇风/蝉鸣同一套季节判定) */
@@ -434,7 +448,7 @@ function buildDoorRooms(b,RB,heads){
     var Y=fi*FH, layout=bState.roomsByFloor[fi];
     layout.forEach(function(lay,ri){
       var rm=lay.room, cx=lay.cx, x1=lay.x1, x2=lay.x2, bw=x2-x1, seed=fi*97+ri*13+7;
-      slabMesh(g,bw,RD,cx,Y,zC);
+      slabMesh(g,bw,RD,cx,Y,zC).userData.__slabBand=fi;   /* A160 按层剔除 (兼上一层天花) */
       /* 隔墙 (只画西侧+最后一间东侧, 相邻共用不重叠) */
       RB.box(wallM,.18,FH,RD,x1,Y+FH/2,zC);
       RB.box(lowM,.04,1.15,RD,x1+.12,Y+.575,zC);
@@ -723,7 +737,10 @@ function buildBuildingInterior(b){
     flights:b.floors.length-1+(b.roof?1:0),
     xMin:(_teach?-W/2-4.6:-W/2)-S.len, xMax:W/2+S.len};
   var wallM=mat(0xf1ebdc,.96), lowM=mat(0xb7c0b2,.55), colM=mat(0xf6f0de,.88);
-  var RB=geoBatch(g), __heads=[];   /* 门后真房间带批量建模 */
+  /* 房间带 (走廊北墙 z=-D/2 以北) 按层分带 (A160), 走廊与北墙
+     本身不分带; 显隐在 checkThresholds 按玩家高度切 */
+  var RB=geoBatch(g,function(x,y,z){
+    return z<-D/2-.1?roomBandOf(y,FLOOR_H):null}), __heads=[];
   buildInteriorContext(b);   /* 楼外院落/对面楼/行道树: 开敞走廊看得见风景 */
   b.floors.forEach(function(fl,fi){
     var Y=fi*FLOOR_H;
@@ -1129,11 +1146,21 @@ function buildBuildingInterior(b){
   RB.flush();
   buildFanMeshes(g);
   if(__heads.length){
-    var headIm=new THREE.InstancedMesh(new THREE.SphereGeometry(.115,12,10),
-      mat(0xe0b490,.75),__heads.length);
-    var _hm=new THREE.Matrix4();
-    __heads.forEach(function(hp,hi){_hm.makeTranslation(hp[0],hp[1],hp[2]);headIm.setMatrixAt(hi,_hm)});
-    headIm.instanceMatrix.needsUpdate=true; headIm.castShadow=false; g.add(headIm);
+    /* 人头也按层分带 (A160): 以前整栋楼坐着的学生头一个实例网格
+       全画, 现在跟房间带同进退 */
+    var _headByBand={};
+    __heads.forEach(function(hp){
+      var hb=roomBandOf(hp[1],FLOOR_H);
+      (_headByBand[hb]||(_headByBand[hb]=[])).push(hp)});
+    Object.keys(_headByBand).forEach(function(hb){
+      var list=_headByBand[hb];
+      var headIm=new THREE.InstancedMesh(new THREE.SphereGeometry(.115,12,10),
+        mat(0xe0b490,.75),list.length);
+      var _hm=new THREE.Matrix4();
+      list.forEach(function(hp,hi){_hm.makeTranslation(hp[0],hp[1],hp[2]);headIm.setMatrixAt(hi,_hm)});
+      headIm.instanceMatrix.needsUpdate=true; headIm.castShadow=false;
+      headIm.userData.__band=+hb; g.add(headIm);
+    });
   }
   /* 顶板盖住走廊+房间带 (旧版只盖走廊, 顶层教室直接见天) + 女儿墙压顶 */
   var topY=b.floors.length*FLOOR_H;
@@ -1155,6 +1182,12 @@ function buildBuildingInterior(b){
     bWalkers.push({g:p,t:wi*7.3,speed:isYue?2.3:1.5+wi*.22,lv:lv,dir:wi%2?1:-1,stair:wi<2&&b.floors.length>1,yue:!!isYue});
   }
   buildNavPilot();   /* 导航网格: 全校可进楼栋共用同一套生成器 */
+  /* 收集按层分带的对象 (A160), checkThresholds 按玩家高度切显隐 */
+  bState.__roomBands=[]; bState.__bandKey=null;
+  g.children.forEach(function(c){
+    if(c.userData.__band!=null)bState.__roomBands.push({o:c,band:c.userData.__band,slab:false});
+    else if(c.userData.__slabBand!=null)bState.__roomBands.push({o:c,band:c.userData.__slabBand,slab:true});
+  });
   return bState;
 }
 function buildingSurfaceY(x,z,curY){

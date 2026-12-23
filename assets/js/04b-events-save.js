@@ -1016,6 +1016,7 @@ function teleportTo(x,z,label,yawVal,pitchVal,distVal){
     document.querySelectorAll(".overlay:not(.hidden)").length);
   syncFreeStateUI();
   toast(label,"到了。"); chime([784,1046]);
+  if(typeof __zoneLOD==="function")__zoneLOD(true);   /* A161: 落地立刻按新位置剔, 不等 .5 秒节流 */
 }
 function renderTeleports(){
   var grid=$("tpGrid"); if(!grid)return;
