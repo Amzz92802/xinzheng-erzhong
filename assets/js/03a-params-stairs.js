@@ -102,7 +102,9 @@ function wcSignMesh(gender){
   mapRects.filter(function(r){return r.h&&r.floors}).forEach(function(r){
     var FH=r.h/r.floors, tid=(r.style==="teach"&&r.x===28)?teachZ[String(r.z)]:null;
     return;   /* 全部建筑已由 Blender 重建 campus.glb 替代 (见下方加载器),
-                 程序化立面细节不再叠加, 避免与 GLB 重叠穿模 */
+                 程序化立面细节不再叠加, 避免与 GLB 重叠穿模。
+                 注意: 下面整段是死代码, L.lit 永远为空——夜里亮窗
+                 已在 01c buildNightWindows 真建 (A137), 别再往这里加。 */
     var sp=SPEC[r.style]||SPEC.teach;
     ["s","n","e","w"].forEach(function(face){
       var F=facer(r,face), len=F.len, long=len>=20, fi,Y,c,u;

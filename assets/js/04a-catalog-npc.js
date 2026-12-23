@@ -999,7 +999,7 @@ function __pickSound(kind,vol){ /* 拍球闷响 / 刷网沙声, 没解锁声音�
       o.frequency.exponentialRampToValueAtTime(58,t+.09);
       g.gain.setValueAtTime(vol,t);
       g.gain.exponentialRampToValueAtTime(.0001,t+.11);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.13);
+      o.connect(g).connect(audioOut()); o.start(t); o.stop(t+.13);
     }else{ /* swish */
       var len=Math.floor(AC.sampleRate*.22), buf=AC.createBuffer(1,len,AC.sampleRate),
           d=buf.getChannelData(0);
@@ -1007,7 +1007,7 @@ function __pickSound(kind,vol){ /* 拍球闷响 / 刷网沙声, 没解锁声音�
       var src=AC.createBufferSource(); src.buffer=buf;
       var f=AC.createBiquadFilter(); f.type="bandpass"; f.frequency.value=1900; f.Q.value=.7;
       var g2=AC.createGain(); g2.gain.value=vol;
-      src.connect(f).connect(g2).connect(AC.destination); src.start();
+      src.connect(f).connect(g2).connect(audioOut()); src.start();
     }
   }catch(e){}
 }

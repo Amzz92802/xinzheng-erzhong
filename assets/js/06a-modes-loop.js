@@ -27,11 +27,19 @@ $("btnRoam").onclick=function(){
   if(!snow&&weather==="clear"){manualTime=false; timeMin=shanghaiNow().min}  /* 跟随新郑现实时间 */
   if(!snow&&typeof applyTreeSeason==="function")
     applyTreeSeason(treeLookForMonth(shanghaiNow().m));   /* 树跟新郑真实月份 (A37) */
-  $("phase").textContent="新郑时间 · 漫游";
+  /* 重进漫游时手动时间/雪/天气预设都还在 (A121): 提示按实际状态说,
+     旧版一律报「新郑现在」, 雪夜里也报现实钟点。 */
+  var _entry=roamEntryKind(manualTime,snow);
+  $("phase").textContent=(_entry==="real"?"新郑时间":"手动时间")+" · 漫游";
   $("taskTitle").textContent="自由漫游";
   $("taskSub").textContent="14 枚纪念章 · 所有楼都能进 · M 看地图";
-  toast("新郑现在 "+fmt(shanghaiNow().min),
+  if(_entry==="real")toast("新郑现在 "+fmt(shanghaiNow().min),
     "你站在大门内侧，身后是牌坊，眼前是进校主路。天空按新郑真实太阳走：今天日出 "+fmt(sunEvent("rise"))+"、日落 "+fmt(sunEvent("set"))+"。走到任意楼门口推门就能走进去。");
+  else if(_entry==="snow")toast("雪夜校园 · "+fmt(timeMin),
+    "雪还下着，你站在大门内侧。暂停菜单里能关掉雪，或点「回到新郑现实时间」切回现实天空。");
+  else toast("手动时间 · "+fmt(timeMin),
+    "天空停在你上次调的那一刻（"+({clear:"晴天",dusk:"粉紫黄昏",rain:"下雨",fog:"晨雾",snow:"雪夜"}[weather]||weather)+
+    "）。暂停菜单里点「回到新郑现实时间」能切回来。");
   applySky();
 };
 
@@ -59,7 +67,7 @@ function startGao(){
             commuter:{x:126,z:8,p:"东校门",sx:144,sz:8,ry:-Math.PI/2}}[identity];
   /* 作息的家随身份变 */
   schedule.forEach(function(x){
-    if(x.t===785)x.alt=identity==="commuter"?null:{x:home.x,z:home.z};
+    if(x.t===785)x.alt=identity==="commuter"?null:{x:home.x,z:home.z,p:home.p};
     if(x.t===1320){
       x.n=identity==="commuter"?"放学出校门":"回寝洗漱";
       x.p=home.p; x.x=home.x; x.z=home.z; x.alt=null;
@@ -6984,6 +6992,43 @@ if($("btnLideCam"))$("btnLideCam").onclick=function(){
 };
 
 /* ============ movement & loop ============ */
+/* 碰撞空间网格 (A142): 全校碰撞体每帧被人物碰撞/脚下高度/镜头避障
+   各扫一遍。按 16m 格子登记后只查附近几格, 候选仍按原登记顺序
+   排序, pushOut 的先后结果不变; 雪人这类会开关的动态碰撞单独查。
+   后续系统再 push 新碰撞体时按长度变化自动重建。 */
+/*__colliderGridPureStart*/
+var __colGrid=null,__colGridLen=-1,__colDynamic=[],__colQuery=0;
+function __ensureColliderGrid(){
+  if(__colGrid&&__colGridLen===colliders.length)return;
+  __colGrid={}; __colDynamic=[]; __colGridLen=colliders.length;
+  for(var i=0;i<colliders.length;i++){
+    var c=colliders[i]; c._ord=i;
+    if(c.dynamic){__colDynamic.push(c); continue}
+    var gx1=Math.floor(c.x1/16),gx2=Math.floor(c.x2/16),
+        gz1=Math.floor(c.z1/16),gz2=Math.floor(c.z2/16);
+    for(var gx=gx1;gx<=gx2;gx++)for(var gz=gz1;gz<=gz2;gz++){
+      var k=gx+","+gz;
+      (__colGrid[k]||(__colGrid[k]=[])).push(c);
+    }
+  }
+}
+function colliderCandidates(x1,z1,x2,z2){
+  __ensureColliderGrid();
+  var out=[],seen=++__colQuery;
+  var gx1=Math.floor(x1/16),gx2=Math.floor(x2/16),
+      gz1=Math.floor(z1/16),gz2=Math.floor(z2/16);
+  for(var gx=gx1;gx<=gx2;gx++)for(var gz=gz1;gz<=gz2;gz++){
+    var cell=__colGrid[gx+","+gz]; if(!cell)continue;
+    for(var i=0;i<cell.length;i++){
+      var c=cell[i];
+      if(c._seen!==seen){c._seen=seen; out.push(c)}
+    }
+  }
+  for(var j=0;j<__colDynamic.length;j++)out.push(__colDynamic[j]);
+  out.sort(function(a,b){return a._ord-b._ord});
+  return out;
+}
+/*__colliderGridPureEnd*/
 function collide(p){
   function pushOut(c){
     /* 带 h 的是台阶/路缘/绿篱/花坛这类真高度障碍 (2026-12-21 同学反馈:
@@ -7033,7 +7078,7 @@ function collide(p){
     return Math.abs(-rx*dir[1]+rz*dir[0])<(TEACH_LINKS[b.id]?2.6:1.35)&&(rx*dir[0]+rz*dir[1])>-2.5&&(rx*dir[0]+rz*dir[1])<5;
   });
   if(!noclip&&!(flying&&p.y>3)){
-    if(!inStrip)colliders.forEach(pushOut);
+    if(!inStrip)colliderCandidates(p.x-3,p.z-3,p.x+3,p.z+3).forEach(pushOut);
     if(p.y<2.2){                                   /* 围墙围栏 (翻越走互动) */
       var fh=fenceHit(p.x,p.z);
       if(fh&&fh.d<.55){
@@ -7062,10 +7107,13 @@ function groundY(){
   var px3=player.position.x, pz3=player.position.z, gy=0;
   if(!indoor&&px3>136.4&&px3<144.6&&Math.abs(pz3-8)<40)   /* 门前广场台地+宽台阶 */
     gy=px3<142.5?.36:Math.max(0,.36-(px3-142.5)*.2);
-  if(!indoor)for(var i=0;i<colliders.length;i++){          /* 脚下最高的那级台阶/平台 */
-    var c=colliders[i];
-    if(c.h!=null&&c.h>gy&&c.h<=player.position.y+.72&&
-       px3>c.x1&&px3<c.x2&&pz3>c.z1&&pz3<c.z2)gy=c.h;
+  if(!indoor){
+    var _footCols=colliderCandidates(px3,pz3,px3,pz3);
+    for(var i=0;i<_footCols.length;i++){          /* 脚下最高的那级台阶/平台 */
+      var c=_footCols[i];
+      if(c.h!=null&&c.h>gy&&c.h<=player.position.y+.72&&
+         px3>c.x1&&px3<c.x2&&pz3>c.z1&&pz3<c.z2)gy=c.h;
+    }
   }
   return gy;
 }

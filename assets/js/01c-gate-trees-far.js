@@ -906,7 +906,7 @@ function __pigFlutter(vol){ /* 炸窝扑翅声: 带通噪声短促一扑, 没解
     g.gain.setValueAtTime(0,AC.currentTime);
     g.gain.linearRampToValueAtTime(vol,AC.currentTime+.05);
     g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.55);
-    src.connect(f).connect(g).connect(AC.destination);
+    src.connect(f).connect(g).connect(audioOut());
     src.start(); src.stop(AC.currentTime+.6);
   }catch(e){}
 }
@@ -921,7 +921,7 @@ function __pigCoo(){ /* 咕——咕咕: 低音正弦带颤, 只在人走近落�
       g.gain.setValueAtTime(0,t);
       g.gain.linearRampToValueAtTime(.028,t+.04);
       g.gain.exponentialRampToValueAtTime(.0001,t+.26);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.3);
+      o.connect(g).connect(audioOut()); o.start(t); o.stop(t+.3);
     });
   }catch(e){}
 }
@@ -1330,7 +1330,7 @@ function __catPurr(){
     g.gain.setValueAtTime(.05,t0+1.7);
     g.gain.linearRampToValueAtTime(0,t0+2.3);
     lfo.connect(lg); lg.connect(g.gain);
-    o.connect(f); f.connect(g); g.connect(AC.destination);
+    o.connect(f); f.connect(g); g.connect(audioOut());
     o.start(t0); lfo.start(t0); o.stop(t0+2.4); lfo.stop(t0+2.4);
   }catch(e){}
 }
@@ -1347,7 +1347,7 @@ function __catMeow(){
     g.gain.setValueAtTime(0,t0);
     g.gain.linearRampToValueAtTime(.045,t0+.05);
     g.gain.exponentialRampToValueAtTime(.0001,t0+.4);
-    o.connect(f); f.connect(g); g.connect(AC.destination);
+    o.connect(f); f.connect(g); g.connect(audioOut());
     o.start(t0); o.stop(t0+.45);
   }catch(e){}
 }
@@ -2079,7 +2079,7 @@ function __thunderSound(distM,isIndoor){
     g.gain.linearRampToValueAtTime(peak,t0+.09);     /* 滚雷起头 */
     g.gain.setTargetAtTime(peak*.42,t0+.12,.55);     /* 拖着滚远 */
     g.gain.setTargetAtTime(0,t0+1.5,.5);
-    src.connect(f).connect(g).connect(AC.destination);
+    src.connect(f).connect(g).connect(audioOut());
     src.start(t0);src.stop(t0+2.7);
   }catch(e){}
 }
@@ -2296,7 +2296,7 @@ function __sparChirp(){ /* 窜起时一串短促唧唧, 没解锁声音不硬开
       g.gain.setValueAtTime(0,t);
       g.gain.linearRampToValueAtTime(.016,t+.012);
       g.gain.exponentialRampToValueAtTime(.0001,t+.06);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.08);
+      o.connect(g).connect(audioOut()); o.start(t); o.stop(t+.08);
     }
   }catch(e){}
 }
@@ -2538,7 +2538,7 @@ function __makeSnowman(x,z,ry,sc,scarfHex,tilt){
   });
   g.scale.setScalar(.001); g.visible=false;
   scene.add(g);
-  var col={x1:9999,x2:9999,z1:9999,z2:9999};          /* 碰撞随显隐开关 */
+  var col={x1:9999,x2:9999,z1:9999,z2:9999,dynamic:true};          /* 碰撞随显隐开关, 空间网格里单独查 */
   colliders.push(col);
   return {g:g,sc:sc,x:x,z:z,col:col};
 }
@@ -3275,7 +3275,7 @@ function __gooseHonk(distM){
       o.frequency.exponentialRampToValueAtTime(fr*.78,t0+.34);
       o.connect(f);o.start(t0);o.stop(t0+.42);
     });
-    f.connect(g).connect(AC.destination);
+    f.connect(g).connect(audioOut());
   }catch(e){}
 }
 function updateGeese(dt){
@@ -3556,7 +3556,7 @@ function __magpieChatter(distM){
       og.gain.exponentialRampToValueAtTime(.001,st+.06);
       o.connect(og).connect(f);o.start(st);o.stop(st+.08);
     }
-    f.connect(g).connect(AC.destination);
+    f.connect(g).connect(audioOut());
   }catch(e){}
 }
 function updateMagpies(dt){
@@ -3853,7 +3853,7 @@ function __doveCoo(distM){
       og.gain.exponentialRampToValueAtTime(.001,st+n[1]);
       o.connect(og).connect(g);o.start(st);o.stop(st+n[1]+.03);
     });
-    g.connect(AC.destination);
+    g.connect(audioOut());
   }catch(e){}
 }
 function updateDoves(dt){
@@ -4047,7 +4047,7 @@ function __crowCaw(distM){
       og.gain.exponentialRampToValueAtTime(.001,st+.26);
       o.connect(og).connect(f);o.start(st);o.stop(st+.3);
     });
-    f.connect(g).connect(AC.destination);
+    f.connect(g).connect(audioOut());
   }catch(e){}
 }
 function updateCrows(dt){
@@ -4170,7 +4170,7 @@ function __birdCall(distM,f0,f1,dur,gainMax,type){
     g.gain.linearRampToValueAtTime(
       Math.max(.004,Math.min(gainMax,5/(distM+26))),t0+.03);
     g.gain.exponentialRampToValueAtTime(.001,t0+dur);
-    o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+dur+.03);
+    o.connect(g).connect(audioOut());o.start(t0);o.stop(t0+dur+.03);
   }catch(e){}
 }
 function __groundBirdStep(b,i,dt,t,px,pz,fleeR,speed,range){
@@ -4403,7 +4403,7 @@ function __peckerKnock(distM){
   try{                                   /* 笃笃笃: 一串短敲 */
     var t0=AC.currentTime,g=AC.createGain();
     g.gain.value=Math.max(.005,Math.min(.04,7/(distM+24)));
-    g.connect(AC.destination);
+    g.connect(audioOut());
     for(var k=0;k<7;k++){
       var o=AC.createOscillator(),og=AC.createGain(),st=t0+k*.075;
       o.type="square";o.frequency.value=1500-k*60;
@@ -4732,7 +4732,7 @@ function __owlHoot(distM){
   try{                                   /* 咕——咕: 低沉两声 */
     var t0=AC.currentTime,g=AC.createGain();
     g.gain.value=Math.max(.006,Math.min(.045,8/(distM+28)));
-    g.connect(AC.destination);
+    g.connect(audioOut());
     [[0,.34],[.55,.42]].forEach(function(n){
       var o=AC.createOscillator(),og=AC.createGain(),st=t0+n[0];
       o.type="sine";
@@ -4982,7 +4982,7 @@ function __cricketChirp(distM,ph){
   try{                                   /* 唧唧唧: 高频脉冲串 */
     var t0=AC.currentTime,g=AC.createGain();
     g.gain.value=Math.max(.004,Math.min(.03,6/(distM+24)));
-    g.connect(AC.destination);
+    g.connect(audioOut());
     var f=4100+Math.sin(ph)*350;
     for(var k=0;k<6;k++){
       var o=AC.createOscillator(),og=AC.createGain(),st=t0+k*.07;
@@ -6147,7 +6147,7 @@ function __katyChirp(distM,ph){
   try{                                        /* 吱——: 长串高频脉冲, 比蟋蟀粗 */
     var t0=AC.currentTime,g=AC.createGain();
     g.gain.value=Math.max(.004,Math.min(.026,5/(distM+22)));
-    g.connect(AC.destination);
+    g.connect(audioOut());
     var f=5300+Math.sin(ph)*400;
     for(var k=0;k<16;k++){
       var o=AC.createOscillator(),og=AC.createGain(),st=t0+k*.055;
@@ -6435,7 +6435,7 @@ function __mozBuzzSound(){
     g.gain.setValueAtTime(0,t0);
     g.gain.linearRampToValueAtTime(.011,t0+.12);
     g.gain.setTargetAtTime(0,t0+.55,.14);
-    o.connect(g);g.connect(AC.destination);
+    o.connect(g);g.connect(audioOut());
     o.start(t0);o.stop(t0+1.05);lfo.start(t0);lfo.stop(t0+1.05);
   }catch(e){}
 }
@@ -6617,7 +6617,7 @@ function leafCrunchSound(strength,pan){
   if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
   try{                                       /* 干叶: 高频碎噪声, 三四下小爆裂 */
     if(!stepNoiseBuf)return;
-    var t0=AC.currentTime,out=AC.destination;
+    var t0=AC.currentTime,out=audioOut();
     if(AC.createStereoPanner&&pan){var pn=AC.createStereoPanner();
       pn.pan.value=pan;pn.connect(out);out=pn}
     var bursts=3+(Math.random()<.5?1:0);
@@ -7032,3 +7032,139 @@ function updateKites(dt){
     toast("风筝","春天操场上空飘着三只风筝，尾巴一节节摆，线垂到草皮边上——风一停它们就慢慢落下来。");
   }
 }
+
+/* ============ 夜里亮窗真建出来 (2026-12-23 A137) ============
+   自查抓到: A19/A26 的亮窗层从来没建出来过——03a buildFacadeRelief
+   在 GLB 换代时加了 early return, L.lit 永远是空的, __nightWins
+   从未赋值, updateDuskLamps/applySky 里整套逐间亮窗逻辑一直空转;
+   夜里教学楼/宿舍窗全是黑的, 雪夜菜单却写着「教学楼暖色亮灯」。
+   这轮按深度层同一张参数表 (06a buildLideSample/labDepth/
+   dormDepth/adminDepth/食堂) 把亮窗真建出来: 一份 InstancedMesh
+   薄盒贴在洞口玻璃面外、深框与窗帘之后, 逐窗冷白/暖光 (照片
+   A26: 冷白约 78%)、逐窗明暗; 亮窗率对照片: 教学楼约 38%、
+   行政楼约 9%、宿舍约 28%、实验楼约 30%、食堂饭点最亮。
+   每扇带 kind 标记, 亮灭再跟作息走 (A138, 02c1)。
+   证据档位: 窗位为既有确证参数, 亮窗率/冷暖比为夜景照片对照。 */
+/*__NIGHTWIN_PURE__*/
+function __nwHash(x,y,z,salt){
+  var s=Math.sin(x*12.9898+y*78.233+z*37.719+(salt||0)*17.17)*43758.5453;
+  return s-Math.floor(s);
+}
+function __nwLit(x,y,z,rate){return __nwHash(x,y,z,3)<rate}
+/*__NIGHTWIN_PURE_END__*/
+(function buildNightWindows(){
+  var W=[];   /* [x,y,z,sx,sy,sz,kind] kind: teach/corr/lab/dorm/admin/canteen */
+  function add(x,y,z,sx,sy,sz,kind,rate){
+    if(rate<1&&!__nwLit(x,y,z,rate))return;
+    W.push([x,y,z,sx,sy,sz,kind]);
+  }
+  /* 教学楼三栋: 南窗 (走廊内墙) + 北窗 + 走廊吊灯 (暖光, 全亮) */
+  [{dz:0,sBridge:false,nBridge:true},{dz:-32,sBridge:true,nBridge:true},
+   {dz:-64,sBridge:true,nBridge:false}].forEach(function(bd){
+    var wallZ=-65.18+bd.dz, nz=-78.82+bd.dz;
+    [4,13.6,23.2,32.8,42.4,52].forEach(function(ux){
+      for(var fi=0;fi<5;fi++){
+        var Y=fi*3.7;
+        if(!(bd.sBridge&&ux===4)){
+          if(fi===0)[-1.7,1.7].forEach(function(off){
+            add(ux+off,Y+1.78,wallZ+.06,1.05,1.25,.03,"teach",.25)});
+          else add(ux,Y+1.88,wallZ+.06,4.3,1.8,.03,"teach",.38);
+        }
+        if(!(bd.nBridge&&ux===4))
+          add(ux,Y+1.88,nz+.02,4.5,1.85,.03,"teach",.3);
+        add(ux,Y+3.36,wallZ+1.18,1.3,.07,.2,"corr",1);  /* 走廊吊灯 */
+      }
+    });
+  });
+  /* 实验楼南北两栋 + 东翼 */
+  [-136,-104].forEach(function(cz){
+    var wallS=cz+6.5, wallN=cz-6.5;
+    [-14.4,-4.8,4.8,14.4].forEach(function(ru){
+      for(var fi=0;fi<5;fi++){
+        var Y=fi*3.7;
+        if(fi===0)[-1.7,1.7].forEach(function(off){
+          add(94+ru+off,Y+1.78,wallS+.05,1.0,1.2,.03,"lab",.22)});
+        else add(94+ru,Y+1.88,wallS+.05,4.15,1.7,.03,"lab",.3);
+        [-2.35,2.35].forEach(function(off){
+          add(94-(ru+off),Y+1.95,wallN-.05,3.3,1.8,.03,"lab",.25)});
+      }
+    });
+  });
+  for(var fi2=0;fi2<5;fi2++){
+    var Y2=fi2*3.7;
+    [-18,-12,-6,0,6,12,18].forEach(function(u){
+      add(117.05,Y2+1.88,-120-u,.03,1.7,3.15,"lab",.3)});
+    [-6,0,6].forEach(function(u){
+      add(103.95,Y2+1.88,-120+u,.03,1.7,3.15,"lab",.3)});
+  }
+  /* 宿舍五栋: 北窗 (阳台侧, FP n 面 x 取镜像) + 南窗 */
+  [[26,82,56],[26,118,56],[92,118,50],[92,152,56],[-36,118,52]]
+  .forEach(function(dm){
+    var cx=dm[0],cz=dm[1],w=dm[2],n=Math.round(w/3.73),bw=w/n;
+    for(var fi=0;fi<6;fi++){
+      var Y=fi*3.3;
+      for(var c=0;c<n;c++){
+        var u=-w/2+c*bw+bw/2;
+        if(!(fi===0&&Math.abs(u)<2.6))
+          add(cx-(u+1.12),Y+1.67,cz-7.3,1.0,1.35,.03,"dorm",.28);
+        add(cx+u,Y+1.67,cz+7.3,1.0,1.35,.03,"dorm",.22);
+      }
+    }
+  });
+  /* 行政楼主楼+两翼: 照片只亮几扇 (主楼西面是浅灰空墙板, 不挂) */
+  [[50,8,18,30,9,"e"],[54,-16,24,15,7,"s"],[54,32,24,15,7,"n"]]
+  .forEach(function(b){
+    var cx=b[0],cz=b[1],w=b[2],d=b[3],floors=b[4],main=b[5];
+    [["s",w],["n",w],["e",d],["w",d]].forEach(function(fd){
+      var face=fd[0],len=fd[1];
+      if(cx===50&&cz===8&&face==="w")return;
+      var n=Math.max(2,Math.round(len/3.85)),bw=len/n;
+      for(var fi=0;fi<floors;fi++){
+        var Y=fi*3.9;
+        for(var c=0;c<n;c++){
+          var u=-len/2+c*bw+bw/2+.28;
+          if(fi===0&&face===main&&Math.abs(u-.28)<4.4)continue;
+          var rate=face===main?.09:.06, y=Y+1.89;
+          if(face==="s")add(cx+u,y,cz+d/2+.05,1.6,1.85,.03,"admin",rate);
+          else if(face==="n")add(cx-u,y,cz-d/2-.05,1.6,1.85,.03,"admin",rate);
+          else if(face==="e")add(cx+w/2+.05,y,cz-u,.03,1.85,1.6,"admin",rate);
+          else add(cx-w/2-.05,y,cz+u,.03,1.85,1.6,"admin",rate);
+        }
+      }
+    });
+  });
+  /* 食堂大玻璃: 一层最亮, 饭点/熄灯跟作息 (A138) */
+  ["s","n","e","w"].forEach(function(face){
+    for(var fi=0;fi<3;fi++){
+      var Y=fi*4.4;
+      [-14,-10,-6,-2,2,6,10,14].forEach(function(u){
+        if(fi===0&&face==="e"&&u===0)return;
+        var rate=fi===0?.55:.3, y=Y+2.1;
+        if(face==="s")add(-81+u,y,98.05,3.1,2.6,.03,"canteen",rate);
+        else if(face==="n")add(-81-u,y,61.95,3.1,2.6,.03,"canteen",rate);
+        else if(face==="e")add(-62.95,y,80-u,.03,2.6,3.1,"canteen",rate);
+        else add(-99.05,y,80+u,.03,2.6,3.1,"canteen",rate);
+      });
+    }
+  });
+  var im=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshBasicMaterial({color:0xffffff}),W.length);
+  im.visible=false; im.frustumCulled=false;   /* 实例遍布全校, 别按原点包围球剔除 */
+  im.castShadow=false; im.receiveShadow=false;
+  var M=new THREE.Matrix4(),Q=new THREE.Quaternion(),
+      V=new THREE.Vector3(),S=new THREE.Vector3(),col=new THREE.Color();
+  W.forEach(function(a,i){
+    M.compose(V.set(a[0],a[1],a[2]),Q,S.set(.001,.001,a[5]));
+    im.setMatrixAt(i,M);
+    var b=.5+.5*__nwHash(a[0],a[1],a[2],7);        /* 逐窗明暗 */
+    if(a[6]==="corr")col.setRGB(1,.82,.58).multiplyScalar(b);
+    else if(__nwHash(a[0],a[1],a[2],11)<.78)
+      col.setRGB(.8,.89,1).multiplyScalar(b);       /* 冷白日光灯 (照片主体) */
+    else col.setRGB(1,.76,.48).multiplyScalar(b);   /* 少数暖光 */
+    im.setColorAt(i,col);
+  });
+  im.instanceMatrix.needsUpdate=true;
+  if(im.instanceColor)im.instanceColor.needsUpdate=true;
+  scene.add(im);
+  window.__nightWins=im; window.__nightWinBase=W;
+})();

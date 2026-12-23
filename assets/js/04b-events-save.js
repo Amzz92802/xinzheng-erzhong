@@ -78,7 +78,7 @@ function ballClang(){   /* 砸筐的金属声, 不用旋律音糊弄 */
       o.type="triangle"; o.frequency.value=f;
       g.gain.setValueAtTime(.045/(i+1),t);
       g.gain.exponentialRampToValueAtTime(.0001,t+.38);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.4);
+      o.connect(g).connect(audioOut()); o.start(t); o.stop(t+.4);
     });
   }catch(e){}
 }
@@ -552,19 +552,151 @@ function encodeCode(d){
   bytes.forEach(function(b){bin+=String.fromCharCode(b)});
   return "XZEZ1."+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
+/*__savePureStart*/
+/* 存档/同学码清洗 (A117): 码从微信转手、粘贴截断、手改数字都可能让字段
+   越界或类型不对。旧版只验 v 和 c 在不在, outfit=99 时 lookFrom 取
+   OUTFITS[99] 直接抛错且界面没提示, stats 是字符串时状态面板显示 NaN,
+   life.goals 里混进未知 id 打开校园生活就崩。读入前统一清洗:
+   白名单/钳范围/坏字段回默认, 合法存档原样通过 (往返不变)。 */
+function __svNum(v,def,lo,hi){
+  v=typeof v==="number"?v:NaN;
+  if(!isFinite(v))return def;
+  return Math.max(lo,Math.min(hi,v));
+}
+function __svInt(v,def,lo,hi){return Math.round(__svNum(v,def,lo,hi))}
+function __svStr(v,max){return typeof v==="string"?v.slice(0,max):""}
+function __svObj(v){return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}
+function __svBadKey(k){return k==="__proto__"||k==="constructor"||k==="prototype"}
+function __svNumMap(v,lo,hi){
+  var o={},src=__svObj(v),n=0;
+  for(var k in src){ if(n++>=64)break; if(__svBadKey(k))continue;
+    if(typeof src[k]==="number"&&isFinite(src[k]))
+      o[k]=Math.max(lo,Math.min(hi,src[k])); }
+  return o;
+}
+function __svFlagMap(v){
+  var o={},src=__svObj(v),n=0;
+  for(var k in src){ if(n++>=64)break; if(__svBadKey(k))continue; if(src[k])o[k]=1; }
+  return o;
+}
+function sanitizeSaveData(d,goalIds){
+  d=__svObj(d);
+  var c=__svObj(d.c), hairs=["short","buzz","middle","pony","bun"];
+  var out={v:1,
+    c:{name:__svStr(c.name,8).replace(/[<>&"']/g,"").trim(),
+       hair:hairs.indexOf(c.hair)>=0?c.hair:"short",
+       hairC:__svInt(c.hairC,0x4a3220,0,0xffffff),
+       glasses:!!c.glasses, pack:c.pack!==false,
+       h:__svInt(c.h,174,152,192)},
+    o:__svInt(d.o,0,0,3),
+    id:["boy","girl","commuter"].indexOf(d.id)>=0?d.id:"boy",
+    cls:__svInt(d.cls,0,0,20),
+    md:typeof d.md==="string"?d.md.slice(0,64).replace(/[^1]/g,"0"):"",
+    crush:__svInt(d.crush,0,0,9999), talks:__svInt(d.talks,0,0,99999),
+    t:__svInt(d.t,345,0,1439), task:__svInt(d.task,0,0,60),
+    done:__svInt(d.done,0,0,9999), late:__svInt(d.late,0,0,9999),
+    mode:d.mode==="gao"?"gao":"roam"};
+  if(d.stats&&typeof d.stats==="object"){
+    var s=__svObj(d.stats), defs={mood:72,sleep:76,fatigue:18,hunger:34,study:38,social:50};
+    out.stats={};
+    for(var k in defs)out.stats[k]=__svNum(s[k],defs[k],0,100);
+    out.stats.money=__svNum(s.money,300,0,999999);
+  }
+  var b=__svObj(d.board); out.board={};
+  var bn=0;
+  for(var bk in b){ if(bn++>=40)break; if(__svBadKey(bk))continue;
+    if(typeof b[bk]==="string")out.board[bk]=b[bk].slice(0,24); }
+  if(d.campaign&&typeof d.campaign==="object"){
+    var cp=__svObj(d.campaign);
+    out.campaign={
+      day:__svInt(cp.day,0,0,30), study:__svNum(cp.study,38,0,100),
+      exams:(Array.isArray(cp.exams)?cp.exams:[]).slice(0,40)
+        .filter(function(e){return e&&typeof e==="object"})
+        .map(function(e){return {left:__svInt(e.left,0,0,400),
+          name:__svStr(e.name,12), score:__svNum(e.score,0,0,750),
+          topPct:__svNum(e.topPct,0,0,100), parts:__svStr(e.parts,80),
+          partScores:(Array.isArray(e.partScores)?e.partScores:[]).slice(0,8)
+            .filter(function(p){return p&&typeof p==="object"})
+            .map(function(p){return {n:__svStr(p.n,8),
+              score:__svNum(p.score,0,0,300), max:__svNum(p.max,0,0,300)}})}}),
+      missedExams:__svInt(cp.missedExams,0,0,99),
+      totalDone:__svInt(cp.totalDone,0,0,99999),
+      totalLate:__svInt(cp.totalLate,0,0,99999),
+      carry:cp.carry&&typeof cp.carry==="object"
+        ?{mood:__svNum(cp.carry.mood,68,0,100),sleep:__svNum(cp.carry.sleep,76,0,100)}:null,
+      finished:!!cp.finished, money:__svNum(cp.money,300,0,999999),
+      social:__svNum(cp.social,50,0,100), repeat:__svInt(cp.repeat,0,0,99),
+      introDay:__svInt(cp.introDay,-1,-1,30),
+      postStage:typeof cp.postStage==="string"?cp.postStage.slice(0,24):null,
+      gk:__svNum(cp.gk,0,0,750),
+      uni:typeof cp.uni==="string"?cp.uni.slice(0,40):null,
+      summerTx:__svStr(cp.summerTx,2000)};
+  }else out.campaign=null;
+  if(d.life&&typeof d.life==="object"){
+    var lf=__svObj(d.life), pr=__svObj(lf.progress);
+    out.life={
+      day:__svInt(lf.day,-1,-1,30),
+      goals:(Array.isArray(lf.goals)?lf.goals:[])
+        .filter(function(g){return typeof g==="string"&&
+          (!goalIds||goalIds.indexOf(g)>=0)}).slice(0,12),
+      progress:{talkNames:(Array.isArray(pr.talkNames)?pr.talkNames:[])
+          .filter(function(x){return typeof x==="string"})
+          .map(function(x){return x.slice(0,16)}).slice(0,40),
+        lesson:__svInt(pr.lesson,0,0,9999), meal:__svInt(pr.meal,0,0,9999),
+        medal:__svInt(pr.medal,0,0,9999), act:__svInt(pr.act,0,0,9999),
+        healthy:__svInt(pr.healthy,0,0,9999)},
+      done:__svFlagMap(lf.done), bonusDay:__svInt(lf.bonusDay,-1,-1,30),
+      acts:__svFlagMap(lf.acts),
+      rel:{}, points:__svInt(lf.points,0,0,999999),
+      totalActs:__svInt(lf.totalActs,0,0,99999),
+      totalTalks:__svInt(lf.totalTalks,0,0,99999),
+      helped:__svInt(lf.helped,0,0,99999), shots:__svInt(lf.shots,0,0,99999),
+      goalsDone:__svInt(lf.goalsDone,0,0,99999),
+      baseStudy:__svNum(lf.baseStudy,38,0,100),
+      baseSocial:__svNum(lf.baseSocial,50,0,100),
+      subj:__svNumMap(lf.subj,0,300), wrong:__svNumMap(lf.wrong,0,9999),
+      fixed:__svInt(lf.fixed,0,0,99999), fixDay:__svNumMap(lf.fixDay,-1,30),
+      ach:__svFlagMap(lf.ach), bestDay:__svInt(lf.bestDay,0,0,9999),
+      noLateDays:__svInt(lf.noLateDays,0,0,9999),
+      daysDone:__svInt(lf.daysDone,0,0,9999),
+      seasons:__svFlagMap(lf.seasons), snowDay:__svInt(lf.snowDay,0,0,1),
+      target:__svInt(lf.target,0,0,999999),
+      diary:(Array.isArray(lf.diary)?lf.diary:[]).slice(0,60)
+        .filter(function(e){return e&&typeof e==="object"})
+        .map(function(e){return {key:__svStr(e.key,24),
+          day:__svInt(e.day,0,0,30), left:__svInt(e.left,0,0,400),
+          label:__svStr(e.label,40), season:__svStr(e.season,12),
+          wx:__svStr(e.wx,12), score:__svNum(e.score,0,0,9999),
+          grade:__svStr(e.grade,8), title:__svStr(e.title,60),
+          tx:__svStr(e.tx,2000), meta:__svStr(e.meta,300)}}),
+      spent:__svNum(lf.spent,0,0,999999), treats:__svInt(lf.treats,0,0,99999),
+      plusMeals:__svInt(lf.plusMeals,0,0,99999),
+      allowance:__svNum(lf.allowance,0,0,999999),
+      buyDay:__svNumMap(lf.buyDay,-1,30),
+      daySpent:__svNum(lf.daySpent,0,0,999999)};
+    var rel=__svObj(lf.rel), rn=0;
+    for(var rk in rel){ if(rn++>=64)break; if(__svBadKey(rk))continue;
+      var rv=__svObj(rel[rk]);
+      out.life.rel[rk]={pts:__svNum(rv.pts,0,0,9999),
+        talks:__svInt(rv.talks,0,0,99999), last:__svStr(rv.last,24)}; }
+  }
+  return out;
+}
+/*__savePureEnd*/
 function decodeCode(txt){
   txt=String(txt||"").trim().replace(/\s+/g,"");
   var i=txt.indexOf("XZEZ1."); if(i<0)throw new Error("没找到码");
   /* 同学从微信整段复制时码前后常带中文和标点: 只取码本身那串字符,
      后面跟的「就这个」「。」之类不进解码, 不然 atob 直接抛错、好码也读不出来 */
-  var m=txt.slice(i+6).match(/^[A-Za-z0-9_-]+/); if(!m)throw new Error("码不对");
+  var m=txt.slice(i+6).match(/^[A-Za-z0-9_-]+/); if(!m||m[0].length>262144)throw new Error("码不对");   /* 超大粘贴先拒, 不让 atob/JSON 把页面卡死 (A132) */
   var b64=m[0].replace(/-/g,"+").replace(/_/g,"/");
   while(b64.length%4)b64+="=";
   var bin=atob(b64), bytes=new Uint8Array(bin.length);
   for(var q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);
   var d=JSON.parse(new TextDecoder().decode(bytes));
   if(!d||d.v!==1||!d.c)throw new Error("码不对");
-  return d;
+  return sanitizeSaveData(d,
+    typeof LIFE_GOAL_DEFS!=="undefined"?Object.keys(LIFE_GOAL_DEFS):null);
 }
 function syncCustomUI(){
   $("customName").value=custom.name||"";
@@ -586,6 +718,21 @@ function openSave(){
   $("saveOverlay").classList.remove("hidden"); paused=true;
 }
 $("btnSaveMenu").onclick=openSave;
+/* 复制兜底 (A118): 剪贴板 API 被微信内嵌浏览器拦时走临时文本框,
+   不动用户正在写的留言原文 (旧版把拼好的全文塞回留言框, 复制失败
+   原文就被污染, 再点发送会把昵称和定位一起发出去);
+   execCommand 返回 false 就如实说没复制上, 不假报成功。 */
+function copyTextFallback(text){
+  var t=document.createElement("textarea");
+  t.value=text; t.setAttribute("readonly","");
+  t.style.position="fixed"; t.style.left="-9999px"; t.style.top="0";
+  document.body.appendChild(t);
+  t.focus(); t.select(); t.setSelectionRange(0,text.length);
+  var ok=false;
+  try{ok=document.execCommand("copy")}catch(e){ok=false}
+  document.body.removeChild(t);
+  return ok;
+}
 /* ============ 留言箱 (2026-12-21 用户微信: 同学直接在游戏里提意见) ============
 2026-12-22 接作者自己的 Cloudflare 匿名留言后端: 游戏内直接 POST,
 不用注册不用跳出。前端只有公开接口地址, 没有任何口令/token/邮箱。
@@ -604,7 +751,7 @@ var where=($("place").textContent||"").trim();
 var cls=(typeof myClass!=="undefined"&&myClass)?"高三"+myClass+"班":"通用高三学生（未选班）";
 var modeTx=mode==="gao"?"重回高三":(mode==="roam"?(snow?"雪夜校园":"漫游"):"主菜单");
 return {name:name,text:text,cls:cls,modeTx:modeTx,where:where,
-meta:"班级 "+cls+" · 模式 "+modeTx+
+meta:"版本 "+GAME_VERSION+" · 班级 "+cls+" · 模式 "+modeTx+
 (where?" · 当时在 "+where:"")+" · "+new Date().toLocaleString("zh-CN")};
 }
 $("btnMsgCopy").onclick=function(){
@@ -615,8 +762,10 @@ function done(){$("msgNote").textContent="复制好了，粘到微信发给作�
 if(navigator.clipboard&&navigator.clipboard.writeText)
 navigator.clipboard.writeText(all).then(done,function(){fallback()});
 else fallback();
-function fallback(){ var t=$("msgText"); t.value=all; t.focus(); t.select();
-try{document.execCommand("copy");done()}catch(e){$("msgNote").textContent="已经全选了，长按复制就行。"}}
+function fallback(){
+if(copyTextFallback(all)){done();return}
+var t=$("msgText"); t.focus(); t.select();
+$("msgNote").textContent="没能自动复制，留言已经全选了，长按复制就行——原文没动，还能直接点「发给作者」。";}
 };
 var msgSending=false;
 $("btnMsgSend").onclick=function(){
@@ -637,11 +786,11 @@ fetch("https://xinzheng-feedback.gaozizhan800.workers.dev/",{
 method:"POST",
 headers:{"Content-Type":"application/json"},
 body:JSON.stringify({nickname:m.name,message:m.text,"class":m.cls,
-mode:m.modeTx,location:m.where,time:new Date().toISOString()}),
+mode:m.modeTx,location:m.where,version:GAME_VERSION,time:new Date().toISOString()}),
 signal:ctrl?ctrl.signal:undefined
 }).then(function(r){
 if(timer)clearTimeout(timer);
-if(r.ok){ finish(); $("msgText").value="";
+if(r.ok){ finish(); if($("msgText").value.trim()===m.text)$("msgText").value="";   /* 发送期间新写的不误删 (A133) */
 $("msgNote").textContent="收到了，谢谢你。作者会定期汇总看，看过再决定改不改。想再写一条直接写就行。";
 if(typeof chime==="function")chime([659,880]); return}
 if(r.status===429){ fail("发得太勤了，歇一会儿再发。"); return}
@@ -655,16 +804,20 @@ fail("没发出去——网络拦了一下，或者等太久了。");
 $("btnSavePause").onclick=openSave;
 $("btnSaveClose").onclick=function(){$("saveOverlay").classList.add("hidden"); if(mode!=="menu")paused=false};
 $("btnCopyCode").onclick=function(){
-  var t=$("saveOut"); t.select();
+  var t=$("saveOut");
   function ok(){$("saveNote").textContent="复制好了。发微信给同学，或者存备忘录里，下次粘回来。"}
+  function fail(){ t.focus(); t.select();
+    $("saveNote").textContent="没能自动复制，码已经全选了，长按复制就行。"; }
   if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(t.value).then(ok,function(){document.execCommand("copy"); ok()});
-  else{document.execCommand("copy"); ok()}
+    navigator.clipboard.writeText(t.value).then(ok,function(){
+      if(copyTextFallback(t.value))ok(); else fail()});
+  else if(copyTextFallback(t.value))ok(); else fail();
 };
 $("btnDlCode").onclick=function(){
   var a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([$("saveOut").value],{type:"text/plain"}));
-  a.download="新郑二中-存档码.txt"; a.click();
+  a.download="新郑二中-存档码.txt";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 };
 $("btnLoadCode").onclick=function(){
@@ -739,6 +892,10 @@ $("btnQuality").onclick=function(){
   }
   __applyPR(); __applyQuality(); __perfLabel();
 };
+$("btnSound").onclick=function(){   /* 声音三档 (A127): 开→小→关, 切到小/开响一声确认档位 */
+  setSoundLevel(nextSoundLevel(__soundLevel));
+  if(__soundLevel!==2)chime([659,880]);
+};
 
 /* 黑板涂鸦 */
 document.querySelectorAll("#boardPresets button").forEach(function(b){
@@ -762,7 +919,10 @@ function setFree(on){
     if(!firstPerson)player.visible=true;
     $("flySt").textContent="关";$("droneSt").textContent="关";$("noclipSt").textContent="关";
     $("speedMulSt").textContent="×1";
-    if(mode==="roam")manualTime=false;
+    /* 关开放世界只在晴天无雪时把钟交回现实 (A123): 黄昏/晨雾/雪夜
+       预设是暂停菜单里选的, 开关一次开放世界不该把钟跳走、天气还留着 */
+    if(mode==="roam"&&freeOffReturnsReal(weather,snow)){
+      manualTime=false; timeMin=shanghaiNow().min;}
   }
   syncTimeUI(); renderTeleports();
 }

@@ -3,17 +3,41 @@
    2026-12-23 继续拆分: index.html 按序加载的经典脚本, 全局共享, 顺序勿改。 */
 /* ============ audio (tiny synth) ============ */
 var AC=null;
+/* 声音三档 (A127): 以前铃声/脚步/鸟鸣虫鸣/人声/小生物声全直连
+   AC.destination, 游戏里没有开关, 只能调手机音量。现在全部声音
+   先过一个总增益 audioOut(), 暂停菜单里开/小/关三档循环;
+   没解锁声音时先记档位, 总增益建出来时按档位生效。 */
+/*__soundPureStart*/
+function soundLevelGain(level){return level===2?0:(level===1?.35:1)}
+function nextSoundLevel(level){return (level+1)%3}
+function soundLevelName(level){return ["开","小","关"][level]||"开"}
+/*__soundPureEnd*/
+var __soundLevel=0, __masterGain=null;
+function audioOut(){
+  if(!__masterGain){
+    __masterGain=AC.createGain();
+    __masterGain.gain.value=soundLevelGain(__soundLevel);
+    __masterGain.connect(AC.destination);
+  }
+  return __masterGain;
+}
+function setSoundLevel(level){
+  __soundLevel=level;
+  if(AC&&__masterGain)
+    __masterGain.gain.setTargetAtTime(soundLevelGain(level),AC.currentTime,.03);
+  var st=$("soundSt"); if(st)st.textContent=soundLevelName(level);
+}
 function chime(notes){
   try{
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
-    if(AC.state==="suspended")AC.resume();
+    if(AC.state!=="running")AC.resume();
     notes.forEach(function(f,i){
       var o=AC.createOscillator(),g=AC.createGain();
       o.type="sine";o.frequency.value=f;
       g.gain.setValueAtTime(0,AC.currentTime+i*.09);
       g.gain.linearRampToValueAtTime(.14,AC.currentTime+i*.09+.02);
       g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+i*.09+.7);
-      o.connect(g).connect(AC.destination); o.start(AC.currentTime+i*.09); o.stop(AC.currentTime+i*.09+.75);
+      o.connect(g).connect(audioOut()); o.start(AC.currentTime+i*.09); o.stop(AC.currentTime+i*.09+.75);
     });
   }catch(e){}
 }
@@ -47,18 +71,23 @@ var statDefs=[["mood","心情","#e8a13a"],["sleep","睡眠","#5ec8e8"],["fatigue
 $("stats").innerHTML=statDefs.map(function(s){
   return '<div class="stat"><span>'+s[1]+'</span><div class="bar"><i id="bar-'+s[0]+'" style="background:'+s[2]+'"></i></div><span class="v" id="val-'+s[0]+'"></span></div>';
 }).join("")+'<div id="moneyLine"></div><div id="speedRow"><button id="spMinus" aria-label="时间变慢">−</button><span id="speedLab"></span><button id="spPlus" aria-label="时间变快">+</button><button id="spPause" aria-label="暂停时间">❚❚</button></div><button id="spSkip">快进到下一项开始 ▸</button><button id="lifeBtn">校园生活 · 今日小目标 0/3</button>';
+/* HUD 只在变化时写 DOM (A129): hudTick 每 .12 秒刷一遍时钟/地点/
+   任务/状态条, 以前不管变没变都重写 textContent/innerHTML, 手机上
+   白白触发布局。跟元素当前值比, 一样就不写 (别处写过也对得上)。 */
+function setTextIf(id,txt){var el=$(id); if(el&&el.textContent!==txt)el.textContent=txt}
+function setHtmlIf(id,html){var el=$(id); if(el&&el.innerHTML!==html)el.innerHTML=html}
 function renderStats(){
   statDefs.forEach(function(s){
     var v=Math.round(Math.max(0,Math.min(100,stats[s[0]]||0)));
-    $("bar-"+s[0]).style.width=v+"%"; $("val-"+s[0]).textContent=v;
+    var bar=$("bar-"+s[0]), bw=v+"%";
+    if(bar.style.width!==bw)bar.style.width=bw;
+    setTextIf("val-"+s[0],String(v));
   });
   ensureStats(); ensureLife();
-  $("moneyLine").textContent="零花钱 ¥"+Math.round(stats.money)+" · 生活点 "+life.points;
-  $("speedLab").textContent=timePaused?"时间暂停":"时间·"+["很慢","正常","快","很快","飞逝","极速"][speedIdx];
-  var lb=$("lifeBtn");
-  if(lb)lb.textContent="校园生活 · 今日小目标 "+lifeGoalsDone()+"/"+(life.goals.length||3);
-  var ls=$("lifeSt");
-  if(ls)ls.textContent=lifeGoalsDone()+"/"+(life.goals.length||3);
+  setTextIf("moneyLine","零花钱 ¥"+Math.round(stats.money)+" · 生活点 "+life.points);
+  setTextIf("speedLab",timePaused?"时间暂停":"时间·"+["很慢","正常","快","很快","飞逝","极速"][speedIdx]);
+  setTextIf("lifeBtn","校园生活 · 今日小目标 "+lifeGoalsDone()+"/"+(life.goals.length||3));
+  setTextIf("lifeSt",lifeGoalsDone()+"/"+(life.goals.length||3));
 }
 var statsPref=null;   /* 本局记着用户收没收面板, 重开高三不强行改回去 */
 function setStatsOff(off){
@@ -262,8 +291,40 @@ function flickerFactor(age,seed){
 }
 function winFactor(lamp,th){var k=(lamp-th)/.06;
   if(k<=0)return 0; if(k>=1)return 1; return k*k*(3-2*k)}
+/* 亮窗跟作息走 (A138): 以前窗灯只看天黑不黑, 熄灯后宿舍整栋还亮、
+   凌晨食堂大玻璃还亮一半。现在每类楼按真实作息表 (02a schedule:
+   早读 6:20/晚自习到 22:00/回寝 22:00-22:20/熄灯 22:20) 给一个
+   亮着的比例: 晚自习教学楼全亮、熄灯后宿舍只剩零星、食堂饭点
+   最亮、行政楼夜里只剩值班室。比例边缘 20 分钟渐变, 不齐刷刷。 */
+function __winRamp(t,a,b){var k=(t-a)/(b-a);k=k<0?0:k>1?1:k;
+  return k*k*(3-2*k)}
+function __winBand(t,a,b,edge){
+  return __winRamp(t,a-edge,a+edge)*(1-__winRamp(t,b-edge,b+edge))}
+function nightWinKindFactor(kind,tMin){
+  var t=((tMin%1440)+1440)%1440;
+  if(kind==="teach")return .07+.93*__winBand(t,360,1330,20);
+  if(kind==="corr")return .25+.75*__winBand(t,360,1330,20);
+  if(kind==="lab")return .1+.7*__winBand(t,360,1230,20);
+  if(kind==="dorm"){
+    var morning=.7*__winBand(t,330,395,15);
+    var evening=.85*__winBand(t,1040,1340,12);
+    return Math.max(.08,morning,evening,.25*__winBand(t,395,1040,30));
+  }
+  if(kind==="canteen"){
+    var meal=Math.max(__winBand(t,415,460,12),__winBand(t,700,755,12),
+      __winBand(t,1040,1100,12));
+    return Math.max(.06,meal,.3*__winBand(t,360,1200,30));
+  }
+  if(kind==="admin")return .22+.48*__winBand(t,480,1140,30);
+  return 1;
+}
+/* 比例落到每扇窗: hash 在比例内才亮, 边缘一小段渐变不跳 */
+function winKindGate(h,factor){
+  if(factor>=1)return 1; if(factor<=0)return 0;
+  var k=(factor-h+.04)/.08; k=k<0?0:k>1?1:k; return k*k*(3-2*k);
+}
 /* __duskHelpersEnd */
-var __duskInit=false,__winLampLast=-1,__duskV=null,__duskM=null,__duskQ=null,__duskS=null;
+var __duskInit=false,__winLampLast=-1,__winKindKey="",__duskV=null,__duskM=null,__duskQ=null,__duskS=null;
 function updateDuskLamps(dt){
   var lamp=window.__lampF==null?1:window.__lampF;
   if(!__duskInit){
@@ -304,19 +365,29 @@ function updateDuskLamps(dt){
     if(Math.abs(target-u.f)<.002)u.f=target;
     m.material.emissiveIntensity=bulbI*u.f*(want?flickerFactor(elapsed-u.onAt,u.seed):1);
   });
-  /* 窗灯逐间: lamp 变了才重算实例矩阵, 白天夜里静止时零开销 */
-  if(window.__nightWins&&window.__nightWinBase&&Math.abs(lamp-__winLampLast)>.003){
-    __winLampLast=lamp;
-    __duskM=__duskM||new THREE.Matrix4(); __duskQ=__duskQ||new THREE.Quaternion();
-    __duskS=__duskS||new THREE.Vector3();
-    var base=window.__nightWinBase;
-    for(var i=0;i<base.length;i++){
-      var a=base[i], f=winFactor(lamp,.12+.62*__hash3(a[0],a[1],a[2]));
-      __duskM.compose(__duskV.set(a[0],a[1],a[2]),__duskQ,
-        __duskS.set(a[3]*Math.max(f,.001),a[4]*Math.max(f,.001),a[5]));
-      window.__nightWins.setMatrixAt(i,__duskM);
+  /* 窗灯逐间: lamp 或作息比例变了才重算实例矩阵, 静止时零开销。
+     黄昏按门槛逐间亮 (A19), 熄灯/饭点按 kind 比例逐间灭 (A138)。 */
+  if(window.__nightWins&&window.__nightWinBase){
+    var __kf={},__kKey="";
+    ["teach","corr","lab","dorm","admin","canteen"].forEach(function(k){
+      __kf[k]=nightWinKindFactor(k,typeof timeMin!=="undefined"?timeMin:1200);
+      __kKey+=Math.round(__kf[k]*50)+",";
+    });
+    if(Math.abs(lamp-__winLampLast)>.003||__kKey!==__winKindKey){
+      __winLampLast=lamp; __winKindKey=__kKey;
+      __duskM=__duskM||new THREE.Matrix4(); __duskQ=__duskQ||new THREE.Quaternion();
+      __duskS=__duskS||new THREE.Vector3();
+      var base=window.__nightWinBase;
+      for(var i=0;i<base.length;i++){
+        var a=base[i];
+        var f=winFactor(lamp,.12+.62*__hash3(a[0],a[1],a[2]))*
+          winKindGate(__hash3(a[2],a[0],a[1]),__kf[a[6]]==null?1:__kf[a[6]]);
+        __duskM.compose(__duskV.set(a[0],a[1],a[2]),__duskQ,
+          __duskS.set(a[3]*Math.max(f,.001),a[4]*Math.max(f,.001),a[5]));
+        window.__nightWins.setMatrixAt(i,__duskM);
+      }
+      window.__nightWins.instanceMatrix.needsUpdate=true;
     }
-    window.__nightWins.instanceMatrix.needsUpdate=true;
   }
 }
 
@@ -358,6 +429,28 @@ function pausedActionAllowed(k,mapOpen,pauseOpen,photoOn){
 }
 function wheelZoomAllowed(modeName,pausedNow,overlayOpen,massingNow){
   return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
+/* 空格键归谁 (A139): 以前空格无条件 preventDefault+跳跃, 键盘玩家
+   Tab 到主菜单/面板按钮上按空格, 按钮永远激活不了 (Enter 才行)。
+   现在聚焦在可见按钮上空格归按钮 (浏览器原生激活); HUD 触控钮是
+   指针控件、没有 click 动作, 聚焦在它们身上空格仍是跳跃; 菜单/
+   暂停/面板里没聚焦按钮时空格不跳也不滚页。 */
+function spaceKeyAction(focusTag,focusId,focusHidden,modeName,pausedNow,overlayOpen){
+  var touchBtn=focusId==="btnJump"||focusId==="btnAct"||
+    focusId==="btnRun"||focusId==="btnBino";
+  if(focusTag==="BUTTON"&&!focusHidden&&!touchBtn)return "button";
+  if(modeName==="menu"||pausedNow||overlayOpen)return "none";
+  return "jump";
+}
+/* 面板焦点圈 (A119): 键盘玩家在面板里按 Tab, 焦点会溜到面板后面的
+   HUD 按钮上 (地图/暂停/摇杆按钮), 回车就隔着面板误触。面板开着时
+   Tab 只在最上面一层里循环; 返回 -1 表示走浏览器自然顺序。 */
+function trapFocusIndex(count,idx,shift){
+  if(count<=0)return -1;
+  if(idx<0)return shift?count-1:0;
+  if(shift&&idx===0)return count-1;
+  if(!shift&&idx===count-1)return 0;
+  return -1;
+}
 /*__inputPureEnd*/
 function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
 function __activeHiddenFocusable(){
@@ -385,13 +478,33 @@ addEventListener("keydown",function(e){
     if(ae&&ae.blur&&ae!==document.body)ae.blur();
     return;
   }
+  if(e.key==="Tab"){
+    var ovs=document.querySelectorAll(".overlay:not(.hidden)");
+    if(ovs.length){
+      var top=ovs[ovs.length-1];
+      var els=Array.prototype.filter.call(
+        top.querySelectorAll("button,input,textarea,select,[tabindex]"),
+        function(el){return !el.disabled&&el.tabIndex>=0&&
+          !el.closest(".hidden")&&el.getClientRects().length});
+      var ti=trapFocusIndex(els.length,els.indexOf(document.activeElement),e.shiftKey);
+      if(ti>=0){e.preventDefault(); els[ti].focus()}
+    }
+    return;
+  }
   var act=document.activeElement;
   if(act&&isTypingTarget(act.tagName,!!(act.closest&&act.closest(".hidden"))))
     return; /* 留言/粘码打字时别走路 */
   if(hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey))return;
   if(typeof massing!=="undefined"&&massing)return; /* 白模只转机位, 不隔层操作游戏 */
   keys[e.key.toLowerCase()]=true;
-  if(e.key===" "){e.preventDefault();if(!e.repeat)jump()}
+  if(e.key===" "){
+    var __sa=spaceKeyAction(act&&act.tagName,act&&act.id,
+      !!(act&&act.closest&&act.closest(".hidden")),
+      mode,paused,__anyOverlayOpen());
+    if(__sa==="button")return;      /* 空格激活聚焦按钮, 不抢 (A139) */
+    e.preventDefault();
+    if(__sa==="jump"&&!e.repeat)jump();
+  }
   if(mode==="menu")return;
   var k=e.key.toLowerCase();
   if(k.indexOf("arrow")===0)e.preventDefault(); /* 方向键走路时别滚页面/面板 */
@@ -516,7 +629,7 @@ document.addEventListener("visibilitychange",function(){
     }else{
       if(typeof last!=="undefined")last=performance.now();
       if(typeof __qLast!=="undefined")__qLast=0;
-      if(__audioWasRunning&&AC&&AC.state==="suspended")AC.resume();
+      if(__audioWasRunning&&AC&&AC.state!=="running")AC.resume();
       __audioWasRunning=false;
     }
   }catch(e){}
@@ -753,10 +866,10 @@ function finishDay(){
       Math.round(avg)+"×30% + 临场状态分 "+Math.round(stateScore())+"×15%"+
       (lifeBonus()?" + 校园生活加成 "+lifeBonus():"")+
       (campaign.missedExams?" − 缺考 "+campaign.missedExams+" 场×15":"")+"<br>"+
-      (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · ")+"<br>":"")+
+      (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return escHtml(e.name)+" "+e.score}).join(" · ")+"<br>":"")+
       "从开学到高考，赶上了 "+campaign.totalDone+" 个作息节点，迟到 "+campaign.totalLate+" 次，人缘 "+Math.round(stats.social)+"，手里 ¥"+Math.round(stats.money)+"，纪念章 "+medalCount()+"/14"+
       (medalCount()>=10?"——校园的每个角落，你都替这一世记住了。":"。")+"</span>";
-    $("endTx").innerHTML+="<br><span style='font-size:12.5px'>日记最后一页写好了：《"+diaryPage.title+"》，一共 "+life.diary.length+" 页，在「校园生活」里能从头翻。</span>";
+    $("endTx").innerHTML+="<br><span style='font-size:12.5px'>日记最后一页写好了：《"+escHtml(diaryPage.title)+"》，一共 "+life.diary.length+" 页，在「校园生活」里能从头翻。</span>";
     $("endTx").innerHTML+="<br><b style='color:#f2c94c'>接下来自己选：填志愿、复读、打工、创业——结局开放，一路走到大一开学。</b>";
     $("btnAgain").textContent="查分之后 · 选这个夏天怎么过";
   }else{
@@ -773,12 +886,12 @@ function finishDay(){
       "）· 错题本还剩 "+wrongTotal()+" 道 · 已订正 "+life.fixed+" 道<br>"+
       "今日小目标 "+lifeGoalsDone()+"/"+life.goals.length+" · 生活点 "+life.points+
       " · 朋友 "+friendCount()+" 位（校园生活面板里能看）<br>"+
-      (campaign.exams.length?"已考："+campaign.exams.map(function(e){return e.name+" "+e.score+"分"}).join(" · ")+
+      (campaign.exams.length?"已考："+campaign.exams.map(function(e){return escHtml(e.name)+" "+e.score+"分"}).join(" · ")+
         " · 最新位置估算约前 "+latestExamReport().topPct+"%（成绩单在「校园生活」里）<br>":"")+
       "下一站：<b style='color:#f2c94c'>"+next.label+"</b>（"+seasonForDay(campaign.day+1).name+" · "+
       seasonForDay(campaign.day+1).wxName+"，中间几周日常由你选怎么过）"+
       (next.exam?"，"+(next.exam.t===580?"上午第三节":"下午第三节")+"去实验楼"+next.exam.name+"——今晚早点睡，状态也是分数。":"，照常上课攒学力。")+
-      "<br><span style='font-size:12.5px'>日记新添一页：《"+diaryPage.title+"》（共 "+life.diary.length+" 页），在「校园生活」里能翻。</span>";
+      "<br><span style='font-size:12.5px'>日记新添一页：《"+escHtml(diaryPage.title)+"》（共 "+life.diary.length+" 页），在「校园生活」里能翻。</span>";
     $("btnAgain").textContent="过完这段时间 · 进入"+next.label;
   }
   setTimeout(function(){$("endOverlay").classList.remove("hidden");paused=true},900);
@@ -902,6 +1015,9 @@ function toggleMap(){
   paused=true; o.classList.remove("hidden"); drawMap();
 }
 $("btnMap").onclick=toggleMap;
+/* 地图朝向 (A126): 人物模型前向 = (sin ry, cos ry) (大门口 ry=-90° 面朝西验证),
+   地图 x 向东、z 向南(下), 红点外加一圈朝向扇形, 开地图先知道自己面朝哪 */
+function mapFacing(ry){return {x:Math.sin(ry),z:Math.cos(ry)}}
 function drawMap(){
   var c=$("mapCv"),g=c.getContext("2d"),W=c.width,H=c.height;
   var X=function(x){return (x+172)/372*W}, Z=function(z){return (z+196)/396*H}, S=W/372;
@@ -949,22 +1065,20 @@ function drawMap(){
     g.beginPath();g.roundRect(X(p[1])-w/2,Z(p[2])-15,w,30,7);g.fill();
     g.fillStyle=p[0].indexOf("大门")>=0?"#f2c94c":"#f4efe4";g.fillText(p[0],X(p[1]),Z(p[2])+7);
   });
-  if(false)[["高三"+myClass+"班",classInfo().x,-72],["教学楼",28,-120],["实验楼",94,-120],["艺术馆",98,-70],["体育馆",98,78],["操场",-83,-80],["食堂",-81,80],["教师公寓",-36,118],["篮球场",-83,21],["女生宿舍",26,100],["男生宿舍",92,135],["东校门",128,8]].forEach(function(p){
-    g.fillStyle="rgba(8,14,26,.75)";var w=g.measureText(p[0]).width+14;
-    g.beginPath();g.roundRect(X(p[1])-w/2,Z(p[2])-15,w,30,7);g.fill();
-    g.fillStyle="#f4efe4";g.fillText(p[0],X(p[1]),Z(p[2])+7);
-  });
   medals.forEach(function(m){ if(m.got)return;
     g.fillStyle="#f2c94c";g.beginPath();g.arc(X(m.def.x),Z(m.def.z),7,0,7);g.fill();
     g.strokeStyle="#7a5200";g.lineWidth=2;g.stroke()});
   if(mode==="gao"&&taskIdx<schedule.length){var s=schedule[taskIdx];
     g.strokeStyle="#5ec8e8";g.lineWidth=4;g.beginPath();g.arc(X(s.x),Z(s.z),17,0,7);g.stroke()}
   var __ep=(typeof effPos==="function")?effPos():player.position;
+  var __fc=mapFacing(player.rotation.y),__fa=Math.atan2(__fc.z,__fc.x);
+  g.fillStyle="rgba(232,64,44,.35)";g.beginPath();g.moveTo(X(__ep.x),Z(__ep.z));
+  g.arc(X(__ep.x),Z(__ep.z),34,__fa-.42,__fa+.42);g.closePath();g.fill();
   g.fillStyle="#e8402c";g.beginPath();g.arc(X(__ep.x),Z(__ep.z),10,0,7);g.fill();
   g.strokeStyle="#fff";g.lineWidth=3.5;g.stroke();
   g.fillStyle="#f4efe4";g.font="700 22px sans-serif";g.fillText("N ↑",W-46,36);
   $("placeList").innerHTML=places.map(function(p,i){
-    var d=Math.round(Math.hypot(player.position.x-p.x,player.position.z-p.z));
+    var d=Math.round(Math.hypot(__ep.x-p.x,__ep.z-p.z));   /* 室内按楼栋锚点算 (A126), 与红点同一位置 */
     return "<span><i>"+(i+1)+"</i>"+p.n+"<span style='float:right;color:#93a0ba'>"+d+" 米</span></span>";
   }).join("");
   $("floorPlan").innerHTML=[4,3,2,1,0].map(function(fi){

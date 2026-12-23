@@ -439,7 +439,7 @@ function endingSummary(extra){
     "校园生活：生活点 "+life.points+" · 自由活动 "+life.totalActs+" 次 · 完成小目标 "+life.goalsDone+
     " 个 · 成就纪念册 "+achCount()+"/"+ACH_DEFS.length+" · 这一年日记 "+(life.diary||[]).length+" 页"+
     " · 朋友 "+friendCount()+" 位 · 帮过同学 "+life.helped+" 次<br>"+
-    (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return e.name+" "+e.score}).join(" · ")+
+    (campaign.exams.length?"考试记录："+campaign.exams.map(function(e){return escHtml(e.name)+" "+e.score}).join(" · ")+
       " · 最好位置估算约前 "+bestExamTopPct()+"%":"")+"</span>";
 }
 function showFinalEnding(title,html){

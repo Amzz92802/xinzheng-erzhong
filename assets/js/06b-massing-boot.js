@@ -230,6 +230,9 @@ function toggleMassing(on){
       "<b>本轮主角班级</b> 主角默认改成通用高三学生，不预设 12 班、也不特意标 12 班；班级改成可选项，不选也能直接开始重回高三，作息与地图只指到立德楼。主动选了 1–20 班后，蓝光柱、亮灯的窗、地图星标和座位才跟到所选班级；立德楼真实分布里的 12 班仍按原位置保留，只是不再当主角默认班。<br>"+
       "<b>本轮流畅与暂停收尾</b> 暂停时校园真冻结（NPC/车流/小生物/天气粒子不再后台跑，改天气拖时间仍有反馈）；四十多套小生物按帧 P50 自适应分两/三/四组更新，主菜单直接四组，次要环境隔帧；82 米外同学隔帧动画、不可见只走路线；季节渐变结束后不再每帧遍历全校树冠草坪绿篱；主菜单也参与动态分辨率降档，进游戏帧率基线单独重算。Esc 关最上面一层面板，切后台松按键停环境声，手机主菜单更紧凑。<br>"+
       "<b>本轮踩叶声热浪花瓣雨</b> 秋天树下积了厚厚一层干叶，走过去脚底下咔嚓咔嚓响（下过雨洇湿了就不脆，室内和塑胶跑道球场没有）；盛夏正午跑道、球场、广场晒得发烫，贴着地面那层空气都在晃；海棠开的时候粉花瓣一片片转着往下落，风一吹往东偏南飘，树下积的那层粉就是这么来的。<br>"+
+      "<b>本轮声音开关与不干等</b> 以前铃声、脚步、鸟鸣虫鸣、课间人声全没有开关，只能调手机音量。现在暂停菜单「声音」开/小/关三档，全部声音过一个总音量，切档不爆音；加载时有文件没下来、或等太久，加载页会出现「重新加载」按钮，不用干等；游戏内部万一有一处连着报错、画面像卡住，会直接提示刷新或去留言箱（留言自动带版本号），不再闷着冻住。<br>"+
+      "<b>本轮稳健收尾</b> 同学转发的存档码里就算混进网页代码也只当文字显示、不执行；超大粘贴直接拒绝不卡页面；留言发送期间新写的内容不会被成功回执误删；浏览器没打开三维画面时明说原因给重试；来电/切后台后声音能自己恢复；每个面板读屏能报出标题。<br>"+
+      "<b>本轮夜里亮窗真建出来+跟作息熄灯</b> 自查发现一件大事：以前夜里教学楼宿舍的窗其实全是黑的——亮窗那层代码在建筑换成模型时被架空了，从来没建出来，逐间亮窗的逻辑一直空转。这轮按深度层同一张参数表真建：教学楼三栋、实验楼、宿舍五栋、行政楼、食堂共 481 扇亮窗，亮窗率对夜景照片（教学楼约三成六、行政楼只亮几扇），冷白日光灯为主、少数暖光、每扇明暗不一样，走廊吊灯是暖的。亮灭还跟作息走：晚自习教学楼全亮，22:20 熄灯后宿舍整栋暗下来只剩零星几扇和走廊灯，食堂饭点最亮、深夜灭，行政楼夜里只剩值班室。开下雪版或者拖时间到晚上九点，站院落里看。顺带修了键盘空格键：Tab 到按钮上按空格现在能激活按钮了。<br>"+
       "<b>已知问题清单（自查入表，证据在仓库 docs/06）</b>A19 入夜路灯齐亮→逐盏起辉窗灯逐间亮（门槛/闪烁单测）；A20 绑骨未试→样例管线接通后自有角色已 Mixamo 真绑骨进游戏（见 A35）；A21/A22 教学楼平面感→深度层三栋默认开 9001 实例；A23 第二批实验楼/宿舍/行政/两馆/食堂平面图开窗法（洞口侧壁进深、不用CSG）做完，全校 30115 实例/361k 三角，十机位同机位对比；A24 深度层分 47 块视锥剔除（地面机位三角省 57%~94%），真机 P50 待回填；A25 环境声四层（鸟/蝉/虫/风）合成接入，混音逻辑单测 15/15；A26 夜景对照操场照片（亮窗冷白为主/教学楼约38%/行政楼约9%/球场高杆灯照亮/深紫夜空）；A27 教学楼西山墙/行政楼西面/宿舍腰线逐栋对照（深度层31358实例、机位K）；A28 夏日扇风+绑骨坐姿回退；A29 教室吊扇按季节转；A30 夜景第二批（高杆灯冷白大光晕/草皮光池/行道树长影）；A31 人声层按作息驱动；A32 雨天湿地面水洼+路灯反光、补齐缺席的12盏路灯；A33 雨后彩虹+云影；A34 大课间跑操方阵真跑+国旗五星；A35 Mixamo真绑骨换上（步频按自然速度校准）；A36 全校统一风场（树冠阵风横扫/国旗云落叶雨雪同风）；A37 四季树冠（落叶乔木换色收冠/松常青/海棠只春天开/落叶量随季节，单测31/31）；A38 四季地面（草坪草丛枯荣/绿篱常青压暗/树下落叶积层，人造草常绿，单测22/22）；A39 四季穿衣（隆冬羽绒服围巾/冷季长袖/夏日全员短袖/冷天哈气/方阵加厚）；A40 投篮真物理（真球径24cm/最近篮筐/五种结果/篮网甩动/弹跳滚动/连进计数）；A41 高三太阳月亮按这一年日期（高考日出5:15/隆冬7:35/真月相真位置，单测11关键日）；A42 凤台路车流（四车道靠右+电动车非机动车道/密度按时段/跟车不穿模/夜里车灯光池）+春夏花坛蝴蝶；A43 行政广场鸽群（啄食踱步/按来速惊飞连锁炸窝/盘旋落回/夜雨雪收巢）；A44 篮球场半场3v3（午饭间/晚饭间开打/运球传球突破跳投/防守贴防/抢板换发/拍球打铁刷网声按距离）；A45 宿舍阳台晾衣（五栋北阳台232件/风场摆动+着色器布面波浪/下雨逐件收/雪天僵硬/隆冬厚衣，单测10/10）；浴室/附楼未确证留白。待真机复测：卡顿档位、黑屏抢救。等素材：各楼正立面平拍、报告厅尺寸、浴室外观、附楼用途、校门南字墙、崇德楼。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
@@ -282,7 +285,19 @@ function frame(now){
     renderer.render(massScene,camera);
     return;
   }
-  try{ tick(dt); if(!frozen){updateTreeFade(dt); updateIndoorFade(dt)} }catch(e){ if(!window.__err){window.__err=1;console.error(e)} }
+  try{ tick(dt); if(!frozen){updateTreeFade(dt); updateIndoorFade(dt)}
+    __tickErrStreak=0; __tickErrWarned=false;
+  }catch(e){
+    /* tick 连续报错不再静默冻死 (A128): 以前只 console.error 一次,
+       某个子系统每帧抛错时它后面的更新全停、画面像卡住, 玩家
+       不知道发生了什么。连错约 1.5 秒就明说并指路刷新/留言。 */
+    __tickErrStreak++;
+    if(__tickErrStreak===1)console.error(e);
+    if(tickErrAction(__tickErrStreak,__tickErrWarned)==="warn"){
+      __tickErrWarned=true;
+      toast("校园有一处没跑起来","画面可能停在原地。刷新一下页面就能回来；要是还这样，在留言箱写一句（会自动带上版本号），作者好定位。",true);
+    }
+  }
   if(glLost)return;   /* 上下文丢了等恢复事件, 别硬画 */
   try{ renderer.render(scene,camera); glErrStreak=0; }
   catch(e){ if(++glErrStreak===3)glRescue("render"); }
@@ -292,6 +307,28 @@ function frame(now){
    (上下文假死/驱动抽风), 按阶梯抢救: 重传资源→降像素比关阴影→提示刷新。
    夜里看天也有星星路灯人物, 25 点同色只会是真黑屏, 不误报。 */
 var glErrStreak=0, glBlankStreak=0, glRescueStep=0, glWatchAt=0;
+var __tickErrStreak=0, __tickErrWarned=false;
+/*__tickErrPureStart*/
+function tickErrAction(streak,warned){return streak>=90&&!warned?"warn":"wait"}
+/*__tickErrPureEnd*/
+/* 导航引导 (A140/A141): 方向箭头与距离必须用同一个出发点。人在楼里
+   时出发点是楼栋锚点 effPos, 不是室内场景坐标; 作息有备选地点
+   (大课间院落/午休回寝) 时引导去更近的那个, 与 tryTask 判定一致。 */
+/*__navGuidePureStart*/
+function navArrow(fromX,fromZ,toX,toZ,yawNow){
+  var ta=Math.atan2(toX-fromX,toZ-fromZ),
+      df=(((yawNow+Math.PI)-ta+Math.PI*3)%(Math.PI*2))-Math.PI;
+  return ["↑","↗","→","↘","↓","↙","←","↖"][((Math.round(df/(Math.PI/4))%8)+8)%8];
+}
+function nearestGuideTarget(ep,s){
+  var best={x:s.x,z:s.z,p:s.p,d:Math.hypot(ep.x-s.x,ep.z-s.z),alt:false};
+  if(s.alt){
+    var ad=Math.hypot(ep.x-s.alt.x,ep.z-s.alt.z);
+    if(ad<best.d)best={x:s.alt.x,z:s.alt.z,p:s.alt.p||s.p,d:ad,alt:true};
+  }
+  return best;
+}
+/*__navGuidePureEnd*/
 function glWatchdog(now){
   if(mode==="menu"||massing||now-glWatchAt<2000)return;
   glWatchAt=now;
@@ -698,8 +735,10 @@ function tick(dt){
          不再整面墙糊脸。低台阶/花坛(h 小)镜头在上方越过, 不拉近。 */
       var _ox=player.position.x, _oz=player.position.z, _oy=player.position.y+1.55;
       var _dx=want.x-_ox, _dz=want.z-_oz, _dy=want.y-_oy, _best=1;
-      for(var _ci=0;_ci<colliders.length;_ci++){
-        var _c=colliders[_ci];
+      var _camCols=colliderCandidates(Math.min(_ox,want.x),Math.min(_oz,want.z),
+        Math.max(_ox,want.x),Math.max(_oz,want.z));
+      for(var _ci=0;_ci<_camCols.length;_ci++){
+        var _c=_camCols[_ci];
         if(_ox>_c.x1-.2&&_ox<_c.x2+.2&&_oz>_c.z1-.2&&_oz<_c.z2+.2)continue; /* 人站在其上/其内 */
         var _t0=0,_t1=1,_ok=true;
         if(Math.abs(_dx)<1e-6){ if(_ox<_c.x1||_ox>_c.x2)_ok=false; }
@@ -859,38 +898,42 @@ function tick(dt){
   if(hudTick>.12){
     hudTick=0; applySky();
     if(typeof updateAmbience==="function")updateAmbience(.12);   /* 环境声四层跟时间天气走 */
-    $("clock").textContent=fmt(timeMin);
+    setTextIf("clock",fmt(timeMin));
     var actNow=currentAct(), pr=$("prompt");
-    if(actNow){pr.innerHTML="<b>"+(document.body.classList.contains("touch")?"点「互动」":"按 E")+"</b> "+escHtml(actNow.label);pr.classList.remove("hidden")}
-    else pr.classList.add("hidden");
-    if(indoor)$("place").textContent=indoor.b.n+" · "+indoor.floor.n+" · "+indoor.room.n;
-    else if(onRoof)$("place").textContent=onRoof.roof.label;
+    if(actNow){setHtmlIf("prompt","<b>"+(document.body.classList.contains("touch")?"点「互动」":"按 E")+"</b> "+escHtml(actNow.label));
+      if(pr.classList.contains("hidden"))pr.classList.remove("hidden")}
+    else if(!pr.classList.contains("hidden"))pr.classList.add("hidden");
+    if(indoor)setTextIf("place",indoor.b.n+" · "+indoor.floor.n+" · "+indoor.room.n);
+    else if(onRoof)setTextIf("place",onRoof.roof.label);
     else{
       var best=null,bd=1e9;
       places.forEach(function(p){var d=Math.hypot(player.position.x-p.x,player.position.z-p.z);if(d<p.r&&d<bd){bd=d;best=p}});
-      $("place").textContent=best?best.n:(player.position.x>140?"凤台路 · 校门外":player.position.x<-150||player.position.z>172?"校外":"");
+      setTextIf("place",best?best.n:(player.position.x>140?"凤台路 · 校门外":player.position.x<-150||player.position.z>172?"校外":""));
     }
-    if(mode==="roam")$("phase").textContent=(manualTime?"手动时间":"新郑时间")+" · 漫游"+(freeMode?" · 开放":"");
+    if(mode==="roam")setTextIf("phase",(manualTime?"手动时间":"新郑时间")+" · 漫游"+(freeMode?" · 开放":""));
     snackEvent();
     if(!indoor&&!window.__lab && Math.hypot(player.position.x-94,player.position.z+96)<18){window.__lab=1;toast("实验楼","平时没人，安安静静的——只有考试时才会来这儿。门口金圈能进楼。")}
     if(mode==="gao"){
       renderStats();
-      $("phase").textContent=campaignDay().label+" · "+seasonForDay(campaign.day).name+" · "+
-        seasonForDay(campaign.day).wxName+" · 学力 "+Math.round(stats.study)+" · ¥"+Math.round(stats.money||0);
+      setTextIf("phase",campaignDay().label+" · "+seasonForDay(campaign.day).name+" · "+
+        seasonForDay(campaign.day).wxName+" · 学力 "+Math.round(stats.study)+" · ¥"+Math.round(stats.money||0));
       if(taskIdx<schedule.length&&!dayOver){
-        var s=schedule[taskIdx];
-        marker.visible=!indoor; marker.position.set(s.x,0,s.z);
-        var d=Math.round(Math.hypot(effPos().x-s.x,effPos().z-s.z));
-        var _ta=Math.atan2(s.x-player.position.x,s.z-player.position.z),
-            _df=(((yaw+Math.PI)-_ta+Math.PI*3)%(Math.PI*2))-Math.PI,
-            _ar=["↑","↗","→","↘","↓","↙","←","↖"][((Math.round(_df/(Math.PI/4))%8)+8)%8];
-        $("taskTitle").textContent=fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(s.subj?" · "+s.subj:"")+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":"");
-        $("taskSub").innerHTML=_ar+" 去 "+s.p+" · <span class='dist'>"+d+" 米</span> · 已完成 "+doneCount+"/"+schedule.length;
+        var s=schedule[taskIdx], _ep=effPos(), _gt=nearestGuideTarget(_ep,s);
+        marker.visible=!indoor; marker.position.set(_gt.x,0,_gt.z);
+        var d=Math.round(_gt.d), _ar=navArrow(_ep.x,_ep.z,_gt.x,_gt.z,yaw);
+        setTextIf("taskTitle",fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(s.subj?" · "+s.subj:"")+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":""));
+        setHtmlIf("taskSub",(_gt.d<=8.5?"● 已在附近 · "+escHtml(_gt.p):
+          (indoor&&_gt.d>12?"先出"+escHtml(indoor.b.n)+" · ":"")+_ar+" 去 "+escHtml(_gt.p)+
+          " · <span class=\"dist\">"+d+" 米</span>")+
+          " · 已完成 "+doneCount+"/"+schedule.length);
       }
     }else if(mode==="roam"){
-      var nm=null,nd=1e9;
-      medals.forEach(function(x){if(!x.got){var d=Math.hypot(player.position.x-x.def.x,player.position.z-x.def.z);if(d<nd){nd=d;nm=x}}});
-      $("taskSub").innerHTML=nm?("最近的纪念章在 "+nm.def.n+" · <span class='dist'>"+Math.round(nd)+" 米</span> · M 看地图"):"十四枚纪念章都集齐了，校园随你逛。";
+      var nm=null,nd=1e9,_ep2=effPos();
+      medals.forEach(function(x){if(!x.got){var d=Math.hypot(_ep2.x-x.def.x,_ep2.z-x.def.z);if(d<nd){nd=d;nm=x}}});
+      setHtmlIf("taskSub",nm?((indoor?"先出"+escHtml(indoor.b.n)+" · ":"")+
+        navArrow(_ep2.x,_ep2.z,nm.def.x,nm.def.z,yaw)+" 最近的纪念章在 "+escHtml(nm.def.n)+
+        " · <span class=\"dist\">"+Math.round(nd)+" 米</span> · M 看地图"):
+        "十四枚纪念章都集齐了，校园随你逛。");
     }
   }
 }
@@ -902,9 +945,15 @@ layoutViewport();
   var b=document.createElement("button");
   b.textContent="回到新郑现实时间";
   b.onclick=function(){
-    manualTime=false; weather="clear"; rainPts.visible=false;
-    if(snow)$("btnSnow").onclick();
-    timeMin=shanghaiNow().min; syncTaskToTime(); syncTimeUI(); applySky();
+    /* 高三这一天不动车表 (A120): 旧版把作息跳到现实钟点, 课和考试
+       一并跳过; 漫游走 setWeather 收尾雨声/雪/天气行选中态, 旧版
+       只藏雨点, 雨声还在响、天气行还亮着「下雨」。 */
+    if(!realTimeResetAllowed(mode)){
+      toast("高三这一天不动车表","作息按关键日走，钟不能拨到现实时间。想看新郑现在的天空，回主菜单进漫游。");
+      return;
+    }
+    setWeather("clear",true); __rainbowAge=1e9;   /* 主动切回现实, 不出雨后彩虹 */
+    manualTime=false; timeMin=shanghaiNow().min; syncTimeUI(); applySky();
     toast("新郑现在 "+fmt(timeMin),"天空回到现实：日出 "+fmt(sunEvent("rise"))+"、日落 "+fmt(sunEvent("set"))+"。");
   };
   row.parentNode.insertBefore(b,row.nextSibling);
@@ -978,6 +1027,14 @@ layoutViewport();
   box(.09,.035,.02,mat(0xc9a45c,.4),-.09,1.36,.115,guard);            /* 胸牌 */
   var tag=nameSprite("门卫",1.25,"#e8e2d2"); tag.position.y=2.02; guard.add(tag);
 })();
+/* 面板无障碍 (A136): 每个 overlay 标 dialog 并指向自己的标题,
+   读屏打开面板先报这是哪一层; 标题动态变的事件/结算面板靠 labelledby 跟随。 */
+document.querySelectorAll(".overlay").forEach(function(ov){
+  var h=ov.querySelector("h2"); if(!h)return;
+  if(!h.id)h.id=ov.id+"Title";
+  ov.setAttribute("role","dialog"); ov.setAttribute("aria-modal","true");
+  ov.setAttribute("aria-labelledby",h.id);
+});
 /* boot: 主菜单先给一幕黄昏校园, 点漫游才切新郑现实时间 */
 timeMin=sunEvent("set")-24;
 applyTreeSeason(treeLookForMonth(shanghaiNow().m),true);   /* 菜单背景树先按真实月份 (A37) */
@@ -985,6 +1042,7 @@ applySky();
 /* 加载进度已在 index.html 按文件真实推进, 这里只收尾亮菜单 */
 $("loadBar").firstElementChild.style.width="100%";
 $("loadTx").textContent="铃响了…";
+if($("verTag"))$("verTag").textContent="版本 "+GAME_VERSION+" · 哪儿不像、哪儿卡，留言箱写一句就行";
 setTimeout(function(){$("loading").classList.add("hidden");$("menu").classList.remove("hidden")},220);
 
 setTimeout(function(){requestAnimationFrame(frame)},0);

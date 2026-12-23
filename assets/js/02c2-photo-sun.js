@@ -824,7 +824,7 @@ function setRainAudio(on,gesture){
   try{
     if(on&&!AC&&!gesture)return;                 /* 还没任何声音手势, 等下次点击再说 */
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
-    if(AC.state==="suspended")AC.resume();
+    if(AC.state!=="running")AC.resume();
     if(!rainGain){
       var len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate),
           d=buf.getChannelData(0), last=0;
@@ -832,7 +832,7 @@ function setRainAudio(on,gesture){
       var src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
       var f=AC.createBiquadFilter(); f.type="lowpass"; f.frequency.value=1400;
       rainGain=AC.createGain(); rainGain.gain.value=0;
-      src.connect(f).connect(rainGain).connect(AC.destination); src.start();
+      src.connect(f).connect(rainGain).connect(audioOut()); src.start();
     }
     rainGain.gain.cancelScheduledValues(AC.currentTime);
     rainGain.gain.setTargetAtTime(on?.055:0,AC.currentTime,.8);
@@ -849,7 +849,7 @@ var stepNoiseBuf=null, stepLastIdx=null, stepFoot=1;
 function audioUnlock(){
   try{
     if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
-    if(AC.state==="suspended")AC.resume();
+    if(AC.state!=="running")AC.resume();
   }catch(e){}
 }
 document.addEventListener("pointerdown",audioUnlock);
@@ -878,7 +878,7 @@ function schoolBell(kind){
         g.gain.setValueAtTime(0,t);
         g.gain.linearRampToValueAtTime(mul===1?.11:.035,t+.015);
         g.gain.exponentialRampToValueAtTime(.0001,t+.85);
-        o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.9);
+        o.connect(g).connect(audioOut()); o.start(t); o.stop(t+.9);
       });
     });
   }catch(e){}
@@ -915,7 +915,7 @@ function stepSound(surf,strength,pan){
       var d=stepNoiseBuf.getChannelData(0);
       for(var i=0;i<len;i++)d[i]=Math.random()*2-1;
     }
-    var out=AC.destination;
+    var out=audioOut();
     if(AC.createStereoPanner&&pan){var pn=AC.createStereoPanner();
       pn.pan.value=pan; pn.connect(out); out=pn}
     var src=AC.createBufferSource(); src.buffer=stepNoiseBuf;
@@ -999,7 +999,7 @@ function ambienceMix(tMin,wx,seasonG,isIndoor){
 }
 var ambNodes=null, ambBirdT=2;
 function ambBuild(){
-  var master=AC.createGain(); master.gain.value=.9; master.connect(AC.destination);
+  var master=AC.createGain(); master.gain.value=.9; master.connect(audioOut());
   /* 风: 粉红噪声 -> 低通, LFO 慢推增益出阵风 */
   var len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate),
       d=buf.getChannelData(0), last=0;
@@ -1156,7 +1156,35 @@ function crowdBlip(level,bright){
   }catch(e){}
 }
 /* 环境声完 */
+/* 时间/天气一致性 (A120-A123): 「粉紫黄昏」本质是把钟拨到日落前的
+   预设, 不是一种天色——高三里不动车表时点了它什么都不会发生, 旧版
+   还报「晚霞正好」; 晴天在夜里报「蓝天白云晒得发烫」同理。回到现实
+   时间在高三里更不能动: 旧版直接把作息表跳到现实钟点, 课和考试
+   一并跳过。纯逻辑可单测。 */
+/*__weatherPureStart*/
+function realTimeResetAllowed(modeName){return modeName!=="gao"}
+function weatherChangesSky(modeName,w){return !(modeName==="gao"&&w==="dusk")}
+function weatherTitle(w,el,minutes){
+  if(w==="snow")return el>2?"下雪了":"雪夜";
+  if(w==="fog")return minutes<720?"晨雾":"起雾了";
+  return {clear:"晴天",dusk:"粉紫黄昏",rain:"下雨了"}[w]||w;
+}
+function clearSkyNote(el){
+  return el>10?"蓝天白云，红砖楼晒得发烫。":
+    el>-2?"云散开了，天边还留着一点光。":
+    "云散开了，夜里星星和路灯都清楚。";
+}
+function roamEntryKind(manual,snowOn){return snowOn?"snow":manual?"manual":"real"}
+function freeOffReturnsReal(w,snowOn){return w==="clear"&&!snowOn}
+/*__weatherPureEnd*/
 function setWeather(w,quiet){
+  if(!weatherChangesSky(mode,w)){
+    document.querySelectorAll("#weatherRow button").forEach(function(b){
+      b.classList.toggle("sel",b.dataset.w===weather)});
+    if(!quiet)toast("粉紫黄昏","高三这一天不动车表——日落 "+fmt(sunEvent("set"))+
+      "，到了那会儿天自己就粉紫了。想直接落到黄昏，去漫游里点它。");
+    return;
+  }
   var wasRain=weather==="rain";
   weather=w;
   if(wasRain&&w!=="rain"&&w!=="snow"&&w!=="fog"){__rainbowAge=0;   /* 雨刚停: 彩虹计时开始 (转雾不出虹) */
@@ -1176,12 +1204,14 @@ function setWeather(w,quiet){
     rainbowAlpha(sunPos(timeMin).el,10,Math.max(__wet,.6))>.12;
   var bowDir=["北边","东北边","东边","东南边","南边","西南边","西边","西北边"]
     [Math.round(((sunPos(timeMin).az+180)%360)/45)%8];
-  if(!quiet)toast(bow?"雨停了":({clear:"晴天",dusk:"粉紫黄昏",snow:"雪夜",rain:"下雨了",fog:"晨雾"}[w]),
+  if(!quiet)toast(bow?"雨停了":weatherTitle(w,sunPos(timeMin).el,timeMin),
     bow?bowDir+"出彩虹了，地面还湿着，抬头看看。":
-    w==="dusk"?(mode==="gao"?"这一天日落 ":"新郑今天日落 ")+fmt(sunEvent("set"))+"，晚霞正好。":
+    w==="dusk"?"新郑今天日落 "+fmt(sunEvent("set"))+"，晚霞正好。":
     w==="rain"?"雨点打在连廊顶上，操场上没人了。":
     w==="fog"?"教学楼只剩轮廓，路灯一盏盏晕在雾里，跑操照常。":
-    w==="snow"?"双头路灯、绿篱上的雪，就是照片里那晚。":"蓝天白云，红砖楼晒得发烫。");
+    w==="snow"?(sunPos(timeMin).el>2?"屋顶、树冠、走廊栏板上都积了雪，脚下咯吱咯吱。":
+      "双头路灯、绿篱上的雪，就是照片里那晚。"):
+    clearSkyNote(sunPos(timeMin).el));
 }
 function syncTimeUI(){
   var sl=$("timeSlider"); if(!sl)return;

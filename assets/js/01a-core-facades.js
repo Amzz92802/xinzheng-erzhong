@@ -3,14 +3,16 @@
    2026-12-23 拆多文件: 与 index.html 按序加载的经典脚本, 全局共享, 顺序勿改。 */
 "use strict";
 var $=function(id){return document.getElementById(id)};
-window.addEventListener("error",function(e){var l=$("loadTx");if(l&&!$("loading").classList.contains("hidden"))l.textContent="出错了："+(e.message||"未知错误")});
+/* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
+var GAME_VERSION="2026.12.23 · a105";
+window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 
 /* ============ 横屏 (2026-12-21 同学反馈: 没办法横屏) ============
    微信/内嵌浏览器常常锁竖屏, 转手机没反应。点「横屏」先试系统全屏+锁横屏;
    宿主不给, 游戏自己把整个画面转 90 度 (画布/HUD/摇杆/按钮一起), 手机横过来照样玩。
    真横屏矮屏和转屏共用 body.land 的紧凑布局。 */
-var fakeLand=false;
+var fakeLand=false, __landReq=0;   /* 横屏请求序号 (A125): 取消/重按后旧定时器不许再把画面转过去 */
 function VW(){return fakeLand?innerHeight:innerWidth}
 function VH(){return fakeLand?innerWidth:innerHeight}
 function layoutViewport(){
@@ -41,6 +43,7 @@ function setFakeLand(on){
     toast("横屏了","把手机横过来。摇杆在左手、互动在右手，再点右上「竖」能转回去。");
 }
 function toggleLandscape(){
+  var req=++__landReq;
   if(fakeLand){setFakeLand(false); return}
   if(innerWidth>innerHeight){
     if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
@@ -48,7 +51,7 @@ function toggleLandscape(){
     return;
   }
   var done=false;
-  function fallback(){ if(!done){done=true; setFakeLand(true)} }
+  function fallback(){ if(!done&&req===__landReq){done=true; setFakeLand(true)} }
   try{
     var el=document.documentElement;
     var fs=el.requestFullscreen?el.requestFullscreen():null;
@@ -58,10 +61,11 @@ function toggleLandscape(){
       throw new Error("no orientation lock");
     }).then(function(){
       setTimeout(function(){
+        if(req!==__landReq)return;
         if(innerWidth>innerHeight){done=true; layoutViewport()} else fallback();
       },380);
     }).catch(fallback);
-    setTimeout(function(){ if(innerWidth<=innerHeight)fallback() },900);
+    setTimeout(function(){ if(req===__landReq&&innerWidth<=innerHeight)fallback() },900);
   }catch(e){ fallback() }
 }
 ["btnLand","btnLandMenu","btnLandPause","rotateHint"].forEach(function(id){
@@ -80,7 +84,11 @@ var LOWGPU=(function(){
     return /SwiftShader|llvmpipe|Software|Basic Render/i.test(name);
   }catch(e){return false}
 })();
-var renderer=new THREE.WebGLRenderer({antialias:!LOWGPU,powerPreference:"high-performance"});
+var renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU,powerPreference:"high-performance"})}
+catch(e){window.__loadFailed=true;var _lt=$("loadTx");
+  if(_lt)_lt.textContent="这个浏览器没打开三维画面（WebGL）。换个浏览器，或关掉省电/无痕模式再试。";
+  if(typeof __loadRetry==="function")__loadRetry(); throw e}
 var IS_TOUCH=("ontouchstart" in window)||(navigator.maxTouchPoints||0)>0;
 renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_TOUCH?1.25:1.75)); /* 弱GPU也保住可读分辨率, 手机略降一档 */
 renderer.setSize(VW(),VH());
