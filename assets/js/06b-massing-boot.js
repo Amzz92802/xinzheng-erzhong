@@ -428,6 +428,12 @@ function tick(dt){
   if(typeof updateNests==="function")updateNests(dt);               /* 冬日树梢鸟窝 (A89) */
   if(typeof updateWebs==="function")updateWebs(dt);                 /* 清晨蛛网露珠 (A90) */
   if(typeof updateGeckos==="function")updateGeckos(dt);             /* 夏夜壁虎上灯杆 (A91) */
+  if(typeof updateMeteors==="function")updateMeteors(dt);           /* 夏夜流星 (A92) */
+  if(typeof updateMantises==="function")updateMantises(dt);         /* 绿篱螳螂 (A93) */
+  if(typeof updateShrooms==="function")updateShrooms(dt);           /* 雨后蘑菇 (A94) */
+  if(typeof updateHedgehogs==="function")updateHedgehogs(dt);       /* 夏夜刺猬 (A95) */
+  if(typeof updateDapple==="function")updateDapple(dt);             /* 树荫光斑 (A96) */
+  if(typeof updateKatydids==="function")updateKatydids(dt);         /* 夏夜蝈蝈 (A97) */
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
