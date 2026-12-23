@@ -228,6 +228,8 @@ function toggleMassing(on){
       "<b>本轮四季的空气</b> 春天海棠开时有飘絮跟着风在院子里打转（雨雾天被打下去）；夏天的雨带雷——远处天边先一闪，闷雷隔一两秒才滚过来，室内听着更闷，冬雨春雨不打雷；夏天白天到黄昏绿篱边有蜻蜓悬停窜飞，天黑前最多，入夜让位给萤火虫。<br>"+
       "<b>本轮麻雀燕子雪人</b> 冬天绿篱边以前是空的，现在成群麻雀蹦着啄食、尾巴一翘一翘，人走近扑棱棱窜上绿篱顶、人走远再落回来（春夏散开只剩零星，雨雾雪躲起来）；春夏头顶有燕子剪刀尾快飞急转、扇一阵滑一阵，下雨压低贴着地面飞、黄昏最忙；下雪后广场花坛边和立德楼院落各多一个雪人，围巾胡萝卜鼻子炭眼树枝胳膊都齐，雪停慢慢化矮歪掉。开下雪版去广场花坛边看。<br>"+
       "<b>本轮主角班级</b> 主角默认改成通用高三学生，不预设 12 班、也不特意标 12 班；班级改成可选项，不选也能直接开始重回高三，作息与地图只指到立德楼。主动选了 1–20 班后，蓝光柱、亮灯的窗、地图星标和座位才跟到所选班级；立德楼真实分布里的 12 班仍按原位置保留，只是不再当主角默认班。<br>"+
+      "<b>本轮流畅与暂停收尾</b> 暂停时校园真冻结（NPC/车流/小生物/天气粒子不再后台跑，改天气拖时间仍有反馈）；四十多套小生物按帧 P50 自适应分两/三/四组更新，主菜单直接四组，次要环境隔帧；82 米外同学隔帧动画、不可见只走路线；季节渐变结束后不再每帧遍历全校树冠草坪绿篱；主菜单也参与动态分辨率降档，进游戏帧率基线单独重算。Esc 关最上面一层面板，切后台松按键停环境声，手机主菜单更紧凑。<br>"+
+      "<b>本轮踩叶声热浪花瓣雨</b> 秋天树下积了厚厚一层干叶，走过去脚底下咔嚓咔嚓响（下过雨洇湿了就不脆，室内和塑胶跑道球场没有）；盛夏正午跑道、球场、广场晒得发烫，贴着地面那层空气都在晃；海棠开的时候粉花瓣一片片转着往下落，风一吹往东偏南飘，树下积的那层粉就是这么来的。<br>"+
       "<b>已知问题清单（自查入表，证据在仓库 docs/06）</b>A19 入夜路灯齐亮→逐盏起辉窗灯逐间亮（门槛/闪烁单测）；A20 绑骨未试→样例管线接通后自有角色已 Mixamo 真绑骨进游戏（见 A35）；A21/A22 教学楼平面感→深度层三栋默认开 9001 实例；A23 第二批实验楼/宿舍/行政/两馆/食堂平面图开窗法（洞口侧壁进深、不用CSG）做完，全校 30115 实例/361k 三角，十机位同机位对比；A24 深度层分 47 块视锥剔除（地面机位三角省 57%~94%），真机 P50 待回填；A25 环境声四层（鸟/蝉/虫/风）合成接入，混音逻辑单测 15/15；A26 夜景对照操场照片（亮窗冷白为主/教学楼约38%/行政楼约9%/球场高杆灯照亮/深紫夜空）；A27 教学楼西山墙/行政楼西面/宿舍腰线逐栋对照（深度层31358实例、机位K）；A28 夏日扇风+绑骨坐姿回退；A29 教室吊扇按季节转；A30 夜景第二批（高杆灯冷白大光晕/草皮光池/行道树长影）；A31 人声层按作息驱动；A32 雨天湿地面水洼+路灯反光、补齐缺席的12盏路灯；A33 雨后彩虹+云影；A34 大课间跑操方阵真跑+国旗五星；A35 Mixamo真绑骨换上（步频按自然速度校准）；A36 全校统一风场（树冠阵风横扫/国旗云落叶雨雪同风）；A37 四季树冠（落叶乔木换色收冠/松常青/海棠只春天开/落叶量随季节，单测31/31）；A38 四季地面（草坪草丛枯荣/绿篱常青压暗/树下落叶积层，人造草常绿，单测22/22）；A39 四季穿衣（隆冬羽绒服围巾/冷季长袖/夏日全员短袖/冷天哈气/方阵加厚）；A40 投篮真物理（真球径24cm/最近篮筐/五种结果/篮网甩动/弹跳滚动/连进计数）；A41 高三太阳月亮按这一年日期（高考日出5:15/隆冬7:35/真月相真位置，单测11关键日）；A42 凤台路车流（四车道靠右+电动车非机动车道/密度按时段/跟车不穿模/夜里车灯光池）+春夏花坛蝴蝶；A43 行政广场鸽群（啄食踱步/按来速惊飞连锁炸窝/盘旋落回/夜雨雪收巢）；A44 篮球场半场3v3（午饭间/晚饭间开打/运球传球突破跳投/防守贴防/抢板换发/拍球打铁刷网声按距离）；A45 宿舍阳台晾衣（五栋北阳台232件/风场摆动+着色器布面波浪/下雨逐件收/雪天僵硬/隆冬厚衣，单测10/10）；浴室/附楼未确证留白。待真机复测：卡顿档位、黑屏抢救。等素材：各楼正立面平拍、报告厅尺寸、浴室外观、附楼用途、校门南字墙、崇德楼。<br>"+
       "<b>仍解决不了/留白</b> 照片级写实需返校环绕拍摄或扫描；手机真机帧率手感需真机；报告厅真实尺寸、浴室外观、附楼用途、校门南字墙文字、崇德楼是哪栋均无确证素材，不编造；各楼正立面平拍、连廊楼梯间宿舍食堂内部近照补齐后才能再细化。";
   }else{
@@ -250,14 +252,18 @@ document.querySelectorAll("#massBar [data-cam]").forEach(function(b){
 (function(){
   var drag=null;
   addEventListener("pointerdown",function(e){
-    if(massing&&e.target===renderer.domElement)drag={x:e.clientX,y:e.clientY}});
+    if(massing&&e.target===renderer.domElement)
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
   addEventListener("pointermove",function(e){
-    if(!massing||!drag)return;
+    if(!massing||!drag||e.pointerId!==drag.id)return;
     massCam.th-=(e.clientX-drag.x)*.005;
     massCam.ph=Math.max(.12,Math.min(1.45,massCam.ph+(e.clientY-drag.y)*.004));
-    drag={x:e.clientX,y:e.clientY};
+    drag.x=e.clientX; drag.y=e.clientY;
   });
-  addEventListener("pointerup",function(){drag=null});
+  addEventListener("pointerup",function(e){
+    if(drag&&e.pointerId===drag.id)drag=null});
+  addEventListener("pointercancel",function(e){
+    if(drag&&e.pointerId===drag.id)drag=null});
   addEventListener("wheel",function(e){
     if(massing)massCam.r=Math.max(60,Math.min(700,massCam.r*(1+e.deltaY*.001)))},{passive:true});
 })();
@@ -265,7 +271,9 @@ function frame(now){
   requestAnimationFrame(frame);
   __adaptQuality(now);
   if(LOWGPU&&now-(window.__lastR||0)<220)return; window.__lastR=now;
-  var dt=Math.min(.05,(now-last)/1000); last=now; elapsed+=dt;
+  var dt=Math.min(.05,(now-last)/1000); last=now;
+  var frozen=massing||(paused&&mode!=="menu");
+  if(!frozen)elapsed+=dt;   /* 暂停/白模时动画时钟也冻住,恢复不跳相位 */
   if(massing&&massScene){   /* 白模校准: 游戏冻结, 只转白模机位 */
     var mc=massCam;
     camera.position.set(mc.tx+Math.sin(mc.th)*Math.cos(mc.ph)*mc.r,
@@ -274,7 +282,7 @@ function frame(now){
     renderer.render(massScene,camera);
     return;
   }
-  try{ tick(dt); updateTreeFade(dt); updateIndoorFade(dt); }catch(e){ if(!window.__err){window.__err=1;console.error(e)} }
+  try{ tick(dt); if(!frozen){updateTreeFade(dt); updateIndoorFade(dt)} }catch(e){ if(!window.__err){window.__err=1;console.error(e)} }
   if(glLost)return;   /* 上下文丢了等恢复事件, 别硬画 */
   try{ renderer.render(scene,camera); glErrStreak=0; }
   catch(e){ if(++glErrStreak===3)glRescue("render"); }
@@ -306,13 +314,40 @@ function glRescue(why){
   if(glRescueStep===2){
     __prCur=Math.min(__prCur,.85); __applyPR();
     __qLevel=3; __applyQuality(); glRecover(why);
-    toast("画面已降档抢救","刚才校园没画出来，已降低分辨率关掉阴影再试。还黑的话刷新页面就能回来。");
+    toast("画面已降档抢救","刚才校园没画出来，已降低分辨率关掉阴影再试。还黑的话刷新页面就能回来。",true);
     return;
   }
   if(glRescueStep===3)
-    toast("画面还是黑的","刷新一下页面，校园马上回来；存档码在暂停菜单里，先复制一份再刷新更稳。");
+    toast("画面还是黑的","刷新一下页面，校园马上回来；存档码在暂停菜单里，先复制一份再刷新更稳。",true);
+}
+var __ambList=null,__ambFrame=0,__fxFrame=0;
+var __reducedMotion=window.matchMedia?matchMedia("(prefers-reduced-motion: reduce)"):null;
+/*__ambientDivisorPureStart*/
+/* 减少动态 (A110): 系统开了 prefers-reduced-motion, 镜头步伐晃/落地沉/冲刺 FOV 全收掉,
+   移动本身不变; 主菜单环绕此前已停, 这次补齐游戏内镜头。 */
+function camFxScale(reduced){return reduced?0:1}
+function ambientDivisor(modeName,p50,lowGpu){
+  if(modeName==="menu"||lowGpu||p50>30)return 4;
+  if(p50>22)return 3;
+  return 2;
+}
+/*__ambientDivisorPureEnd*/
+function __secondaryFx(name,dt,slot){
+  var f=window[name]; if(typeof f!=="function")return;
+  var slow=mode==="menu"||LOWGPU||(window.__perf&&window.__perf.p50>26);
+  if(slow&&((__fxFrame+slot)&1))return;
+  f(slow?dt*2:dt);
 }
 function tick(dt){
+  __fxFrame++;
+  if(paused&&mode!=="menu"){
+    /* 暂停真冻结: NPC/车流/小生物/天气粒子都不再后台跑。
+       只保留季节换装渐变和路灯起辉,让暂停菜单里改天气/拖时间仍有反馈。 */
+    updateTreeSeason(dt);
+    updateClothSeason(dt);
+    if(typeof updateDuskLamps==="function")updateDuskLamps(dt);
+    return;
+  }
   updateWind(dt);   /* 全校一个风 (A36): 树冠/国旗/云/落叶/雨雪同强度同风向 */
   updateTreeSeason(dt);   /* 四季树冠渐变 (A37) */
   updateClothSeason(dt);   /* 四季穿衣 (A39): 季节变了全员换装 */
@@ -378,62 +413,32 @@ function tick(dt){
     }
     rp.needsUpdate=true;
   }
-  if(typeof updateRainFx==="function")updateRainFx(dt);
-  if(typeof updateSkyFx==="function")updateSkyFx(dt);     /* 雨后彩虹 + 云影飘过地面 */
-  if(typeof updateSnowPrints==="function")updateSnowPrints(dt);   /* 雪地脚印淡出 */
+  /* 次要环境隔帧: 主菜单或帧 P50>26ms 时, 雨圈/彩虹/晾衣/蒸汽等慢系统
+     分两槽轮流跑、dt 翻倍; 车流/鸽群/3v3/橘猫/雷闪等要跟手或卡时机的仍每帧。 */
+  __secondaryFx("updateRainFx",dt,0);
+  __secondaryFx("updateSkyFx",dt,1);          /* 雨后彩虹 + 云影飘过地面 */
+  __secondaryFx("updateSnowPrints",dt,0);     /* 雪地脚印淡出 */
   if(typeof updateDuskLamps==="function")updateDuskLamps(dt);     /* 入夜路灯逐盏起辉/窗灯逐间亮 */
   if(typeof updateTraffic==="function")updateTraffic(dt);         /* 凤台路车流 (A42) */
-  if(typeof updateButterflies==="function")updateButterflies(dt); /* 春夏花坛蝴蝶 (A42) */
+  __secondaryFx("updateButterflies",dt,1);    /* 春夏花坛蝴蝶 (A42) */
   if(typeof updatePigeons==="function")updatePigeons(dt);       /* 行政广场鸽群 (A43) */
   if(typeof updatePickup==="function")updatePickup(dt);         /* 篮球场半场3v3 (A44) */
-  if(typeof updateLaundry==="function")updateLaundry(dt);       /* 宿舍阳台晾衣 (A45) */
+  __secondaryFx("updateLaundry",dt,0);        /* 宿舍阳台晾衣 (A45) */
   if(typeof updateCat==="function")updateCat(dt);               /* 校园橘猫 (A46) */
-  if(typeof updateSteam==="function")updateSteam(dt);           /* 食堂蒸汽 (A47) */
+  __secondaryFx("updateSteam",dt,1);          /* 食堂蒸汽 (A47) */
   if(typeof updateSweeper==="function")updateSweeper(dt);       /* 保洁大爷扫广场 (A48) */
-  if(typeof updateFireflies==="function")updateFireflies(dt);   /* 夏夜萤火虫 (A51) */
-  if(typeof updateFrost==="function")updateFrost(dt);           /* 冬晨霜 (A52) */
-  if(typeof updateFluff==="function")updateFluff(dt);           /* 春日飘絮 (A56) */
+  __secondaryFx("updateFireflies",dt,0);      /* 夏夜萤火虫 (A51) */
+  __secondaryFx("updateFrost",dt,1);          /* 冬晨霜 (A52) */
+  __secondaryFx("updateFluff",dt,0);          /* 春日飘絮 (A56) */
   if(typeof updateThunder==="function")updateThunder(dt);       /* 夏日雷阵雨 (A57) */
-  if(typeof updateDragonflies==="function")updateDragonflies(dt); /* 夏日蜻蜓 (A58) */
-  if(typeof updateSparrows==="function")updateSparrows(dt);       /* 冬日麻雀 (A59) */
-  if(typeof updateSwallows==="function")updateSwallows(dt);       /* 春夏燕子 (A60) */
-  if(typeof updateSnowmen==="function")updateSnowmen(dt);         /* 雪夜雪人 (A61) */
-  if(typeof updateBats==="function")updateBats(dt);               /* 夏夜蝙蝠绕路灯 (A62) */
-  if(typeof updateSnails==="function")updateSnails(dt);           /* 雨后蜗牛 (A63) */
-  if(typeof updateDew==="function")updateDew(dt);                 /* 清晨露水 (A64) */
-  if(typeof updateEaveDrips==="function")updateEaveDrips(dt);       /* 屋檐滴水 (A65) */
-  if(typeof updateAcDrips==="function")updateAcDrips(dt);           /* 空调滴水 (A66) */
-  if(typeof updateGlassGlint==="function")updateGlassGlint(dt);     /* 晨昏玻璃反光 (A67) */
-  if(typeof updateGeese==="function")updateGeese(dt);               /* 秋日大雁南飞 (A68) */
-  if(typeof updateIcicles==="function")updateIcicles(dt);           /* 冬日檐口冰凌 (A69) */
-  if(typeof updateBees==="function")updateBees(dt);                 /* 春夏蜜蜂采蜜 (A70) */
-  if(typeof updateMagpies==="function")updateMagpies(dt);           /* 树梢喜鹊 (A71) */
-  if(typeof updateLeafDevils==="function")updateLeafDevils(dt);     /* 秋日落叶旋风 (A72) */
-  if(typeof updateLampMidges==="function")updateLampMidges(dt);     /* 夏夜灯下飞虫 (A73) */
-  if(typeof updateDoves==="function")updateDoves(dt);               /* 草坪边斑鸠 (A74) */
-  if(typeof updateCicadaShells==="function")updateCicadaShells(dt); /* 夏日蝉蜕 (A75) */
-  if(typeof updateCrows==="function")updateCrows(dt);               /* 冬日乌鸦归巢 (A76) */
-  if(typeof updateHoopoes==="function")updateHoopoes(dt);           /* 春日戴胜 (A77) */
-  if(typeof updateWagtails==="function")updateWagtails(dt);         /* 雨后白鹡鸰 (A78) */
-  if(typeof updatePeckers==="function")updatePeckers(dt);           /* 树干啄木鸟 (A79) */
-  if(typeof updateHoppers==="function")updateHoppers(dt);           /* 夏秋草丛蚱蜢 (A80) */
-  if(typeof updateGroundMist==="function")updateGroundMist(dt);     /* 秋晨贴地雾 (A81) */
-  if(typeof updateOwls==="function")updateOwls(dt);                 /* 夏夜猫头鹰 (A82) */
-  if(typeof updateLadybugs==="function")updateLadybugs(dt);         /* 春夏绿篱瓢虫 (A83) */
-  if(typeof updateCrickets==="function")updateCrickets(dt);         /* 秋夜蟋蟀 (A84) */
-  if(typeof updateWhitewash==="function")updateWhitewash(dt);       /* 冬日树干刷白 (A85) */
-  if(typeof updateAnts==="function")updateAnts(dt);                 /* 春夏蚂蚁搬家 (A86) */
-  if(typeof updateWorms==="function")updateWorms(dt);               /* 雨后蚯蚓 (A87) */
-  if(typeof updateSnowDrops==="function")updateSnowDrops(dt);       /* 雪后树冠落雪 (A88) */
-  if(typeof updateNests==="function")updateNests(dt);               /* 冬日树梢鸟窝 (A89) */
-  if(typeof updateWebs==="function")updateWebs(dt);                 /* 清晨蛛网露珠 (A90) */
-  if(typeof updateGeckos==="function")updateGeckos(dt);             /* 夏夜壁虎上灯杆 (A91) */
-  if(typeof updateMeteors==="function")updateMeteors(dt);           /* 夏夜流星 (A92) */
-  if(typeof updateMantises==="function")updateMantises(dt);         /* 绿篱螳螂 (A93) */
-  if(typeof updateShrooms==="function")updateShrooms(dt);           /* 雨后蘑菇 (A94) */
-  if(typeof updateHedgehogs==="function")updateHedgehogs(dt);       /* 夏夜刺猬 (A95) */
-  if(typeof updateDapple==="function")updateDapple(dt);             /* 树荫光斑 (A96) */
-  if(typeof updateKatydids==="function")updateKatydids(dt);         /* 夏夜蝈蝈 (A97) */
+  /* 小生物自适应降频: 流畅时分两组, 卡时分三/四组, 主菜单直接四组;
+     每组 dt 按组数放大, 移动速度不变, 只是更新率降下来。 */
+  if(!__ambList)__ambList=["updateDragonflies","updateSparrows","updateSwallows","updateSnowmen","updateBats","updateSnails","updateDew","updateEaveDrips","updateAcDrips","updateGlassGlint","updateGeese","updateIcicles","updateBees","updateMagpies","updateLeafDevils","updateLampMidges","updateDoves","updateCicadaShells","updateCrows","updateHoopoes","updateWagtails","updatePeckers","updateHoppers","updateGroundMist","updateOwls","updateLadybugs","updateCrickets","updateWhitewash","updateAnts","updateWorms","updateSnowDrops","updateNests","updateWebs","updateGeckos","updateMeteors","updateMantises","updateShrooms","updateHedgehogs","updateDapple","updateKatydids","updateDandelions","updateMosquitoes","updateMeltDrips","updateShimmer","updatePetals","updateFrostPanes","updateMilkyWay","updateKites"].map(function(n){
+    return typeof window[n]==="function"?window[n]:null}).filter(Boolean);
+  var __ambDiv=ambientDivisor(mode,window.__perf?window.__perf.p50:0,LOWGPU);
+  window.__ambDiv=__ambDiv;
+  __ambFrame=(__ambFrame+1)%__ambDiv;
+  for(var __ai=__ambFrame;__ai<__ambList.length;__ai+=__ambDiv)__ambList[__ai](dt*__ambDiv);
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
@@ -444,9 +449,11 @@ function tick(dt){
 
   if(mode==="menu"){
     /* 主菜单机位: 黄昏低空环绕行政广场-立德楼, 楼体填满画面而不是沙盘俯视 */
-    labelSprites.forEach(function(s){s.visible=false});
-    var a=0.94+Math.sin(elapsed*.05)*.16;
-    camera.position.set(46+Math.sin(a)*128,25+Math.sin(elapsed*.07)*2.5,-14+Math.cos(a)*128);
+    if(labelSprites.some(function(s){return s.visible}))
+      labelSprites.forEach(function(s){s.visible=false});
+    var _still=__reducedMotion&&__reducedMotion.matches;
+    var a=_still?0.94:0.94+Math.sin(elapsed*.05)*.16;
+    camera.position.set(46+Math.sin(a)*128,_still?25:25+Math.sin(elapsed*.07)*2.5,-14+Math.cos(a)*128);
     camera.lookAt(40,11,-20);
     return;
   }
@@ -626,16 +633,16 @@ function tick(dt){
   velS.x+=((_gta?moveVel.x:(len>.08?mx*speed:0))-velS.x)*_vk;
   velS.z+=((_gta?moveVel.z:(len>.08?mz*speed:0))-velS.z)*_vk;
   if(wasAirborne&&!airborne&&!flying)landSound(jumpAnim.landAmt||.5);   /* 落地砸地声, 四种视角都听得见 */
-  if(camMode===0&&wasAirborne&&!airborne&&!flying)landDip=.17;   /* 落地镜头下沉一下再回弹 */
+  if(camMode===0&&wasAirborne&&!airborne&&!flying)landDip=.17*camFxScale(__reducedMotion&&__reducedMotion.matches);   /* 落地镜头下沉一下再回弹 */
   wasAirborne=airborne;
   landDip*=Math.exp(-dt*7);
   /* 奔跑摆动幅度平滑进出, 四种视角共用 */
   var _moving=(camMode===0?actSpdS>.45:len>.08)&&!flying;
   /* 摆动只给默认第三人称(越肩跟随), 幅度/步频跟实测速度走, 其他视角不动 */
-  swayAmt+=(((camMode===0&&_moving)?(.016+.034*Math.min(1,actSpdS/7))*(1-binoAmt*.9):0)-swayAmt)*Math.min(1,dt*5);  /* 举镜时步伐摆动收住, 只剩手持呼吸晃 */
+  swayAmt+=(((camMode===0&&_moving)?(.016+.034*Math.min(1,actSpdS/7))*(1-binoAmt*.9)*camFxScale(__reducedMotion&&__reducedMotion.matches):0)-swayAmt)*Math.min(1,dt*5);  /* 举镜时步伐摆动收住, 只剩手持呼吸晃 */
   if(camMode===0&&_moving)bobPhase+=dt*(6.2+actSpdS*.66);
   if(firstPerson){
-    var eye=player.position.clone(); eye.y+=1.63;   /* 174cm 眼高 */
+    var eye=player.position.clone(); eye.y+=eyeHeightFor(playerHCm());   /* 眼高跟捏的身高走 (A108) */
     camera.position.copy(eye);
     camera.lookAt(eye.x+f.x*Math.cos(pitch-.3),eye.y-Math.sin(pitch-.3)*1.4,eye.z+f.z*Math.cos(pitch-.3));
     setDof(0);
@@ -756,7 +763,7 @@ function tick(dt){
     }
     var baseFov=VW()<VH()*0.8?74:58;
     /* FOV动态只给默认第三人称: 基础略宽, 跑起来再打开; 其他视角保持原公式 */
-    var wantFov=camMode===0?(VW()<VH()*0.8?74:60)+(indoor?6:0)+sprintAmt*6+(_moving?2:0)
+    var wantFov=camMode===0?(VW()<VH()*0.8?74:60)+(indoor?6:0)+(sprintAmt*6+(_moving?2:0))*camFxScale(__reducedMotion&&__reducedMotion.matches)
                            :(indoor?baseFov+7:baseFov);
     if(camMode===0&&binoAmt>.01)wantFov+=(binoFov-wantFov)*binoAmt;   /* 望远镜拉近远景, 倍率滚轮调 */
     if(Math.abs(camera.fov-wantFov)>.05){camera.fov+=(wantFov-camera.fov)*(1-Math.exp(-dt*(4.5+binoAmt*5)));camera.updateProjectionMatrix()}
@@ -797,7 +804,7 @@ function tick(dt){
             +(camMode===0?velS.x*(.16+sprintAmt*.14):0);   /* 视线朝移动方向预判, 冲刺看得更远 */
     var _lz=player.position.z-Math.cos(camYaw)*_ahead-Math.sin(camYaw)*_shoulder*.9
             +(camMode===0?velS.z*(.16+sprintAmt*.14):0);
-    var _ly=(camMode===0?camYS:player.position.y)+(camMode===0?(indoor?1.45:1.42):(indoor?1.45:1.55))-landDip*.6;
+    var _ly=(camMode===0?camYS:player.position.y)+focusYFor(playerHCm(),camMode===0?(indoor?1.45:1.42):(indoor?1.45:1.55))-landDip*.6;
     if(camMode===0&&binoAmt>.01){
       /* 望远镜俯仰: 鼠标上抬看楼顶/旗杆, 下压看操场; 手持呼吸晃, 走动时晃得更明显 */
       var _gaze=Math.max(-.62,Math.min(.68,-(camPitchS-.18)));

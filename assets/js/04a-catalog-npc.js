@@ -414,16 +414,29 @@ function npcReact(g,dt,sp,noArms){
     gp.x-=ux*back; gp.z-=uz*back;
   }
 }
+var __npcFrame=0;
 function updateNPCs(dt){
+  __npcFrame++;
   _playerVel(dt);
   if(mode==="gao")assignNPCPhases(false);
-  npcs.forEach(function(n){
-    if(paused&&mode!=="menu"){animatePerson(n.g,0,dt);return}
+  npcs.forEach(function(n,ni){
+    if(paused&&mode!=="menu")return;   /* 暂停真冻结, 不再后台演待机动作 */
+    /* 动画 LOD: 不可见的人只走路线不算关节; 82m 外隔帧动画、dt 翻倍,
+       步态速度不变。近处同学照旧每帧, 避让和待机动作不受影响。 */
+    var _focus=(mode==="menu")?camera.position:player.position;
+    var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
+    var _far=_dist>82, _animDt=_far?dt*2:dt;
+    var _skipAnim=!n.g.visible||(_far&&((__npcFrame+ni)&1));
+    function anim(spd){
+      if(_skipAnim)return;
+      animatePerson(n.g,spd,_animDt);
+      npcReact(n.g,_animDt,spd);
+    }
     if(mode==="gao"){
       if(!n.path||!n.path.length){
         if(n.hub==="track"&&n.g.visible){          /* 操场上绕圈跑操 */
           n.path=[[-83,-150],[-120,-80],[-83,-10],[-46,-80]];
-        }else{animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
+        }else{anim(0);return}
       }
       var t=n.path[0], tx=t[0]+n.off[0], tz=t[1]+n.off[1];
       var dx=tx-n.g.position.x, dz=tz-n.g.position.z, d=Math.hypot(dx,dz);
@@ -436,8 +449,7 @@ function updateNPCs(dt){
       var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.g.rotation.y+=diff*Math.min(1,dt*8);
       snowStepNPC(n,sp,dt);                    /* 雪天赶课路上也留脚印 */
-      animatePerson(n.g,Math.min(9,sp),dt);
-      npcReact(n.g,dt,sp);
+      anim(Math.min(9,sp));
       return;
     }
     /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
@@ -445,7 +457,7 @@ function updateNPCs(dt){
     /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站 */
     var _rain=(typeof weather!=="undefined"&&weather==="rain");
     var _spd=n.speed*(_rain?(n.g.userData.hasUmb?1.1:1.5):1);
-    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);animatePerson(n.g,0,dt);npcReact(n.g,dt,0);return}
+    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);anim(0);return}
     if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
       if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
       return}
@@ -453,8 +465,7 @@ function updateNPCs(dt){
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
     snowStepNPC(n,_spd,dt);                    /* 雪天漫游也留脚印 */
-    animatePerson(n.g,_spd,dt);
-    npcReact(n.g,dt,_spd);
+    anim(_spd);
   });
 }
 /* NPC 对话 (原创台词) */

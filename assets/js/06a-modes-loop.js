@@ -4,6 +4,7 @@
 "use strict";
 /* ============ start modes ============ */
 function enterGame(){
+  if(typeof __resetPerfWindow==="function")__resetPerfWindow();   /* 基线只算进游戏后的帧,不混主菜单 */
   labelSprites.forEach(function(s){s.visible=labelsOn});
   $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
   document.body.classList.add("playing"); paused=false; velY=0; airborne=false; snackArmed=true;
@@ -7075,17 +7076,22 @@ var last=performance.now(), elapsed=0, hudTick=0;
    暂停菜单画质行; 进游戏头 240 帧记基线。动态分辨率按 P50 细档升降像素比
    (目标 P50≤20ms), 阴影图按 P50 分档, 手动画质选择锁定不再被自动改回去。 */
 var __qLevel=0,__qLast=0,__qManual=false,__qUp=0,__qToasted=false;
-var __prCap=IS_TOUCH?1.25:1.75, __prCur=__prCap;
+var __prCap=LOWGPU?.3:(IS_TOUCH?1.25:1.75), __prCur=__prCap;
 var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
 window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
+function __resetPerfWindow(){
+  __perfBuf=[]; __perfAt=0; __perfFrames=0; __perfBase=null; __qLast=0; __qUp=0;
+}
 function __perfLabel(){
   var el=document.getElementById("qPerf"); if(!el)return;
   var p=window.__perf;
   el.textContent="卡了会自动降档 · 帧 P50 "+(p.p50?p.p50.toFixed(1)+"ms":"--")+
     " · "+(p.fps?Math.round(p.fps)+"fps":"--")+" · 像素比 "+__prCur.toFixed(2)+
+    (window.__ambDiv>2?" · 环境降频×"+window.__ambDiv:"")+
     (p.baseline?" · 基线 P50 "+p.baseline.p50.toFixed(1)+"ms":"");
 }
 function __applyPR(){
+  __prCur=Math.min(__prCur,__prCap);   /* 弱GPU手动切「精细」也不能把像素比抬回去 */
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,__prCur));
   renderer.setSize(VW(),VH());
 }
@@ -7104,11 +7110,11 @@ function __adaptQuality(now){
     pr:__prCur,level:__qLevel,drawCalls:renderer.info.render.calls,
     triangles:renderer.info.render.triangles,manual:__qManual};
   __perfLabel();
-  if(LOWGPU||mode==="menu"||__qManual)return;
+  if(LOWGPU||__qManual)return;   /* 主菜单也降档: 全校背景是最重的一幕,不能等进游戏才自救 */
   /* 动态分辨率: P50>20ms 降一细档, P50<17.5ms 连续两轮升一档, 不一降到底 */
   if(p50>20&&__prCur>.55){
     __prCur=Math.max(.55,__prCur-.12); __applyPR(); __qUp=0;   /* 真机P50 22ms反馈: 降得快一点、降得深一点 */
-    if(!__qToasted){__qToasted=true;
+    if(!__qToasted&&mode!=="menu"){__qToasted=true;
       if(typeof toast==="function")toast("已自动调流畅","帧 P50 "+p50.toFixed(0)+"ms，动态分辨率降了一档，校园和人物都不变。暂停菜单里能调。");}
   }else if(p50<17.5&&__prCur<__prCap){
     if(++__qUp>=2){__qUp=0;__prCur=Math.min(__prCap,__prCur+.07);__applyPR()}

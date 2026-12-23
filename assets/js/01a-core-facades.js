@@ -87,6 +87,8 @@ renderer.setSize(VW(),VH());
 renderer.shadowMap.enabled=!LOWGPU; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+renderer.domElement.setAttribute("role","img");
+renderer.domElement.setAttribute("aria-label","新郑市第二中学新校区三维校园");
 $("gl").appendChild(renderer.domElement);
 /* 黑屏抢救 (2026-12-23 用户手机实测: HUD 在、校园全黑):
    iOS 内嵌浏览器 GPU 内存吃紧时会丢 WebGL 上下文, 不 preventDefault 就永远恢复不了,
@@ -2914,21 +2916,27 @@ function __buildLitter(){
   inst.receiveShadow=true; inst.renderOrder=2; inst.visible=false;
   scene.add(inst); window.__litterMesh=inst;
 }
+var __treeSeasonSettled=false;
 function applyTreeSeason(look,instant){
   window.__treeLookTgt=look;
   if(instant||!window.__treeLookCur){
     window.__treeLookCur=lerpTreeLook(look,look,0);
     __applyTreeLook(window.__treeLookCur);
-  }
+    __treeSeasonSettled=true;
+  }else __treeSeasonSettled=false;
 }
 function updateTreeSeason(dt){
+  /* 季节渐变结束就停算: 以前稳定后仍每帧遍历全校树冠/草坪/绿篱重刷颜色 */
+  if(__treeSeasonSettled)return;
   var cur=window.__treeLookCur,tgt=window.__treeLookTgt;
   if(!cur||!tgt)return;
   var k=1-Math.exp(-dt*1.4);
   if(k<.001)return;
   var next=lerpTreeLook(cur,tgt,k);
-  if(Math.abs(next.scale-tgt.scale)<.002&&Math.abs(next.tint[0]-tgt.tint[0])<.01)
+  if(Math.abs(next.scale-tgt.scale)<.002&&Math.abs(next.tint[0]-tgt.tint[0])<.01){
     next=lerpTreeLook(tgt,tgt,0);
+    __treeSeasonSettled=true;
+  }
   window.__treeLookCur=next;
   __applyTreeLook(next);
 }

@@ -961,6 +961,7 @@ function updateFootsteps(speed){
   stepFoot=-stepFoot;
   var strength=Math.min(1,.38+speed/7.5)*(typeof firstPerson!=="undefined"&&firstPerson?1.18:1);
   stepSound(surfaceAt(),strength,stepFoot*.13);
+  if(typeof leafCrunchSound==="function")leafCrunchSound(strength,stepFoot*.13); /* A104 秋日踩干叶脆响 */
   /* 雪地脚印跟脚步声同一步态相位: 脚落地那一刻落印, 左右交替; 室内/台面上不留 */
   if(typeof snow!=="undefined"&&snow&&
      !(typeof indoor!=="undefined"&&indoor)&&player.position.y<.6)

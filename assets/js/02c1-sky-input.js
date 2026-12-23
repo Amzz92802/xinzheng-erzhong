@@ -17,11 +17,28 @@ function chime(notes){
     });
   }catch(e){}
 }
-var toastTimer=null;
-function toast(title,sub){
+/* 提示排队 (A101): 发现类提示几十条, 进模式那一帧好几条同时够格,
+   以前直接互相覆盖、被盖掉的永远不再出现。现在排队逐条播;
+   urgent(纪念章/抢救/读档)插队立刻显示, 排队的发现提示稍后接着播。 */
+var toastTimer=null, __toastQ=[], __toastOn=false, __toastTitle="";
+function __toastShow(title,sub){
   var t=$("toast"); t.querySelector("b").textContent=title; t.querySelector("span").textContent=sub||"";
-  t.classList.add("on"); clearTimeout(toastTimer);
-  toastTimer=setTimeout(function(){t.classList.remove("on")},3400);
+  t.classList.add("on"); __toastOn=true; __toastTitle=title;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){
+    t.classList.remove("on"); __toastOn=false; __toastTitle="";
+    if(__toastQ.length)setTimeout(function(){
+      if(!__toastOn&&__toastQ.length){var n=__toastQ.shift();__toastShow(n[0],n[1])}
+    },280);
+  },3400);
+}
+function toast(title,sub,urgent){
+  if(urgent){__toastShow(title,sub);return}
+  if(title===__toastTitle)return;
+  for(var i=0;i<__toastQ.length;i++)if(__toastQ[i][0]===title)return;
+  if(__toastQ.length>=4)__toastQ.shift();   /* 积压太多只留最近几条, 不连环弹半分钟 */
+  __toastQ.push([title,sub]);
+  if(!__toastOn){var n=__toastQ.shift();__toastShow(n[0],n[1])}
 }
 function fmt(m){m=((Math.floor(m)%1440)+1440)%1440;var h=Math.floor(m/60),mm=m%60;return (h<10?"0":"")+h+":"+(mm<10?"0":"")+mm}
 
@@ -305,19 +322,90 @@ function updateDuskLamps(dt){
 
 /* ============ input ============ */
 var keys={}, joyVec={x:0,y:0};
+/*__inputPureStart*/
+/* 身高真生效 (A108): 捏人 152-192cm, 眼高=身高-11cm (174->1.63 与旧值一致),
+   名牌挂头顶上方 25cm, 第三人称注视点按身高比例缩放, 不再全员 174 机位。 */
+function eyeHeightFor(hCm){var h=Math.max(152,Math.min(192,hCm||174));return h/100-.11}
+function nameTagYFor(hCm){var h=Math.max(152,Math.min(192,hCm||174));return h/100+.25}
+function focusYFor(hCm,base){var h=Math.max(152,Math.min(192,hCm||174));return base*h/174}
+/* 摇杆死区 (A109): 拇指轻搭/回中抖动不让人物自己挪, 死区外重新映射到 0-1 不跳变 */
+function joyDeadzone(x,y,dz){
+  var len=Math.hypot(x,y); dz=dz==null?.12:dz;
+  if(len<=dz||len===0)return{x:0,y:0};
+  var s=Math.min(1,(len-dz)/(1-dz))/len;
+  return{x:x*s,y:y*s};
+}
+/* 动作键连发判定 (A107): 按住不放只触发一次, 移动键/空格蓄力不受影响 */
+function isActionKey(k){return k==="e"||k==="v"||k==="m"||k==="p"||k==="n"||k==="h"}
+/* 焦点收尾 (A114): 鼠标/手指点过的按钮不留焦点, 免得回游戏按空格跳跃时
+   把刚才的暂停/地图/模式按钮又触发一遍; 键盘 Tab+Enter 的点击 detail=0,
+   不动焦点, 键盘导航照常。面板关掉后藏起来的输入框/按钮若还占着焦点,
+   WASD 会被当成打字吞掉, 按键前先把这种幽灵焦点清掉。 */
+function shouldBlurPointerButton(detail,tag){return detail>0&&tag==="BUTTON"}
+function isTypingTarget(tag,hidden){
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||"")&&!hidden}
+function isHiddenFocusable(tag,hidden){
+  return !!hidden&&/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag||"")}
+/* 快捷键/面板守卫 (A116): Ctrl/Meta/Alt 组合键归浏览器和系统 (Ctrl+P 打印、
+   Ctrl+V 粘贴不该顺手切视角/拍照); 暂停面板开着时只许 M 关地图、
+   P 从暂停菜单进/出拍照, 其余动作键不隔着面板生效 (N 不能在事件面板后快进作息);
+   滚轮只在真游戏中缩放镜头, 面板里滚动列表不顺带改机位, 白模有自己的滚轮。 */
+function hasShortcutModifier(ctrl,meta,alt){return !!(ctrl||meta||alt)}
+function pausedActionAllowed(k,mapOpen,pauseOpen,photoOn){
+  if(k==="m")return !!mapOpen;
+  if(k==="p")return !!(pauseOpen||photoOn);
+  return false;
+}
+function wheelZoomAllowed(modeName,pausedNow,overlayOpen,massingNow){
+  return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
+/*__inputPureEnd*/
+function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
+function __activeHiddenFocusable(){
+  var a=document.activeElement;
+  if(!a||!a.closest)return null;
+  return isHiddenFocusable(a.tagName,!!a.closest(".hidden"))?a:null;
+}
+function __anyOverlayOpen(){
+  return !!document.querySelector(".overlay:not(.hidden)")}
+document.addEventListener("click",function(e){
+  var b=e.target&&e.target.closest?e.target.closest("button"):null;
+  if(b&&shouldBlurPointerButton(e.detail,b.tagName))b.blur();
+});
 addEventListener("keydown",function(e){
-if(/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||""))return; /* 留言/粘码打字时别走路 */
-keys[e.key.toLowerCase()]=true;
+  if(e.isComposing)return; /* 中文输入法组词中, 按键归输入法不归游戏 */
+  var ghost=__activeHiddenFocusable();
+  if(ghost)ghost.blur();
+  if(e.key==="Escape"){
+    e.preventDefault(); resetTransientInput();
+    if(typeof massing!=="undefined"&&massing&&typeof toggleMassing==="function"){
+      toggleMassing(false); return;
+    }
+    escapeOverlay();
+    var ae=document.activeElement;
+    if(ae&&ae.blur&&ae!==document.body)ae.blur();
+    return;
+  }
+  var act=document.activeElement;
+  if(act&&isTypingTarget(act.tagName,!!(act.closest&&act.closest(".hidden"))))
+    return; /* 留言/粘码打字时别走路 */
+  if(hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey))return;
+  if(typeof massing!=="undefined"&&massing)return; /* 白模只转机位, 不隔层操作游戏 */
+  keys[e.key.toLowerCase()]=true;
   if(e.key===" "){e.preventDefault();if(!e.repeat)jump()}
   if(mode==="menu")return;
   var k=e.key.toLowerCase();
+  if(k.indexOf("arrow")===0)e.preventDefault(); /* 方向键走路时别滚页面/面板 */
+  if(e.repeat&&isActionKey(k))return; /* 按住 M/V/E 不连发: 地图不闪、视角不狂切、互动不刷屏 */
+  if(paused&&isActionKey(k)&&!pausedActionAllowed(k,
+      !$("mapOverlay").classList.contains("hidden"),
+      !$("pauseOverlay").classList.contains("hidden"),
+      document.body.classList.contains("photo")))return;
   if(k==="e")interact();
   if(k==="v")toggleView();
   if(k==="m")toggleMap();
   if(k==="p")togglePhoto();
   if(k==="n")skipToNext();
   if(k==="h"&&mode==="gao")setStatsOff(!$("statsWrap").classList.contains("off"));
-  if(k==="escape"){closeOverlays()}
 });
 addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false;
   if(e.key===" ")jumpRelease()});
@@ -351,7 +439,8 @@ function startJump(){
   jumpAnim.held=true; jumpAnim.cut=false; jumpAnim.buffer=0; jumpAnim.coyote=0;
 }
 function jump(){
-  if(mode==="menu"||paused||flying||jumpAnim.pre>0)return;
+  if(mode==="menu"||paused||flying||jumpAnim.pre>0||
+     (typeof massing!=="undefined"&&massing))return;
   if(airborne){
     jumpAnim.held=true;
     if(jumpAnim.coyote>0){airborne=false; velY=0; startJump()}  /* 刚走出台边一瞬还能蹬出去 */
@@ -367,7 +456,20 @@ function jumpRelease(){
 }
 var drag=null;
 var observing=false;   /* 第三人称按住右键举望远镜看风景, 其他人称无此状态 */
-function unlockMouse(){ observing=false;
+var __resetJoystick=null, __binoPointerId=null;
+/* 瞬时输入收尾 (A115): 失焦/切后台/按 Esc 时, 键盘、拖镜、摇杆、跳跃按住、
+   飞行升降、望远按钮一起松开。旧版只清键盘, 手机按着摇杆切出去再回来
+   人会自己走、按着跳回来跳满高、飞行升降也粘住。奔跑是点按开关, 不清。 */
+function resetTransientInput(){
+  keys={}; observing=false; drag=null; __binoPointerId=null;
+  joyVec.x=joyVec.y=0;
+  if(__resetJoystick)__resetJoystick();
+  if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
+  window.flyUp=false; window.flyDown=false;
+  var b=$("btnBino"); if(b)b.classList.remove("on");
+}
+function unlockMouse(){ observing=false; __binoPointerId=null;
+  var b=$("btnBino"); if(b)b.classList.remove("on");
   if(document.pointerLockElement)document.exitPointerLock(); }
 function lockMouse(){
   if(typeof camMode==="undefined"||camMode!==0||mode==="menu"||paused)return;
@@ -401,7 +503,24 @@ addEventListener("mousemove",function(e){
 document.addEventListener("pointerlockchange",function(){
   if(!document.pointerLockElement)observing=false;
 });
-addEventListener("blur",function(){ keys={}; observing=false; drag=null; });
+addEventListener("blur",resetTransientInput);
+/* 切后台收尾: 松开全部瞬时输入 (A115), 停环境声; 回来重置帧时钟,
+   不让隐藏期间的长间隔污染帧率统计、也不一回来就窜一步。 */
+var __audioWasRunning=false;
+document.addEventListener("visibilitychange",function(){
+  resetTransientInput();
+  try{
+    if(document.hidden){
+      __audioWasRunning=!!(AC&&AC.state==="running");
+      if(__audioWasRunning)AC.suspend();
+    }else{
+      if(typeof last!=="undefined")last=performance.now();
+      if(typeof __qLast!=="undefined")__qLast=0;
+      if(__audioWasRunning&&AC&&AC.state==="suspended")AC.resume();
+      __audioWasRunning=false;
+    }
+  }catch(e){}
+});
 /* 锁定看门狗: 弹事件/地图/生活/拍照/结算等面板时必须释放鼠标, 否则光标被困住点不了选项;
    顺带维护锁定提示与望远镜遮罩的显隐。面板大多置 paused=true, 一处兜底全覆盖。 */
 setInterval(function(){
@@ -412,7 +531,10 @@ setInterval(function(){
   if(hint)hint.classList.toggle("hidden",!(inGame&&camMode===0&&!paused&&
     !document.pointerLockElement&&!document.body.classList.contains("photo")&&
     matchMedia("(pointer:fine)").matches));
-  if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo")))observing=false;
+  if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo"))){
+    observing=false; __binoPointerId=null;
+    var bb2=$("btnBino"); if(bb2)bb2.classList.remove("on");
+  }
   var bb=$("btnBino"); if(bb)bb.style.display=(inGame&&camMode===0)?"":"none";   /* 望远只给第三人称 */
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
 },160);
@@ -430,9 +552,18 @@ addEventListener("pointermove",function(e){
 addEventListener("pointerup",function(e){
   if(e.button===2)observing=false;
   if(drag&&e.pointerId===drag.id)drag=null});
-addEventListener("pointercancel",function(){observing=false;drag=null});
+/* 多指各管各的 (A115): 摇杆/拖镜那根手指被系统取消, 不连带放下另一只手
+   按着的望远镜; 只有望远按钮本身或右键取消才放镜。 */
+addEventListener("pointercancel",function(e){
+  if(drag&&e.pointerId===drag.id)drag=null;
+  if(e.pointerId===__binoPointerId||(e.pointerType==="mouse"&&e.button===2)){
+    observing=false; __binoPointerId=null;
+    var b=$("btnBino"); if(b)b.classList.remove("on");
+  }
+});
 addEventListener("wheel",function(e){
-  if(mode==="menu")return;
+  if(!wheelZoomAllowed(mode,paused,__anyOverlayOpen(),
+      typeof massing!=="undefined"&&massing))return;
   if(observing&&typeof camMode!=="undefined"&&camMode===0){
     /* 举镜时滚轮调倍率: FOV 36(约1.7x)..15(约4x), 默认25(约2.4x) */
     binoFov=Math.max(15,Math.min(36,binoFov+e.deltaY*.02));
@@ -449,16 +580,23 @@ addEventListener("wheel",function(e){
     var len=Math.hypot(dx,dy),max=(fakeLand?r.height:r.width)/2-8;
     if(len>max){dx*=max/len;dy*=max/len}
     knob.style.transform="translate("+dx+"px,"+dy+"px)";
-    joyVec.x=dx/max; joyVec.y=dy/max;
+    var _jd=joyDeadzone(dx/max,dy/max); joyVec.x=_jd.x; joyVec.y=_jd.y;
   }
-  joy.addEventListener("pointerdown",function(e){active=e.pointerId;joy.setPointerCapture(e.pointerId);set(e);e.stopPropagation()});
+  joy.addEventListener("pointerdown",function(e){active=e.pointerId;
+    try{joy.setPointerCapture(e.pointerId)}catch(_e){} set(e);e.stopPropagation()});
   joy.addEventListener("pointermove",function(e){if(e.pointerId===active)set(e)});
   function end(e){if(e.pointerId===active){active=null;joyVec.x=joyVec.y=0;knob.style.transform=""}}
+  __resetJoystick=function(){active=null;joyVec.x=joyVec.y=0;knob.style.transform=""};
   joy.addEventListener("pointerup",end); joy.addEventListener("pointercancel",end);
+  joy.addEventListener("lostpointercapture",end);
 })();
-$("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();jump()});
+/* 按住类按钮都抓指针 (A115): 手指滑出按钮再松开, 松手事件也回到按钮,
+   跳跃不会粘成满高、飞行不会一直升降。 */
+$("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();
+  try{this.setPointerCapture(e.pointerId)}catch(_e){} jump()});
 $("btnJump").addEventListener("pointerup",function(e){e.preventDefault();jumpRelease()});
 $("btnJump").addEventListener("pointercancel",function(){jumpRelease()});
+$("btnJump").addEventListener("lostpointercapture",function(){jumpRelease()});
 $("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();interact()});
 $("btnRun").onclick=function(){runToggle=!runToggle;this.style.background=runToggle?"rgba(232,192,122,.85)":"";this.style.color=runToggle?"#16233c":""};
 /* 手机举望远镜: 按住「望远」不放, 另一只手右半屏滑动看风景, 松开放下; 只给第三人称 */
@@ -466,11 +604,15 @@ $("btnRun").onclick=function(){runToggle=!runToggle;this.style.background=runTog
   var b=$("btnBino"); if(!b)return;
   function down(e){ e.preventDefault(); e.stopPropagation();
     if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
-       !document.body.classList.contains("photo")){ observing=true; b.classList.add("on");
+       !document.body.classList.contains("photo")){
+      observing=true; __binoPointerId=e.pointerId; b.classList.add("on");
       try{b.setPointerCapture(e.pointerId)}catch(_e){} } }
-  function up(e){ observing=false; b.classList.remove("on"); }
+  function up(e){
+    if(__binoPointerId!=null&&e.pointerId!==__binoPointerId)return;
+    observing=false; __binoPointerId=null; b.classList.remove("on"); }
   b.addEventListener("pointerdown",down);
   b.addEventListener("pointerup",up); b.addEventListener("pointercancel",up);
+  b.addEventListener("lostpointercapture",up);
   b.addEventListener("contextmenu",function(e){e.preventDefault()});
   function zoom(d){ return function(e){ e.preventDefault(); e.stopPropagation();
     if(typeof binoFov==="undefined")return;
@@ -498,8 +640,8 @@ function interact(){
     var m=a.medal;
     m.got=true; m.g.visible=false; chime([784,988,1319]);
     $("medalN").textContent=medalCount()+"/14";
-    if(medalCount()===14)toast("十四枚纪念章，集齐了","从东校门到西看台，从特快办公室到零食小山——这个校园你又走完了一遍。");
-    else toast("纪念章 · "+m.def.n,m.def.t+"（"+medalCount()+"/14）");
+    if(medalCount()===14)toast("十四枚纪念章，集齐了","从东校门到西看台，从特快办公室到零食小山——这个校园你又走完了一遍。",true);
+    else toast("纪念章 · "+m.def.n,m.def.t+"（"+medalCount()+"/14）",true);
     stats.mood=Math.min(100,stats.mood+4); recordLifeMedal(); renderStats(); checkAch(); return;
   }
   if(a&&a.fn){a.fn();return}
@@ -681,6 +823,21 @@ function toggleView(){
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
   if($("endOverlay").classList.contains("hidden"))paused=false;
+}
+/* Esc 关最上面一层, 走各面板自己的关闭按钮逻辑 (班级回上一层、
+   存档/留言恢复暂停状态、黑板不写入)。事件选择/摸兜/结算必须做决定,不关。 */
+function escapeOverlay(){
+  var top=[["classOverlay","btnClassOk"],["saveOverlay","btnSaveClose"],
+    ["msgOverlay","btnMsgClose"],["boardOverlay","btnBoardCancel"],
+    ["dirOverlay","btnDirClose"],["charOverlay","btnCharBack"]];
+  for(var i=0;i<top.length;i++){
+    var o=$(top[i][0]), b=$(top[i][1]);
+    if(o&&!o.classList.contains("hidden")){if(b)b.click();return}
+  }
+  if(!$("eventOverlay").classList.contains("hidden")||
+     !$("snackOverlay").classList.contains("hidden")||
+     !$("endOverlay").classList.contains("hidden"))return;
+  closeOverlays();
 }
 document.querySelectorAll("[data-close]").forEach(function(b){b.onclick=closeOverlays});
 $("btnPause").onclick=function(){paused=true;$("pauseOverlay").classList.remove("hidden")};

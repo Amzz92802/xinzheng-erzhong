@@ -393,7 +393,7 @@ function applyAppearance(){
   scene.remove(player);
   player=person(lookFrom(custom,outfitIdx,identity));
   player.position.copy(pos); player.rotation.y=ry; player.visible=vis;
-  if(custom.name){var t=nameSprite(custom.name,1.25,"#ffe2a0"); t.position.y=1.99; player.add(t)}
+  if(custom.name){var t=nameSprite(custom.name,1.25,"#ffe2a0"); t.position.y=nameTagYFor(custom.h); player.add(t)}
 }
 document.querySelectorAll("#hairRow button").forEach(function(b){
   b.onclick=function(){custom.hair=b.dataset.h;
@@ -814,8 +814,9 @@ $("photoExit").onclick=togglePhoto;
 $("btnExitIndoor").onclick=function(){exitIndoor();closeOverlays()};
 [["btnUp",function(v){flyUp=v}],["btnDown",function(v){flyDown=v}]].forEach(function(q){
   var el=$(q[0]);
-  el.addEventListener("pointerdown",function(e){e.preventDefault();q[1](true)});
-  ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+  el.addEventListener("pointerdown",function(e){e.preventDefault();
+    try{el.setPointerCapture(e.pointerId)}catch(_e){} q[1](true)});
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
     el.addEventListener(ev,function(){q[1](false)})});
 });
 /* 地图点选传送 */
