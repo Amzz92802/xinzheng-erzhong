@@ -419,6 +419,15 @@ function tick(dt){
   if(typeof updateHoppers==="function")updateHoppers(dt);           /* 夏秋草丛蚱蜢 (A80) */
   if(typeof updateGroundMist==="function")updateGroundMist(dt);     /* 秋晨贴地雾 (A81) */
   if(typeof updateOwls==="function")updateOwls(dt);                 /* 夏夜猫头鹰 (A82) */
+  if(typeof updateLadybugs==="function")updateLadybugs(dt);         /* 春夏绿篱瓢虫 (A83) */
+  if(typeof updateCrickets==="function")updateCrickets(dt);         /* 秋夜蟋蟀 (A84) */
+  if(typeof updateWhitewash==="function")updateWhitewash(dt);       /* 冬日树干刷白 (A85) */
+  if(typeof updateAnts==="function")updateAnts(dt);                 /* 春夏蚂蚁搬家 (A86) */
+  if(typeof updateWorms==="function")updateWorms(dt);               /* 雨后蚯蚓 (A87) */
+  if(typeof updateSnowDrops==="function")updateSnowDrops(dt);       /* 雪后树冠落雪 (A88) */
+  if(typeof updateNests==="function")updateNests(dt);               /* 冬日树梢鸟窝 (A89) */
+  if(typeof updateWebs==="function")updateWebs(dt);                 /* 清晨蛛网露珠 (A90) */
+  if(typeof updateGeckos==="function")updateGeckos(dt);             /* 夏夜壁虎上灯杆 (A91) */
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
