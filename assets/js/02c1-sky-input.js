@@ -11,6 +11,11 @@ var AC=null;
 function soundLevelGain(level){return level===2?0:(level===1?.35:1)}
 function nextSoundLevel(level){return (level+1)%3}
 function soundLevelName(level){return ["开","小","关"][level]||"开"}
+/* 静音真停 (A224): 旧版「关」只是总增益归零, 风/蝉/虫/人声/
+   雨声十来个振荡器和噪声源照常跑, 手机发烫时关声音也省不下
+   电。现在关档直接 suspend 整个音频图, 开/小档再 resume;
+   静音期间 chime/点击解锁不许把图又唤醒。 */
+function soundShouldRun(level,hidden){return level!==2&&!hidden}
 /*__soundPureEnd*/
 var __soundLevel=0, __masterGain=null;
 function audioOut(){
@@ -25,9 +30,18 @@ function setSoundLevel(level){
   __soundLevel=level;
   if(AC&&__masterGain)
     __masterGain.gain.setTargetAtTime(soundLevelGain(level),AC.currentTime,.03);
+  if(AC){
+    if(!soundShouldRun(level,document.hidden)){
+      if(AC.state==="running")AC.suspend();
+    }else if(AC.state!=="running")AC.resume();
+  }
+  /* 静音期间开始下的雨没建雨声, 取消静音时补上 (A224) */
+  if(level!==2&&typeof weather!=="undefined"&&weather==="rain"&&
+     typeof setRainAudio==="function")setRainAudio(true,true);
   var st=$("soundSt"); if(st)st.textContent=soundLevelName(level);
 }
 function chime(notes){
+  if(__soundLevel===2)return;   /* 静音不建/不唤醒音频图 (A224) */
   try{
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();
@@ -44,25 +58,115 @@ function chime(notes){
 /* 提示排队 (A101): 发现类提示几十条, 进模式那一帧好几条同时够格,
    以前直接互相覆盖、被盖掉的永远不再出现。现在排队逐条播;
    urgent(纪念章/抢救/读档)插队立刻显示, 排队的发现提示稍后接着播。 */
-var toastTimer=null, __toastQ=[], __toastOn=false, __toastTitle="";
-function __toastShow(title,sub){
-  var t=$("toast"); t.querySelector("b").textContent=title; t.querySelector("span").textContent=sub||"";
-  t.classList.add("on"); __toastOn=true; __toastTitle=title;
-  clearTimeout(toastTimer);
-  toastTimer=setTimeout(function(){
-    t.classList.remove("on"); __toastOn=false; __toastTitle="";
-    if(__toastQ.length)setTimeout(function(){
-      if(!__toastOn&&__toastQ.length){var n=__toastQ.shift();__toastShow(n[0],n[1])}
-    },280);
-  },3400);
+var toastTimer=null, __toastQ=[], __toastOn=false, __toastTitle="", __toastKey=null;
+var __toastRemain=3400, __toastShownAt=0, __toastFrozen=false, __toastPending=[];
+/*__toastPureStart*/
+/* 面板开着/暂停时提示被 overlay 盖住 (A194): 先排队, 关面板再播,
+   不再播完 3.4 秒玩家什么都没看见。主菜单不拦 (HUD 本就藏着,
+   回菜单/进游戏由 clearToasts 清掉, A193)。拍照时 HUD 整层藏起、
+   白模时 HUD 也藏起 (A195), 同样先排队, 退出再播。 */
+function toastHeld(mode,paused,overlayOpen,photoOn,massingOn){
+  return mode!=="menu"&&(!!paused||!!overlayOpen||!!photoOn||!!massingOn)}
+/* 正在播的提示被面板盖住时冻结剩余时长 (A195): 关面板后至少
+   还留 900ms 够看清, 不多于整条 3400ms。 */
+function toastRemainAfterFreeze(remain,elapsed){
+  return Math.max(900,Math.min(3400,(remain||3400)-(elapsed||0)))}
+/* 延迟提示到点时该播还是攒着 (A196): 在菜单里、或只认高三的
+   提示落在漫游里, 都攒到进对应模式再补播, 不静默吞掉。 */
+function toastPendingAction(mode,onlyMode){
+  if(mode==="menu")return "stash";
+  if(onlyMode&&mode!==onlyMode)return "stash";
+  return "show"}
+/*__toastPureEnd*/
+function __toastHeldNow(){
+  return typeof mode!=="undefined"&&toastHeld(mode,paused,__anyOverlayOpen(),
+    document.body.classList.contains("photo"),
+    typeof massing!=="undefined"&&massing)}
+function __toastExpire(){
+  var t=$("toast"); if(t)t.classList.remove("on");
+  __toastOn=false; __toastTitle=""; __toastKey=null; __toastFrozen=false;
+  toastTimer=null;
+  if(__toastQ.length)setTimeout(__toastPump,280);
 }
-function toast(title,sub,urgent){
-  if(urgent){__toastShow(title,sub);return}
+function __toastArm(ms){
+  clearTimeout(toastTimer);
+  __toastShownAt=performance.now();
+  toastTimer=setTimeout(__toastExpire,ms);
+}
+function __toastPump(){
+  if(__toastOn){
+    /* 播到一半开面板/拍照/白模 (A195): 冻结计时, 关掉再接着播;
+       旧版计时照走, 面板关掉提示已经过期消失。 */
+    if(__toastHeldNow()){
+      if(!__toastFrozen){
+        __toastFrozen=true; clearTimeout(toastTimer); toastTimer=null;
+        __toastRemain=toastRemainAfterFreeze(__toastRemain,
+          performance.now()-__toastShownAt);
+      }
+    }else if(__toastFrozen){
+      __toastFrozen=false; __toastArm(__toastRemain);
+    }
+    return;
+  }
+  if(!__toastQ.length)return;
+  if(__toastHeldNow())return;
+  var n=__toastQ.shift(); __toastShow(n[0],n[1],n[2]);
+}
+/* 回主菜单/进新一局清掉上一局没播完的提示 (A193): 旧版队列在
+   HUD 藏起来时照样计时, 快速重进会把上一局的过期提示播出来,
+   还排在进场提示前面。__toastPending 是菜单期间攒的补播 (A196),
+   不在这里清, 进游戏 flushToastPending 播。 */
+function clearToasts(){
+  __toastQ=[]; clearTimeout(toastTimer); toastTimer=null;
+  __toastOn=false; __toastTitle=""; __toastKey=null; __toastFrozen=false;
+  var t=$("toast"); if(t)t.classList.remove("on");
+}
+function __toastShow(title,sub,key){
+  var t=$("toast"); t.querySelector("b").textContent=title; t.querySelector("span").textContent=sub||"";
+  t.classList.add("on"); __toastOn=true; __toastTitle=title; __toastKey=key||null;
+  __toastRemain=3400; __toastFrozen=false;
+  __toastArm(3400);
+  __toastPump();   /* 同类提示在面板盖着时被换新: 立刻冻结, 不在面板后过期 (A195) */
+}
+/* 延迟提示统一入口 (A196): 状态警告/小目标/好感升阶/篮球完成
+   以前各自 setTimeout 加 mode 守卫, 期间回菜单就静默吞掉 (警告
+   还已记 dayWarned, 当天不再提醒)。现在到点在菜单或错模式就
+   攒进 __toastPending (按标题去重, 最多四条), 进对应模式补播。 */
+function delayedToast(title,sub,ms,onlyMode){
+  setTimeout(function(){
+    if(toastPendingAction(mode,onlyMode)==="show"){toast(title,sub);return}
+    for(var i=0;i<__toastPending.length;i++)
+      if(__toastPending[i][0]===title)return;
+    if(__toastPending.length>=4)__toastPending.shift();
+    __toastPending.push([title,sub,onlyMode||null]);
+  },ms);
+}
+function flushToastPending(){
+  if(mode==="menu"||!__toastPending.length)return;
+  var keep=[];
+  __toastPending.forEach(function(p){
+    if(toastPendingAction(mode,p[2])==="show")toast(p[0],p[1]);
+    else keep.push(p);
+  });
+  __toastPending=keep;
+}
+/* 同类提示只留最新一条 (A187): 连按 V 切视角以前排队四条
+   「视角：…」逐条播十四秒, 播的全是过期状态。带 key 的提示
+   把排队里的同类顶掉, 正在播的同类直接换成最新。 */
+function toast(title,sub,urgent,key){
+  if(key){
+    __toastQ=__toastQ.filter(function(q){return q[2]!==key});
+    if(__toastOn&&__toastKey===key){__toastShow(title,sub,key);return}
+  }
   if(title===__toastTitle)return;
   for(var i=0;i<__toastQ.length;i++)if(__toastQ[i][0]===title)return;
   if(__toastQ.length>=4)__toastQ.shift();   /* 积压太多只留最近几条, 不连环弹半分钟 */
-  __toastQ.push([title,sub]);
-  if(!__toastOn){var n=__toastQ.shift();__toastShow(n[0],n[1])}
+  /* urgent 照旧插队立刻显示 (A101); 只有面板盖着时才排队首等关面板 (A194) */
+  if(urgent&&!__toastHeldNow()){
+    __toastShow(title,sub,key); return;
+  }
+  if(urgent)__toastQ.unshift([title,sub,key]); else __toastQ.push([title,sub,key]);
+  __toastPump();
 }
 function fmt(m){m=((Math.floor(m)%1440)+1440)%1440;var h=Math.floor(m/60),mm=m%60;return (h<10?"0":"")+h+":"+(mm<10?"0":"")+mm}
 
@@ -98,6 +202,8 @@ function setStatsOff(off){
 }
 $("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   setStatsOff(!$("statsWrap").classList.contains("off"))});
+$("statsToggle").onclick=function(e){   /* 键盘回车/空格 (A181): 指针的 click 已在 pointerdown 切过, 不重复切 */
+  if(e.detail===0)setStatsOff(!$("statsWrap").classList.contains("off"))};
 $("lifeBtn").onclick=openLife;
 $("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats()};
 $("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats()};
@@ -162,7 +268,7 @@ function applySky(){
   if(sp.el<elevKeys[0].e){a=b=elevKeys[0]}
   if(sp.el>elevKeys[elevKeys.length-1].e){a=b=elevKeys[elevKeys.length-1]}
   var k=a===b?0:(sp.el-a.e)/Math.max(.01,b.e-a.e);
-  function mix(f){return a[f]+(b[f]-a[f])*k}
+  /* mix 内联 (A176): applySky 每 .12s 跑一遍, 不再每遍建闭包 */
   scene.background.copy(_c1.setHex(a.sky).lerp(_c2.setHex(b.sky),k));
   scene.fog.color.copy(_c1.setHex(a.fog).lerp(_c2.setHex(b.fog),k));
   skyDome.material.uniforms.top.value.copy(_c1.setHex(a.sky).lerp(_c2.setHex(b.sky),k)).convertLinearToSRGB();
@@ -189,7 +295,7 @@ function applySky(){
   if(window.__shMin==null||Math.abs(timeMin-window.__shMin)>16){window.__shMin=timeMin;__requestShadow()}
   if(window.__skyDateKey&&window.__shDateKey!==window.__skyDateKey){
     window.__shDateKey=window.__skyDateKey;__requestShadow()}
-  (function(){ /* 阴影预算: 游戏里只罩人物周围140m, 影子才实; 主菜单罩全校 */
+  { /* 阴影预算: 游戏里只罩人物周围140m, 影子才实; 主菜单罩全校 (A176 去 IIFE) */
     var menu=(typeof mode==="undefined"||mode==="menu"), R=menu?205:(IS_PHONE?56:64);   /* 手机阴影罩再收一圈 (A149): 阴影遍少画远处投射体 */
     var cx=menu||typeof player==="undefined"?0:Math.round(player.position.x/24)*24;
     var cz=menu||typeof player==="undefined"?0:Math.round(player.position.z/24)*24;
@@ -199,11 +305,11 @@ function applySky(){
       sun.shadow.camera.updateProjectionMatrix();
       sun.target.position.set(cx,0,cz); window.__shC=[cx,cz];
       __requestShadow();}
-  })();
+  }
   sun.color.copy(_c1.setHex(a.sun).lerp(_c2.setHex(b.sun),k));
-  sun.intensity=mix("si")*((typeof weather!=="undefined"&&weather==="rain")?.42:
+  sun.intensity=(a.si+(b.si-a.si)*k)*((typeof weather!=="undefined"&&weather==="rain")?.42:
     (typeof weather!=="undefined"&&weather==="fog")?.36:1);   /* 雾里太阳只剩一团白光 */
-  hemi.intensity=mix("hi")*(IS_PHONE?1.14:1.02);   /* 手机补环境漫反射 (A156) */
+  hemi.intensity=(a.hi+(b.hi-a.hi)*k)*(IS_PHONE?1.14:1.02);   /* 手机补环境漫反射 (A156) */
   window.__hemiBase=hemi.intensity; window.__sunBase=sun.intensity;  /* 雷闪逐帧叠加的底 (A57) */
   if(window.__flashF>0){   /* 夏日远雷闪 (A57): 天光抬一截, 压着亮度不刺眼 */
     hemi.intensity+=window.__flashF*.55;
@@ -211,24 +317,29 @@ function applySky(){
     skyDome.material.uniforms.top.value.lerp(_c3.setHex(0xbcc8dc),window.__flashF*.45);
     skyDome.material.uniforms.hor.value.lerp(_c3.setHex(0xd4dce8),window.__flashF*.4);
   }
-  renderer.toneMappingExposure=mix("exp");
-  var lamp=mix("lamp");
+  renderer.toneMappingExposure=a.exp+(b.exp-a.exp)*k;
+  var lamp=a.lamp+(b.lamp-a.lamp)*k;
   if(snow||(typeof weather!=="undefined"&&weather==="rain"))lamp=Math.max(lamp,.85);
   if(typeof weather!=="undefined"&&weather==="fog")lamp=Math.max(lamp,.9);   /* 雾天路灯不灭, 一盏盏晕在雾里 */
   window.__lampF=lamp; window.__sunEl=sp.el; window.__sunAz=sp.az;   /* 入夜逐盏点亮/鸟群归巢/彩虹云影读这些 */
   /* 共用材质的实例化灯泡统一调; 独立 mesh 的灯泡(高杆灯/标语杆/街灯)逐盏起辉,
      在 updateDuskLamps 里按各自门槛调, 这里不碰免得每 0.12s 闪一下 */
-  lampBulbs.forEach(function(m){if(!m.isMesh)m.emissiveIntensity=Math.pow(lamp,.65)*2.4});
-  if(window.__gateWarn)window.__gateWarn.forEach(function(m){m.emissiveIntensity=.25+lamp*2.6});
+  for(var _lbi=0;_lbi<lampBulbs.length;_lbi++){var _lb=lampBulbs[_lbi];
+    if(!_lb.isMesh)_lb.emissiveIntensity=Math.pow(lamp,.65)*2.4}
+  if(window.__gateWarn)for(var _gwi=0;_gwi<window.__gateWarn.length;_gwi++)
+    window.__gateWarn[_gwi].emissiveIntensity=.25+lamp*2.6;
   if(window.__guardWin)window.__guardWin.emissiveIntensity=lamp*1.15;
-  lampGlows.forEach(function(m){m.material.opacity=Math.pow(lamp,.6)*.55*(m.userData.gain||1);
-    m.visible=glowVisible(m.userData.__near,lamp)});   /* 白天光晕整层不画 (A155), 距离条件 zoneLOD 记 */
+  for(var _lgi=0;_lgi<lampGlows.length;_lgi++){var _lg=lampGlows[_lgi];
+    _lg.material.opacity=Math.pow(lamp,.6)*.55*(_lg.userData.gain||1);
+    _lg.visible=glowVisible(_lg.userData.__near,lamp)}   /* 白天光晕整层不画 (A155), 距离条件 zoneLOD 记 */
   if(window.__nightWins){__nightWins.visible=lamp>.05;__nightWins.material.color.setScalar(.3+lamp*1.35)}   /* Basic 亮窗: 标量乘 instanceColor 的冷白/暖光逐窗色 */
   if(window.__trackMat)__trackMat.emissiveIntensity=lamp*.30;   /* 夜景照片: 高杆灯把球场照成翠绿条纹 (光池再叠近灯亮区) */
-  if(window.__nightPools)window.__nightPools.forEach(function(m){   /* 高杆灯光池: 雪夜压低防爆白 */
-    m.material.opacity=lamp*m.userData.gain*(snow?.35:1); m.visible=lamp>.03});
-  if(window.__nightShadows)window.__nightShadows.forEach(function(m){ /* 行道树长影横过球场 */
-    m.material.opacity=lamp*(snow?.4:.9); m.visible=lamp>.03});
+  if(window.__nightPools)for(var _npi=0;_npi<window.__nightPools.length;_npi++){   /* 高杆灯光池: 雪夜压低防爆白 */
+    var _np=window.__nightPools[_npi];
+    _np.material.opacity=lamp*_np.userData.gain*(snow?.35:1); _np.visible=lamp>.03}
+  if(window.__nightShadows)for(var _nsi=0;_nsi<window.__nightShadows.length;_nsi++){ /* 行道树长影横过球场 */
+    var _ns=window.__nightShadows[_nsi];
+    _ns.material.opacity=lamp*(snow?.4:.9); _ns.visible=lamp>.03}
   var D=Math.PI/180, az=sp.az*D, el=sp.el*D;
   var dir=_dirV.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));
   /* 月亮按这一天的真实位置/月相走 (A41), 不再是太阳方位角旁的假满月 */
@@ -262,20 +373,23 @@ function applySky(){
       sp.el<4?.95:.55;   /* 雾里太阳是毛玻璃后面的一团白 */
     sunSpr.material.color.setHex(sp.el<4?0xffa470:0xffe4b0);
   }
-  __leds.forEach(function(t){t.offset.x=(elapsed*.05)%1});
+  for(var _ledi=0;_ledi<__leds.length;_ledi++)__leds[_ledi].offset.x=(elapsed*.05)%1;
   if(typeof birdFlock!=="undefined"){
     birdFlock.visible=sp.el>-7&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&!snow;   /* 黄昏降高归巢后再隐, 不半空消失; 雾里鸟不飞 */
     leafPts.visible=sp.el>-8&&!snow&&!(typeof weather!=="undefined"&&(weather==="rain"||weather==="fog"))&&
     !(typeof indoor!=="undefined"&&indoor)&&   /* 教室里不飘叶 (A158) */
     (window.__leafFall==null||window.__leafFall>.03);   /* 冬天不飘叶 (A37) */
   }
-  clouds.forEach(function(c){c.children.forEach(function(m){
-    m.material.opacity=(typeof weather!=="undefined"&&weather==="rain")?.96:
-      (typeof weather!=="undefined"&&weather==="fog")?.9:.22+(1-lamp)*.7;
-    m.material.color.setHex((typeof weather!=="undefined"&&weather==="rain")?0x707c88:
-      (typeof weather!=="undefined"&&weather==="fog")?0xb8c0c8:
-      sp.el<4&&sp.el>-8?0xf0b8c4:0xffffff);
-  })});
+  for(var _cli2=0;_cli2<clouds.length;_cli2++){
+    var _cch=clouds[_cli2].children;
+    for(var _cmi2=0;_cmi2<_cch.length;_cmi2++){var _cm=_cch[_cmi2];
+      _cm.material.opacity=(typeof weather!=="undefined"&&weather==="rain")?.96:
+        (typeof weather!=="undefined"&&weather==="fog")?.9:.22+(1-lamp)*.7;
+      _cm.material.color.setHex((typeof weather!=="undefined"&&weather==="rain")?0x707c88:
+        (typeof weather!=="undefined"&&weather==="fog")?0xb8c0c8:
+        sp.el<4&&sp.el>-8?0xf0b8c4:0xffffff);
+    }
+  }
   return lamp;
 }
 
@@ -411,6 +525,7 @@ function updateDuskLamps(dt){
 
 /* ============ input ============ */
 var keys={}, joyVec={x:0,y:0};
+var __keySuppress={};   /* 面板/菜单里按下的移动键抑制表 (A203), 抬起才解除 */
 /*__inputPureStart*/
 /* 身高真生效 (A108): 捏人 152-192cm, 眼高=身高-11cm (174->1.63 与旧值一致),
    名牌挂头顶上方 25cm, 第三人称注视点按身高比例缩放, 不再全员 174 机位。 */
@@ -423,6 +538,100 @@ function joyDeadzone(x,y,dz){
   if(len<=dz||len===0)return{x:0,y:0};
   var s=Math.min(1,(len-dz)/(1-dz))/len;
   return{x:x*s,y:y*s};
+}
+/* 摇杆钳制+浮动原点 (A164): 手指滑出圈外方向钳到圈边继续走,
+   超出的部分记为 excess, 原点跟着手指漂移 (浮动摇杆), 拇指
+   自然滑动时方向不拧巴、不用回中重推。 */
+function joyClampVector(dx,dy,max){
+  var len=Math.hypot(dx,dy);
+  if(len<=max||len===0)return{x:dx,y:dy,excessX:0,excessY:0};
+  var s=max/len;
+  return{x:dx*s,y:dy*s,excessX:dx-dx*s,excessY:dy-dy*s};
+}
+/* 断触续接 (A164): 系统取消触摸后短时间内手指在同位置再落下,
+   原点按「落点-上次方向向量」反推, 方向无缝接上不回中。 */
+function joyResumeOrigin(fx,fy,vx,vy){return{x:fx-vx,y:fy-vy}}
+/* 左下浮动摇杆 (A166): 游戏坐标 (转屏后) 左下 46%×48% 都是摇杆区,
+   圈心跟到拇指底下但离边留一圈半径, 不贴屏幕边 (贴边会被系统
+   边缘手势抢走触摸, 也是断触来源)。client<->游戏坐标互换与
+   layoutViewport 的 rotate(90deg) 对应: gx=clientY, gy=innerW-clientX。 */
+function joyGamePoint(cx,cy,fake,iw){return fake?{x:cy,y:iw-cx}:{x:cx,y:cy}}
+function joyClientPoint(gx,gy,fake,iw){return fake?{x:iw-gy,y:gx}:{x:gx,y:gy}}
+function joyBaseClamp(gx,gy,vw,vh,r){
+  return{x:Math.max(r+6,Math.min(vw*.46,gx)),
+         y:Math.max(vh*.52,Math.min(vh-r-6,gy))};
+}
+/* cancel 宽限续接区 (A175): 系统抢走触摸后手指再落下, 落点常比
+   原来偏上/偏中 (拇指滑出摇杆区上沿), 旧版只认左下摇杆区和圈,
+   落偏就变成转视角、摇杆随后回中, 还是断触。宽限内左 62% 落指
+   都算摇杆续接 (方向按落点反推不回中); 右边是转视角和按钮的
+   地盘不抢, 宽限过了照常。 */
+function joyGraceResumeAt(gx,vw){return gx<vw*.62}
+/* 摇杆行程 (A178): 旧版推满要滑 54px（横屏 46px），拇指得一路
+   顶到圈外才全速，滑远了容易脱手像断触；行程收一截，横屏 38px、
+   竖屏 46px 就推满，钮也不再大半个探出圈外。 */
+function joyTravelRadius(diameter){
+  return Math.max(34,Math.min(48,(diameter||124)/2-16));
+}
+/* 主指僵死接管 (A178): 落在圈上的新指 1.4 秒没动静就接管；
+   左下区新指平时归转视角（A177），要等主指 2.2 秒没动静才
+   认定是抬手事件丢了/拇指换位，接管摇杆不让人物自己走。 */
+function joyStaleTakeover(floating,silentMs){
+  return silentMs>(floating?2200:1400);
+}
+/* 触控僵死接管 (A179): 系统把抬手事件丢了以后, 转视角/按钮的
+   主指登记会一直占位, 新手指再怎么按都只是备指或被忽略, 体感
+   就是断触。主指够久没动静、新指真落下或真滑动时才接管; 短时
+   双指仍按旧规矩不连发、不抢。 */
+function touchStaleTakeover(silentMs,threshold){
+  return silentMs>(threshold||1400);
+}
+/* 按住不动不误判僵死 (A180): 推满摇杆稳住不动、按住转视角不动
+   都不产生 pointermove, 活动时刻只靠移动刷新就会把活手指误判
+   成「抬手事件丢了」, 第二根手指一落就抢走主指——左手稳住直行、
+   右手在左下区落指转视角, 镜头纹丝不动、摇杆还被抢, 正是断触
+   体感。touch 事件的 touches 是当前所有手指的名单: 另一根手指
+   落下/滑动时名单里还有主指 (主指位置附近有触点且名单里不止
+   一根), 就刷新活动时刻; 主指真没了名单里没有它, 僵死接管
+   照常。落指那一下 pointerdown 比 touchstart 先到, 名单里还没有
+   新指, 那时 minCount=1 只查主指在不在。坐标系: 名单、摇杆
+   lastPos、转视角 drag.x/y 全是原始 client 坐标 (pointerPoint
+   只取合并事件最新点、不换算), 伪横屏的旋转只在 apply 里换算
+   方向向量, 位置比较在同一坐标系, 转不转屏都对得上。 */
+function touchAliveNear(touches,x,y,r,minCount){
+  if(!touches||touches.length<(minCount||2))return false;
+  for(var i=0;i<touches.length;i++){
+    var t=touches[i];
+    if(Math.hypot(t.clientX-x,t.clientY-y)<=r)return true;
+  }
+  return false;
+}
+/* 备指接替资格 (A182 摇杆先行, A183 推广到转视角/跳/望远/飞行):
+   备指 2.5 秒内动过、或活手指名单里真还在, 才接得上主指。抬手
+   事件被系统丢了的僵死备指两样都不占, 主指一抬不许它复活占位
+   ——飞行升降一直升、望远镜放不下、跳的按住粘住, 都是它。 */
+function standbyPromotable(t,now,alive){
+  return !!alive||now-(t||0)<=2500;
+}
+/* 摇杆漂移封顶 (A179): 圈被左下区钳住时只报实际挪了多少,
+   原点也只跟实际量走。旧版圈停了原点还跟着拇指往外漂, 回拉
+   要先走完漂出去那截死行程人物才减速转向, 像摇杆断了。 */
+function joyBaseDrift(base,dx,dy,vw,vh,r){
+  var b=joyBaseClamp(base.x+dx,base.y+dy,vw,vh,r);
+  return{x:b.x,y:b.y,dx:b.x-base.x,dy:b.y-base.y};
+}
+/* 失焦孤指回焦续接 (A178): 通知横幅闪一下回来、手指还按着不动，
+   以前要等拇指再动一下人物才走，像断触。回焦够快（1.2 秒内）
+   直接按原方向续上；拖太久多半手指已经抬了，只留移动续接。 */
+function joyFocusResumeDue(now,until){return until-now>=1300}
+/* 合并事件取最新点 (A178): 手机卡顿时 pointermove 排队，逐个
+   处理旧位置方向就慢半拍；有 coalesced 样本直接用最新那个。 */
+function pointerPoint(e){
+  try{
+    var c=e.getCoalescedEvents&&e.getCoalescedEvents();
+    if(c&&c.length)return c[c.length-1];
+  }catch(_e){}
+  return e;
 }
 /* 动作键连发判定 (A107): 按住不放只触发一次, 移动键/空格蓄力不受影响 */
 function isActionKey(k){return k==="e"||k==="v"||k==="m"||k==="p"||k==="n"||k==="h"}
@@ -445,6 +654,18 @@ function pausedActionAllowed(k,mapOpen,pauseOpen,photoOn){
   if(k==="p")return !!(pauseOpen||photoOn);
   return false;
 }
+/* 拍照模式动作键守卫 (A206): 拍照时 HUD 整层藏起, 但 E/M/N/H
+   以前照常生效——看不见提示却能盲互动收纪念章、弹事件面板盖住
+   取景、M 开地图、N 快进作息。拍照只留 P 退出、V 换视角取景,
+   移动/跳跃/拖镜/滚轮照常挪机位。 */
+function photoActionAllowed(k,photoOn){
+  return !photoOn||k==="p"||k==="v";
+}
+/* 自动事件面板排队 (A209): A206 只堵了拍照时按键盲互动和摸兜,
+   作息完成/考试交卷/大课间/随机事件/夜巡逮人/计时跑冲线仍会
+   在拍照取景时直接弹面板盖画面; 白模里迟到的开场/结算同理。
+   拍照/白模期间事件先排队, 退出后逐个播, 选择和加成不丢。 */
+function eventHeld(photoOn,massingOn){return !!photoOn||!!massingOn}
 function wheelZoomAllowed(modeName,pausedNow,overlayOpen,massingNow){
   return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
 /* 空格键归谁 (A139): 以前空格无条件 preventDefault+跳跃, 键盘玩家
@@ -475,10 +696,57 @@ function trapFocusIndex(count,idx,shift){
 function playerVisibleFor(droneOn,firstPersonOn){
   return !droneOn&&!firstPersonOn}
 function overlayPausedAfterClose(openCount){return openCount>0}
+/* 结算面板迟到 900ms 弹 (A202): 这期间玩家开了存档/留言/地图等
+   面板, 旧版直接叠上去, 关底下面板还会把世界放行 (A199)。现在
+   面板开着就等关了再弹 (同开场事件 A197, 最多等约 14 秒, 超时
+   照样叠——关闭路径已统一重算暂停, 不会放行); 回了主菜单/切了
+   模式就不弹, 成绩日记已记账 (A186)。 */
+function endOverlayAction(modeName,overlayOpen,tries,held){
+  if(modeName!=="gao")return "drop";
+  if(held)return "wait";   /* 拍照/白模/事件排队中不等超时硬叠 (A210) */
+  if(overlayOpen&&tries<20)return "wait";
+  return "show"}
 function escapePhotoAllowed(photoOn,blockingOpen){
   return !!photoOn&&!blockingOpen}
 function shouldFocusTopOverlay(openCount,activeInsideTop){
   return openCount>0&&!activeInsideTop}
+/* 桌面鼠标连续性 (A184, 摇杆断触的桌面版): ①滚轮单位各浏览器
+   不一——Chrome 一格 deltaY≈100 (像素, deltaMode=0), Firefox
+   一格 deltaY=3 (行, deltaMode=1), 旧版直接乘系数, Firefox 里
+   滚轮缩放镜头/调望远镜倍率几乎没反应。行按 33px、页按 400px
+   折算回像素。②拖动转视角/按住右键举镜时把鼠标拖出浏览器
+   窗口再松手, pointerup 送不回来, 回窗口悬停一动镜头也跟着
+   转、望远镜举着放不下。pointermove 查 buttons: 左键没按着
+   拖动结束, 右键没按着镜子放下; 手指举的镜子
+   (__binoPointerId 有登记) 不归鼠标管, 混用设备上鼠标悬停
+   不许把手指举的镜子放下。 */
+function wheelDeltaPx(deltaY,deltaMode){
+  return (deltaY||0)*(deltaMode===1?33:deltaMode===2?400:1)}
+function mouseDragReleased(pointerType,buttons){
+  return pointerType==="mouse"&&!(buttons&1)}
+function mouseBinoReleased(pointerType,buttons,binoPointerId){
+  return pointerType==="mouse"&&binoPointerId===null&&!(buttons&2)}
+/* 键盘移动键登记守卫 (A203, 摇杆断触的键盘版): 旧版 keydown 无条件
+   keys[k]=true, 在主菜单/暂停/地图/留言面板里按住 W(或 Shift/空格/
+   方向键), 鼠标点「继续」/关面板/进游戏时键还按着, 人立刻自己走/
+   奔跑/飞行上升; 空格聚焦在按钮上时 keys[" "] 也照样登记, 飞行中
+   空格激活按钮顺带上升。现在移动键只在真游戏中登记; 在菜单/面板/
+   白模/打字/组合键状态下按下的移动键记进抑制表, 关面板后 key repeat
+   也不复活, 必须真抬起再按。游戏里先按住 W 再开地图、关地图还按着
+   照常接着走 (登记在先, 不抑制)。失焦收尾清抑制表, 免得 keyup 丢在
+   窗口外抑制表永久锁死这个键。 */
+function isMovementKey(k){
+  return k==="w"||k==="a"||k==="s"||k==="d"||k==="c"||k==="shift"||k===" "||
+    (typeof k==="string"&&k.indexOf("arrow")===0)}
+function movementKeysAllowed(modeName,pausedNow,overlayOpen,massingNow){
+  return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
+/* 鼠标/拖动视角跳变钳制 (A204): 指针锁定刚接上或系统卡顿后, 第一记
+   movementX 能窜出几百上千像素, 镜头瞬间甩到背后; 拖动转视角同理
+   (coalesced 队列/手指瞬移)。单记增量钳住, 正常快速甩鼠标一记也就
+   几十像素, 手感不变。 */
+function clampLookDelta(d,max){
+  d=typeof d==="number"&&isFinite(d)?d:0;
+  return Math.max(-max,Math.min(max,d))}
 /*__inputPureEnd*/
 function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
 function __activeHiddenFocusable(){
@@ -520,27 +788,48 @@ addEventListener("keydown",function(e){
     return;
   }
   var act=document.activeElement;
-  if(act&&isTypingTarget(act.tagName,!!(act.closest&&act.closest(".hidden"))))
+  var __k=(e.key||"").toLowerCase();   /* 个别虚拟键盘 e.key 缺失, 不抛错带停处理 (A203) */
+  if(act&&isTypingTarget(act.tagName,!!(act.closest&&act.closest(".hidden")))){
+    if(isMovementKey(__k))__keySuppress[__k]=true;   /* 打字时按住的 W 点出输入框不带人走 (A203) */
     return; /* 留言/粘码打字时别走路 */
-  if(hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey))return;
-  if(typeof massing!=="undefined"&&massing)return; /* 白模只转机位, 不隔层操作游戏 */
-  keys[e.key.toLowerCase()]=true;
+  }
+  if(hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey)){
+    if(isMovementKey(__k))__keySuppress[__k]=true;
+    return;
+  }
+  if(typeof massing!=="undefined"&&massing){
+    if(isMovementKey(__k))__keySuppress[__k]=true;   /* 退白模还按着不带人走 (A203) */
+    return; /* 白模只转机位, 不隔层操作游戏 */
+  }
+  /* 移动键只在真游戏中登记 (A203): 菜单/暂停/面板里按下的记抑制,
+     关面板后 repeat 不复活; 先登记后开面板的照常接着走。 */
+  if(isMovementKey(__k)){
+    if(__keySuppress[__k]){ /* 抑制中: 等真抬起 */ }
+    else if(movementKeysAllowed(mode,paused,__anyOverlayOpen(),false))
+      keys[__k]=true;
+    else __keySuppress[__k]=true;
+  }else keys[__k]=true;
   if(e.key===" "){
     var __sa=spaceKeyAction(act&&act.tagName,act&&act.id,
       !!(act&&act.closest&&act.closest(".hidden")),
       mode,paused,__anyOverlayOpen());
-    if(__sa==="button")return;      /* 空格激活聚焦按钮, 不抢 (A139) */
+    if(__sa==="button"){keys[" "]=false;return}  /* 空格归按钮时不登记, 飞行不误升 (A203) */
     e.preventDefault();
-    if(__sa==="jump"&&!e.repeat)jump();
+    if(__sa==="jump"&&!e.repeat&&!__keySuppress[" "])jump();
   }
   if(mode==="menu")return;
-  var k=e.key.toLowerCase();
-  if(k.indexOf("arrow")===0)e.preventDefault(); /* 方向键走路时别滚页面/面板 */
+  var k=__k;   /* 同上 e.key 守卫 (A203) */
+  /* 方向键只在真游戏中拦滚动 (A203): 面板开着时归面板列表滚动,
+     旧版暂停/地图里方向键也被 preventDefault, 长面板键盘滚不动。 */
+  if(k.indexOf("arrow")===0&&movementKeysAllowed(mode,paused,__anyOverlayOpen(),false))
+    e.preventDefault();
   if(e.repeat&&isActionKey(k))return; /* 按住 M/V/E 不连发: 地图不闪、视角不狂切、互动不刷屏 */
   if(paused&&isActionKey(k)&&!pausedActionAllowed(k,
       !$("mapOverlay").classList.contains("hidden"),
       !$("pauseOverlay").classList.contains("hidden"),
       document.body.classList.contains("photo")))return;
+  if(isActionKey(k)&&!photoActionAllowed(k,
+      document.body.classList.contains("photo")))return;   /* 拍照不盲互动/开地图/快进 (A206) */
   if(k==="e")interact();
   if(k==="v")toggleView();
   if(k==="m")toggleMap();
@@ -548,7 +837,9 @@ addEventListener("keydown",function(e){
   if(k==="n")skipToNext();
   if(k==="h"&&mode==="gao")setStatsOff(!$("statsWrap").classList.contains("off"));
 });
-addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=false;
+addEventListener("keyup",function(e){
+  var __k=(e.key||"").toLowerCase();
+  keys[__k]=false; delete __keySuppress[__k];   /* 真抬起解除抑制 (A203) */
   if(e.key===" ")jumpRelease()});
 function startJump(){
   pose=null;
@@ -595,18 +886,76 @@ function jumpRelease(){
   /* 按住跳得高、轻点小跳: 上升中松手就收力, 跳多高由手决定 */
   if(airborne&&!jumpAnim.cut&&velY>2.4){velY*=.52; jumpAnim.cut=true}
 }
-var drag=null;
+var drag=null, __dragStandby={}, __dragOrphan=null;   /* 转视角备指/失焦孤指 (A164/A165) */
 var observing=false;   /* 第三人称按住右键举望远镜看风景, 其他人称无此状态 */
-var __resetJoystick=null, __binoPointerId=null;
+var __resetJoystick=null, __joyTryResume=null, __joyFocusResume=null;
+var __joyTouchAlive=null, __liveTouches=null;   /* 活手指名单 (A180) */
+/*__touchAliveStart*/
+/* 用最近一份 touches 名单刷新主指活动时刻 (A180): 名单在 touch
+   事件里更新 (含新落的指, minCount=2); pointerdown 时名单还是
+   上一份 (不含新指, minCount=1)。主指真抬了名单里没有它, 不
+   刷新, 僵死接管阈值照常生效。 */
+function __refreshTouchAlive(minCount){
+  if(!__liveTouches)return;
+  var _now=performance.now();
+  if(__joyTouchAlive)__joyTouchAlive(__liveTouches,minCount);
+  if(drag&&touchAliveNear(__liveTouches,drag.x,drag.y,36,minCount))
+    drag.t=_now;
+  /* 按钮主指同理 (A183): 望远按住不动看风景、跳蓄力按住不动
+     都不产生 pointermove, 以前只有摇杆/转视角刷新活动时刻,
+     按钮主指 0.8~1.4 秒就被误判僵死, 第二根手指落同一按钮
+     抢走并重复触发 (互动连发/跳重触发/奔跑多切一次)。主指
+     位置记在 __jumpPos 等变量里, 名单里还在就刷新。 */
+  if(__jumpPos&&touchAliveNear(__liveTouches,__jumpPos.x,__jumpPos.y,36,minCount))
+    __jumpAt=_now;
+  if(__actPos&&touchAliveNear(__liveTouches,__actPos.x,__actPos.y,36,minCount))
+    __actAt=_now;
+  if(__runPos&&touchAliveNear(__liveTouches,__runPos.x,__runPos.y,36,minCount))
+    __runAt=_now;
+  if(__binoPos&&touchAliveNear(__liveTouches,__binoPos.x,__binoPos.y,36,minCount))
+    __binoAt=_now;
+  if(typeof __flyBtnState!=="undefined")
+    for(var _fk in __flyBtnState){
+      var _fs=__flyBtnState[_fk];
+      if(_fs.id!==null&&_fs.x!=null&&
+         touchAliveNear(__liveTouches,_fs.x,_fs.y,36,minCount))
+        _fs.at=_now;
+    }
+}
+/*__touchAliveEnd*/
+var __joyMaybeZoneTakeover=null, __binoPointerId=null, __binoStandby={}, __binoAt=0;
+var __jumpPointerId=null, __jumpStandby={}, __jumpAt=0;
+var __actPointerId=null, __actAt=0, __runPointerId=null, __runAt=0;
+/* 按钮主指位置 (A183): 活手指名单刷新活动时刻要认位置, 同摇杆
+   lastPos/转视角 drag.x。备指登记也改 {t,x,y}, 接替资格查名单。 */
+var __jumpPos=null, __actPos=null, __runPos=null, __binoPos=null;
+var __runClickSuppressUntil=0;
+var __resetFlyButtons=null;
 /* 瞬时输入收尾 (A115): 失焦/切后台/按 Esc 时, 键盘、拖镜、摇杆、跳跃按住、
    飞行升降、望远按钮一起松开。旧版只清键盘, 手机按着摇杆切出去再回来
-   人会自己走、按着跳回来跳满高、飞行升降也粘住。奔跑是点按开关, 不清。 */
-function resetTransientInput(){
-  keys={}; observing=false; drag=null; __binoPointerId=null;
+   人会自己走、按着跳回来跳满高、飞行升降也粘住。奔跑是点按开关, 不清。
+   A165 分软硬两档: 失焦/切后台是软收尾——移动立刻停, 但摇杆和转视角
+   那根手指记成「孤指」留 2.5 秒, 回来手指还按着一动就续上, 不用抬手
+   重按 (通知栏拉下又推回、来电横幅闪一下都走这条); Esc/回菜单/进游戏
+   是硬收尾, 孤指一并清掉。跳/望远/飞行不续, 回来要重新按, 免得粘住。 */
+function resetTransientInput(soft){
+  keys={}; __keySuppress={}; observing=false;   /* keyup 可能丢在窗口外, 抑制表不锁死 (A203) */
+  if(soft&&drag)__dragOrphan={id:drag.id,x:drag.x,y:drag.y,
+    until:performance.now()+2500};
+  else if(!soft)__dragOrphan=null;
+  drag=null; __dragStandby={};
+  __binoPointerId=null; __binoStandby={}; __binoAt=0; __binoPos=null;
+  __jumpPointerId=null; __jumpStandby={}; __jumpAt=0; __jumpPos=null;
+  __actPointerId=null; __actAt=0; __actPos=null; __runPos=null;
+  __liveTouches=null;   /* 名单是收尾前的旧账 (A183): 回来手指真还在, 下一记 touch 事件重建, 不拿旧名单判活 */
+  if(__runPointerId!==null)
+    __runClickSuppressUntil=performance.now()+600;
+  __runPointerId=null; __runAt=0;
   joyVec.x=joyVec.y=0;
-  if(__resetJoystick)__resetJoystick();
+  if(__resetJoystick)__resetJoystick(!!soft);
   if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
   window.flyUp=false; window.flyDown=false;
+  if(__resetFlyButtons)__resetFlyButtons();
   var b=$("btnBino"); if(b)b.classList.remove("on");
 }
 /* 鼠标锁定体验 (A147): 以前只有没锁时底部有一行小提示, 真锁上后
@@ -632,7 +981,7 @@ function showLockEntryHint(){
   if(typeof camMode!=="undefined"&&camMode!==0)return;
   showLockToast("<b>点画面</b>锁定鼠标转视角 · 锁定后按 <b>Esc</b> 释放鼠标",5200);
 }
-function unlockMouse(){ observing=false; __binoPointerId=null;
+function unlockMouse(){ observing=false; __binoPointerId=null; __binoStandby={}; __binoAt=0; __binoPos=null;
   var b=$("btnBino"); if(b)b.classList.remove("on");
   hideLockToast();
   if(document.pointerLockElement){__lockIntentional=true;document.exitPointerLock()} }
@@ -645,25 +994,58 @@ function lockMouse(){
   try{var _pl=renderer.domElement.requestPointerLock(); if(_pl&&_pl.catch)_pl.catch(function(){})}catch(_e){}
 }
 renderer.domElement.addEventListener("pointerdown",function(e){
+  /* 白模有自己的拖镜 (A182): 游戏转视角不许同时登记, 不然
+     白模里转一圈机位, 游戏 yaw 也跟着转, 退出白模镜头跳一截。 */
+  if(typeof massing!=="undefined"&&massing)return;
   /* GTA式PC手感: 第三人称点画面锁定鼠标, 移动鼠标直接转视角(Esc退出); 其他人称不锁, 保持拖动 */
   if(e.button===2){
     if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
        !document.body.classList.contains("photo")){ observing=true; lockMouse(); }
     return;
   }
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  /* cancel 宽限内左半屏落指先续摇杆 (A175): 系统刚抢走摇杆触摸,
+     这一下大概率是同一根拇指再落下, 落偏到摇杆区上沿外也接上,
+     不许变成转视角把摇杆晾到回中。 */
+  if(e.pointerType!=="mouse"&&__joyTryResume&&__joyTryResume(e))return;
+  /* 转视角不被第二指抢 (A164): 已有手指在拖时新手指只登记备选,
+     主指抬起后备指从它当前位置接替, 视角不跳也不断。摇杆手指
+     落在摇杆上不进这里, 两只手各管各的。
+     A179: 主指 1.4 秒没动静多半抬手事件丢了, 新落指直接接管
+     (旧指降备指, 还按着能再接回), 不让新指永远只是备指。
+     A180: 先查活手指名单——主指按住不动没产生移动但名单里
+     还在, 不是僵死, 不许新指抢。 */
+  __refreshTouchAlive(1);
+  if(drag){
+    var _now=performance.now();
+    if(e.pointerId!==drag.id&&e.pointerType!=="mouse"&&
+       touchStaleTakeover(_now-(drag.t||0),1400)){
+      /* 降备指记最后真动静不记接管时刻 (A182): 记接管时刻
+         僵死指永远新鲜, 新指一抬它复活占位, 下一根手指
+         又被它挡 1.4 秒转不动视角。 */
+      __dragStandby[drag.id]={x:drag.x,y:drag.y,t:drag.t||0,
+        fake:drag.fake,land:drag.land};
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:_now,
+        fake:fakeLand,land:innerWidth>innerHeight};
+      return;
+    }
+    __dragStandby[e.pointerId]={x:e.clientX,y:e.clientY,t:_now,
+      fake:fakeLand,land:innerWidth>innerHeight};return}
+  __dragOrphan=null;   /* 新手指落下, 旧孤指作废 (A165) */
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),
+    fake:fakeLand,land:innerWidth>innerHeight};
   lockMouse();
 });
 renderer.domElement.addEventListener("contextmenu",function(e){
-  if(mode!=="menu")e.preventDefault();   /* 右键是望远镜, 不弹浏览器菜单 */
+  if(mode!=="menu"||(typeof massing!=="undefined"&&massing))
+    e.preventDefault();   /* 右键是望远镜, 不弹浏览器菜单; 白模同理 (A182) */
 });
 addEventListener("mousemove",function(e){
   if(!document.pointerLockElement||typeof camMode==="undefined"||camMode!==0||mode==="menu"||paused)return;
   var _bf=(typeof binoFov!=="undefined"?binoFov:25)/60;
   var _sens=observing?.0026*_bf:.0026;   /* 望远镜倍率越高转得越慢, 远景不飘 */
-  yaw-=e.movementX*_sens;
+  yaw-=clampLookDelta(e.movementX,120)*_sens;   /* 锁定接上/卡顿后首记大跳变钳住 (A204) */
   pitch=Math.max(observing?-.55:-.32,Math.min(observing?1.25:1.15,
-    pitch+e.movementY*(observing?.0022*_bf:.0022)));  /* 举镜时可仰看楼顶/俯看操场 */
+    pitch+clampLookDelta(e.movementY,120)*(observing?.0022*_bf:.0022)));  /* 举镜时可仰看楼顶/俯看操场 */
   if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
 });
 document.addEventListener("pointerlockchange",function(){
@@ -678,12 +1060,19 @@ document.addEventListener("pointerlockchange",function(){
   if(!__lockIntentional)__lockGraceUntil=performance.now()+1800;
   __lockIntentional=false;
 });
-addEventListener("blur",resetTransientInput);
+addEventListener("blur",function(){resetTransientInput(true)});
+/* 回焦续摇杆 (A178): 横幅闪一下就回来、拇指还按着没动，不等
+   下一次 pointermove 就按原方向接着走；拖太久的孤指不续。 */
+addEventListener("focus",function(){
+  if(__joyFocusResume)__joyFocusResume();
+});
 /* 切后台收尾: 松开全部瞬时输入 (A115), 停环境声; 回来重置帧时钟,
-   不让隐藏期间的长间隔污染帧率统计、也不一回来就窜一步。 */
+   不让隐藏期间的长间隔污染帧率统计、也不一回来就窜一步。
+   A165: 只在切走时软收尾, 回来不再硬清——不然刚记下的孤指
+   还没等手指动就被回来这一下清掉, 续接永远等不到。 */
 var __audioWasRunning=false;
 document.addEventListener("visibilitychange",function(){
-  resetTransientInput();
+  if(document.hidden)resetTransientInput(true);
   try{
     if(document.hidden){
       __audioWasRunning=!!(AC&&AC.state==="running");
@@ -693,6 +1082,10 @@ document.addEventListener("visibilitychange",function(){
       if(typeof __qLast!=="undefined")__qLast=0;
       if(__audioWasRunning&&AC&&AC.state!=="running")AC.resume();
       __audioWasRunning=false;
+      /* 回前台续摇杆 (A182): 内嵌浏览器切回来不一定发 focus,
+         只靠 focus 续接时拇指还按着不动人物也不走, 像断触。
+         与 focus 同一判定: 快速回来才续, 拖太久只留移动续接。 */
+      if(__joyFocusResume)__joyFocusResume();
     }
   }catch(e){}
 });
@@ -716,11 +1109,12 @@ setInterval(function(){
     if(hint.__tx!==tx){hint.__tx=tx;hint.innerHTML=tx}
   }
   if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo"))){
-    observing=false; __binoPointerId=null;
+    observing=false; __binoPointerId=null; __binoStandby={}; __binoAt=0; __binoPos=null;
     var bb2=$("btnBino"); if(bb2)bb2.classList.remove("on");
   }
   var bb=$("btnBino"); if(bb)bb.style.display=(inGame&&camMode===0)?"":"none";   /* 望远只给第三人称 */
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
+  __toastPump();   /* 面板关掉后播排队的提示、恢复被盖住冻结的那条 (A194/A195) */
 },160);
 /* 面板一开立刻放鼠标 (A147): 不等看门狗那 160ms, 事件/地图/暂停
    弹出来光标马上能点选项; 关掉面板后点画面重新锁定。 */
@@ -733,72 +1127,815 @@ if(window.MutationObserver){
   });
 }
 addEventListener("pointermove",function(e){
+  var _p=pointerPoint(e);
+  /* 鼠标在窗口外松手 (A184): pointerup 没送回来, 回窗口第一下
+     悬停就把拖动收尾, 不转视角; 右键同理放下望远镜。备指还
+     按着时 __dragEnd 照常让备指接替。 */
+  if(drag&&e.pointerId===drag.id&&mouseDragReleased(e.pointerType,e.buttons)){
+    __dragEnd(e); return;
+  }
+  if(observing&&mouseBinoReleased(e.pointerType,e.buttons,__binoPointerId)){
+    observing=false; var _bb=$("btnBino"); if(_bb)_bb.classList.remove("on");
+  }
+  __refreshTouchAlive(2);   /* 主指按住不动但名单里还在就不算僵死 (A180) */
+  /* 左下区第二指先归转视角 (A177)，但摇杆主指僵死够久时它
+     接管摇杆 (A178)，不许人物按旧方向自己走、镜头还跟着转。 */
+  if(__joyMaybeZoneTakeover&&__joyMaybeZoneTakeover(e,_p))return;
+  if(__dragStandby[e.pointerId]){
+    var _dNow=performance.now();
+    __dragStandby[e.pointerId]={x:_p.clientX,y:_p.clientY,t:_dNow,
+      fake:fakeLand,land:innerWidth>innerHeight};
+    /* 备指真在滑、主指僵死 (A179): 正在动的手指接管转视角,
+       旧主指降备指; 主指还活着时备指照旧不抢 (A164)。 */
+    if(drag&&e.pointerId!==drag.id&&
+       touchStaleTakeover(_dNow-(drag.t||0),1400)){
+      __dragStandby[drag.id]={x:drag.x,y:drag.y,t:drag.t||0,   /* A182 同上 */
+        fake:drag.fake,land:drag.land};
+      delete __dragStandby[e.pointerId];
+      drag={id:e.pointerId,x:_p.clientX,y:_p.clientY,t:_dNow,
+        fake:fakeLand,land:innerWidth>innerHeight};
+      return;
+    }
+  }
+  /* 失焦孤指续接 (A165): 回来手指还按着, 第一一下移动只重新锚定
+     不转视角 (免得把失焦期间手指的漂移算成一甩), 之后照常拖。
+     鼠标没按住的悬停移动不算, 孤指直接作废。 */
+  if(!drag&&__dragOrphan&&e.pointerId===__dragOrphan.id){
+    if(performance.now()>__dragOrphan.until||
+       (e.pointerType==="mouse"&&!(e.buttons&1))){__dragOrphan=null;return}
+    drag={id:e.pointerId,x:_p.clientX,y:_p.clientY,t:performance.now(),
+      fake:fakeLand,land:innerWidth>innerHeight}; __dragOrphan=null;
+    return;
+  }
   if(!drag||e.pointerId!==drag.id)return;
-  var _dx=e.clientX-drag.x, _dy=e.clientY-drag.y;
+  drag.t=performance.now();
+  /* 按着转视角真转屏 (A178): 旧坐标系的差值会把镜头甩一大截，
+     第一下只重新锚定，之后照常拖。 */
+  if(fakeLand!==drag.fake||(innerWidth>innerHeight)!==drag.land){
+    drag.x=_p.clientX; drag.y=_p.clientY;
+    drag.fake=fakeLand; drag.land=innerWidth>innerHeight;
+    return;
+  }
+  var _dx=clampLookDelta(_p.clientX-drag.x,160),   /* 队列旧点/手指瞬移不甩镜头 (A204) */
+      _dy=clampLookDelta(_p.clientY-drag.y,160);
   if(fakeLand){var _t=_dx; _dx=_dy; _dy=-_t}
   var _bs=observing?Math.max(.35,(typeof binoFov!=="undefined"?binoFov:25)/60):1;   /* 举镜滑动转头放慢, 倍率越高越慢 */
   yaw-=_dx*.0052*_bs;
   pitch=Math.max(observing?-.55:(typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,
     Math.min(observing?1.25:1.15,pitch+_dy*.004*_bs));   /* 举镜可仰看楼顶/俯看操场, 与鼠标锁定一致 */
   if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
-  drag.x=e.clientX; drag.y=e.clientY;
+  drag.x=_p.clientX; drag.y=_p.clientY;
 });
+function __dragEnd(e){
+  if(__dragStandby[e.pointerId]){delete __dragStandby[e.pointerId];return}
+  if(__dragOrphan&&e.pointerId===__dragOrphan.id){__dragOrphan=null;return}
+  if(!drag||e.pointerId!==drag.id)return;
+  drag=null;
+  /* 备指接替 (A164) 选最近动过的那根 (A179), 从它当前位置拖起;
+     它的活动时刻原样保留, 若其实是僵死残影, 新指落下/滑动
+     能立刻按僵死规矩接管, 不再等一轮。 */
+  var _bestId=null,_bestT=-1,_dNow2=performance.now();
+  for(var id in __dragStandby){
+    var _bp=__dragStandby[id], _bt=_bp.t||0;
+    /* 僵死备指不接替 (A183, 同摇杆 A182): 抬手事件丢了的备指
+       几分钟后复活占位, 新手指落下先被它挡一截转不动视角。 */
+    if(!standbyPromotable(_bt,_dNow2,
+       touchAliveNear(__liveTouches,_bp.x,_bp.y,36,1)))continue;
+    if(_bt>_bestT){_bestT=_bt;_bestId=id}
+  }
+  if(_bestId!==null){
+    var p=__dragStandby[_bestId]; delete __dragStandby[_bestId];
+    drag={id:isNaN(+_bestId)?_bestId:+_bestId,x:p.x,y:p.y,t:p.t||0,
+      fake:p.fake===undefined?fakeLand:p.fake,
+      land:p.land===undefined?(innerWidth>innerHeight):p.land};
+  }
+}
 addEventListener("pointerup",function(e){
-  if(e.button===2)observing=false;
-  if(drag&&e.pointerId===drag.id)drag=null});
+  /* 鼠标右键抬起只放鼠标举的镜子 (A205, 同 mouseBinoReleased):
+     手指按着望远按钮时混用鼠标右键一抬, 旧版把手指的镜子也放下。 */
+  if(e.button===2&&__binoPointerId===null)observing=false;
+  __dragEnd(e)});
 /* 多指各管各的 (A115): 摇杆/拖镜那根手指被系统取消, 不连带放下另一只手
-   按着的望远镜; 只有望远按钮本身或右键取消才放镜。 */
+   按着的望远镜; 望远按钮那根手指的取消由按钮自己按 id 处理 (A165,
+   含备指接替), 这里只管鼠标右键。 */
 addEventListener("pointercancel",function(e){
-  if(drag&&e.pointerId===drag.id)drag=null;
-  if(e.pointerId===__binoPointerId||(e.pointerType==="mouse"&&e.button===2)){
-    observing=false; __binoPointerId=null;
+  __dragEnd(e);
+  if(e.pointerType==="mouse"&&e.button===2&&__binoPointerId===null){
+    observing=false; __binoStandby={}; __binoAt=0; __binoPos=null;
     var b=$("btnBino"); if(b)b.classList.remove("on");
   }
 });
 addEventListener("wheel",function(e){
   if(!wheelZoomAllowed(mode,paused,__anyOverlayOpen(),
       typeof massing!=="undefined"&&massing))return;
+  /* 触控板捏合 (ctrl+滚轮) 归镜头缩放, 不让浏览器把整页放大;
+     面板里不拦, 列表滚动和页面缩放照常 (A184)。 */
+  if(e.ctrlKey)e.preventDefault();
+  var dy=wheelDeltaPx(e.deltaY,e.deltaMode);   /* Firefox 行模式折算 (A184) */
   if(observing&&typeof camMode!=="undefined"&&camMode===0){
     /* 举镜时滚轮调倍率: FOV 36(约1.7x)..15(约4x), 默认25(约2.4x) */
-    binoFov=Math.max(15,Math.min(36,binoFov+e.deltaY*.02));
+    binoFov=Math.max(15,Math.min(36,binoFov+dy*.02));
     var _m=$("binoMag"); if(_m)_m.textContent=(60/binoFov).toFixed(1)+"×";
-  }else camDist=Math.max(5,Math.min(22,camDist+e.deltaY*.012));
-},{passive:true});
-/* joystick */
+  }else camDist=Math.max(5,Math.min(22,camDist+dy*.012));
+},{passive:false});
+/* joystick (A164 断触根治): 用户真机反馈横屏摇杆光断触——手指还
+   按着移动就停、摇杆回中。旧版四处会误放: ①第二根手指落在摇杆上
+   直接抢走 active, 它一抬就清零, 第一指还按着也停; ②lostpointer-
+   capture 当成松手, iOS 抓取被收回就清零; ③move/up 只听摇杆元素,
+   抓取失效后手指滑出圈外事件就丢; ④长按呼出菜单/双指手势被
+   系统抢走触摸 (pointercancel) 立刻清零。
+   新状态机: 落在摇杆上的手指全登记, 第一指是主指、其余是备指,
+   主指不被抢; 主指真抬起且还有备指按着, 备指无缝接替 (方向
+   不变); move/up/cancel 听 window 按 pointerId 过滤, 滑到哪都
+   跟; lostpointercapture 不再当松手; 系统 cancel 先留 520ms 宽限
+   保持方向, 手指在左半屏再落下无缝续上 (A175), 超时才回中; 滑出圈外
+   方向钳制+浮动原点继续走。奔跑/跳/互动/转视角是别的 pointerId,
+   互不干扰。
+   A177 补三洞: ①摇杆按着时左下区再落一指, 以前登记成摇杆备指——
+   右手想转视角却纹丝不动, 左手一抬它还接替成摇杆, 像断触。现在
+   区里第二指直接归转视角, 只有落在圈上的才算摇杆备指。②系统丢了
+   抬手事件时主指僵死, 新按压永远只是备指、人物再也不走; 主指
+   1.4 秒没动静又有新指落圈上, 新指接管 (方向原样保留), 旧指降备指,
+   还按着就能再接替回来。③按着摇杆转屏 (点「横」/手机自动转),
+   client 坐标轴翻转会让方向拧 90°; lastVec 改记游戏坐标, 转屏后
+   第一下移动按原方向重新锚定原点、圈跟到指下。
+   A178 再补: ①浮动落指原点认拇指本身, 落在左/下边缘不再被
+   钳回的圈心推着往左后走; 行程收短推满不用顶到圈外。②主指
+   僵死时左下区新指/已落下的区内第二指也能接管, 备指移动同样
+   接管; 备指不因失焦被清掉, 僵死备指动一下还能在宽限内接上。
+   ③横幅失焦快速回焦、拇指还按着不动就续走。④真转屏 (不只
+   假横屏) 第一下移动重新锚定, 摇杆和转视角都不拧不甩。 */
+/*__joystickStart*/
 (function(){
-  var joy=$("joy"),knob=$("knob"),active=null;
-  function set(e){
-    var r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
-    var dx=e.clientX-cx,dy=e.clientY-cy;
-    if(fakeLand){var _t2=dx; dx=dy; dy=-_t2}
-    var len=Math.hypot(dx,dy),max=(fakeLand?r.height:r.width)/2-8;
-    if(len>max){dx*=max/len;dy*=max/len}
-    knob.style.transform="translate("+dx+"px,"+dy+"px)";
-    var _jd=joyDeadzone(dx/max,dy/max); joyVec.x=_jd.x; joyVec.y=_jd.y;
+  var joy=$("joy"),knob=$("knob");
+  var active=null;                 /* 主指 pointerId */
+  var standby={};                  /* 备指 id -> {x,y,t} 最新位置与时刻 */
+  var origin=null;                 /* 浮动原点 (client 坐标) */
+  var lastVec={x:0,y:0};           /* 上次钳制向量 (游戏坐标, A177 转屏不拧) */
+  var lastVecMax=0;                /* lastVec 对应的行程 (A178 转屏等比缩放) */
+  var lastPos=null;                /* 主指最新位置 (孤指转备指用, A165) */
+  var lastActiveAt=0;              /* 主指最近一次动静 (僵死判定, A177) */
+  var activeFakeLand=false;        /* 主指落下时的转屏状态 (A177) */
+  var activeLandscape=false;       /* 主指落下时真横竖屏 (A178 真转屏重锚) */
+  var zoneDrag={};                 /* 左下区第二指暂归转视角的登记 (A178 僵死接管) */
+  /* 游戏向量 -> client 向量: apply 里 lx=v.y,ly=-v.x 的逆运算 */
+  function clientVec(gv){return fakeLand?{x:-gv.y,y:gv.x}:{x:gv.x,y:gv.y}}
+  var graceTimer=null, graceUntil=0;
+  /* 失焦孤指 (A165): 软收尾时主指转孤指留 2.5 秒, 回来同指一动
+     按原方向续上; 超时/抬起/硬收尾才真回中。 */
+  var orphanId=null, orphanVec={x:0,y:0}, orphanPos=null;
+  var orphanUntil=0, orphanTimer=null;
+  /* 半径只在按下时量一次 (A167): 以前每次 pointermove 都
+     getBoundingClientRect, 拇指一滑就强制重排一次布局, 手机
+     本来就卡, 摇杆跟着一顿一顿像断触。按下量好缓存, 转屏/
+     改窗口尺寸时若还按着再重量。 */
+  var cachedMax=0;
+  /* 圈心缓存 (A168): 原点漂移时圈要跟着走, 位置只认缓存不量布局,
+     滑动中零 getBoundingClientRect (A167 的规矩不破)。
+     漂移走 transform 不写 left/top (A171): 以前拇指滑出圈外每一下
+     pointermove 都写 left/top/bottom, 浏览器每下重排一遍 HUD 布局,
+     手机本来就卡、摇杆跟着一顿一顿像断触。现在 left/top 只在落指
+     时定一次锚点, 漂移量写 transform (合成器直接挪, 不碰布局),
+     圈在旋转的 #app 里 transform 轴向与 left/top 一致, 位置不变。 */
+  var basePos=null, baseR=0, baseAnchor=null;
+  var lastKnobTx=null, lastBaseTx=null;
+  /* 钮/圈 transform 只在真变了才写 (A178): pointermove 频率比
+     帧率高, 同一个位置反复写样式白占主线程。半像素取整肉眼无差。 */
+  function setKnob(x,y){
+    var tx="translate("+(Math.round(x*2)/2)+"px,"+(Math.round(y*2)/2)+"px)";
+    if(tx!==lastKnobTx){lastKnobTx=tx; knob.style.transform=tx}
   }
-  joy.addEventListener("pointerdown",function(e){active=e.pointerId;
-    try{joy.setPointerCapture(e.pointerId)}catch(_e){} set(e);e.stopPropagation()});
-  joy.addEventListener("pointermove",function(e){if(e.pointerId===active)set(e)});
-  function end(e){if(e.pointerId===active){active=null;joyVec.x=joyVec.y=0;knob.style.transform=""}}
-  __resetJoystick=function(){active=null;joyVec.x=joyVec.y=0;knob.style.transform=""};
-  joy.addEventListener("pointerup",end); joy.addEventListener("pointercancel",end);
-  joy.addEventListener("lostpointercapture",end);
+  function setBaseTx(x,y){
+    var tx="translate("+(Math.round(x*2)/2)+"px,"+(Math.round(y*2)/2)+"px)";
+    if(tx!==lastBaseTx){lastBaseTx=tx; joy.style.transform=tx}
+  }
+  function measureMax(){
+    var r=joy.getBoundingClientRect();
+    cachedMax=joyTravelRadius(fakeLand?r.height:r.width);
+    baseR=(fakeLand?r.height:r.width)/2;
+    return cachedMax;
+  }
+  function maxR(){return cachedMax||measureMax()}
+  /* 转屏后圈径变了 (横108/竖124), 旧向量按新行程等比缩放,
+     方向和推力都不变, 不会转完屏人物自己慢一截 (A178)。 */
+  function scaledVec(v){
+    var m=maxR();
+    if(lastVecMax&&m!==lastVecMax){
+      var s=m/lastVecMax;
+      return{x:v.x*s,y:v.y*s};
+    }
+    return{x:v.x,y:v.y};
+  }
+  addEventListener("resize",function(){
+    if(active===null){cachedMax=0;return}
+    measureMax();
+    /* 视口变了圈跟回拇指下 (A182): 内嵌浏览器栏伸缩/转屏时
+       左下区钳制界跟着变, 旧版只重量半径, 圈停在旧钳制位、
+       钮离拇指一截, 看着像摇杆断了。按当前方向重锚原点,
+       joyVec 不变; 活动时刻不刷新, resize 不算手指动静,
+       僵死判定不被浏览器栏伸缩续命。 */
+    if(lastPos&&origin){
+      var _at=lastActiveAt;
+      lastVec=scaledVec(lastVec); lastVecMax=cachedMax;
+      moveBaseTo(lastPos.x,lastPos.y);
+      var _cv=clientVec(lastVec);
+      origin=joyResumeOrigin(lastPos.x,lastPos.y,_cv.x,_cv.y);
+      apply(lastPos.x,lastPos.y);
+      lastActiveAt=_at;
+    }
+  });
+  function center(){
+    var r=joy.getBoundingClientRect();
+    return{x:r.left+r.width/2,y:r.top+r.height/2};
+  }
+  /* 圈跟原点一起漂 (A168): 以前只有原点漂、圈留在落指处, 拇指
+     滑远了摇杆钮离拇指越来越远, 方向看着拧巴、像断触。现在超出
+     圈外的部分圈也跟着挪, 钮始终在拇指底下; 圈心仍钳在左下区
+     (joyBaseClamp), 不漂到屏幕中间挡画面、也不压到右边按钮上。 */
+  function shiftBase(ex,ey){
+    var dx=fakeLand?ey:ex, dy=fakeLand?-ex:ey;
+    if(!basePos)return{dx:dx,dy:dy};
+    if(!ex&&!ey)return{dx:0,dy:0};
+    var d=joyBaseDrift(basePos,dx,dy,VW(),VH(),baseR||62);
+    if(Math.abs(d.dx)<.01&&Math.abs(d.dy)<.01)return{dx:0,dy:0};
+    basePos={x:d.x,y:d.y};
+    if(!baseAnchor)baseAnchor={x:d.x-d.dx,y:d.y-d.dy};
+    setBaseTx(d.x-baseAnchor.x,d.y-baseAnchor.y);
+    return{dx:d.dx,dy:d.dy};
+  }
+  function apply(x,y){
+    lastPos={x:x,y:y};
+    lastActiveAt=performance.now();
+    /* 按着摇杆转了屏 (A177/A178): 假横屏开关和真横竖屏都会翻
+       坐标轴, 原点还留在旧坐标系里方向会拧。按转屏前的游戏
+       方向重新锚定, 圈跟到指下, 人物方向不变, 手指不用抬。 */
+    if(active!==null&&(fakeLand!==activeFakeLand||
+       (innerWidth>innerHeight)!==activeLandscape)){
+      activeFakeLand=fakeLand;
+      activeLandscape=innerWidth>innerHeight;
+      measureMax();
+      lastVec=scaledVec(lastVec); lastVecMax=cachedMax;
+      moveBaseTo(x,y);
+      var cv0=clientVec(lastVec);
+      origin=joyResumeOrigin(x,y,cv0.x,cv0.y);
+    }
+    var max=maxR();
+    var v=joyClampVector(x-origin.x,y-origin.y,max);
+    origin.x+=v.excessX; origin.y+=v.excessY;   /* 浮动原点跟手指漂 */
+    /* 圈跟着漂, 钮不离拇指 (A168); 圈被左下区钳住时原点只跟
+       实际漂移量走 (A179), 没挪成的那截退回去, 回拉立刻减速
+       转向, 不先走一段死行程。 */
+    var _drift=shiftBase(v.excessX,v.excessY);
+    var _wantDx=fakeLand?v.excessY:v.excessX;
+    var _wantDy=fakeLand?-v.excessX:v.excessY;
+    var _back=clientVec({x:_wantDx-_drift.dx,y:_wantDy-_drift.dy});
+    origin.x-=_back.x; origin.y-=_back.y;
+    var lx=v.x,ly=v.y;
+    if(fakeLand){lx=v.y;ly=-v.x}                /* 转屏坐标换算同旧版 */
+    lastVec={x:lx,y:ly}; lastVecMax=max;        /* 游戏坐标 (A177) */
+    setKnob(lx,ly);
+    var jd=joyDeadzone(lx/max,ly/max); joyVec.x=jd.x; joyVec.y=jd.y;
+  }
+  function clearGrace(){if(graceTimer){clearTimeout(graceTimer);graceTimer=null}
+    graceUntil=0}
+  function clearOrphan(){
+    if(orphanTimer){clearTimeout(orphanTimer);orphanTimer=null}
+    orphanId=null; orphanVec={x:0,y:0}; orphanPos=null; orphanUntil=0;
+  }
+  function release(){
+    clearGrace(); clearOrphan();
+    active=null; standby={}; origin=null; lastVec={x:0,y:0}; lastVecMax=0; lastPos=null;
+    lastActiveAt=0;
+    basePos=null; baseAnchor=null;
+    joyVec.x=joyVec.y=0; knob.style.transform=""; lastKnobTx=null;
+    joy.classList.remove("on");
+    joy.style.transform=""; lastBaseTx=null;
+    joy.style.left=""; joy.style.top=""; joy.style.bottom="";  /* 浮动圈回老家 (A166) */
+  }
+  /* 圈跟到拇指底下 (A166): 位置用游戏坐标写 left/top, 转屏时
+     元素本身在旋转的 #app 里, 写法与不转屏一致。 */
+  function moveBaseTo(cx,cy){
+    var g=joyGamePoint(cx,cy,fakeLand,innerWidth);
+    var r=joy.offsetWidth/2;
+    var b=joyBaseClamp(g.x,g.y,VW(),VH(),r);
+    basePos=b; baseR=r; baseAnchor={x:b.x,y:b.y};
+    joy.style.transform=""; lastBaseTx=null;
+    joy.style.left=(b.x-r)+"px"; joy.style.top=(b.y-r)+"px";
+    joy.style.bottom="auto";
+    return joyClientPoint(b.x,b.y,fakeLand,innerWidth);
+  }
+  function hasStandby(){
+    for(var id in standby)return true;
+    return false;
+  }
+  /* 宽限 (A164/A178): 系统 cancel 或只剩僵死备指时方向先保持
+     520ms。僵死备指若真还按着, 动一下就在宽限内接管; 没动静
+     就回中, 不粘人。真松手且没备指不进这里, 立刻停。 */
+  function beginGrace(){
+    clearGrace();
+    graceUntil=performance.now()+520;
+    graceTimer=setTimeout(function(){graceTimer=null;
+      if(active===null)release()},520);
+  }
+  function expireOrphan(){
+    clearOrphan();
+    if(promote())return;
+    if(hasStandby())beginGrace(); else release();
+  }
+  /* 僵死主指接管 (A178): 新指/备指/区内第二指接管时方向原样
+     保留, 旧主指降备指——万一它还按着, 新指抬起它还能接回。
+     A182: 降备指时活动时刻记它最后一次真动静、并标 stale,
+     不记接管时刻——旧版记接管时刻, 僵死指在 promote 的
+     2.5 秒窗口里永远新鲜, 新指一抬它就复活带着人物自己走;
+     现在它要么在活手指名单里、要么真动一下, 才接得回。 */
+  function takeover(id,x,y){
+    standby[active]={x:lastPos?lastPos.x:x,y:lastPos?lastPos.y:y,
+      t:lastActiveAt,stale:true,fake:activeFakeLand,land:activeLandscape};
+    active=id;
+    activeFakeLand=fakeLand;
+    activeLandscape=innerWidth>innerHeight;
+    moveBaseTo(x,y);
+    var cv=clientVec(scaledVec(lastVec));
+    origin=joyResumeOrigin(x,y,cv.x,cv.y);
+    apply(x,y);
+  }
+  function promote(){
+    /* 备指接替选最近动过的 (A182, 同转视角/跳/望远 A179):
+       旧版选先登记的, 两根备指时接替的是早就不动的那根,
+       真在滑的那根反而成备指, 方向纹丝不动像断触。
+       资格: 2.5 秒内动过, 或活手指名单里真还在 (按住不动
+       的备指不因超时被判死, A180 同理); 僵死降级的旧指
+       (stale) 光靠时间新鲜不算, 必须名单里在——它真动一下
+       时 standby 移动会把 stale 洗掉。没资格的先留着
+       (A178), 宽限内一动还能接管, 不动宽限到点回中。 */
+    var _bestId=null,_bestT=-1,_now=performance.now();
+    for(var id in standby){
+      var p0=standby[id];
+      var _alive=touchAliveNear(__liveTouches,p0.x,p0.y,36,1);
+      if(p0.stale&&!_alive)continue;
+      if(!standbyPromotable(p0.t,_now,_alive))continue;   /* A183 抽共用判定 */
+      if((p0.t||0)>_bestT){_bestT=p0.t||0;_bestId=id}
+    }
+    if(_bestId!==null){
+      var id=_bestId, p=standby[id];
+      delete standby[id];
+      active=isNaN(+id)?id:+id;
+      activeFakeLand=p.fake===undefined?fakeLand:p.fake;
+      activeLandscape=p.land===undefined?(innerWidth>innerHeight):p.land;
+      var cv=clientVec(scaledVec(lastVec));
+      origin=joyResumeOrigin(p.x,p.y,cv.x,cv.y);
+      if(activeFakeLand!==fakeLand||
+         activeLandscape!==(innerWidth>innerHeight)){
+        /* 备指位置还是转屏前的坐标 (A178): 先按原方向走, 第一下
+           真移动在 apply 里重新锚定, 不拿旧坐标算方向。 */
+        lastPos={x:p.x,y:p.y};
+        lastActiveAt=performance.now();
+        setKnob(lastVec.x,lastVec.y);
+        var jd=joyDeadzone(lastVec.x/(lastVecMax||maxR()),
+          lastVec.y/(lastVecMax||maxR()));
+        joyVec.x=jd.x; joyVec.y=jd.y;
+      }else{
+        moveBaseTo(p.x,p.y);   /* 圈跟到接替的拇指下 (A167) */
+        apply(p.x,p.y);
+      }
+      return true;
+    }
+    return false;
+  }
+  function start(e,floating){
+    e.preventDefault(); e.stopPropagation();
+    var stealVec=null;
+    if(active!==null){
+      if(e.pointerId===active)return;
+      __refreshTouchAlive(1);   /* 主指按住不动但名单里还在就不算僵死 (A180) */
+      if(joyStaleTakeover(floating,performance.now()-lastActiveAt)){
+        /* 主指僵死 (A177/A178): 系统把抬手事件丢了, 它再也不会
+           动。新指接管、方向原样保留, 旧指降备指——万一它还
+           按着, 新指抬起它还能接替回来。圈上新指等 1.4 秒,
+           左下区新指等 2.2 秒: 直行时左手稳住不动、右手在区里
+           落指转视角是常事, 不能太早误判成接管。 */
+        standby[active]={x:lastPos?lastPos.x:e.clientX,
+          y:lastPos?lastPos.y:e.clientY,t:lastActiveAt,stale:true,   /* A182 同 takeover */
+          fake:activeFakeLand,land:activeLandscape};
+        stealVec={x:lastVec.x,y:lastVec.y};
+        active=null;
+      }else if(floating){
+        /* 左下区第二指归转视角 (A177): 摇杆已经有主指了, 这根
+           多半是右手伸过来转镜头的。登记成摇杆备指会让视角
+           纹丝不动、左手一抬它还接替成摇杆, 正是「光断触」。
+           落在圈上的才算摇杆备指 (下面分支)。先登记 zoneDrag,
+           主指后来僵死时它移动就能接管摇杆 (A178)。 */
+        zoneDrag[e.pointerId]=true;
+        if(drag)__dragStandby[e.pointerId]={x:e.clientX,y:e.clientY,
+          t:performance.now(),fake:fakeLand,land:innerWidth>innerHeight};
+        else{__dragOrphan=null;
+          drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),
+            fake:fakeLand,land:innerWidth>innerHeight}}
+        return;
+      }else{
+        standby[e.pointerId]={x:e.clientX,y:e.clientY,t:performance.now(),
+          fake:fakeLand,land:innerWidth>innerHeight};
+        try{joy.setPointerCapture(e.pointerId)}catch(_e){}
+        return;                     /* 主指不被第二指抢走 */
+      }
+    }
+    try{joy.setPointerCapture(e.pointerId)}catch(_e){}
+    /* 孤指过期不续旧方向 (A180): 切后台定时器被节流, 孤指的
+       2.5 秒定时器没来得及清, 几分钟后回来第一下落指还按失焦
+       前的方向续走, 人物自己窜出去。宽限路径 A165 查了时间戳,
+       孤指路径漏了——过期就整套收尾, 按新落指算。 */
+    if(orphanId!==null&&performance.now()>orphanUntil)release();
+    /* 孤指还在按着又有新手指落摇杆 (A165): 新指当主指, 孤指转备指,
+       新指抬起孤指还能接替, 两根都不丢。 */
+    var resumeVec=null;
+    if(orphanId!==null&&e.pointerId!==orphanId){
+      var op=orphanPos||{x:e.clientX,y:e.clientY};
+      standby[orphanId]={x:op.x,y:op.y,t:performance.now(),stale:true,   /* A182: 孤指可能已抬, 名单里在/真动才接回 */
+        fake:op.fake,land:op.land};
+      resumeVec={x:orphanVec.x,y:orphanVec.y};
+      clearOrphan();
+    }else if(orphanId!==null){     /* 孤指自己重新落下 */
+      resumeVec={x:orphanVec.x,y:orphanVec.y};
+      clearOrphan();
+    }
+    /* cancel 宽限内续接: 原点按落点反推方向不回中; 宽限已过
+       (后台定时器被节流没来得及清) 就按正常按下以圈心为原点,
+       不拿几分钟前的方向续 (A165)。 */
+    if(!resumeVec&&stealVec)resumeVec=stealVec;
+    if(!resumeVec&&(lastVec.x||lastVec.y)&&
+       performance.now()<=graceUntil)
+      resumeVec={x:lastVec.x,y:lastVec.y};
+    clearGrace();
+    active=e.pointerId;
+    activeFakeLand=fakeLand;
+    activeLandscape=innerWidth>innerHeight;
+    measureMax();            /* 按下量一次半径, 滑动中不再量布局 (A167) */
+    joy.classList.add("on");
+    if(resumeVec){
+      /* 续接/接管都把圈挪到拇指下; resumeVec 是游戏坐标 (A177) */
+      moveBaseTo(e.clientX,e.clientY);
+      var cv=clientVec(scaledVec(resumeVec));
+      origin=joyResumeOrigin(e.clientX,e.clientY,cv.x,cv.y);
+    }
+    else if(floating){
+      /* 原点认拇指本身 (A178): 圈心会被钳回屏幕内, 以前原点
+         跟着钳, 拇指落在左/下边缘一落指人物就往左后漂。 */
+      moveBaseTo(e.clientX,e.clientY);
+      origin={x:e.clientX,y:e.clientY};
+    }
+    else origin=center();
+    /* 固定圈按下时圈心就是原点 (A168): 记下缓存, 滑出圈外圈才
+       能跟着漂; 续接/浮动路径 moveBaseTo 已记, 不覆盖。锚点同记
+       (A171): 固定圈没写 left/top, transform 从老家位置起算漂移。 */
+    if(!basePos){basePos=joyGamePoint(origin.x,origin.y,fakeLand,innerWidth);
+      baseAnchor={x:basePos.x,y:basePos.y}}
+    apply(e.clientX,e.clientY);
+  }
+  joy.addEventListener("pointerdown",function(e){start(e,false)});
+  /* 左下整片都是摇杆 (A166): 落偏不用抬手重瞄; 游戏外/面板/白模/
+     拍照时不抢, 那时这片该归转视角或面板。 */
+  var zone=$("joyZone");
+  if(zone)zone.addEventListener("pointerdown",function(e){
+    if(e.pointerType==="mouse")return;
+    if(typeof mode!=="undefined"&&(mode==="menu"||paused))return;
+    if(typeof massing!=="undefined"&&massing)return;
+    if(document.body.classList.contains("photo"))return;
+    start(e,true);
+  });
+  addEventListener("pointermove",function(e){
+    var p=pointerPoint(e);
+    if(e.pointerId===active){apply(p.clientX,p.clientY);return}
+    /* 孤指续接 (A165): 回来同指还按着一动就恢复主指, 原点按
+       当前位置反推, 方向跟失焦前一致; 超时或鼠标没按住就作废,
+       还有备指按着先让备指接 (A178)。 */
+    if(orphanId!==null&&e.pointerId===orphanId){
+      if(performance.now()>orphanUntil||
+         (e.pointerType==="mouse"&&!(e.buttons&1))){expireOrphan();return}
+      active=orphanId;
+      activeFakeLand=fakeLand;
+      activeLandscape=innerWidth>innerHeight;
+      moveBaseTo(p.clientX,p.clientY);
+      var cv=clientVec(scaledVec(orphanVec));   /* orphanVec 是游戏坐标 (A177) */
+      origin=joyResumeOrigin(p.clientX,p.clientY,cv.x,cv.y);
+      clearOrphan();
+      apply(p.clientX,p.clientY);
+      return;
+    }
+    if(standby[e.pointerId]){
+      standby[e.pointerId]={x:p.clientX,y:p.clientY,t:performance.now(),
+        fake:fakeLand,land:innerWidth>innerHeight};
+      if(active!==null&&joyStaleTakeover(false,
+         performance.now()-lastActiveAt)){
+        /* 备指一动接管僵死主指 (A178): 主指抬手事件丢了, 备指
+           还在滑就该由它说了算, 不等它抬起重按。 */
+        delete standby[e.pointerId];
+        takeover(e.pointerId,p.clientX,p.clientY);
+      }else if(active===null&&graceTimer){
+        /* 宽限内僵死备指动了 (A178): 它真还按着, 直接接管,
+           方向按宽限前的 lastVec 反推不回中。宽限早过期了
+           (后台定时器被节流没清, A180) 就按新落指算, 原点认
+           拇指本身, 不拿几分钟前的方向续。 */
+        var _graceAlive=performance.now()<=graceUntil;
+        clearGrace();
+        delete standby[e.pointerId];
+        active=e.pointerId;
+        activeFakeLand=fakeLand;
+        activeLandscape=innerWidth>innerHeight;
+        measureMax();
+        moveBaseTo(p.clientX,p.clientY);
+        if(_graceAlive){
+          var cv2=clientVec(scaledVec(lastVec));
+          origin=joyResumeOrigin(p.clientX,p.clientY,cv2.x,cv2.y);
+        }else origin={x:p.clientX,y:p.clientY};
+        joy.classList.add("on");
+        apply(p.clientX,p.clientY);
+      }
+    }
+  });
+  function end(e,cancelled){
+    if(zoneDrag[e.pointerId])delete zoneDrag[e.pointerId];
+    if(standby[e.pointerId]){delete standby[e.pointerId];return}
+    if(orphanId!==null&&e.pointerId===orphanId){expireOrphan();return}
+    if(e.pointerId!==active)return;
+    active=null;
+    if(promote())return;            /* 还有手指按着, 无缝接替 */
+    /* 系统抢走触摸不是玩家松手 (A175), 或只剩僵死备指 (A178):
+       方向先保持 520ms, 手指再落下/备指动一下就续上。真松手
+       且没备指立刻停, 不粘人。 */
+    if(cancelled||hasStandby())beginGrace();
+    else release();
+  }
+  addEventListener("pointerup",function(e){end(e,false)});
+  addEventListener("pointercancel",function(e){end(e,true)});
+  /* 活手指刷新 (A180): 名单里主指位置附近还有触点, 说明拇指
+     还按着只是没动, 刷新活动时刻不误判僵死。 */
+  __joyTouchAlive=function(touches,minCount){
+    if(active!==null&&lastPos&&
+       touchAliveNear(touches,lastPos.x,lastPos.y,36,minCount))
+      lastActiveAt=performance.now();
+  };
+  /* 宽限续接入口 (A175): 画布落指先问这里, 左 62% 内就按浮动
+     摇杆续上 (圈挪到指下、方向反推不回中), 右边不抢转视角。 */
+  __joyTryResume=function(e){
+    if(active!==null||!graceTimer)return false;
+    if(performance.now()>graceUntil)return false;
+    if(typeof mode!=="undefined"&&(mode==="menu"||paused))return false;
+    if(typeof massing!=="undefined"&&massing)return false;
+    if(document.body.classList.contains("photo"))return false;
+    var g=joyGamePoint(e.clientX,e.clientY,fakeLand,innerWidth);
+    if(!joyGraceResumeAt(g.x,VW()))return false;
+    start(e,true);
+    return true;
+  };
+  /* 区内第二指接管僵死主指 (A178): 它先归转视角 (A177), 但
+     摇杆主指 2.2 秒没动静、它还在滑, 说明主指抬手事件丢了
+     或拇指换了位——把它从转视角里摘出来接管摇杆。 */
+  __joyMaybeZoneTakeover=function(e,p){
+    if(!zoneDrag[e.pointerId]||active===null)return false;
+    if(!joyStaleTakeover(true,performance.now()-lastActiveAt))
+      return false;
+    delete zoneDrag[e.pointerId];
+    if(drag&&drag.id===e.pointerId)drag=null;
+    if(__dragStandby[e.pointerId])delete __dragStandby[e.pointerId];
+    takeover(e.pointerId,p.clientX,p.clientY);
+    return true;
+  };
+  /* 回焦续摇杆 (A178): 横幅闪一下快速回来、拇指还按着不动,
+     不等下一次移动就按原方向接着走。拖太久不续, 只留移动
+     续接; 面板/菜单/白模/拍照时不续, 免得隔着面板自己走。 */
+  __joyFocusResume=function(){
+    if(active!==null||orphanId===null||!orphanPos)return;
+    if(!joyFocusResumeDue(performance.now(),orphanUntil))return;
+    if(typeof mode!=="undefined"&&(mode==="menu"||paused))return;
+    if(typeof massing!=="undefined"&&massing)return;
+    if(document.body.classList.contains("photo"))return;
+    active=orphanId;
+    activeFakeLand=orphanPos.fake===undefined?fakeLand:orphanPos.fake;
+    activeLandscape=orphanPos.land===undefined?
+      (innerWidth>innerHeight):orphanPos.land;
+    var cv=clientVec(scaledVec(orphanVec));
+    origin=joyResumeOrigin(orphanPos.x,orphanPos.y,cv.x,cv.y);
+    var pos=orphanPos;
+    clearOrphan();
+    if(activeFakeLand!==fakeLand||
+       activeLandscape!==(innerWidth>innerHeight)){
+      lastPos={x:pos.x,y:pos.y};
+      lastActiveAt=performance.now();
+      setKnob(lastVec.x,lastVec.y);
+      var jd=joyDeadzone(lastVec.x/(lastVecMax||maxR()),
+        lastVec.y/(lastVecMax||maxR()));
+      joyVec.x=jd.x; joyVec.y=jd.y;
+    }else{
+      moveBaseTo(pos.x,pos.y);
+      apply(pos.x,pos.y);
+    }
+  };
+  /* lostpointercapture 不当松手 (A164): 抓取被收回时手指可能还
+     按着, window 上的 move/up 照样收得到, 以它们为准。 */
+  joy.addEventListener("contextmenu",function(e){e.preventDefault()});
+  /* 软收尾 (失焦/切后台, A165): 移动停下 (joyVec 已被 reset 清零),
+     主指转孤指留 2.5 秒等续接, 摇杆钮先不回中; 重复软收尾
+     (blur 后又 hidden) 不许把刚记下的孤指清掉。硬收尾全清。 */
+  __resetJoystick=function(soft){
+    zoneDrag={};   /* 转视角登记随收尾一起清, 不留僵死接管入口 */
+    if(soft&&(active!==null||orphanId!==null||graceTimer)){
+      if(active!==null){
+        orphanId=active;
+        orphanVec={x:lastVec.x,y:lastVec.y};
+        orphanPos=lastPos?{x:lastPos.x,y:lastPos.y,
+          fake:activeFakeLand,land:activeLandscape}:null;
+        orphanUntil=performance.now()+2500;
+        if(orphanTimer)clearTimeout(orphanTimer);
+        orphanTimer=setTimeout(function(){orphanTimer=null;
+          if(active===null&&orphanId!==null)expireOrphan()},2500);
+        /* 备指保留 (A178): 主指回来续不上时, 还按着的备指能接 */
+        active=null; origin=null;
+        joyVec.x=joyVec.y=0;
+      }
+      return;
+    }
+    release();
+  };
 })();
+/*__joystickEnd*/
+/* iOS 双指手势不抢触摸 (A164): 左手摇杆+右手转视角在 Safari 眼里
+   是捏合缩放, gesturestart 一触发两根手指一起 pointercancel,
+   就是「光断触」。游戏中拦掉, 主菜单不拦。长按菜单同理。 */
+["gesturestart","gesturechange","gestureend"].forEach(function(t){
+  document.addEventListener(t,function(e){
+    /* 白模从主菜单进时 mode 还是 menu (A182): 只看 mode 的
+       守卫在白模里全失效, 双指捏合/长按照样抢触摸。 */
+    if((typeof mode!=="undefined"&&mode!=="menu")||
+       (typeof massing!=="undefined"&&massing))e.preventDefault()});
+});
+/* 触摸移动不许变成页面滚动/下拉刷新 (A166): touch-action:none 在
+   微信等内嵌浏览器里偶尔不被认, 手指一滑页面就想滚、触摸被取消,
+   摇杆和转视角一起断。游戏画面和 HUD 上直接拦; 面板是 overlay
+   不在 #hud 里, 列表滚动不受影响。 */
+document.addEventListener("touchmove",function(e){
+  if(typeof mode==="undefined"||
+     (mode==="menu"&&!(typeof massing!=="undefined"&&massing)))return;   /* A182 白模同上 */
+  var t=e.target;
+  if(t&&(t===renderer.domElement||
+     (t.closest&&t.closest("#hud,#massBar,#rotateHint,#photoExit"))))
+    e.preventDefault();
+},{passive:false});
+/* 活手指名单 (A180): touch 事件的 touches 是当前所有手指,
+   抄一份坐标留着——pointerdown 比 touchstart 先到, 落指那一下
+   查的是上一份名单 (主指在不在); 落指/滑动后名单更新, 主指
+   还在就刷新活动时刻, 按住不动不误判僵死。只听不拦, passive
+   不挡浏览器的滚动判定。 */
+["touchstart","touchmove","touchend","touchcancel"].forEach(function(t){
+  document.addEventListener(t,function(e){
+    /* 白模从主菜单进 mode 还是 menu (A183, 同 A182 守卫): 名单
+       不更新的话白模里判活全靠旧账, 退出白模还带着进游戏。 */
+    if(typeof mode==="undefined"||
+       (mode==="menu"&&!(typeof massing!=="undefined"&&massing)))return;
+    var list=[];
+    for(var i=0;i<e.touches.length;i++)
+      list.push({clientX:e.touches[i].clientX,clientY:e.touches[i].clientY});
+    __liveTouches=list;
+    if(t==="touchstart"||t==="touchmove")__refreshTouchAlive(2);
+  },{passive:true});
+});
+/* 长按菜单不抢触摸 (A181): 摇杆圈/触控按钮早拦了 contextmenu,
+   左下浮动区、顶栏按钮、状态小签、白模栏没拦——安卓长按弹出
+   菜单就把触摸取消, 摇杆按着不动正好是长按。游戏中 HUD 与
+   白模栏一律拦, 主菜单不拦。 */
+document.addEventListener("contextmenu",function(e){
+  if(typeof mode==="undefined"||
+     (mode==="menu"&&!(typeof massing!=="undefined"&&massing)))return;   /* A182 白模同上 */
+  var t=e.target;
+  if(t&&t.closest&&t.closest("#hud,#massBar,#rotateHint,#photoExit"))
+    e.preventDefault();
+});
+$("touchBtns").addEventListener("contextmenu",function(e){e.preventDefault()});
 /* 按住类按钮都抓指针 (A115): 手指滑出按钮再松开, 松手事件也回到按钮,
-   跳跃不会粘成满高、飞行不会一直升降。 */
+   跳跃不会粘成满高、飞行不会一直升降。
+   A164: 跳按钮按 pointerId 认手指——另一根手指在按钮上按下/抬起
+   不许把按住的那根的跳跃放掉; lostpointercapture 同摇杆, 不当松手,
+   松手听 window。
+   A179: 按钮主指也记活动时刻。抬手事件被系统丢了时旧登记会
+   一直占位、再按跳/互动/奔跑全没反应; 主指够久没动静后新按压
+   接管触发, 短时双指仍不连发。滑动也算活动, 按住滑出按钮的
+   手指不会被误判僵死。 */
+addEventListener("pointermove",function(e){
+  var _now=performance.now();
+  if(e.pointerId===__jumpPointerId){__jumpAt=_now;
+    __jumpPos={x:e.clientX,y:e.clientY}}
+  else if(__jumpStandby[e.pointerId])
+    __jumpStandby[e.pointerId]={t:_now,x:e.clientX,y:e.clientY};
+  if(e.pointerId===__actPointerId){__actAt=_now;
+    __actPos={x:e.clientX,y:e.clientY}}
+  if(e.pointerId===__runPointerId){__runAt=_now;
+    __runPos={x:e.clientX,y:e.clientY}}
+  if(e.pointerId===__binoPointerId){__binoAt=_now;
+    __binoPos={x:e.clientX,y:e.clientY}}
+  else if(__binoStandby[e.pointerId]){
+    __binoStandby[e.pointerId]={t:_now,x:e.clientX,y:e.clientY};
+    if(__binoPointerId!==null&&
+       touchStaleTakeover(_now-__binoAt,1400)){
+      /* A182: 降备指记最后真动静; A183: 位置一并记, 接替查名单 */
+      __binoStandby[__binoPointerId]={t:__binoAt,
+        x:__binoPos?__binoPos.x:e.clientX,
+        y:__binoPos?__binoPos.y:e.clientY};
+      delete __binoStandby[e.pointerId];
+      __binoPointerId=e.pointerId; __binoAt=_now;
+      __binoPos={x:e.clientX,y:e.clientY};
+    }
+  }
+});
 $("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();
+  var _now=performance.now();
+  __refreshTouchAlive(1);   /* 蓄力按住不动的主指名单里还在就不算僵死 (A183) */
+  if(__jumpPointerId!==null&&e.pointerId!==__jumpPointerId){
+    if(!touchStaleTakeover(_now-__jumpAt,800)){
+      __jumpStandby[e.pointerId]={t:_now,x:e.clientX,y:e.clientY};
+      try{this.setPointerCapture(e.pointerId)}catch(_e){}
+      return;
+    }
+    __jumpStandby[__jumpPointerId]={t:__jumpAt,   /* 旧指降备指, 还按着能接回 */
+      x:__jumpPos?__jumpPos.x:e.clientX,
+      y:__jumpPos?__jumpPos.y:e.clientY};
+  }
+  __jumpPointerId=e.pointerId; __jumpAt=_now;
+  __jumpPos={x:e.clientX,y:e.clientY};
+  delete __jumpStandby[e.pointerId];
   try{this.setPointerCapture(e.pointerId)}catch(_e){} jump()});
-$("btnJump").addEventListener("pointerup",function(e){e.preventDefault();jumpRelease()});
-$("btnJump").addEventListener("pointercancel",function(){jumpRelease()});
-$("btnJump").addEventListener("lostpointercapture",function(){jumpRelease()});
-$("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();interact()});
+function __jumpEnd(e){
+  if(__jumpStandby[e.pointerId]){delete __jumpStandby[e.pointerId];return}
+  if(e.pointerId!==__jumpPointerId)return;
+  __jumpPointerId=null; __jumpPos=null;
+  var _bestId=null,_bestT=-1,_jNow=performance.now();
+  for(var id in __jumpStandby){
+    var _jp=__jumpStandby[id];
+    /* 僵死备指不接替 (A183): 不然 held 粘住, 跳多高不再由手决定 */
+    if(!standbyPromotable(_jp.t,_jNow,
+       touchAliveNear(__liveTouches,_jp.x,_jp.y,36,1)))continue;
+    if(_jp.t>_bestT){_bestT=_jp.t;_bestId=id}
+  }
+  if(_bestId!==null){   /* 还有手指按着跳, 按住状态不放掉 */
+    var _jbp=__jumpStandby[_bestId];
+    delete __jumpStandby[_bestId];
+    __jumpPointerId=isNaN(+_bestId)?_bestId:+_bestId;
+    __jumpAt=_bestT; __jumpPos={x:_jbp.x,y:_jbp.y};
+    if(typeof jumpAnim!=="undefined"&&jumpAnim)jumpAnim.held=true;
+    return;
+  }
+  __jumpAt=0; jumpRelease();
+}
+addEventListener("pointerup",__jumpEnd);
+addEventListener("pointercancel",__jumpEnd);
+/* 互动按手指认人 (A165): 一根手指按住没抬, 第二根再落按钮不连发
+   (免得纪念章和作息任务一口气触发两个); 抬起/取消后才能再按。
+   A179: 主指僵死 900ms 后新按压接管, 不被丢失的抬手事件锁死。 */
+$("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();
+  var _now=performance.now();
+  __refreshTouchAlive(1);   /* 按住不动的主指名单里还在就不连发 (A183) */
+  if(__actPointerId!==null&&e.pointerId!==__actPointerId&&
+     !touchStaleTakeover(_now-__actAt,900))return;
+  __actPointerId=e.pointerId; __actAt=_now;
+  __actPos={x:e.clientX,y:e.clientY};
+  try{this.setPointerCapture(e.pointerId)}catch(_e){}   /* 同跳/望远抓指针 (A181) */
+  interact()});
+$("btnAct").onclick=function(e){if(e.detail===0)interact()};   /* 键盘回车 (A181), 指针的 click 已在 pointerdown 触发过 */
+addEventListener("pointerup",function(e){
+  if(e.pointerId===__actPointerId){__actPointerId=null;__actAt=0;__actPos=null}});
+addEventListener("pointercancel",function(e){
+  if(e.pointerId===__actPointerId){__actPointerId=null;__actAt=0;__actPos=null}});
 function syncRunToggle(){
   var b=$("btnRun"); if(!b)return;
   b.style.background=runToggle?"rgba(232,192,122,.85)":"";
   b.style.color=runToggle?"#16233c":"";
   b.setAttribute("aria-pressed",runToggle?"true":"false");
 }
-$("btnRun").onclick=function(){runToggle=!runToggle;syncRunToggle()};
+/* 奔跑按下即切换 (A165): 旧版等松手 click 才切, 左手摇杆按着、
+   右手点奔跑, 松手稍滑出按钮 click 就不来、奔跑没切上还以为断触。
+   现在 pointerdown 立刻切, 松手补来的 click 抑制掉不许切回去
+   (按住多久都一样); 键盘 Enter/空格的 click 没有 pointerdown,
+   照常走 onclick。 */
+function toggleRun(){runToggle=!runToggle;syncRunToggle()}
+$("btnRun").addEventListener("pointerdown",function(e){e.preventDefault();
+  var _now=performance.now();
+  __refreshTouchAlive(1);   /* 按住不动的主指名单里还在就不多切一次 (A183) */
+  /* A179: 主指僵死 900ms 后新按压接管切换, 不被丢失的抬手锁死 */
+  if(__runPointerId!==null&&e.pointerId!==__runPointerId&&
+     !touchStaleTakeover(_now-__runAt,900))return;
+  __runPointerId=e.pointerId; __runAt=_now;
+  __runPos={x:e.clientX,y:e.clientY};
+  try{this.setPointerCapture(e.pointerId)}catch(_e){}   /* 同跳/望远抓指针 (A181) */
+  toggleRun()});
+function __runEnd(e){
+  if(e.pointerId===__runPointerId){__runPointerId=null;__runAt=0;__runPos=null;
+    __runClickSuppressUntil=performance.now()+600}}
+addEventListener("pointerup",__runEnd);
+addEventListener("pointercancel",__runEnd);
+$("btnRun").onclick=function(){
+  /* 指针按压已经在 pointerdown 切过; 还登记着主指时补来的
+     click (含僵死旧指迟到的 click) 不许再切回去 (A179)。 */
+  if(__runPointerId!==null||
+     performance.now()<__runClickSuppressUntil)return;
+  toggleRun()};
 syncRunToggle();
 /* 手机举望远镜: 按住「望远」不放, 另一只手右半屏滑动看风景, 松开放下; 只给第三人称 */
 (function(){
@@ -806,21 +1943,83 @@ syncRunToggle();
   function down(e){ e.preventDefault(); e.stopPropagation();
     if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
        !document.body.classList.contains("photo")){
-      observing=true; __binoPointerId=e.pointerId; b.classList.add("on");
+      /* 第二根手指落望远只登记备指 (A165), 不抢主指; 主指抬起
+         备指还按着就接替, 镜子不放下。A179: 主指僵死 1.4 秒后
+         新落指接管 (旧指降备指), 抬手事件丢了镜子也不锁死。 */
+      var _now=performance.now();
+      __refreshTouchAlive(1);   /* 举镜按住不动的主指名单里还在就不算僵死 (A183) */
+      if(__binoPointerId!==null&&e.pointerId!==__binoPointerId){
+        if(!touchStaleTakeover(_now-__binoAt,1400)){
+          __binoStandby[e.pointerId]={t:_now,x:e.clientX,y:e.clientY};
+          return;
+        }
+        __binoStandby[__binoPointerId]={t:__binoAt,
+          x:__binoPos?__binoPos.x:e.clientX,
+          y:__binoPos?__binoPos.y:e.clientY};
+      }
+      observing=true; __binoPointerId=e.pointerId; __binoAt=_now;
+      __binoPos={x:e.clientX,y:e.clientY};
+      delete __binoStandby[e.pointerId];
+      b.classList.add("on");
       try{b.setPointerCapture(e.pointerId)}catch(_e){} } }
   function up(e){
-    if(__binoPointerId!=null&&e.pointerId!==__binoPointerId)return;
-    observing=false; __binoPointerId=null; b.classList.remove("on"); }
+    if(__binoStandby[e.pointerId]){delete __binoStandby[e.pointerId];return}
+    if(e.pointerId!==__binoPointerId)return;
+    __binoPointerId=null; __binoPos=null;
+    var _bestId=null,_bestT=-1,_bNow=performance.now();
+    for(var id in __binoStandby){
+      var _bp2=__binoStandby[id];
+      /* 僵死备指不接替 (A183): 不然镜子举着放不下 */
+      if(!standbyPromotable(_bp2.t,_bNow,
+         touchAliveNear(__liveTouches,_bp2.x,_bp2.y,36,1)))continue;
+      if(_bp2.t>_bestT){_bestT=_bp2.t;_bestId=id}
+    }
+    if(_bestId!==null){   /* 最近动过的备指接替, 镜子不放下 */
+      var _bbp=__binoStandby[_bestId];
+      delete __binoStandby[_bestId];
+      __binoPointerId=isNaN(+_bestId)?_bestId:+_bestId;
+      __binoAt=_bestT; __binoPos={x:_bbp.x,y:_bbp.y};
+      return;
+    }
+    __binoAt=0;
+    observing=false; b.classList.remove("on"); }
   b.addEventListener("pointerdown",down);
-  b.addEventListener("pointerup",up); b.addEventListener("pointercancel",up);
-  b.addEventListener("lostpointercapture",up);
+  /* 松手听 window 按 id 过滤, lostpointercapture 不当松手 (A165,
+     同摇杆 A164): 抓取被 iOS 收回时手指可能还按着, 以 window
+     的 up/cancel 为准。 */
+  addEventListener("pointerup",up);
+  addEventListener("pointercancel",up);
   b.addEventListener("contextmenu",function(e){e.preventDefault()});
-  function zoom(d){ return function(e){ e.preventDefault(); e.stopPropagation();
+  /* 倍率按住连调 (A183): 以前只能一下一下点 ＋/－, 举着镜子
+     另一只手还要转视角, 点三下调一档太费手。落指先走一档,
+     按住 350ms 后每 90ms 连走; 松手/取消/失焦/放下镜子都停,
+     第二根手指落另一档直接换向不叠加。 */
+  var __zoomId=null,__zoomDelay=null,__zoomTick=null;
+  function zoomStep(d){
     if(typeof binoFov==="undefined")return;
     binoFov=Math.max(15,Math.min(36,binoFov+d));
-    var m=$("binoMag"); if(m)m.textContent=(60/binoFov).toFixed(1)+"×"; } }
+    var m=$("binoMag"); if(m)m.textContent=(60/binoFov).toFixed(1)+"×";
+  }
+  function zoomStop(id){
+    if(id!==undefined&&id!==__zoomId)return;
+    __zoomId=null;
+    if(__zoomDelay){clearTimeout(__zoomDelay);__zoomDelay=null}
+    if(__zoomTick){clearInterval(__zoomTick);__zoomTick=null}
+  }
+  function zoom(d){ return function(e){ e.preventDefault(); e.stopPropagation();
+    zoomStop();
+    __zoomId=e.pointerId;
+    zoomStep(d);
+    __zoomDelay=setTimeout(function(){__zoomDelay=null;
+      __zoomTick=setInterval(function(){
+        if(!observing){zoomStop();return}   /* 镜子放下了不空调 */
+        zoomStep(d)},90)},350);
+  } }
   $("binoIn").addEventListener("pointerdown",zoom(-3));
   $("binoOut").addEventListener("pointerdown",zoom(3));
+  addEventListener("pointerup",function(e){zoomStop(e.pointerId)});
+  addEventListener("pointercancel",function(e){zoomStop(e.pointerId)});
+  addEventListener("blur",function(){zoomStop()});
   if(document.body.classList.contains("touch")){ var h=$("binoHow");
     if(h)h.textContent="右侧＋/－调倍率 · 松开「望远」放下"; }
 })();
@@ -835,7 +2034,7 @@ function nearMedal(){
 }
 function medalCount(){return medals.filter(function(m){return m.got}).length}
 function interact(){
-  if(mode==="menu"||paused)return;
+  if(mode==="menu"||paused||document.body.classList.contains("photo"))return;   /* 拍照不盲互动 (A206) */
   var a=currentAct();
   if(a&&a.medal){
     var m=a.medal;
@@ -849,11 +2048,36 @@ function interact(){
   if(mode==="gao")tryTask(true);
 }
 
+/*__taskIndoorPureStart*/
+/* 人在对的楼里就算赶上 (A225): 作息点是楼栋中心/门口一个点,
+   锚点修回真实坐标后大半楼里能完成, 但实验楼北栋 (考场在
+   南栋点位 32 米外)、男生宿舍二栋/女生宿舍二栋 (离回寝点
+   34/36 米) 人明明在楼里、锚点距离还是超 8.5 米——考试记
+   缺考、熄灯记错过。按作息点坐标认楼: 点位对上哪栋、人在
+   哪栋 (含同组另一栋) 就算到, 引导距离同判定。 */
+function taskBuildingMatch(s,bid){
+  if(!s||!bid)return false;
+  /* 教室节点选了班后点位挪到自己班 x (3..53), 离楼栋锚点最远
+     27 米: 西头/东头班坐在自己教室里照样超距, 按 cls 认楼 */
+  if(s.cls&&bid==="lide")return true;
+  var pts=[[s.x,s.z]]; if(s.alt)pts.push([s.alt.x,s.alt.z]);
+  for(var i=0;i<pts.length;i++){
+    var x=pts[i][0],z=pts[i][1];
+    if(x===28&&z===-59&&bid==="lide")return true;
+    if(x===-56&&z===80&&bid==="canteen")return true;
+    if(x===94&&z===-92&&(bid==="lab"||bid==="labW"))return true;
+    if(x===92&&z===104&&(bid==="boy1"||bid==="boy2"))return true;
+    if(x===26&&z===68&&(bid==="girl1"||bid==="girl2"))return true;
+  }
+  return false;
+}
+/*__taskIndoorPureEnd*/
 function tryTask(manual){
   if(dayOver||taskIdx>=schedule.length)return;
   var s=schedule[taskIdx], ep=effPos();
   var d=Math.hypot(ep.x-s.x,ep.z-s.z);
   if(s.alt)d=Math.min(d,Math.hypot(ep.x-s.alt.x,ep.z-s.alt.z));
+  if(indoor&&taskBuildingMatch(s,indoor.b.id))d=0;   /* 在对的楼里就算到 (A225) */
   if(d>8.5)return;
   if(timeMin<s.t-20){ if(manual)toast("还没到时间",fmt(s.t)+" 才"+s.n+"，可以先逛逛、进楼看看，或把时间调快。"); return; }
   var late=taskIdx>0&&timeMin>s.t+12&&/节|早读|周测/.test(s.n)&&timeMin>leaveUntil;   /* 第一天早读不记迟到, 新手先认路 */
@@ -919,10 +2143,15 @@ function finishDay(){
   }
   campaign.study=stats.study||campaign.study;
   campaign.social=stats.social; campaign.money=stats.money;
-  campaign.totalDone+=doneCount; campaign.totalLate+=lateCount;
-  life.daysDone=(life.daysDone||0)+1;
+  /* 重过同一天结算总账只记一次 (A223): 日记页已在说明这一天
+     结过账, totalDone/daysDone/noLateDays 不再累加, 日记页
+     本身照常换成最新一遍。 */
+  if(!dayAlreadyCounted(life.diary,campaign.repeat,campaign.day)){
+    campaign.totalDone+=doneCount; campaign.totalLate+=lateCount;
+    life.daysDone=(life.daysDone||0)+1;
+    if(!lateCount)life.noLateDays=(life.noLateDays||0)+1;
+  }
   if(seasonForDay(campaign.day).wx==="snow")life.snowDay=1;
-  if(!lateCount)life.noLateDays=(life.noLateDays||0)+1;
   campaign.carry={sleep:stats.sleep,mood:stats.mood};
   var who={boy:"男生住校生",girl:"女生住校生",commuter:"走读生"}[identity];
   var day=campaignDay(), isFinal=campaign.day>=CAMPAIGN_DAYS.length-1;
@@ -932,7 +2161,7 @@ function finishDay(){
     lifeGoalsDone()*3-lateCount*2.5)));
   var grade=score>=90?"S":score>=78?"A":score>=64?"B":score>=48?"C":"D";
   if(score>(life.bestDay||0))life.bestDay=score;
-  setTimeout(function(){checkAch()},1600);   /* 等结算面板先出来, 成就提示排在后面 */
+  setTimeout(function(){checkAch()},1600);   /* 等结算面板先出来, 成就提示排在后面; 回菜单由 checkAch 攒着补播 (A186/A192/A196), 旧版 mode 守卫让它连记账都跳过 */
   var title={S:"卷王本王",A:"稳稳的一天",B:"有惊无险",C:"勉强跟上",D:"重生第一天，先活下来"}[grade];
   var diaryPage=recordDiary(score,grade,title);
   if(isFinal){
@@ -982,7 +2211,20 @@ function finishDay(){
       "<br><span style='font-size:12.5px'>日记新添一页：《"+escHtml(diaryPage.title)+"》（共 "+life.diary.length+" 页），在「校园生活」里能翻。</span>";
     $("btnAgain").textContent="过完这段时间 · 进入"+next.label;
   }
-  setTimeout(function(){$("endOverlay").classList.remove("hidden");paused=true},900);
+  /* 结算面板迟到 900ms 弹 (A186/A202): 回了主菜单/切了模式不弹;
+     这期间开了别的面板就等关了再弹, 不叠上去。成绩日记已记账。 */
+  var _endTries=0;
+  (function _showEnd(){
+    setTimeout(function(){
+      var act=endOverlayAction(mode,__anyOverlayOpen(),_endTries,
+        eventHeld(document.body.classList.contains("photo"),
+          typeof massing!=="undefined"&&massing)||
+        (typeof __eventQueue!=="undefined"&&__eventQueue.length>0));
+      if(act==="drop")return;
+      if(act==="wait"){_endTries++;_showEnd();return}
+      $("endOverlay").classList.remove("hidden");paused=true;
+    },_endTries?700:900);
+  })();
 }
 
 var camMode=0;   /* 0 越肩跟随(GTA式) 1 近景过肩 2 第一人称 3 高空俯瞰, 四种保留 */
@@ -1013,6 +2255,17 @@ function binoFxUpdate(){
     if(__binoZoomEl)__binoZoomEl.classList.toggle("on",zon)}
 }
 var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;
+/* 传送/进出楼/进场落地动量清理 (A207/A208): 以前只有 enterRoom/
+   goRoof 清 velY, 地图传送、验收机位、出楼、回菜单再进游戏都
+   不清——半空开地图传送到地面, 落地先砸一下镜头下沉; 冲刺中
+   传送/重进, 人物带着旧速度在新地点滑一截。统一一处清:
+   竖直速度、腾空标记、水平动量、实测速度、落地缓冲全归零。 */
+function clearLandingMotion(){
+  velY=0; airborne=false; wasAirborne=false;
+  moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0;
+  velS.x=0; velS.z=0; landDip=0; sprintAmt=0;
+  if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
+}
 var jumpAnim={kind:"stand",variant:0,pre:0,preDur:.12,land:0,landDur:.3,landAmt:0,
   airT:0,coyote:0,buffer:0,held:false,cut:false};   /* 跳跃动作状态: 套别/变体/蓄力/落地/滞空/预输入 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
 function angDiff(a,b){return ((a-b+Math.PI*3)%(Math.PI*2))-Math.PI}
@@ -1032,19 +2285,35 @@ function toggleView(){
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
     camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
-    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：起步有加速、松手滑步停，跑久了镜头慢慢回到身后。点画面锁鼠标，按住右键举望远镜看风景，举镜时滚轮调倍率。");
+    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：起步有加速、松手滑步停，跑久了镜头慢慢回到身后。点画面锁鼠标，按住右键举望远镜看风景，举镜时滚轮调倍率。",false,"view");   /* 连按 V 只留最新一条 (A187) */
+}
+/* 关面板后暂停状态统一重算 (A199): 以前各面板关闭按钮无条件
+   paused=false (生活/存档/留言/黑板/班级/楼栋目录/摸兜/传送),
+   结算或事件叠在上面时关底下那层就把世界放行、WASD 在面板后
+   挪人 (A198 只修了事件选择那一条)。主菜单里开存档/留言会置
+   paused=true, 旧关闭在菜单里又不复位, 菜单背景一直冻着。现在
+   所有关闭路径都走这里: 游戏里还有任一面板开着就保持暂停,
+   全关了才放行; 菜单里一律不暂停。 */
+function syncPausedAfterClose(){
+  paused=mode!=="menu"&&overlayPausedAfterClose(
+    document.querySelectorAll(".overlay:not(.hidden)").length);
 }
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
-  /* A145: 以前只看结算面板, 事件/存档/留言等还开着时关地图或暂停
-     也会把游戏放行。现在只要还有任一 overlay 没关就保持暂停。 */
-  paused=overlayPausedAfterClose(
-    document.querySelectorAll(".overlay:not(.hidden)").length);
+  /* A145/A199: 只要还有任一 overlay 没关就保持暂停。 */
+  syncPausedAfterClose();
 }
 /* Esc 关最上面一层, 走各面板自己的关闭按钮逻辑 (班级回上一层、
    存档/留言恢复暂停状态、黑板不写入)。事件选择/摸兜/结算必须做决定,不关;
    没有面板时先退拍照, 不让 Esc 在拍照模式里按了没反应 (A145)。 */
 function escapeOverlay(){
+  /* 必须做决定的面板在上面时 Esc 谁都不关 (A200): 旧版先查可关
+     列表, 事件/结算叠在存档/留言上时 Esc 先把底下那层关掉并
+     放行世界, 上面那层还盖着。 */
+  var blocking=!$("eventOverlay").classList.contains("hidden")||
+     !$("snackOverlay").classList.contains("hidden")||
+     !$("endOverlay").classList.contains("hidden");
+  if(blocking)return;
   var top=[["classOverlay","btnClassOk"],["saveOverlay","btnSaveClose"],
     ["msgOverlay","btnMsgClose"],["boardOverlay","btnBoardCancel"],
     ["dirOverlay","btnDirClose"],["charOverlay","btnCharBack"]];
@@ -1052,10 +2321,6 @@ function escapeOverlay(){
     var o=$(top[i][0]), b=$(top[i][1]);
     if(o&&!o.classList.contains("hidden")){if(b)b.click();return}
   }
-  var blocking=!$("eventOverlay").classList.contains("hidden")||
-     !$("snackOverlay").classList.contains("hidden")||
-     !$("endOverlay").classList.contains("hidden");
-  if(blocking)return;
   if(escapePhotoAllowed(document.body.classList.contains("photo"),blocking)&&
      typeof togglePhoto==="function"){togglePhoto();return}
   closeOverlays();
@@ -1131,9 +2396,15 @@ function goMenu(){
   runToggle=false; syncRunToggle();
   player.visible=true;   /* 主菜单背景里能看见人物; 进游戏再按视角同步 */
   if(typeof npcs!=="undefined")npcs.forEach(function(n){n.present=true});   /* A150: 高三进楼的同学回菜单背景照常逛 */
+  clearToasts();   /* 上一局没播完的提示不带回菜单/下一局 (A193) */
+  if(typeof clearQueuedEvents==="function")clearQueuedEvents();   /* 排队事件不串局 (A209) */
   mode="menu"; paused=false; marker.visible=false; dayOver=false;
   $("hud").classList.add("hidden"); $("menu").classList.remove("hidden");
-  $("endOverlay").classList.add("hidden"); closeOverlays(); paused=false;
+  /* 回菜单关全部面板 (A201): 旧版只关地图/暂停/生活/结算, 结算
+     底下压着的存档/留言/班级面板还留在菜单上盖着按钮, 班级点
+     「就这样」还会把暂停菜单重新打开在主菜单上。 */
+  document.querySelectorAll(".overlay").forEach(function(o){o.classList.add("hidden")});
+  paused=false;
   document.body.classList.remove("playing");
   if(typeof resetWorld==="function")resetWorld();
   if(!snow){manualTime=true; timeMin=sunEvent("set")-24;
@@ -1212,7 +2483,10 @@ function drawMap(){
    ["男生宿舍一栋",92,118],["男生宿舍二栋",92,152],["女生宿舍一栋",26,82],["女生宿舍二栋",26,118],
    ["教师公寓",-36,118],["浴室",-35,69],["食堂",-81,80],["操场",-83,-80],["篮球场",-83,21],["★ 学校大门",122,24]].forEach(function(p){
     g.fillStyle="rgba(8,14,26,.78)";var w=g.measureText(p[0]).width+14;
-    g.beginPath();g.roundRect(X(p[1])-w/2,Z(p[2])-15,w,30,7);g.fill();
+    /* roundRect 老 Safari (<16) 没有 (A187): 直接调会抛错, 地图
+       画一半停住、下面的地点列表和楼层分布也跟着没了。 */
+    __rr(g,X(p[1])-w/2,Z(p[2])-15,w,30,7);
+    g.fill();
     g.fillStyle=p[0].indexOf("大门")>=0?"#f2c94c":"#f4efe4";g.fillText(p[0],X(p[1]),Z(p[2])+7);
   });
   medals.forEach(function(m){ if(m.got)return;
@@ -1276,11 +2550,17 @@ function addSnack(x,y,z,i){
 })();
 var snackDone=false, snackArmed=true;
 function snackEvent(){
-  if(mode==="menu"||paused||indoor||onRoof)return;
+  /* 拍照取景时摸兜面板不许弹出来盖画面 (A206); armed 不动,
+     退出拍照还站在大门边照常触发, 走远了照常重新武装。 */
+  if(mode==="menu"||paused||indoor||onRoof||
+     document.body.classList.contains("photo"))return;
   if(mode==="gao"&&identity!=="commuter")return;      /* 住校生不查, 走读生/漫游随机 */
   var d=Math.hypot(player.position.x-130,player.position.z-8);
   if(d>20){snackArmed=true;return}
   if(!snackArmed||d>10.5)return;
+  /* 摸兜一天只查一次 (A212): 旧版走远 20 米回来就重新武装,
+     来回走赌零食能把心情和饱腹刷满。查过一次, 今天大叔就认你了。 */
+  if(!smallGain("snack"))return;
   snackArmed=false;
   if(Math.random()<.5){paused=true; $("snackOverlay").classList.remove("hidden"); chime([392,392]);}
   else{
@@ -1289,7 +2569,7 @@ function snackEvent(){
   }
 }
 
-function snackClose(){ $("snackOverlay").classList.add("hidden"); paused=false; renderStats(); }
+function snackClose(){ $("snackOverlay").classList.add("hidden"); syncPausedAfterClose(); renderStats(); }
 $("btnSnackGive").onclick=function(){
   stats.mood=Math.max(0,stats.mood-5);
   for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,90+i);

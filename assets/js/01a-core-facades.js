@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a120";
+var GAME_VERSION="2026.12.24 · a150";
 window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 
@@ -320,6 +320,65 @@ function box(w,h,d,c,x,y,z,parent){
   if(mm&&mm.userData&&mm.userData.texName)geo=boxPhotoGeo(w,h,d,mm.userData.texScale);
   var m=new THREE.Mesh(geo,mm);
   m.position.set(x||0,y||0,z||0);m.castShadow=!LOWGPU;m.receiveShadow=true;(parent||scene).add(m);return m}
+/*__disposeStart*/
+/* 临时场景释放 (A220): 室内/整栋楼室内/旧主角每次进出都现建一批
+   材质和画布贴图 (班牌/黑板/挂钟/海报…), 旧版清理只 dispose 几何,
+   材质与贴图的 GPU 资源不释放、JS 对象被回收后显存还占着, 手机上
+   进出几十间房就越占越多、最后上下文被系统收走。反过来几何又
+   dispose 过头: box() 的几何是全校共享缓存, 出一间房就把室外同
+   尺寸盒子的几何一起释放, 下一帧整片重传。现在一处释放: 新建的
+   几何/材质/贴图/实例缓冲真释放, 共享缓存 (盒子几何/照片材质/
+   室内贴图缓存/布料发丝贴图等) 一律跳过; skip 子树 (绑骨组) 不碰。 */
+function __sharedRenderAssets(){
+  var geo=new Set(),matS=new Set(),tex=new Set();
+  function addAll(set,obj){if(obj)for(var k in obj)if(obj[k])set.add(obj[k])}
+  addAll(geo,typeof __geoCache!=="undefined"?__geoCache:null);
+  addAll(geo,typeof __boxPhotoGeoCache!=="undefined"?__boxPhotoGeoCache:null);
+  addAll(matS,typeof __matCache!=="undefined"?__matCache:null);
+  addAll(matS,typeof __photoMatCache!=="undefined"?__photoMatCache:null);
+  addAll(tex,typeof __photoTex!=="undefined"?__photoTex:null);
+  addAll(tex,typeof __facadeCache!=="undefined"?__facadeCache:null);
+  addAll(tex,typeof __inTex!=="undefined"?__inTex:null);
+  if(typeof __grainTex!=="undefined"&&__grainTex)tex.add(__grainTex);
+  if(typeof window!=="undefined"){
+    ["__fabricTex","__hairTex","__contactTex"].forEach(function(k){
+      if(window[k])tex.add(window[k])});
+    if(window.__sphereGeo)geo.add(window.__sphereGeo);
+    addAll(tex,window.__wcSigns);
+  }
+  return {geo:geo,mat:matS,tex:tex};
+}
+function disposeObjectTree(root,skip){
+  if(!root)return;
+  var shared=__sharedRenderAssets(),
+      seenG=new Set(),seenM=new Set(),seenT=new Set();
+  (function walk(o){
+    if(!o||o===skip)return;
+    if(o.geometry&&!o.isSprite&&!shared.geo.has(o.geometry)&&
+       !seenG.has(o.geometry)){
+      seenG.add(o.geometry); o.geometry.dispose();
+    }
+    if(o.isInstancedMesh&&o.dispose)o.dispose();
+    var mats=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];
+    mats.forEach(function(m){
+      if(!m||seenM.has(m))return;
+      seenM.add(m);
+      ["map","emissiveMap","roughnessMap","metalnessMap","normalMap",
+       "alphaMap","bumpMap","aoMap","lightMap"].forEach(function(k){
+        var t=m[k];
+        if(t&&t.dispose&&!shared.tex.has(t)&&!seenT.has(t)){
+          seenT.add(t); t.dispose();
+        }
+      });
+      if(!shared.mat.has(m)&&m.dispose)m.dispose();
+    });
+    (o.children||[]).slice().forEach(walk);
+  })(root);
+}
+/*__disposeEnd*/
+/* roundRect 老 Safari (<16) 没有 (A187/A188): 名牌/班牌贴图在加载时就画,
+   直接调会抛错把整个脚本带停、卡在加载页; 统一走 __rr, 没有就退回直角 rect */
+function __rr(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
 function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=(typeof IS_PHONE!=="undefined"&&IS_PHONE)?2:4;return t}   /* 手机各向异性减半省带宽 (A149) */
 var colliders=[], mapRects=[], labelSprites=[];
 /* ============ 照片纹理材质库 (2026-12-22 学 Kingway Zuel Online 实机方法) ============
@@ -3236,7 +3295,7 @@ function pine(x,z,s,parent){
 }
 function nameSprite(text,scale,fg){
   var t=canvasTex(512,112,function(g,W,H){
-    g.fillStyle="rgba(13,22,40,.88)"; g.beginPath(); g.roundRect(56,18,W-112,66,10); g.fill();
+    g.fillStyle="rgba(13,22,40,.88)"; __rr(g,56,18,W-112,66,10); g.fill();
     g.strokeStyle="rgba(232,192,122,.85)"; g.lineWidth=3; g.stroke();
     g.fillStyle=fg||"#f4efe4"; g.font="600 38px 'PingFang SC','Microsoft YaHei',sans-serif";
     g.textAlign="center"; g.textBaseline="middle"; g.fillText(text,W/2,53);

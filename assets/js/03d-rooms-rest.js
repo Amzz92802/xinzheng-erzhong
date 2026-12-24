@@ -63,17 +63,41 @@ function buildOffice(room){
   if(special||indoor.b.id==="lide"){
     act(-.4,-2.9,2.4,special?"开请假条（特快办公室）":"找老师开请假条",function(){
       if(mode!=="gao"){toast("请假条","漫游模式不用请假——整个校园都是你的。");return}
+      /* A213: 假条本身也一天只开一次——旧版只锁心情/睡眠加成,
+         leaveUntil 每次照样往后延, 反复来开就能整天不算迟到。
+         「算了，我还能撑」不占请假机会 (leave 只管真请假),
+         但三条路的加成共用 leaveGain 一份, 先撑住领了心情,
+         回来真请假照样批、只是不再重复涨。 */
+      var _gainLeft=!smallDone("leaveGain");
       showEvent(special?"特快办公室":"请假条",
         "老师从抽屉里抽出一沓请假条，笔尖悬着：「哪儿不舒服？请几节？」<br><br>窗外是立德楼的走廊，下一节的铃还没响。",
-        [{label:"请两节课，回宿舍躺会儿",sub:"两节之内错过作息不扣心情",fn:function(){
-            leaveUntil=timeMin+105; stats.mood=Math.min(100,stats.mood+6);
-            toast("假条到手","红章一盖，名正言顺。两节课内自由活动，不算旷课。");}},
-         {label:"请半天，出去透透气",sub:"半天内不扣心情 · 睡眠 +6",fn:function(){
-            leaveUntil=timeMin+300; stats.sleep=Math.min(100,stats.sleep+6);
-            toast("半天假","「回来把卷子补上。」校门外凤台路的风都是自由的。");}},
-         {label:"算了，我还能撑",sub:"心情 +4",fn:function(){
-            stats.mood=Math.min(100,stats.mood+4);
-            toast("转身回班","假条又放回抽屉。高三嘛，撑一撑就过去了。");}}]);
+        [{label:"请两节课，回宿舍躺会儿",
+          sub:smallSub("leave","两节之内错过作息不扣心情"+(_gainLeft?"":" · 今天的加成已经领过了"),
+                       "今天已经请过假了 · 明天再来"),
+          fn:function(){
+            if(smallGain("leave")){
+              leaveUntil=timeMin+105;
+              if(smallGain("leaveGain"))stats.mood=Math.min(100,stats.mood+6);
+              toast("假条到手","红章一盖，名正言顺。两节课内自由活动，不算旷课。");
+            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},
+         {label:"请半天，出去透透气",
+          sub:smallSub("leave","半天内不扣心情"+(_gainLeft?" · 睡眠 +6":" · 今天的加成已经领过了"),
+                       "今天已经请过假了 · 明天再来"),
+          fn:function(){
+            if(smallGain("leave")){
+              leaveUntil=timeMin+300;
+              if(smallGain("leaveGain"))stats.sleep=Math.min(100,stats.sleep+6);
+              toast("半天假","「回来把卷子补上。」校门外凤台路的风都是自由的。");
+            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},
+         {label:"算了，我还能撑",
+          sub:smallSub("leaveGain","心情 +4 · 不占请假机会"),
+          fn:function(){
+            if(smallGain("leaveGain")){
+              stats.mood=Math.min(100,stats.mood+4);
+              toast("转身回班","假条又放回抽屉。高三嘛，撑一撑就过去了。真撑不住再来，假还给你留着。");
+            }else toast("回去上课吧",smallDone("leave")?
+              "老师摆摆手：「加成今天领过了，假今天也请过了——回去上课吧。」"+smallNote():
+              "老师摆摆手：「加成今天领过了。假条还给你留着，真撑不住再来请——先回去上课。」"+smallNote());}}]);
     });
   }
   if(special)toast("特快办公室","只有二中才有的名字。一楼西头，请假、签字、找人，都往这儿跑。");
@@ -305,21 +329,30 @@ function buildDorm(room){
     var r2=inPerson(npcLooks[5],-2.4,-2.6,.6,null);
     act(.9,1.9,2.0,"和室友聊两句",function(){
       showEvent("卧谈会预备","「今天那道导数你做出来没？」「别提了，食堂晚饭的鸡腿倒是抢到了。」<br><br>暖壶碰着床腿叮当响，熄灯铃还没来。",
-        [{label:"聊到熄灯",sub:"心情 +8 · 睡眠 -3",fn:function(){
-            stats.mood=Math.min(100,stats.mood+8);stats.sleep=Math.max(0,stats.sleep-3)}},
-         {label:"早点睡",sub:"睡眠 +9",fn:function(){stats.sleep=Math.min(100,stats.sleep+9)}}]);
+        [{label:"聊到熄灯",sub:smallSub("roommate@"+room.n,"心情 +8 · 睡眠 -3"),fn:function(){
+            if(smallGain("roommate@"+room.n)){
+              stats.mood=Math.min(100,stats.mood+8);
+              stats.sleep=Math.max(0,stats.sleep-3);}}},
+         {label:"早点睡",sub:smallSub("roommate@"+room.n,"睡眠 +9"),fn:function(){
+            if(smallGain("roommate@"+room.n))stats.sleep=Math.min(100,stats.sleep+9)}}]);
     });
   }
   act(-2.6,-2.2,2.1,visit?"看看床铺":"躺下歇一会儿",function(){
     if(visit){toast("床铺","被子叠成豆腐块，床帘拉得严严实实。参观到此为止。");return}
     setPose("lie",IN.x-3.7,IN.z-2.2,0);
-    stats.sleep=Math.min(100,stats.sleep+12); stats.fatigue=Math.max(0,stats.fatigue-8); renderStats();
-    toast("躺下了","床板有点硬，可这是全校最踏实的地方。挪动摇杆起来。");
+    var _g=smallGain("bed@"+room.n);
+    if(_g){stats.sleep=Math.min(100,stats.sleep+12);
+      stats.fatigue=Math.max(0,stats.fatigue-8);}
+    renderStats();
+    toast("躺下了","床板有点硬，可这是全校最踏实的地方。挪动摇杆起来。"+(_g?"":smallNote()));
   });
   act(.2,1.5,1.8,"坐在床边写题",function(){
     setPose("sit",IN.x+3.2,IN.z+.9,-Math.PI/2);
-    stats.fatigue=Math.min(100,stats.fatigue+3); stats.mood=Math.min(100,stats.mood+3); renderStats();
-    toast("床边","卷子摊在膝盖上。熄灯前还能再做一道。");
+    stats.fatigue=Math.min(100,stats.fatigue+3);
+    var _g=smallGain("bedstudy@"+room.n);
+    if(_g)stats.mood=Math.min(100,stats.mood+3);
+    renderStats();
+    toast("床边","卷子摊在膝盖上。熄灯前还能再做一道。"+(_g?"":smallNote()));
   });
   if(!visit&&!teacher&&indoor.b&&(indoor.b.id==="boy1"||indoor.b.id==="boy2")){
     /* 小猴子 (2026-12-21 用户确认: 朋友的外号)。只用外号的虚构化室友,
@@ -340,17 +373,23 @@ function buildDorm(room){
         "「你说咱考完去哪儿？先去大门口拍张照吧，三年没拍过。」"];
       showEvent("小猴子",ls[Math.floor(Math.random()*ls.length)]+
         "<br><br><span style='color:#93a0ba'>上铺那个位置永远是他的，床栏上永远挂着零食。</span>",
-        [{label:"接过零食",sub:"心情 +6 · 饥饿 -6",fn:function(){
-            stats.mood=Math.min(100,stats.mood+6); stats.hunger=Math.max(0,stats.hunger-6); renderStats();
+        [{label:"接过零食",sub:smallSub("monkey","心情 +6 · 饥饿 -6"),fn:function(){
+            if(smallGain("monkey")){
+              stats.mood=Math.min(100,stats.mood+6);
+              stats.hunger=Math.max(0,stats.hunger-6);}
+            renderStats();
             toast("小猴子","「吃吧，保安亭那小山上没我这包——我藏得好。」")}},
-         {label:"约熄灯后卧谈会",sub:"心情 +4",fn:function(){
-            stats.mood=Math.min(100,stats.mood+4); renderStats()}},
+         {label:"约熄灯后卧谈会",sub:smallSub("monkey","心情 +4"),fn:function(){
+            if(smallGain("monkey"))stats.mood=Math.min(100,stats.mood+4);
+            renderStats()}},
          {label:"让他先睡",sub:"",fn:function(){}}]);
     });
   }
   act(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
-    toast("阳台","黑栏杆外是整排宿舍楼的灯，晾的便服在晚风里晃。");
-    stats.mood=Math.min(100,stats.mood+4); renderStats();
+    var _g=smallGain("balcony@"+room.n);
+    if(_g)stats.mood=Math.min(100,stats.mood+4);
+    toast("阳台","黑栏杆外是整排宿舍楼的灯，晾的便服在晚风里晃。"+(_g?"":smallNote()));
+    renderStats();
   });
   return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.7]};
 }
@@ -638,17 +677,24 @@ function buildCanteen(room){
     }
   }
   act(-2.6,-d/2+3.1,2.6,"窗口点餐",function(){
+    /* 食堂按早午晚三顿算 (A212): 三顿照常吃, 同一顿连点不再刷 */
+    var mk="meal"+(timeMin<600?"b":timeMin<1020?"l":"d");
+    function eat(hunger,mood,sleep,title,tx){
+      if(smallGain(mk)){
+        stats.hunger=Math.max(0,stats.hunger-hunger);
+        if(mood)stats.mood=Math.min(100,stats.mood+mood);
+        if(sleep)stats.sleep=Math.min(100,stats.sleep+sleep);
+        toast(title,tx);
+      }else toast("这一顿吃过了","阿姨认得你了：「刚吃完又来？下一顿再来，鸡腿给你留着。」");
+      renderStats();
+    }
     showEvent("食堂窗口","阿姨的勺子在菜盆上方悬着：「同学，吃啥？米饭够不够？」<br><br>蒸汽扑在玻璃上，后面排队的人已经在探头了。",
-      [{label:"米饭套餐，一荤一素",sub:"饥饿 -52 · 心情 +9",fn:function(){
-          stats.hunger=Math.max(0,stats.hunger-52);stats.mood=Math.min(100,stats.mood+9);
-          toast("打到饭了","阿姨手没抖！今天这顿，值了。");}},
-       {label:"面食窗口，大碗",sub:"饥饿 -46 · 心情 +7",fn:function(){
-          stats.hunger=Math.max(0,stats.hunger-46);stats.mood=Math.min(100,stats.mood+7);
-          toast("热汤面","汤头滚烫。吃完一头汗。");}},
-       {label:"粥和包子，清淡点",sub:"饥饿 -34 · 睡眠 +3",fn:function(){
-          stats.hunger=Math.max(0,stats.hunger-34);stats.sleep=Math.min(100,stats.sleep+3);
-          toast("粥和包子","胃里暖暖的，下午第一节应该不困——应该。");}}]);
-    renderStats();
+      [{label:"米饭套餐，一荤一素",sub:smallSub(mk,"饥饿 -52 · 心情 +9","这一顿已经吃过了 · 下一顿再来"),fn:function(){
+          eat(52,9,0,"打到饭了","阿姨手没抖！今天这顿，值了。");}},
+       {label:"面食窗口，大碗",sub:smallSub(mk,"饥饿 -46 · 心情 +7","这一顿已经吃过了 · 下一顿再来"),fn:function(){
+          eat(46,7,0,"热汤面","汤头滚烫。吃完一头汗。");}},
+       {label:"粥和包子，清淡点",sub:smallSub(mk,"饥饿 -34 · 睡眠 +3","这一顿已经吃过了 · 下一顿再来"),fn:function(){
+          eat(34,0,3,"粥和包子","胃里暖暖的，下午第一节应该不困——应该。");}}]);
   });
   act(0,2.6,2.0,"坐下吃饭",function(){
     setPose("sit",IN.x+.8,IN.z+2.42,Math.PI);
@@ -961,8 +1007,10 @@ function buildHall(room){
     });
     act(0,-d2/2+6.4,2.6,"站上舞台",function(){
       player.position.set(IN.x,1.16,IN.z-d2/2+3.2); player.rotation.y=0; pose=null;
-      toast("舞台中央","红幕布在身后，台下全是空座位。成人仪式那天，这里站满了人。");
-      stats.mood=Math.min(100,stats.mood+6); renderStats();
+      var _g=smallGain("stage");
+      if(_g)stats.mood=Math.min(100,stats.mood+6);
+      toast("舞台中央","红幕布在身后，台下全是空座位。成人仪式那天，这里站满了人。"+(_g?"":smallNote()));
+      renderStats();
     });
     act(-3.2,2.2,2.6,"坐在观众席",function(){
       setPose("sit",IN.x-3.245,IN.z+3.5,Math.PI);
@@ -1015,8 +1063,8 @@ function buildHall(room){
     box(.2,.03,.13,mat(0x141a26,.6),0,1.71,.16,guard);
     act(.6,.8,2.2,"和保安大叔聊两句",function(){
       showEvent("保安亭","「又来啦？零食都在架子上，放学自己认领——写了名字的别拿错。」<br><br>监控墙上六个画面，校门、广场、操场都在眼皮底下。",
-        [{label:"看看零食架",sub:"心情 +4",fn:function(){
-            stats.mood=Math.min(100,stats.mood+4);
+        [{label:"看看零食架",sub:smallSub("guard","心情 +4"),fn:function(){
+            if(smallGain("guard"))stats.mood=Math.min(100,stats.mood+4);
             toast("零食暂存架","辣条、薯片、干脆面按班分好。亭子外头那座小山，只是冰山一角。");}},
          {label:"问今天查得严不严",sub:"打听消息",fn:function(){
             toast("大叔压低声音","「看运气。有人兜里揣三包都没事，有人一根棒棒糖就被摸出来。」");}}]);

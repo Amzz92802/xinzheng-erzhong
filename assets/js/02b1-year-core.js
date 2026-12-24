@@ -47,11 +47,13 @@ var CAMPAIGN_DAYS=[
      {label:"深呼吸，告诉自己：稳住",sub:"心情 +5",fx:{mood:5}}]}}
 ];
 var campaign=null;
-function newCampaign(){return {day:0,study:38,exams:[],missedExams:0,totalDone:0,totalLate:0,
+function newCampaign(){return {day:0,study:38,exams:[],missedExams:0,missedNames:[],
+  totalDone:0,totalLate:0,
   carry:null,finished:false,money:300,social:50,repeat:0,introDay:-1,postStage:null,gk:0,uni:null,summerTx:""}}
 function ensureCampaign(){
   if(!campaign)campaign=newCampaign();
   campaign.exams=campaign.exams||[];
+  if(!Array.isArray(campaign.missedNames))campaign.missedNames=[];
   if(campaign.money==null)campaign.money=300;
   if(campaign.social==null)campaign.social=50;
   if(campaign.repeat==null)campaign.repeat=0;
@@ -176,6 +178,35 @@ function setupExamDay(){
   n.say=ex.name==="高考"?"准考证、身份证、2B铅笔。这一世的最后一张卷子，慢慢写。":
     "平时安安静静的实验楼，今天整栋灯全亮。监考老师在门口收手机，草稿纸自备。";
 }
+/*__examDedupePureStart*/
+/* 重过同一天不重复记账 (A223): 回主菜单再进高三是同一关键日
+   从 5:45 重过, 旧版考试记录直接 push——同一场月考考两遍,
+   成绩单/曲线/高考历次均分里出现两条; 缺考同理每遍 +1, 高考
+   结算一场缺考扣两次 15 分; 熄灯结算 totalDone/daysDone/
+   noLateDays 也每遍累加。现在以最新一遍为准: 考试记录按名
+   替换 (返回上一场不同名的考试供涨跌对比), 缺考名单进出
+   对应计数 ±1, 结算总账看日记页在不在 (日记按 repeat-天
+   去重, 有页说明这一天已经结过账)。 */
+function examUpsert(exams,rec){
+  var prev=null,idx=-1;
+  for(var i=0;i<exams.length;i++){
+    if(exams[i].name===rec.name)idx=i;
+    else prev=exams[i];
+  }
+  if(idx>=0)exams[idx]=rec; else exams.push(rec);
+  return prev;
+}
+function missedNamesToggle(names,name,missed){
+  var i=names.indexOf(name);
+  if(missed&&i<0){names.push(name);return 1}
+  if(!missed&&i>=0){names.splice(i,1);return -1}
+  return 0;
+}
+function dayAlreadyCounted(diary,repeat,day){
+  var key=(repeat||0)+"-"+day;
+  return (diary||[]).some(function(e){return e.key===key});
+}
+/*__examDedupePureEnd*/
 function onExamDone(node){
   var bd=examBreakdown(), sc=bd.total;
   var addedWrong=0;
@@ -186,12 +217,18 @@ function onExamDone(node){
     if(w){addWrong(pt.n,w); addedWrong+=w}
   });
   var weak=bd.parts.slice().sort(function(a,b){return a.score/a.max-b.score/b.max})[0];
-  var prevExam=campaign&&campaign.exams.length?campaign.exams[campaign.exams.length-1]:null;
   var topPct=examTopPct(sc,campaignDay().left);
+  var prevExam=null;
+  if(campaign){
+    ensureCampaign();
+    prevExam=examUpsert(campaign.exams,{name:node.exam,score:sc,
+      left:campaignDay().left,topPct:topPct,partScores:bd.parts,
+      parts:bd.parts.map(function(pt){return pt.n+" "+pt.score+"/"+pt.max}).join(" · ")});
+    /* 上一遍缺考、这一遍考了: 缺考计数退回来 (A223) */
+    campaign.missedExams=Math.max(0,(campaign.missedExams||0)+
+      missedNamesToggle(campaign.missedNames,node.exam,false));
+  }
   var prevTop=prevExam?(prevExam.topPct||examTopPct(prevExam.score,prevExam.left)):null;
-  if(campaign)campaign.exams.push({name:node.exam,score:sc,left:campaignDay().left,topPct:topPct,
-    partScores:bd.parts,
-    parts:bd.parts.map(function(pt){return pt.n+" "+pt.score+"/"+pt.max}).join(" · ")});
   stats.mood=Math.max(0,Math.min(100,stats.mood+(sc>=550?8:sc>=450?3:-4)));
   setTimeout(function(){checkAch()},3200);   /* 交卷面板先看, 成就提示随后 */
   chime(sc>=500?[659,880,1175]:[523,659]);
@@ -212,7 +249,14 @@ function onExamDone(node){
     [{label:"收好准考证，回教室",sub:sc>=550?"心情 +8":sc>=450?"心情 +3":"心情 -4 · 错题本见",fn:function(){}}]);
 }
 function onExamMissed(node){
-  if(campaign)campaign.missedExams++;
+  if(campaign){
+    ensureCampaign();
+    var _d=missedNamesToggle(campaign.missedNames,node.exam,true);
+    campaign.missedExams=Math.max(0,(campaign.missedExams||0)+_d);
+    /* 上一遍考了、这一遍没去: 旧成绩撤掉, 以最新一遍为准 (A223) */
+    if(_d>0)campaign.exams=campaign.exams.filter(function(e){
+      return e.name!==node.exam});
+  }
   stats.mood=Math.max(0,stats.mood-8);
   toast("缺考了 · "+node.exam,"实验楼的灯亮了一节课，你没去。这场按缺考记，高考结算时每缺一场扣15分。心情 -8。");
 }
@@ -306,7 +350,9 @@ function stateWarn(){
   else if(stats.fatigue>85&&!dayWarned.fatigue){dayWarned.fatigue=1;w=["累到极限了","疲劳 "+Math.round(stats.fatigue)+"。再硬撑学力也涨不动，吃饭、散步、早点睡。"]}
   else if(stats.hunger>85&&!dayWarned.hunger){dayWarned.hunger=1;w=["饿得心慌","饥饿 "+Math.round(stats.hunger)+"。下一顿饭别错过，饿着肚子听不进去课。"]}
   else if(stats.mood<20&&!dayWarned.mood){dayWarned.mood=1;w=["心情沉到谷底","心情只剩 "+Math.round(stats.mood)+"。去操场走走、找同学聊聊，比多刷一套卷管用。"]}
-  if(w)setTimeout(function(){if(mode==="gao"&&!paused)toast(w[0],w[1])},3600);
+  /* 暂停/面板开着时排队等关面板 (A194/A195), 回菜单攒着进高三补播 (A196);
+     旧版 !paused 守卫在暂停时把警告吞掉, dayWarned 已记当天不再提醒。 */
+  if(w)delayedToast(w[0],w[1],3600,"gao");
 }
 /* ---- 校园生活: 每日小目标 + 同学熟悉度 + 自由活动 ----
    作息之外怎么过日子也算数: 和人说话、去操场/球场/院落活动、
@@ -315,12 +361,13 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0}}
+  baseStudy:38,baseSocial:50,subj:null,small:{},wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
   life.done=life.done||{}; life.acts=life.acts||{}; life.rel=life.rel||{}; life.goals=life.goals||[];
   life.wrong=life.wrong||{}; life.fixDay=life.fixDay||{}; life.ach=life.ach||{};
+  life.small=life.small||{};
   if(life.bestDay==null)life.bestDay=0;
   if(life.noLateDays==null)life.noLateDays=0;
   if(life.daysDone==null)life.daysDone=0;
@@ -486,11 +533,12 @@ function reportHtml(){
 }
 var lifeMsg="";
 function fixWrong(n){
-  ensureLife();
+  ensureLife(); pruneLifeStampMaps();   /* A216 */
   var stamp=lifeStamp(), key=stamp+"|"+n;
   if(!(life.wrong[n]>0)){lifeMsg=n+"错题本是空的——这一科暂时没欠账。";openLife();return}
   if((life.fixDay[key]||0)>=2){
-    lifeMsg=n+"今天已经订正两轮了，再订正也记不住。明天再来，或者先去上课、吃饭、睡觉。";
+    lifeMsg=n+(mode==="gao"?"今天已经订正两轮了，再订正也记不住。明天再来，或者先去上课、吃饭、睡觉。":
+      "这一阵已经订正两轮了，再订正也记不住。过一会儿再来，或者先去校园里走走。");
     openLife();return;
   }
   life.fixDay[key]=(life.fixDay[key]||0)+1;
@@ -513,7 +561,83 @@ function fixWrong(n){
   checkLifeGoals(); checkAch(true);
   openLife();
 }
-function lifeStamp(){return campaign&&mode==="gao"?"d"+campaign.day:"r"+Math.floor(elapsed/240)}
+/* 漫游时段戳带本次打开的会话标记 (A214): 旧版只有 r+时段号,
+   elapsed 每次打开从 0 数, 存档里上一局的 r0/r1 锁读回来正好
+   撞上新一局的头两个时段——刚进漫游小互动/说话/加餐/订正就
+   被告知「刚涨过」, 其实这局一次没做。现在漫游戳是
+   r<会话>-<时段>: 同一次打开里回菜单再进漫游锁照常 (elapsed
+   不重置), 重新打开页面是新会话、旧锁不误锁; 高三 d<天> 不变。 */
+var __lifeSession=(Date.now()%1679616).toString(36);
+/*__stampPureStart*/
+/* 复读年份进戳 (A217): 旧版高三戳只有 d<天>, 复读后 day 从 0
+   重数, 保留下来的熟悉度 last 正好撞上去年同一天——那天跟谁
+   认真聊都说「今天已经聊过」不涨。第一年戳不变 (旧存档照常),
+   复读起 d<复读次数>-<天>, 跟日记 key 同一规矩。 */
+function gaoStamp(repeat,day){return repeat?"d"+repeat+"-"+day:"d"+day}
+/* 加餐/订正的日期键只留当前戳 (A216): buyDay/fixDay 以前按
+   「戳|项目」只增不减, 过十来个关键日就上百键, 存档码越滚
+   越长; 清洗又只留最旧 64 个、把最新那天的限购记录丢掉,
+   读档回来当天能再买满一轮。旧戳永远不会再对上 (高三天数
+   只往前、漫游会话每次打开都换), 用到时顺手清掉。 */
+function pruneStampMap(map,stamps){
+  if(!map||typeof map!=="object")return map;
+  var keep=(Array.isArray(stamps)?stamps:[stamps]).filter(Boolean)
+    .map(function(s){return s+"|"});
+  for(var k in map){
+    var ok=false;
+    for(var i=0;i<keep.length;i++)if(k.indexOf(keep[i])===0){ok=true;break}
+    if(!ok)delete map[k];
+  }
+  return map;
+}
+/*__stampPureEnd*/
+function lifeStamp(){return campaign&&mode==="gao"?gaoStamp(campaign.repeat,campaign.day):
+  "r"+__lifeSession+"-"+Math.floor(elapsed/240)}
+function pruneLifeStampMaps(){
+  if(mode==="menu")return;   /* 菜单里不算数, 别动两个模式的限购 */
+  ensureLife();
+  /* 高三今天与漫游这一阵的戳都留: 只留当前模式的, 来回切
+     模式就能把另一边当天的限购/订正次数清掉重刷。 */
+  var stamps=[lifeStamp(),
+    campaign?gaoStamp(campaign.repeat,campaign.day):null,
+    "r"+__lifeSession+"-"+Math.floor(elapsed/240)];
+  pruneStampMap(life.buyDay,stamps); pruneStampMap(life.fixDay,stamps);
+}
+/* 小互动跟认真说话同一把锁 (A212): 旧版看海报/后黑板/窗边/接水/
+   开窗/洗脸/摸猫/搭话每点一次心情涨一截, 站着连点就把心情点满;
+   趴桌/躺床连点刷睡眠, 食堂窗口连点三顿并一顿, 乐事「忍住」
+   无限次白拿, 请假条/零食架/舞台同理。现在每个小互动同一天
+   (漫游同一时段)只涨一次: 之后照样能点、台词照看, 不涨数值,
+   选项副标题如实写。食堂按早午晚三顿分开算。投篮/计时跑这种
+   真出力气的不进这把锁。
+   A213 再堵换房间: 旧键带房间名 (nap@高三1班 / bed@男生宿舍…),
+   逐间教室趴桌、逐间宿舍躺床照样把睡眠刷满。现在同一种小事
+   只认类别 (键里 @ 后面的房间名不算新的一份), 不同小事仍各算
+   一份; a144 旧存档的房间键读到时自动认账并迁成类别键。 */
+function smallKey(key){return String(key).split("@")[0]}
+function smallDone(key){
+  ensureLife(); life.small=life.small||{};
+  var ck=smallKey(key), st=lifeStamp();
+  if(life.small[ck]===st)return true;
+  for(var k in life.small){
+    if(k.indexOf(ck+"@")===0&&life.small[k]===st){
+      life.small[ck]=st; return true;   /* 旧存档房间键认账 */
+    }
+  }
+  return false;
+}
+function smallGain(key){
+  if(smallDone(key))return false;
+  life.small[smallKey(key)]=lifeStamp(); return true;
+}
+function smallSub(key,tx,doneTx){
+  return smallDone(key)?(doneTx||
+    (mode==="gao"?"今天已经涨过了 · 明天再涨":"刚涨过 · 过一会儿再涨")):tx;
+}
+function smallNote(){
+  return mode==="gao"?"（这一份今天已经涨过了，明天再来。）":
+    "（这一份刚涨过，过一会儿再来。）";
+}
 function relStage(pts){return pts>=70?"很熟":pts>=45?"朋友":pts>=25?"熟人":pts>=10?"眼熟":"陌生"}
 function relFor(name){
   ensureLife();
@@ -572,6 +696,27 @@ var ACH_DEFS=[
  {id:"ledger100",n:"账本记得清",d:"零花钱累计花出 ¥100，每一笔都花在刀刃上",t:function(){return (life.spent||0)>=100}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
+/* 成就迟到提示不许被静默吞掉 (A192): 交卷/小目标/好感的延迟
+   checkAch 若在玩家回主菜单后才触发, 旧版照样记账解锁、提示
+   却因 mode==="menu" 永不播, 玩家只会在纪念册里发现多了个
+   没见过解锁的成就。现在菜单期间攒进待播名单, 进游戏补播;
+   静默同步 (读档/开面板) 照旧只记账不攒。 */
+var __achPending=[];
+function __achQueue(a){
+  for(var i=0;i<__achPending.length;i++)if(__achPending[i].id===a.id)return;
+  __achPending.push(a);
+}
+function flushAchPending(){
+  if(mode==="menu"||!__achPending.length)return;
+  var list=__achPending; __achPending=[];
+  list.forEach(function(a,i){
+    setTimeout(function(){
+      if(mode==="menu"){__achQueue(a);return}
+      toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
+      chime([784,988,1319]);
+    },i*2600);
+  });
+}
 function checkAch(silent){
   ensureLife();
   var newly=[];
@@ -580,9 +725,11 @@ function checkAch(silent){
     var ok=false; try{ok=!!a.t()}catch(e){}
     if(ok){life.ach[a.id]=1;newly.push(a)}
   });
-  if(newly.length&&!silent&&mode!=="menu"){
-    newly.forEach(function(a,i){
+  if(newly.length&&!silent){
+    if(mode==="menu")newly.forEach(__achQueue);
+    else newly.forEach(function(a,i){
       setTimeout(function(){
+        if(mode==="menu"){__achQueue(a);return}   /* 迟到不盖菜单, 攒着进场补播 (A186/A192) */
         toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
         chime([784,988,1319]);
       },i*2600);
@@ -659,14 +806,14 @@ var CANTEEN_DEFS=[
  {id:"treat",n:"请同桌吃一顿",price:24,limit:1,fx:{hunger:-22,mood:6,social:6},treat:1,
   d:"你请客，他记着。下次错题本、笔记、占座，都好说话。"}];
 function canteenHtml(){
-  ensureLife(); ensureStats();
+  ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
   var stamp=lifeStamp(), money=Math.round(stats.money||0);
   var rows=CANTEEN_DEFS.map(function(it){
     var used=life.buyDay[stamp+"|"+it.id]||0;
     var dis=money<it.price||used>=it.limit;
-    var btn=money<it.price?"钱不够":used>=it.limit?"今天买满了":"买一份"+(mode==="gao"?" · 10分钟":"");
+    var btn=money<it.price?"钱不够":used>=it.limit?(mode==="gao"?"今天买满了":"这一阵买满了"):"买一份"+(mode==="gao"?" · 10分钟":"");
     return "<div class='shopRow'><span><b>"+it.n+"</b><small>"+it.d+"<br>"+fxText(it.fx)+
-      (used?" · 今天已买 "+used+"/"+it.limit:"")+"</small></span>"+
+      (used?" · "+(mode==="gao"?"今天":"这一阵")+"已买 "+used+"/"+it.limit:"")+"</small></span>"+
       "<span class='price'>¥"+it.price+"<br><button class='shopBtn' data-buy='"+it.id+"'"+
       (dis?" disabled":"")+">"+btn+"</button></span></div>";
   }).join("");
@@ -678,7 +825,7 @@ function canteenHtml(){
     "<br>加餐都在西南角学生食堂。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。</div>"+rows;
 }
 function buyCanteen(id){
-  ensureLife(); ensureStats();
+  ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
   var it=CANTEEN_DEFS.filter(function(x){return x.id===id})[0];
   if(!it)return;
   var stamp=lifeStamp(), key=stamp+"|"+id;
@@ -687,7 +834,8 @@ function buyCanteen(id){
       "。等下一段日子家里给生活费，或者先把正餐吃好。"; openLife(); return;
   }
   if((life.buyDay[key]||0)>=it.limit){
-    lifeMsg=it.n+"今天已经买满 "+it.limit+" 份了。胃就这么大，剩下的钱留着明天。";
+    lifeMsg=it.n+(mode==="gao"?"今天已经买满 "+it.limit+" 份了。胃就这么大，剩下的钱留着明天。":
+      "这一阵已经买满 "+it.limit+" 份了。胃就这么大，过一会儿再来，剩下的钱先留着。");
     openLife(); return;
   }
   life.buyDay[key]=(life.buyDay[key]||0)+1;

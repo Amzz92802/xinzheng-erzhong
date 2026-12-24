@@ -66,7 +66,7 @@ var FLOOR_H=3.7;
 function clearBuilding(){
   for(var i=buildingG.children.length-1;i>=0;i--){
     var c=buildingG.children[i]; buildingG.remove(c);
-    c.traverse(function(m){if(m.geometry)m.geometry.dispose()});
+    disposeObjectTree(c);   /* 同 clearInterior (A220): 扇叶实例/走廊人物一并释放 */
   }
   bWalkers=[]; bFans=[]; fanIm=null; fanDiscIm=null;
 }
@@ -137,8 +137,11 @@ function buildWC(room){
     __stdMat({color:0xbdd0de,roughness:.06,metalness:.7}));
   mirror.position.set(1.8,1.95,d/2-.16); mirror.rotation.y=Math.PI; g.add(mirror);
   act(1.8,d/2-1.6,2.0,"洗把脸",function(){
-    stats.sleep=Math.min(100,stats.sleep+5); stats.mood=Math.min(100,stats.mood+3); renderStats();
-    toast("凉水洗脸","课间十分钟的清醒秘籍。镜子里的人黑眼圈有点重。")});
+    var _g=smallGain("wash@"+room.n);
+    if(_g){stats.sleep=Math.min(100,stats.sleep+5);
+      stats.mood=Math.min(100,stats.mood+3);}
+    renderStats();
+    toast("凉水洗脸","课间十分钟的清醒秘籍。镜子里的人黑眼圈有点重。"+(_g?"":smallNote()))});
   /* ---- 岳主任厕所逮抽烟 (用户梗: 啥都管, 最好来个厕所逮抽烟的) ----
      只在西侧连廊男厕所 (左手那间), 第一次进来必撞上, 之后随机; 三幕台词轮换,
      轻松搞笑不说教, 同学一律不具名。玩家是真来洗手的那个。 */
@@ -171,11 +174,11 @@ function buildWC(room){
     var sceneTx=scenes[Math.floor(Math.random()*scenes.length)];
     act(.2,.2,3.4,"岳主任逮人现场 · 凑近听",function(){
       showEvent("岳主任逮人现场",sceneTx,
-        [{label:"贴墙溜过去洗手",sub:"水开到最大，证明清白 · 心情 +4",fn:function(){
-            stats.mood=Math.min(100,stats.mood+4);
+        [{label:"贴墙溜过去洗手",sub:smallSub("yuewc","水开到最大，证明清白 · 心情 +4"),fn:function(){
+            if(smallGain("yuewc"))stats.mood=Math.min(100,stats.mood+4);
             toast("真洗手的","岳主任回头扫你一眼：「这个是真洗手的。洗完赶紧回班。」")}},
-         {label:"站门口看热闹",sub:"这种场面，课间限定",fn:function(){
-            stats.mood=Math.min(100,stats.mood+2);
+         {label:"站门口看热闹",sub:smallSub("yuewc","这种场面，课间限定"),fn:function(){
+            if(smallGain("yuewc"))stats.mood=Math.min(100,stats.mood+2);
             toast("被清场了","「你也别看戏了——回班！下节什么课？」你溜得比铃还快。")}}]);
     });
   }
@@ -309,9 +312,11 @@ act(0,-d/2+2.6,3.2,"拧一下花洒试试水温",function(){
 chime([880,1174]);
 toast("水是热的","先放十秒凉水，然后烫得直躲。洗发水的味儿混着水汽，整层楼都是这个味儿。")});
 act(1.2,2.4,2.6,"坐在长凳上歇会儿",function(){
-stats.mood=Math.min(100,stats.mood+4); renderStats();
-toast("更衣凳",who==="teacher"?"老师这层安静得多，柜子上的锁都锁得规规矩矩。":
-"拖鞋踢得满地都是，柜门上贴着号牌。洗个澡回宿舍，卧谈会能多聊半小时。")});
+var _g=smallGain("bath@"+room.n);
+if(_g)stats.mood=Math.min(100,stats.mood+4);
+renderStats();
+toast("更衣凳",(who==="teacher"?"老师这层安静得多，柜子上的锁都锁得规规矩矩。":
+"拖鞋踢得满地都是，柜门上贴着号牌。洗个澡回宿舍，卧谈会能多聊半小时。")+(_g?"":smallNote()))});
 toast(room.n,who==="teacher"?"一层是教师浴室。没到点儿，屋里空着，只有水汽的味儿。":
 who==="boy"?"二层男生浴室。晚自习下课到熄灯前那二十分钟，这儿排队排到楼梯口。":
 "三层女生浴室。没到点儿，空无一人，花洒还在一滴一滴往下滴水。");

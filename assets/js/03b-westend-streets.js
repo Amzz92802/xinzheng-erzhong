@@ -342,7 +342,7 @@ function crossTeachBridge(lk,lv){
   buildingG.visible=true; interiorG.visible=false;
   indoor={b:b,mode:"building",floor:b.floors[lv],room:{n:b.floors[lv].n+"西小厅"},
     w:bState.W+bState.stairW,d:bState.D,
-    anchor:b.id==="lide"?{x:16,z:-36.5}:{x:b.x,z:b.z}};
+    anchor:{x:b.x,z:b.z}};   /* 锚点=楼栋真实坐标 (A225): 连廊穿回立德楼也一样, 旧特例离教室作息点 25 米 */
   onRoof=null; pose=null;
   /* 落点在对方西小厅中央, 朝向/镜头都沿行进方向: 前方是小厅开口+走廊, 不是回头看墙 */
   player.position.set(IN.x+bState.teach.bridgeX,lv*FLOOR_H,IN.z);

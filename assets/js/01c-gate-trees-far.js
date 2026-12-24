@@ -1394,7 +1394,8 @@ function petCat(){
   var c=__cat; if(!c)return;
   c.pets++; c.state="roll"; c.t=2.6; c.followLeft=c.pets>=3?50:c.followLeft;
   __catPurr(); if(c.pets===1||c.pets===3)setTimeout(__catMeow,350);
-  if(typeof stats!=="undefined")stats.mood=Math.min(100,(stats.mood||50)+2);
+  if(typeof stats!=="undefined"&&(typeof smallGain!=="function"||smallGain("cat")))
+    stats.mood=Math.min(100,(stats.mood||50)+2);
   toast(c.pets>=3?"橘猫认你了":"摸到校园橘猫了",
     __CAT_PET_LINES[(c.pets-1)%__CAT_PET_LINES.length]+
     (c.pets===3?" 它决定跟你走一段。":""));
@@ -1745,7 +1746,8 @@ function sweeperAct(){
   return {label:"和保洁大爷说话",fn:function(){
     toast("保洁大爷",__SWEEP_LINES[s.talkIdx%__SWEEP_LINES.length]);
     s.talkIdx++; s.state="rest"; s.t=Math.max(s.t,5);
-    if(typeof stats!=="undefined")stats.mood=Math.min(100,(stats.mood||50)+1);
+    if(typeof stats!=="undefined"&&(typeof smallGain!=="function"||smallGain("sweeper")))
+      stats.mood=Math.min(100,(stats.mood||50)+1);
   }};
 }
 function updateSweeper(dt){

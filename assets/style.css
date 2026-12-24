@@ -1,7 +1,11 @@
 /* 重生之我在新郑二中上高三 · 样式 (2026-12-23 拆多文件, 同日打磨) */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#101a2a;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f4efe4;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#101a2a;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f4efe4;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #gl{position:fixed;inset:0;touch-action:none}
+/* 画布本身也关触摸手势 (A169): touch-action 不继承, 只写在 #gl 上
+   个别内嵌浏览器不认祖先的 none, 右手滑转视角会被当滚动/缩放抢走
+   触摸 (pointercancel), 像摇杆断触一样视角突然不动。 */
+#gl canvas{display:block;touch-action:none}
 #dofFx{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;
 background:radial-gradient(ellipse 72% 62% at 50% 46%,transparent 58%,rgba(6,10,20,.38) 88%,rgba(4,7,14,.62) 100%)}
 button{font-family:inherit;cursor:pointer;min-height:38px;touch-action:manipulation}
@@ -33,7 +37,7 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 #medals{text-align:center}
 #medals .n{font-family:Georgia,serif;font-size:20px;color:#f2c94c;line-height:1}
 #medals .l{font-size:10.5px;color:#aeb9cf;letter-spacing:.18em;margin-top:4px}
-.iconbtn{pointer-events:auto;width:42px;height:42px;flex:0 0 42px;border-radius:4px;background:rgba(10,18,34,.78);border:1px solid rgba(232,192,122,.35);color:#f4efe4;font-size:15px;padding:0}
+.iconbtn{pointer-events:auto;width:42px;height:42px;flex:0 0 42px;border-radius:4px;background:rgba(10,18,34,.78);border:1px solid rgba(232,192,122,.35);color:#f4efe4;font-size:15px;padding:0;touch-action:none}
 .iconbtn:hover{background:rgba(122,44,32,.85)}
 /* stats */
 #statsWrap{position:absolute;left:12px;top:calc(86px + env(safe-area-inset-top,0px));width:172px}
@@ -129,10 +133,29 @@ border-left:none;border-radius:0 4px 4px 0;background:rgba(10,18,34,.55);color:r
 #prompt b{color:#f2c94c}
 #place{position:absolute;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);font-family:"Songti SC","STSong",serif;font-size:15px;letter-spacing:.3em;color:rgba(244,239,228,.92);text-shadow:0 2px 10px rgba(0,0,0,.7);white-space:nowrap}
 /* touch controls */
-#joy{position:absolute;left:18px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:124px;height:124px;border-radius:50%;border:1.5px solid rgba(244,239,228,.4);background:rgba(10,18,34,.35);pointer-events:auto;touch-action:none}
-#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(244,239,228,.82);box-shadow:0 3px 12px rgba(0,0,0,.4)}
-#touchBtns{position:absolute;right:16px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:flex;gap:12px;align-items:flex-end;pointer-events:auto}
-.tbtn{width:62px;height:62px;border-radius:50%;border:1.5px solid rgba(244,239,228,.5);background:rgba(10,18,34,.5);color:#f4efe4;font-size:13px;letter-spacing:.08em}
+/* 左下浮动摇杆区 (A166): 拇指落在左下这片任意处都算摇杆, 圈跟到
+   指下; 以前必须落在圈上, 落偏一点就变成转视角, 玩家以为断触。
+   只给触屏, 鼠标左下拖动仍是转视角。状态面板/顶栏压在它上面。 */
+#joyZone{position:absolute;left:0;bottom:0;width:46%;height:48%;z-index:1;pointer-events:auto;touch-action:none}
+body:not(.touch) #joyZone{display:none}
+#statsWrap{z-index:3}
+#topbar{z-index:3}
+/* 圈漂移与钮位都走 transform (A171): will-change 提前升合成层,
+   拇指滑动时只挪层不重排不重绘, 手机上摇杆不跟着布局一顿一顿 */
+#joy{position:absolute;left:18px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:124px;height:124px;border-radius:50%;border:1.5px solid rgba(244,239,228,.4);background:rgba(10,18,34,.35);pointer-events:auto;touch-action:none;z-index:2;will-change:transform}
+#joy.on{border-color:rgba(232,192,122,.85);background:rgba(10,18,34,.5)}
+/* 命中区比看得见的圈大一圈 (A164): 拇指落在圈边外一点也算摇杆,
+   不用瞄准; 视觉不变。 */
+#joy::before{content:"";position:absolute;inset:-22px;border-radius:50%}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(244,239,228,.82);box-shadow:0 3px 12px rgba(0,0,0,.4);pointer-events:none;will-change:transform}
+/* 按钮容器不吃手指 (A167): 以前容器整片 pointer-events:auto,
+   手指落在按钮间隙上就成了死指——不转视角也不触发按钮, 像断触。
+   现在只有按钮本身吃手指, 间隙落指穿过去转视角。 */
+#touchBtns{position:absolute;right:16px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:flex;gap:12px;align-items:flex-end;pointer-events:none;touch-action:none}
+/* 游戏按钮 touch-action:none (A164): 旧版继承 button 的 manipulation,
+   手指在按钮上滑动会被浏览器当滚动手势抢走触摸 (pointercancel),
+   按住跳/望远就断。 */
+.tbtn{width:62px;height:62px;border-radius:50%;border:1.5px solid rgba(244,239,228,.5);background:rgba(10,18,34,.5);color:#f4efe4;font-size:13px;letter-spacing:.08em;touch-action:none;pointer-events:auto}
 .tbtn.big{width:76px;height:76px;background:rgba(122,44,32,.72);border-color:rgba(232,192,122,.8)}
 .tbtn:active{background:rgba(232,192,122,.85);color:#16233c}
 body:not(.touch) #joy,body:not(.touch) #touchBtns{display:none}
@@ -162,15 +185,24 @@ border:1.5px solid rgba(232,192,122,.30);box-shadow:inset 0 0 9vmin rgba(0,0,0,.
 #binoCap{position:absolute;left:50%;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);
 color:rgba(232,220,200,.92);font-size:12.5px;letter-spacing:.14em;white-space:nowrap;text-shadow:0 1px 8px #000}
 #binoCap b{color:#f2c94c;font-family:Georgia,serif;font-size:15px;letter-spacing:.04em}
-#binoZoom{position:absolute;right:18px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:12px;pointer-events:auto}
+#binoZoom{position:absolute;right:18px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:12px;pointer-events:none}
 body.touch #binoZoom.on{display:flex}
-#binoZoom button{width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(232,192,122,.65);background:rgba(10,18,34,.55);color:#f4efe4;font-size:22px;line-height:1}
+#binoZoom button{width:52px;height:52px;border-radius:50%;border:1.5px solid rgba(232,192,122,.65);background:rgba(10,18,34,.55);color:#f4efe4;font-size:22px;line-height:1;pointer-events:auto;touch-action:none}
 #binoZoom button:active{background:rgba(232,192,122,.85);color:#16233c}
 .tbtn.on{background:rgba(232,192,122,.85);color:#16233c}
 #btnBino{position:absolute;right:7px;bottom:calc(100% + 12px)}   /* 竖屏不跟摇杆抢位置: 叠在互动上方 */
+/* HUD 里剩下的按钮也关触摸手势 (A182): 状态小签/时间快慢/快进/
+   校园生活/横屏药丸/退出拍照/白模栏按钮以前继承 button 的
+   manipulation, 摇杆按着时第二根手指落在上面一滑, 浏览器把
+   整组触摸当滚动/缩放抢走 (pointercancel), 摇杆跟着断。
+   面板里的按钮不改, 列表还要能滚。 */
+#statsToggle,#speedRow button,#spSkip,#lifeBtn,#rotateHint,#photoExit,#massBar button{touch-action:none}
 /* overlays */
 .overlay{position:fixed;inset:0;z-index:30;background:rgba(6,10,20,.78);display:flex;align-items:center;justify-content:center;padding:16px}
-.sheet{background:#131f36;border:1px solid rgba(232,192,122,.45);border-radius:6px;max-width:680px;width:100%;max-height:92vh;overflow:auto;overscroll-behavior:contain;padding:20px 22px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.sheet{background:#131f36;border:1px solid rgba(232,192,122,.45);border-radius:6px;max-width:680px;width:100%;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;padding:20px 22px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+/* 面板高度跟动态视口走 (A191): vh 是浏览器栏收起时的最大高度,
+   上下栏展开/键盘弹出时面板按 vh 算会高出可见区, 发送按钮被
+   顶到键盘底下; dvh 跟着可见高度缩, 老浏览器不认 dvh 用 vh。 */
 .sheet h2{font-family:"Songti SC","STSong",serif;margin:0 0 4px;font-size:23px;letter-spacing:.14em}
 .sheet h2:focus{outline:none}   /* A146: 焦点落标题只为读屏报层, 不画框 */
 .sheet .note{font-size:12px;color:#93a0ba;line-height:1.7}
@@ -202,9 +234,13 @@ body.touch #binoZoom.on{display:flex}
 .chipRow button{flex:1 1 auto;padding:10px 12px}
 .chipRow button.sel{border-color:#f2c94c;background:rgba(122,44,32,.72)}
 input[type=range]{width:100%;accent-color:#e8c07a;height:38px}
-.txtin{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(232,192,122,.45);color:#f4efe4;border-radius:4px;padding:12px;font-size:15px;font-family:inherit}
+/* 输入框字号 16px (A191): 小于 16px 时 iOS 点进输入框会自动
+   放大整页 (viewport 的 user-scalable=no 它不认), 留言写一半
+   画面被放大、关掉面板还得手动缩回来。user-select 把 body 的
+   none 顶回来, 存档码能长按选中复制。 */
+.txtin{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(232,192,122,.45);color:#f4efe4;border-radius:4px;padding:12px;font-size:16px;font-family:inherit;user-select:text;-webkit-user-select:text}
 #raceHud{position:absolute;left:50%;top:calc(82px + env(safe-area-inset-top,0px));transform:translateX(-50%);font-family:Georgia,serif;font-size:20px;color:#f2c94c;white-space:nowrap}
-#flyBtns{position:absolute;right:16px;bottom:calc(122px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:none;gap:10px;pointer-events:auto}
+#flyBtns{position:absolute;right:16px;bottom:calc(122px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:none;gap:10px;pointer-events:none}
 body.flying #flyBtns{display:flex}
 body.photo #hud,body.photo #rotateHint{display:none!important}
 #photoExit{position:fixed;z-index:40;right:14px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(10,18,34,.55);border:1px solid rgba(244,239,228,.5);color:#f4efe4;border-radius:18px;padding:7px 14px;font-size:12px;display:none}

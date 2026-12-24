@@ -403,9 +403,9 @@ function isMyClass(roomName){return myClass>0&&roomName==="高三"+myClass+"班"
         /* 班牌 */
         var label=/班$/.test(name)?"高三"+name:name;
         var pw=office?150:122, ph=38, px=cx-pw/2-78, py=top+fh*.16; /* 牌在门楣上, 不挡窗 */  /* 班牌在门楣上方, 栏板(1.1m)遮不住 */
-        c.fillStyle="rgba(20,16,10,.55)"; c.beginPath(); c.roundRect(px+3,py+4,pw,ph,6); c.fill();
+        c.fillStyle="rgba(20,16,10,.55)"; __rr(c,px+3,py+4,pw,ph,6); c.fill();
         c.fillStyle=mine?"#8e2418":empty?"#3c4149":office?"#5a4632":"#1d3355";
-        c.beginPath(); c.roundRect(px,py,pw,ph,6); c.fill();
+        __rr(c,px,py,pw,ph,6); c.fill();
         c.strokeStyle=mine?"#f2c94c":"rgba(232,222,196,.85)"; c.lineWidth=mine?4:2.4; c.stroke();
         c.fillStyle=mine?"#ffe2a0":empty?"#aab2c0":"#f4efe0";
         c.font="700 "+(office?27:29)+"px 'PingFang SC','Microsoft YaHei',sans-serif";

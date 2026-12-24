@@ -153,12 +153,15 @@ function setMassCam(name){
 }
 function toggleMassing(on){
   massing=on;
+  /* 进白模清瞬时输入 (A182): 摇杆/转视角/跳跃登记不带进白模,
+     退出时不按旧手指接着走/转。 */
+  if(on&&typeof resetTransientInput==="function")resetTransientInput();
   if(on&&!massScene)massArea=buildMassing();
   $("massBar").classList.toggle("on",on);
   $("massLegend").classList.toggle("on",on);
   if(on){
     $("menu").classList.add("hidden"); $("hud").classList.add("hidden");
-    closeOverlays(); paused=false;
+    closeOverlays();   /* A199: 同 startNavPilot, 剩余面板决定暂停 */
     setMassCam("top");
     $("massLegend").innerHTML=
       "<b>官方数值</b> 占地 98887.53㎡（环评）· 白模边界近似约 "+Math.round(massArea)+
@@ -186,6 +189,29 @@ function toggleMassing(on){
       "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
       "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
       "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进一间教室→东楼梯上三楼进中间教室→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮存档码带上天空和当日状态（a150）</b>以前存档码里记了时间却不读：雪夜 20:25 存的档，读回来是现实时间的晴天，手动黄昏、晨雾、下雨全丢；高三里手动改过的天气读档也被季节天气盖回去。请假条也一样——请了半天假存档，读回来假条时限没了，错过作息照样记迟到；当天随机事件次数、状态警告记录、时间倍速全被开局重置。现在游戏里存的码带上当时的天气和手动/现实时间、请假时限、事件与警告记录、倍速，读回来原样接上（人还是站在大门口）；主菜单复制的码只带角色和进度，天空按漫游入口走，旧码照常能读。真机手感等你复测。<br>"+
+      "<b>本轮在楼里上课吃饭考试都算赶上（a149）</b>一处藏得很深的旧坐标：人在楼里时，作息判定拿的是这栋楼的「锚点」坐标，立德楼、食堂、实验楼、宿舍的锚点还是早期布局的位置，离作息点 25 到 64 米——坐在自己教室里上课算没赶上、食堂里吃饭算错过、考场里坐着算缺考、宿舍里熄灯也记错过，只有站在楼外点位附近才算完成，地图上的红点在楼里也落在几十米外。现在锚点全部改回楼栋真实坐标；另外人在对的楼里直接算赶上：选了西头/东头班坐在自己教室、进实验楼北栋考场、住男生宿舍二栋或女生宿舍二栋回寝，引导也不再提示「先出实验楼 · 32 米」。真机手感等你复测。<br>"+
+      "<b>本轮绑骨不丢、进出房间不攒显存（a148）</b>几处越玩越不对劲的地方：绑骨主角以前回主菜单再进高三（或读存档码）就静默消失——换新主角时绑骨组跟着旧人一起被摘掉，暂停菜单里还写着「开」，关掉再打开也找不回来，只能刷新；现在绑骨组跟人走、身高改了也重新适配，旧主角的部件真释放。进出房间也一样：每间教室的黑板、挂钟、班牌、海报都是现建的材质贴图，以前出房只释放几何、贴图显存一直占着，进出几十间房手机越占越多；反过来全校共享的盒子几何又被误释放、出房下一帧整片重传。现在新建的真释放、共享缓存不误伤，换班旧名牌也一并释放。漫游手动时间以前只往前加不回绕，雪夜逛十来分钟越过午夜后，夜巡老师第二天上午还举着手电满校园巡、跑操方阵时段也卡住；现在时间回绕，时钟和判定看的是同一个时间。教室黑板以前每游戏分钟整板重画上传，极速档在教室里每零点几秒一次；现在内容没变不重画，挂钟照常走字。重过同一关键日也不再重复记账：同一场考试考两遍成绩单只留最新一条，缺考一场只扣一次、上一遍缺考这一遍考了计数退回来，熄灯结算总账只记一次。声音关档以前只是音量归零，风声蝉鸣虫鸣人声的振荡器照常跑；现在关档真停整个音频图、取消静音再恢复，静音期间开始下的雨取消静音时雨声补上。真机手感与发热等你复测。<br>"+
+      "<b>本轮投篮不跨局、限购不丢账（a147）</b>几处状态串局和丢账：投篮后立刻回主菜单，球以前在菜单背景里照样飞完进筐，心情、投篮计数、自由活动都记上，提示却在藏起来的界面里过期，体育馆里投的球出楼后还悬在室内；现在回菜单/进新一局球回球场原位不结算，暂停时球停在半空不在面板后进筐。食堂加餐和订正错题的每日次数以前按日期一直往后记、从不清理，过十来个关键日存档码越滚越长，读档清洗还只留最旧的记录、把最新那天的限购丢掉，读回来当天能再买满一轮；现在只留高三今天和漫游这一阵两份（来回切模式也清不掉对方的），清洗超限留最新。复读也补一处：熟悉度记录以前只记第几个关键日，复读后同一天跟谁聊都说「今天已经聊过」不涨，现在复读年份进记录、第一年不变。同学角色码以前能无限请、每人一百多个部件，请几十个手机直接卡死，现在上限 12 位、满了明说。真机手感等你复测。<br>"+
+      "<b>本轮漫游活动过一阵能再做、旧锁不误锁新局（a146）</b>自由活动以前在漫游里做过一次就永远算做过了：操场散步、院落背单词、广场打电话，之后每次都说「今天已经活动过了」再不涨状态，存档读回来也一样；现在跟小互动同一把锁，漫游同一时段只算一次、过一阵能再活动，高三仍是一天一次。时段锁本身也补了一处：以前漫游的锁只记第几个时段、每次打开页面都从头数，存档里上一局的锁读回来正好撞上新一局头几分钟，刚进漫游就被告知「刚涨过」；现在锁带本次打开的标记，重新打开不误锁，同一次打开里回菜单再进漫游锁照常。漫游里「今天买满了/今天订正满了」这类话也改成「这一阵」，跟实际的锁对得上。真机手感等你复测。<br>"+
+      "<b>本轮换房间也不能刷（a145）</b>上一轮把站在原地连点小互动堵上了，这轮堵换房间：以前小互动按房间分别记账，逐间教室趴桌、逐间宿舍躺床、逐间厕所洗脸，睡眠和心情照样能刷满；现在同一种小事一天只算一份，换个房间不算新的一份，不同小事仍各算一份，旧存档的房间记录自动认账。乐事薯片也补了：以前出教室再进来袋子就满血复活、换间教室又是新的一袋，现在偷吃和「忍住等他回来分」共用一把锁，重进教室袋子还是瘪的，同一次没走开时第二口照旧算。请假条同理：以前只锁加成、假本身能反复续开整天不算迟到，现在一天只请一次；先选「算了，我还能撑」不占请假机会，真撑不住回来照样能请，只是加成只领一份。投篮进筐、计时跑冲线这种真出力气的照旧每次都算。真机手感等你复测。<br>"+
+      "<b>本轮小互动一天只涨一次（a144）</b>上一轮堵了跟人说话刷数值，这轮堵站在原地反复点小互动：看海报、后黑板、窗边、接水、开窗、洗脸、摸橘猫、跟保洁大爷搭话，以前每点一次心情就涨一截，站着连点就能把心情点满；趴桌、躺床连点能把睡眠刷满，食堂窗口连点三顿并一顿、饥饿心情一起刷，乐事「忍住不吃」更是无限次白拿心情和饱腹，请假条连开、保安亭零食架连看、舞台连站、室友小猴子连聊同理。现在跟认真说话同一把锁：每个小互动同一天（漫游同一时段）只涨一次，之后照样能点、台词照样看，只是不再涨数值，选项副标题也如实写「今天已经涨过了」；食堂按早午晚三顿分别算，三顿照常吃。走读生进大门保安摸兜也改成一天只查一次，不再走远回来反复赌零食。投篮进筐、计时跑冲线这种真出力气的照旧每次都算。存档码包含这把锁，旧存档兼容。真机手感等你复测。<br>"+
+      "<b>本轮认真说话一天只涨一次（a143）</b>以前熟悉度一天只涨一次，可选项里的学力、人缘、心情每次照涨——站在一个同学面前反复点「聊聊最近的卷子」就能把学力刷满，科目短板也跟着涨，考试分全靠刷对话；林小满的好感更是一口气能刷满，打开对话就走也算一次「认真说过话」。现在跟熟悉度同一把锁：同一天（漫游同一时段）每人只认真聊一次，加成、帮忙和说话计数都只在那一次记，之后再聊只说话不涨数值，选项副标题也如实写「今天已经认真聊过」。换个人、过一天照常涨。真机手感等你复测。<br>"+
+      "<b>本轮拍照/白模不被事件面板盖住（a142）</b>上一轮堵了拍照时按键盲互动和保安摸兜，这轮补自动事件：拍照取景时赶上作息完成、考试交卷、大课间跑操、随机事件、夜巡逮人或计时跑冲线，以前事件面板直接弹出来盖住画面；现在先排队，退出拍照逐个播，选择和加成不丢，夜巡同名事件只排一件不连环弹。熄灯结算和关键日开场事件在拍照/白模里也等退出再弹，不再等久了硬叠上来，开场事件没真播出来不记账。回主菜单或进新一局，上一局排队的事件清掉不串局。真机手感等你复测。<br>"+
+      "<b>本轮拍照不被打扰、传送落地不砸不滑（a141）</b>拍照模式以前只是把界面藏起来，键盘还全通着：看不见提示按 E 照样盲互动收纪念章、弹事件面板盖住取景，M 开地图、N 快进作息、走过大门保安摸兜面板也弹出来。现在拍照只留 P 退出、V 换视角取景，移动跳跃拖镜滚轮照常挪机位，摸兜等你退出拍照还站在大门边再触发。传送也补了一处：半空开地图传送、冲刺中传送、暂停菜单离开室内、回主菜单再进游戏，以前落地带着旧速度砸一下镜头、滑一截，现在竖直速度和水平动量一并清干净，站稳了再走。真机手感等你复测。<br>"+
+      "<b>本轮键盘鼠标不带人走、不甩镜头（a140）</b>桌面版的摇杆断触同类问题：以前在主菜单、暂停、地图、留言面板里按住 W（或 Shift、空格、方向键），鼠标点「继续」或关面板进游戏时键还按着，人物立刻自己走、奔跑、飞行上升；现在面板里按下的移动键不登记，关面板后按住不放也不会复活，必须抬起再按——但游戏里先按住 W 再开地图、关地图还按着，照常接着走。空格聚焦在按钮上时也不再顺带登记，飞行中空格点按钮不误升。面板开着时方向键归面板列表滚动，长面板键盘能滚了。鼠标锁定刚接上或卡顿后第一下大跳变、拖动转视角的瞬移增量都钳住了，镜头不再瞬间甩到背后；手指按着望远按钮时鼠标右键抬起，也不再把手指举的镜子放下。真机手感等你复测。<br>"+
+      "<b>本轮面板叠面板不再放行世界（a139）</b>上一轮修了事件叠在暂停面板上做完选择不放行底下那层，这轮把同类漏网全堵上：熄灯结算迟到弹出时你正开着存档/留言/地图，它以前直接叠上去，关掉底下那层世界就在结算面板后面照常走、WASD 还能挪人；现在结算等你关了面板再弹，实在等太久才叠，关哪层都按还开着的面板重算暂停。按 Esc 也一样：事件/摸兜/结算盖在上面时，Esc 以前先把底下的存档/留言关掉，现在谁都不关、先做决定。回主菜单也把全部面板关干净，不再留存档/班级面板盖在菜单上。顺带修了主菜单里打开存档或留言再关掉、菜单背景一直冻着不动。真机手感等你复测。<br>"+
+      "<b>本轮提示播到一半不被盖掉（a138）</b>上一轮修了面板开着时新提示排队，这轮补播到一半的：提示刚弹出来你就开地图/暂停/拍照，它以前在面板后面照常计时过期，关掉面板什么都没看见；现在冻结剩余时间，关面板接着播，至少留够看清的一小段。状态警告、小目标、好感升阶、篮球完成这几条延迟提示，期间回了主菜单以前直接消失（状态警告当天还不再提醒），现在攒着、进游戏补播。每个关键日的开场事件以前没播出来就记了账，700 毫秒内回菜单整段故事丢失，现在真播出来才记账、面板开着等关了再播。事件叠在暂停面板上做完选择，也不再把底下的面板一起放行。真机手感等你复测。<br>"+
+      "<b>本轮提示不被吞（a137）</b>几处提示以前会悄悄消失：交卷、小目标、好感的成就提示是延迟几秒才弹的，期间回了主菜单，成就照样解锁、提示却永远不播，只能在纪念册里发现多了个没见过的；现在攒着、进游戏补播。面板开着时弹的提示（小目标完成、好感升阶、暂停菜单里切天气）以前被面板盖住播完就没了，现在排队等关面板再播，纪念章这类紧急提示照旧立刻显示。上一局没播完的提示也不再串到下一局排在进场提示前面。真机手感等你复测。<br>"+
+      "<b>本轮白模捏合+输入框不放大（a136）</b>白模校准以前手机上只能点放大/缩小按钮缩放，现在双指捏合就行，捏合时只缩放不转机位、抬一指另一指接着拖不跳；白模拖镜也补齐游戏内早修好的几处：手指抬起事件被系统丢了不再僵死占位、鼠标拖出窗口松手回来悬停机位不跟着转、Firefox 滚轮缩放恢复正常。留言箱和存档码输入框字号提到 16px，iPhone 点进去写留言不再把整页自动放大，存档码也能长按选中复制；面板高度跟可见屏幕走，键盘弹出来发送按钮不被顶到键盘底下。真机手感等你复测。<br>"+
+      "<b>本轮摇杆断触再堵几处（a132）</b>几处还会让摇杆像断了的地方：两根手指先后落在摇杆上时，接替的以前是先落的那根，真在滑的那根反而不算数、方向纹丝不动；现在谁最近动过谁接替。手指抬起事件被系统丢了以后，那根僵死手指以前还会「复活」带着人物自己走，现在它必须真还在屏幕上或真动一下才接得回。切出去看一眼消息再回来、拇指还按着没动，以前有时要再滑一下人物才走，现在回来就接着走。浏览器上下栏伸缩时摇杆圈以前会停在旧位置、钮离拇指一截，现在圈跟回拇指底下、方向不变。状态小签、横屏小药丸这些按钮以前第二根手指落在上面一滑，浏览器会把整组触摸抢走、摇杆跟着断，现在也堵上了。真机手感等你复测。<br>"+
+      "<b>本轮摇杆回拉跟手+按住不动不误判（a130–a131）</b> 拇指滑出摇杆圈外以后圈被左下区钳住、原点却还跟着往外漂，回拉要先走完漂出去那截人物才减速转向，像断触；现在原点只跟圈实际挪的量走，滑多远回拉都立刻响应。还有一处：左拇指推满稳住不动直行、右手在左下区落指转视角，旧版会把没动静的左拇指误判成「手指已经抬了」，右手被抢去接管摇杆、镜头纹丝不动；现在按当前所有手指的名单认人，左拇指还在就绝不抢，转视角手指按住不动同理。切后台回来也不会按几分钟前的旧方向自己窜。真机手感等你复测。<br>"+
+      "<b>本轮摇杆手感再磨（a129）</b> 左下浮动摇杆以前拇指落在屏幕左/下边缘时，圈心被钳回屏幕内、落指本身就把人物往左后推；现在原点认拇指本身，落哪儿都不自己漂。推满行程收短（横屏约 38px、竖屏约 46px），推力曲线也收一档，不用顶满才走得动。主指抬手事件被系统丢了时，左下区新按的一指、区里已经按着的第二指、圈上备指一动都能接管，不再按旧方向自己走；备指不因通知横幅失焦被清掉，横幅快速回来拇指还按着不动就接着走。真转屏时摇杆和转视角第一下只重新锚定，不拧方向不甩镜头。真机手感等你复测。<br>"+
+      "<b>本轮摇杆多指分工（a128）</b> 摇杆按着时左下区再落一指，以前登记成摇杆备指，右手想转视角却纹丝不动、左手一抬它还接替成摇杆；现在区里第二指归转视角，只有落在圈上的才算摇杆备指。系统丢了主指抬手事件时，主指 1.4 秒没动静、圈上新指接管且方向不变；按着摇杆点「横」转屏，方向按转屏前重新锚定，不拧 90°。真机手感等你复测。<br>"+
+      "<b>本轮摇杆续接放宽+热路径再清一轮（a127）</b> 系统手势抢走摇杆触摸后，旧版只留 280 毫秒、且手指必须落回左下摇杆区才续得上，落偏到上沿就变成转视角、摇杆随后回中，还是断触；现在宽限放宽到 520 毫秒，宽限内手指落在左半屏任意处都按原方向续上摇杆，右边转视角和按钮不抢，真松手照常立刻停。顺带把每帧热路径再清一轮：碰撞候选按格范围缓存（走动时几秒才变一格，不再每帧三遍重扫重排）、碰撞推出和天空/距离剔除/鸟群落叶的每帧闭包全改 for 循环，判定和数值逐项不变。校园样子和玩法不变，真机手感与发热等你复测。<br>"+
+      "<b>本轮摇杆漂移不重排+每帧小对象清零（a126）</b> 摇杆圈跟着拇指漂以前每一下滑动都改圈的 left/top，浏览器每下把 HUD 布局重排一遍，手机卡的时候摇杆就跟着一顿一顿、像断触；现在落指时定一次锚点、漂移只写 transform 由合成器挪，圈和钮还提前升了合成层，滑动全程不碰布局，圈位和方向跟以前逐像素一样。顺带把每帧喂垃圾回收的小对象清掉：人物动画以前每人每帧新建两个姿势对象、跳跃时整张六套姿势表重建一遍；碰撞查询每帧三遍、每遍新建数组拼字符串键；主循环镜头目标点、云和纪念章的闭包、24 名同学每人一个动画闭包——现在全改复用，姿势数值和碰撞结果改前改后逐项对过。校园样子和玩法不变，真机手感与发热等你复测。<br>"+
+      "<b>本轮摇杆圈跟手+粒子省电（a125）</b> 摇杆原点以前跟着手指漂、圈却留在落指处，拇指滑远了摇杆钮离拇指越来越远，方向看着拧巴像断触；现在圈跟着一起漂，钮始终在拇指底下，圈仍只在左下区不挡画面不压按钮。画布本身也关了触摸手势，右手滑转视角不再被浏览器当滚动抢走。手机上下雪下雨时雪花雨点落叶粒子改隔帧算、速度不变，少一半逐点计算和上传，雪夜雨天更省电。真机手感与发热等你复测。<br>"+
+      "<b>本轮摇杆断触根治（a121–a124）</b> 手机横屏摇杆光断触，手指还按着人就停。这几轮把会误放手指的地方全堵上：第二根手指落摇杆不再抢走主指、主指抬起备指无缝接替；手指滑出圈外方向钳住继续走、原点跟着漂；系统手势抢走触摸先留一小段宽限，再落下方向无缝续上；通知栏/来电横幅闪一下回来手指还按着一动就续上，不用抬手重按；左下整片都是摇杆，落哪儿圈跟到哪儿不用瞄准；奔跑按下立刻切换、互动双指不连发、望远和飞行升降同样按手指认人。真机手感等你复测。<br>"+
       "<b>本轮手机性能第十三轮（a120）</b> 进漫游/重回高三/下雪版那一下，以前把 24 名同学全挂进场景、建筑名牌全亮，距离剔除又隔半秒才跑——头半秒手机要遍历绘制约 1400 个远处同学的部件，进场卡一下、热一下有它一份。现在入口只标在场、人站定立刻按距离剔一轮，远人根本不进场景、近人照常在；地图传送和验收机位落地也立刻按新位置剔，不再落地半秒近处同学缺席、远处照画。校园样子和玩法不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机性能第十二轮（a119）</b> 进楼之后还有两处白烧：一是门后房间带整栋楼每层都画——人在三楼，一楼教室的课桌椅、坐着的学生、黑板隔着两层楼板也逐个送显卡；现在房间内景按层分带，只画你所在的那一层（爬楼梯时上下两层都留，房间楼板兼上一层天花多留一层），走廊栏板柱子照旧整面都在，院落里抬头看楼不变。二是镜头遮挡淡出每 0.08 秒对整栋楼做一遍射线检测，几千个课桌椅实例被逐个算一遍、最后还全被过滤掉不用；现在先筛一份真遮挡物名单（墙、楼板、栏板、门扇）只查名单。隔两层以上的走廊同学也停画停算、路线照走。校园样子不变，手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
       "<b>本轮手机性能第十一轮（a118）</b> 上一轮室内停算了室外系统，可室外全校几千个对象（楼、树、地面、深度层、同学、小生物）每帧还是被逐个遍历、逐个判看不看得见——藏起来也没用，引擎照样一个个点名，上课爬楼这段时间手机照样白烧。现在室外世界收成一组：进楼整组摘出场景、出楼自动挂回，室内每帧只遍历教室走廊自己那几十个对象；反过来在室外时，上一栋楼的室内也整组摘掉不点名。天空、星月、雨雪、主角和同学路线作息都不受影响，校园样子不变。手机真机帧率/发热待复测，暂停菜单画质行看 P50。<br>"+
@@ -251,6 +277,7 @@ function toggleMassing(on){
   }else{
     if(mode==="menu")$("menu").classList.remove("hidden");
     else $("hud").classList.remove("hidden");
+    if(typeof flushQueuedEvents==="function")flushQueuedEvents();   /* 退出白模播排队事件 (A209) */
   }
 }
 $("btnMassMenu").onclick=function(){toggleMassing(true)};
@@ -266,22 +293,103 @@ $("massZoomOut").onclick=function(){massCam.r=Math.min(700,massCam.r*1.28)};
 document.querySelectorAll("#massBar [data-cam]").forEach(function(b){
   b.onclick=function(){setMassCam(b.getAttribute("data-cam"))}});
 (function(){
-  var drag=null;
+  /* 白模拖镜多指 (A181): 以前第二根手指落下直接抢走 drag,
+     机位跳一截、第一指抬起 drag 就没了。同游戏内转视角:
+     主指不被抢, 第二指登记备指, 主指抬起备指从当前位置接替。
+     A190 补齐同类漏网 (A183/A184 只修了游戏内): 备指没记时刻,
+     抬手事件被系统丢了的僵死备指会在主指抬起时复活占位, 之后
+     真手指再落全是备指、机位纹丝不动; 主指僵死同理没人接管;
+     鼠标拖出窗口松手回来悬停机位跟着转; Firefox 滚轮行模式
+     缩放几乎没反应、触控板捏合把整页放大。顺带双指捏合缩放
+     (手机核对骨架不用再去点放大/缩小按钮): 两指都在时只缩放
+     不旋转, 一指抬起另一指从当前位置接着拖, 机位不跳。 */
+  var drag=null, standby={}, pinchD=0;
+  function firstStandby(){
+    /* 只认真落下的第二指 (pinch): 僵死主指降的备指不算,
+       不然接管的新主指一动就被当捏合、机位不转 (A190 自查)。 */
+    for(var id in standby)if(standby[id].pinch)return standby[id];
+    return null;
+  }
+  function pinchDist(){
+    var p=firstStandby();
+    return (drag&&p)?Math.hypot(drag.x-p.x,drag.y-p.y):0;
+  }
+  function pinchZoom(){
+    var d=pinchDist();
+    if(pinchD>0&&d>0)
+      massCam.r=Math.max(60,Math.min(700,massCam.r*pinchD/d));
+    pinchD=d;
+  }
+  function promote(now){
+    var bestId=null, best=null;
+    for(var id in standby){
+      var p=standby[id];
+      if(!standbyPromotable(p.t,now,
+          touchAliveNear(__liveTouches,p.x,p.y,36,1)))continue;
+      if(!best||p.t>best.t){best=p;bestId=id}
+    }
+    drag=null; pinchD=0;
+    if(best){
+      delete standby[bestId];
+      drag={id:isNaN(+bestId)?bestId:+bestId,x:best.x,y:best.y,t:now};
+      pinchD=pinchDist();   /* 还剩第三指时接着捏合, 不跳 */
+    }else standby={};   /* 僵死备指一并清掉, 不留着复活 */
+  }
   addEventListener("pointerdown",function(e){
-    if(massing&&e.target===renderer.domElement)
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
+    if(!massing||e.target!==renderer.domElement)return;
+    var now=performance.now();
+    if(drag&&e.pointerId!==drag.id){
+      /* 主指僵死接管 (同 A179): 久没动静且活手指名单里没有它,
+         新指接管拖镜, 旧指降备指记最后真动静, 还按着能再接回。
+         主指按住不动想捏合时名单里有它, 不误抢。 */
+      if(touchStaleTakeover(now-drag.t,1400)&&
+         !touchAliveNear(__liveTouches,drag.x,drag.y,36,1)){
+        standby[drag.id]={x:drag.x,y:drag.y,t:drag.t,pinch:false};
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:now};
+      }else
+        standby[e.pointerId]={x:e.clientX,y:e.clientY,t:now,pinch:true};
+      pinchD=pinchDist();
+      return;
+    }
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:now}});
   addEventListener("pointermove",function(e){
+    var now=performance.now();
+    if(standby[e.pointerId]){
+      standby[e.pointerId]={x:e.clientX,y:e.clientY,t:now,pinch:true};
+      if(massing&&drag)pinchZoom();   /* 双指捏合只缩放 (A190) */
+      return;
+    }
     if(!massing||!drag||e.pointerId!==drag.id)return;
+    /* 鼠标拖出窗口松手 (同 A184): 回窗口悬停不许机位跟着转 */
+    if(mouseDragReleased(e.pointerType,e.buttons)){promote(now);return}
+    if(firstStandby()){   /* 捏合中主指移动同样只缩放 */
+      drag.x=e.clientX; drag.y=e.clientY; drag.t=now;
+      pinchZoom();
+      return;
+    }
     massCam.th-=(e.clientX-drag.x)*.005;
     massCam.ph=Math.max(.12,Math.min(1.45,massCam.ph+(e.clientY-drag.y)*.004));
-    drag.x=e.clientX; drag.y=e.clientY;
+    drag.x=e.clientX; drag.y=e.clientY; drag.t=now;
   });
-  addEventListener("pointerup",function(e){
-    if(drag&&e.pointerId===drag.id)drag=null});
-  addEventListener("pointercancel",function(e){
-    if(drag&&e.pointerId===drag.id)drag=null});
+  function end(e){
+    if(standby[e.pointerId]){
+      delete standby[e.pointerId];
+      pinchD=pinchDist();
+      if(drag)drag.t=performance.now();   /* 剩指锚在当前位置接着拖 */
+      return;
+    }
+    if(!drag||e.pointerId!==drag.id)return;
+    promote(performance.now());
+  }
+  addEventListener("pointerup",end);
+  addEventListener("pointercancel",end);
+  addEventListener("blur",function(){drag=null;standby={};pinchD=0});
   addEventListener("wheel",function(e){
-    if(massing)massCam.r=Math.max(60,Math.min(700,massCam.r*(1+e.deltaY*.001)))},{passive:true});
+    if(!massing)return;
+    if(e.ctrlKey)e.preventDefault();   /* 触控板捏合归白模缩放 (同 A184) */
+    var dy=wheelDeltaPx(e.deltaY,e.deltaMode);   /* Firefox 行模式折算 */
+    massCam.r=Math.max(60,Math.min(700,massCam.r*(1+dy*.001)));
+  },{passive:false});
 })();
 /*__frameCapPureStart*/
 /* 帧间隔上限 (A149 闲置限帧): 游戏中手机锁 60 帧 (A148, 120Hz 屏不
@@ -295,16 +403,38 @@ function frameCapMs(isPhone,modeName,isPaused,isMassing){
   return isPhone?15.5:0;
 }
 /*__frameCapPureEnd*/
+/*__roamTimePureStart*/
+/* 漫游手动时间回绕 (A221): 手动时间每真实秒走 .28 游戏分钟, 旧版
+   只加不回绕——雪夜 20:25 进漫游逛十来分钟 timeMin 就越过 1440。
+   天空/时钟都取模照常转, 可夜巡 (timeMin>=1305 判夜)、跑操方阵
+   时段、林小满放学选项这些直接拿 timeMin 比较的判定全卡在
+   「深夜」: 第二天上午夜巡老师还举着手电满校园巡。推进时回绕
+   到 [0,1440), 所有判定跟时钟看到的是同一个时间。 */
+function wrapDayMinutes(m){
+  m=m%1440; return m<0?m+1440:m;
+}
+/*__roamTimePureEnd*/
 function frame(now){
   requestAnimationFrame(frame);
   var _mode=(typeof mode!=="undefined")?mode:"menu";
   var _idle=_mode==="menu"||(typeof paused!=="undefined"&&paused)||massing;
   var _cap=frameCapMs(IS_PHONE,_mode,typeof paused!=="undefined"&&paused,massing);
+  /* 热降频 (A162): 锁 30 帧期间 cap 抬到 33ms; 到探针时刻放开
+     约 0.9 秒真测一轮 (先清采样缓冲, 只看探针帧), 判定在
+     __adaptQuality。锁帧的 33ms 间隔同闲置限帧一样不进统计。 */
+  var _thermalHold=false;
+  if(window.__thermal30&&!_idle){
+    if(!window.__thermalProbing&&now>=__thermalProbeAt){
+      window.__thermalProbing=true; __thermalProbeUntil=now+900;
+      __perfBuf=[]; __qLast=0;
+    }
+    if(!window.__thermalProbing){_cap=Math.max(_cap,33); _thermalHold=true}
+  }
   if(_cap&&now-(window.__lastR||0)<_cap)return;
   /* 闲置限帧的帧间隔是自己定的, 不能喂给帧率统计 (A149): 不然菜单
      33ms/暂停 50ms 会被当成卡顿, 误触发降分辨率关阴影。重置采样钟,
      回到游戏第一帧也不把闲置间隔算进去。 */
-  if(_idle)__qLast=0; else __adaptQuality(now);
+  if(_idle||_thermalHold)__qLast=0; else __adaptQuality(now);
   if(LOWGPU&&now-(window.__lastR||0)<220)return; window.__lastR=now;
   /* dt 上限 .05→.07 (A149): 帧率掉到 15 帧上下时旧上限让游戏整体
      慢动作 (走路爬楼都变慢, 「二楼上不去」有它一份)。0.07 单步
@@ -438,6 +568,11 @@ function ambientDivisor(modeName,p50,lowGpu,phone){
    保洁/球场 3v3/跑操方阵) 整组跳过, 那个距离隔着楼和雾看不见;
    主菜单背景照常演, 桌面不变。 */
 function precipVisible(on,isIndoor){return !!on&&!isIndoor}
+/* 降水粒子隔帧 (A170): 雪1392/雨1276/落叶151 个点以前手机每帧
+   逐个算位置再整表上传显卡, 下雪下雨时是帧里固定一笔 CPU+上传。
+   手机隔帧算、dt 翻倍 (30Hz 落速不变, 肉眼分不出), 上传减半;
+   桌面照旧每帧。返回 0 表示这帧跳过。 */
+function precipStep(isPhone,frame){return isPhone?(frame%2===0?2:0):1}
 function outdoorFxActive(isIndoor){return !isIndoor}
 function farFxSkip(isPhone,modeName,dist,limit){
   return !!isPhone&&modeName!=="menu"&&dist>limit;
@@ -448,6 +583,21 @@ function __secondaryFx(name,dt,slot){
   var slow=mode==="menu"||LOWGPU||IS_PHONE||(window.__perf&&window.__perf.p50>26);
   if(slow&&((__fxFrame+slot)&1))return;
   f(slow?dt*2:dt);
+}
+/* tick 每帧小对象复用 (A174): 镜头目标点/前倾助手以前每帧新建
+   Vector3 和闭包, 云和纪念章每帧 forEach 建闭包——单看都小, 60 帧
+   叠起来就是 GC 顿挫的一份。目标点改 scratch (tick 内用完即弃),
+   前倾改模块函数, 云/纪念章改 for 循环, 数值不变。 */
+var __camWant=null;
+function __leanFromAccel(ovx,ovz,dt,leanS){
+  var _fx=Math.sin(player.rotation.y), _fz=Math.cos(player.rotation.y);
+  var _acc=((moveVel.x-ovx)*_fx+(moveVel.z-ovz)*_fz)/Math.max(dt,.001);
+  return leanS+(Math.max(-.07,Math.min(.13,_acc*.016))-leanS)*Math.min(1,dt*6);
+}
+/* 远处大件跳过判定 (A176 提模块函数, 原 tick 每帧建闭包) */
+function __fxFar(x,z,lim){
+  return farFxSkip(IS_PHONE,mode,
+    Math.hypot(player.position.x-x,player.position.z-z),lim);
 }
 function tick(dt){
   __fxFrame++;
@@ -467,6 +617,7 @@ function tick(dt){
     if(typeof updateDuskLamps==="function")updateDuskLamps(dt);
     return;
   }
+  var _pStep=precipStep(IS_PHONE,__fxFrame), _pDt=dt*_pStep;   /* 雪/雨/落叶粒子隔帧 (A170) */
   updateWind(dt);   /* 全校一个风 (A36): 树冠/国旗/云/落叶/雨雪同强度同风向 */
   updateTreeSeason(dt);   /* 四季树冠渐变 (A37) */
   updateClothSeason(dt);   /* 四季穿衣 (A39): 季节变了全员换装 */
@@ -482,63 +633,65 @@ function tick(dt){
     }
     fp.needsUpdate=true;
   }
-  clouds.forEach(function(c,i){c.position.x+=dt*(.6+wind*2.2+i%3*.4); if(c.position.x>520)c.position.x=-520});
-  /* 鸟群绕教学楼上空盘旋, 落叶在人物周围飘; 黄昏降高收圈归巢, 清晨反着升起 */
-  (function(){
-    /* A153: 鸟群夜里/雨雾雪天不可见、落叶冬天夜里雨雾天不可见时,
-       以前照样每帧算翅膀和叶子位置; 现在看不见就不算
-       (位置都由 elapsed 绝对时间推, 重新可见时不跳)。 */
-    if(birdFlock.visible){
-      var ba=elapsed*.045;
-      var el=window.__sunEl==null?20:window.__sunEl;
-      var dk=Math.max(0,Math.min(1,(6-el)/11));   /* 太阳高 6° 开始归巢, -5° 落进树冠 */
-      var br=150-dk*62, bh=58-dk*34;
-      birdFlock.position.set(Math.sin(ba)*br,bh+Math.sin(elapsed*.23)*6*(1-dk*.6),-40+Math.cos(ba)*br);
-      birdFlock.rotation.y=ba+Math.PI/2;
-      birdWings.forEach(function(o){o.w.rotation.z=o.sd*Math.sin(elapsed*(7+dk*3)+o.ph)*.55});
-    }
-    if(!leafPts.visible)return;
+  for(var _cli=0;_cli<clouds.length;_cli++){var _cl=clouds[_cli];
+    _cl.position.x+=dt*(.6+wind*2.2+_cli%3*.4); if(_cl.position.x>520)_cl.position.x=-520}
+  /* 鸟群绕教学楼上空盘旋, 落叶在人物周围飘; 黄昏降高收圈归巢, 清晨反着升起。
+     A153: 看不见就不算 (位置由 elapsed 绝对时间推, 重新可见不跳)。
+     A176: 原来包在每帧新建的 IIFE 里, 现在内联+for 循环。 */
+  if(birdFlock.visible){
+    var ba=elapsed*.045;
+    var el=window.__sunEl==null?20:window.__sunEl;
+    var dk=Math.max(0,Math.min(1,(6-el)/11));   /* 太阳高 6° 开始归巢, -5° 落进树冠 */
+    var br=150-dk*62, bh=58-dk*34;
+    birdFlock.position.set(Math.sin(ba)*br,bh+Math.sin(elapsed*.23)*6*(1-dk*.6),-40+Math.cos(ba)*br);
+    birdFlock.rotation.y=ba+Math.PI/2;
+    for(var _bwi=0;_bwi<birdWings.length;_bwi++){var _bw=birdWings[_bwi];
+      _bw.w.rotation.z=_bw.sd*Math.sin(elapsed*(7+dk*3)+_bw.ph)*.55}
+  }
+  if(leafPts.visible&&_pStep){   /* 落叶粒子手机隔帧 (A170) */
     var lp=leafPts.geometry.attributes.position;
     leafPts.position.set(player.position.x,0,player.position.z);
     for(var li2=0;li2<lp.count;li2++){
       /* 落叶跟风走: 阵风过来整片往东偏南卷, 落得也慢些 (被风托着) */
-      var ly=lp.getY(li2)-leafVel[li2]*dt*(1-.3*Math.min(1,wind));
+      var ly=lp.getY(li2)-leafVel[li2]*_pDt*(1-.3*Math.min(1,wind));
       lp.setY(li2,ly<.15?14+Math.random()*5:ly);
-      lp.setX(li2,lp.getX(li2)+Math.sin(elapsed*1.7+li2)*dt*1.3+dt*(.3+wind*2.6));
-      lp.setZ(li2,lp.getZ(li2)+dt*wind*.9);
+      lp.setX(li2,lp.getX(li2)+Math.sin(elapsed*1.7+li2)*_pDt*1.3+_pDt*(.3+wind*2.6));
+      lp.setZ(li2,lp.getZ(li2)+_pDt*wind*.9);
       if(lp.getX(li2)>78)lp.setX(li2,-78);
       if(lp.getZ(li2)>78)lp.setZ(li2,-78);
     }
     lp.needsUpdate=true;
-  })();
-  medals.forEach(function(m,i){ if(!m.got&&
-    Math.hypot(m.def.x-camera.position.x,m.def.z-camera.position.z)<(IS_PHONE?95:150)){
-    m.g.rotation.y=elapsed*1.6+i; m.g.position.y=1.7+Math.sin(elapsed*2.2+i*1.3)*.22} });   /* A153: 远处纪念章不转, 省矩阵更新 */
+  }
+  for(var _mdi=0;_mdi<medals.length;_mdi++){var _md=medals[_mdi];
+    if(!_md.got&&Math.hypot(_md.def.x-camera.position.x,_md.def.z-camera.position.z)<(IS_PHONE?95:150)){
+      _md.g.rotation.y=elapsed*1.6+_mdi;
+      _md.g.position.y=1.7+Math.sin(elapsed*2.2+_mdi*1.3)*.22}}   /* A153: 远处纪念章不转, 省矩阵更新 */
   if(marker.visible)marker.userData.ring.scale.setScalar(1+Math.sin(elapsed*3.4)*.14);
-  if(precipVisible(snow,_inFx)){   /* A158: 教室里不下雪, 也不白算粒子 */
+  if(precipVisible(snow,_inFx)&&_pStep){   /* A158 教室里不下雪; A170 手机隔帧算 */
     var sp=snowPts.geometry.attributes.position;
     snowPts.position.set(player.position.x,0,player.position.z);
     for(var j=0;j<sp.count;j++){
-      var y=sp.getY(j)-snowVel[j]*dt;
+      var y=sp.getY(j)-snowVel[j]*_pDt;
       sp.setY(j,y<0?46:y);
       /* 雪跟风斜飘: 阵风时整片往东偏南压过去, 不再直上直下 */
-      sp.setX(j,sp.getX(j)+Math.sin(elapsed*1.4+j)*dt*1.1+dt*wind*2.4);
-      sp.setZ(j,sp.getZ(j)+dt*wind*.85);
+      sp.setX(j,sp.getX(j)+Math.sin(elapsed*1.4+j)*_pDt*1.1+_pDt*wind*2.4);
+      sp.setZ(j,sp.getZ(j)+_pDt*wind*.85);
       if(sp.getX(j)>78)sp.setX(j,-78);
       if(sp.getZ(j)>78)sp.setZ(j,-78);
     }
     sp.needsUpdate=true;
   }
   updateNPCs(dt);
-  updatePatrol(dt); updateYue(dt); updateFriends(dt); updateBall(dt); updateGate(dt);
-  if(rainPts.visible){
+  updatePatrol(dt); updateYue(dt); updateFriends(dt); if(!paused)updateBall(dt);   /* 暂停时球停在半空, 不在面板后进筐结算 (A215, 计时跑同规矩) */
+  updateGate(dt);
+  if(rainPts.visible&&_pStep){   /* 雨粒子手机隔帧 (A170) */
     var rp=rainPts.geometry.attributes.position;
     rainPts.position.set(player.position.x,0,player.position.z);
     for(var rj=0;rj<rp.count;rj++){
-      var ry2=rp.getY(rj)-26*dt; rp.setY(rj,ry2<0?44:ry2);
+      var ry2=rp.getY(rj)-26*_pDt; rp.setY(rj,ry2<0?44:ry2);
       /* 雨被风吹斜: 下雨风最劲, 雨线整片往东偏南斜着砸 */
-      rp.setX(rj,rp.getX(rj)+dt*wind*6.5);
-      rp.setZ(rj,rp.getZ(rj)+dt*wind*2.3);
+      rp.setX(rj,rp.getX(rj)+_pDt*wind*6.5);
+      rp.setZ(rj,rp.getZ(rj)+_pDt*wind*2.3);
       if(rp.getX(rj)>68)rp.setX(rj,-68);
       if(rp.getZ(rj)>68)rp.setZ(rj,-68);
     }
@@ -549,28 +702,25 @@ function tick(dt){
   /* 室外活校园整组 (A158): 室内看不见就整组停算, 出楼续上; 室外
      手机锚点 170m 外的大件整组跳过。次要环境隔帧规则不变。 */
   if(outdoorFxActive(_inFx)){
-    var _fxFar=function(x,z,lim){
-      return farFxSkip(IS_PHONE,mode,
-        Math.hypot(player.position.x-x,player.position.z-z),lim)};
     __secondaryFx("updateRainFx",dt,0);
     __secondaryFx("updateSkyFx",dt,1);          /* 雨后彩虹 + 云影飘过地面 */
     __secondaryFx("updateSnowPrints",dt,0);     /* 雪地脚印淡出 */
-    if(typeof updateTraffic==="function"&&!_fxFar(150,8,210))updateTraffic(dt);   /* 凤台路车流 (A42) */
+    if(typeof updateTraffic==="function"&&!__fxFar(150,8,210))updateTraffic(dt);   /* 凤台路车流 (A42) */
     __secondaryFx("updateButterflies",dt,1);    /* 春夏花坛蝴蝶 (A42) */
-    if(typeof updatePigeons==="function"&&!_fxFar(100,8,170))updatePigeons(dt);   /* 行政广场鸽群 (A43) */
-    if(typeof updatePickup==="function"&&!_fxFar(-83,13,170))updatePickup(dt);   /* 篮球场半场3v3 (A44) */
+    if(typeof updatePigeons==="function"&&!__fxFar(100,8,170))updatePigeons(dt);   /* 行政广场鸽群 (A43) */
+    if(typeof updatePickup==="function"&&!__fxFar(-83,13,170))updatePickup(dt);   /* 篮球场半场3v3 (A44) */
     __secondaryFx("updateLaundry",dt,0);        /* 宿舍阳台晾衣 (A45) */
     if(typeof updateCat==="function"&&
-       !(typeof __cat!=="undefined"&&__cat&&_fxFar(__cat.x,__cat.z,170)))
+       !(typeof __cat!=="undefined"&&__cat&&__fxFar(__cat.x,__cat.z,170)))
       updateCat(dt);                            /* 校园橘猫 (A46, 跟人时离人近照常算) */
     __secondaryFx("updateSteam",dt,1);          /* 食堂蒸汽 (A47) */
-    if(typeof updateSweeper==="function"&&!_fxFar(100,8,170))updateSweeper(dt);   /* 保洁大爷扫广场 (A48) */
+    if(typeof updateSweeper==="function"&&!__fxFar(100,8,170))updateSweeper(dt);   /* 保洁大爷扫广场 (A48) */
     else if(typeof __sweeper!=="undefined"&&__sweeper&&
        typeof __setPersonAttached==="function"){
       /* 传送/进楼后停算的大爷若还挂在场景里, 60 个部件照样逐帧遍历;
          摘出去, 回广场 updateSweeper 按距离重新挂回 (A158) */
       __setPersonAttached(__sweeper.g,false);
-      __sweeper.props.forEach(function(p){p.visible=false});
+      for(var _spi=0;_spi<__sweeper.props.length;_spi++)__sweeper.props[_spi].visible=false;
     }
     __secondaryFx("updateFireflies",dt,0);      /* 夏夜萤火虫 (A51) */
     __secondaryFx("updateFrost",dt,1);          /* 冬晨霜 (A52) */
@@ -599,13 +749,13 @@ function tick(dt){
   if(_inFx&&typeof __sweeper!=="undefined"&&__sweeper&&
      typeof __setPersonAttached==="function"){
     __setPersonAttached(__sweeper.g,false);
-    __sweeper.props.forEach(function(p){p.visible=false});
+    for(var _spi=0;_spi<__sweeper.props.length;_spi++)__sweeper.props[_spi].visible=false;
   }
 
   if(mode==="menu"){
     /* 主菜单机位: 黄昏低空环绕行政广场-立德楼, 楼体填满画面而不是沙盘俯视 */
-    if(labelSprites.some(function(s){return s.visible}))
-      labelSprites.forEach(function(s){s.visible=false});
+    for(var _lsi=0;_lsi<labelSprites.length;_lsi++)
+      if(labelSprites[_lsi].visible)labelSprites[_lsi].visible=false;
     var _still=__reducedMotion&&__reducedMotion.matches;
     var a=_still?0.94:0.94+Math.sin(elapsed*.05)*.16;
     camera.position.set(46+Math.sin(a)*128,_still?25:25+Math.sin(elapsed*.07)*2.5,-14+Math.cos(a)*128);
@@ -626,22 +776,17 @@ function tick(dt){
   var running=keys["shift"]||runToggle;
   if(len>.08&&pose){pose=null; if(player.position.y<groundY())player.position.y=groundY();
     player.userData.hips.rotation.x=0; player.userData.head.rotation.x=0}
-  var _spdF=len>.08?Math.pow(len,1.25):len;   /* 摇杆曲线: 轻推慢挪好控制, 推满全速 (键盘len=1不受影响) */
+  var _spdF=len>.08?Math.pow(len,1.12):len;   /* 摇杆曲线 (A178 收一档): 轻推慢挪好控制, 不用顶满才走得动 (键盘len=1不受影响) */
   var speed=(running?(indoor?6.0:7.4):2.7)*_spdF*moveMul*(flying?4.2:1);   /* 真人快走/跑, 路才有真实长度 */
   if(camMode===0&&observing&&!flying)speed=Math.min(speed,1.7*len);   /* 举着望远镜只能慢慢挪, Shift 也不冲 */
   if(mode==="gao"&&stats.fatigue>86&&!flying)speed*=.72;
-  var f={x:-Math.sin(yaw),z:-Math.cos(yaw)}, r={x:Math.cos(yaw),z:-Math.sin(yaw)};
-  var mx=(r.x*ix-f.x*iz), mz=(r.z*ix-f.z*iz);
+  var _fwdX=-Math.sin(yaw), _fwdZ=-Math.cos(yaw), _rgtX=Math.cos(yaw), _rgtZ=-Math.sin(yaw);
+  var mx=(_rgtX*ix-_fwdX*iz), mz=(_rgtZ*ix-_fwdZ*iz);
   /* GTA式移动惯性只给第三人称(越肩跟随): 起步加速、松手滑步停、空中保留动量;
      近景过肩/第一人称/高空俯瞰和飞行保持原来的即时移动, 一点不动 */
   var _gta=(camMode===0&&!flying&&!pose);
   var _px0=player.position.x, _pz0=player.position.z, _turnDiff=0;
   if(lastPX!=null&&Math.hypot(_px0-lastPX,_pz0-lastPZ)>4){moveVel.x=0;moveVel.z=0}  /* 传送/进门/剧情挪位后不带旧动量滑出去 */
-  function _leanFromAccel(ovx,ovz){
-    var _fx=Math.sin(player.rotation.y), _fz=Math.cos(player.rotation.y);
-    var _acc=((moveVel.x-ovx)*_fx+(moveVel.z-ovz)*_fz)/Math.max(dt,.001);
-    accelLeanS+=(Math.max(-.07,Math.min(.13,_acc*.016))-accelLeanS)*Math.min(1,dt*6);
-  }
   if(len>.08){
     var target=Math.atan2(mx,mz), diff=((target-player.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     _turnDiff=diff;
@@ -652,7 +797,7 @@ function tick(dt){
       if(indoor)_k*=1.55;                            /* 室内空间小, 起停更跟手不撞墙 */
       var _a=1-Math.exp(-dt*_k), _ovx=moveVel.x, _ovz=moveVel.z;
       moveVel.x+=(_dvx-moveVel.x)*_a; moveVel.z+=(_dvz-moveVel.z)*_a;
-      _leanFromAccel(_ovx,_ovz);
+      accelLeanS=__leanFromAccel(_ovx,_ovz,dt,accelLeanS);
       player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
     }else{
       moveVel.x=0; moveVel.z=0; accelLeanS=0;
@@ -668,7 +813,7 @@ function tick(dt){
     var _k2=airborne?.35:(indoor?10:6.8);
     var _a2=1-Math.exp(-dt*_k2), _ovx2=moveVel.x, _ovz2=moveVel.z;
     moveVel.x+=(0-moveVel.x)*_a2; moveVel.z+=(0-moveVel.z)*_a2;
-    _leanFromAccel(_ovx2,_ovz2);
+    accelLeanS=__leanFromAccel(_ovx2,_ovz2,dt,accelLeanS);
     player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
     collide(player.position);
     if(Math.hypot(moveVel.x,moveVel.z)<.05){moveVel.x=0;moveVel.z=0}
@@ -798,9 +943,9 @@ function tick(dt){
   swayAmt+=(((camMode===0&&_moving)?(.016+.034*Math.min(1,actSpdS/7))*(1-binoAmt*.9)*camFxScale(__reducedMotion&&__reducedMotion.matches):0)-swayAmt)*Math.min(1,dt*5);  /* 举镜时步伐摆动收住, 只剩手持呼吸晃 */
   if(camMode===0&&_moving)bobPhase+=dt*(6.2+actSpdS*.66);
   if(firstPerson){
-    var eye=player.position.clone(); eye.y+=eyeHeightFor(playerHCm());   /* 眼高跟捏的身高走 (A108) */
-    camera.position.copy(eye);
-    camera.lookAt(eye.x+f.x*Math.cos(pitch-.3),eye.y-Math.sin(pitch-.3)*1.4,eye.z+f.z*Math.cos(pitch-.3));
+    var _eyeY=player.position.y+eyeHeightFor(playerHCm());   /* 眼高跟捏的身高走 (A108) */
+    camera.position.set(player.position.x,_eyeY,player.position.z);
+    camera.lookAt(player.position.x+_fwdX*Math.cos(pitch-.3),_eyeY-Math.sin(pitch-.3)*1.4,player.position.z+_fwdZ*Math.cos(pitch-.3));
     setDof(0);
   }else{
     /* 镜头朝向平滑跟随输入朝向: 拖动转身时镜头滞后半拍再追上 (GTA手感);
@@ -844,7 +989,10 @@ function tick(dt){
     if(camMode!==0||camYS==null||Math.abs(player.position.y-camYS)>2.6)camYS=player.position.y;
     else camYS+=(player.position.y-camYS)*(1-Math.exp(-dt*(player.position.y>camYS?5.5:3.6)));
     var _focusY=camMode===0?camYS:player.position.y;
-    var cp=Math.cos(_effPitch), want=new THREE.Vector3(
+    var cp=Math.cos(_effPitch);
+    if(!__camWant)__camWant=new THREE.Vector3();
+    var want=__camWant;
+    want.set(
       player.position.x+Math.sin(camYaw)*cp*_effDist+Math.cos(camYaw)*_shoulder,
       _focusY+Math.sin(_effPitch)*_effDist+(camMode===3?1.5:1.42+(camMode===0?binoAmt*.19:0)),  /* 举镜时升到眼高 */
       player.position.z+Math.cos(camYaw)*cp*_effDist-Math.sin(camYaw)*_shoulder);
@@ -985,7 +1133,8 @@ function tick(dt){
   }
 
   /* time */
-  if(mode==="roam"){ if(manualTime)timeMin+=dt*.28; else timeMin=shanghaiNow().min; }
+  if(mode==="roam"){ if(manualTime)timeMin=wrapDayMinutes(timeMin+dt*.28);
+    else timeMin=shanghaiNow().min; }
   else if(mode==="gao"&&!timePaused&&!dayOver){
     var dm=dt*speeds[speedIdx];
     stats.hunger=Math.min(100,stats.hunger+dm*.07);
@@ -1026,7 +1175,9 @@ function tick(dt){
     else if(onRoof)setTextIf("place",onRoof.roof.label);
     else{
       var best=null,bd=1e9;
-      places.forEach(function(p){var d=Math.hypot(player.position.x-p.x,player.position.z-p.z);if(d<p.r&&d<bd){bd=d;best=p}});
+      for(var _pli=0;_pli<places.length;_pli++){var _pl2=places[_pli];
+        var d=Math.hypot(player.position.x-_pl2.x,player.position.z-_pl2.z);
+        if(d<_pl2.r&&d<bd){bd=d;best=_pl2}}
       setTextIf("place",best?best.n:(player.position.x>140?"凤台路 · 校门外":player.position.x<-150||player.position.z>172?"校外":""));
     }
     if(mode==="roam")setTextIf("phase",(manualTime?"手动时间":"新郑时间")+" · 漫游"+(freeMode?" · 开放":""));
@@ -1038,6 +1189,10 @@ function tick(dt){
         seasonForDay(campaign.day).wxName+" · 学力 "+Math.round(stats.study)+" · ¥"+Math.round(stats.money||0));
       if(taskIdx<schedule.length&&!dayOver){
         var s=schedule[taskIdx], _ep=effPos(), _gt=nearestGuideTarget(_ep,s);
+        /* 人在对的楼里引导也算已到 (A225): 实验楼北栋/宿舍二栋
+           锚点离作息点几十米, 旧版在考场里还提示「先出实验楼 · 32 米」 */
+        if(indoor&&typeof taskBuildingMatch==="function"&&taskBuildingMatch(s,indoor.b.id))
+          _gt={x:s.x,z:s.z,p:s.p,d:0,alt:false};
         marker.visible=!indoor; marker.position.set(_gt.x,0,_gt.z);
         var d=Math.round(_gt.d), _ar=navArrow(_ep.x,_ep.z,_gt.x,_gt.z,yaw);
         setTextIf("taskTitle",fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(s.subj?" · "+s.subj:"")+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":""));
@@ -1048,7 +1203,9 @@ function tick(dt){
       }
     }else if(mode==="roam"){
       var nm=null,nd=1e9,_ep2=effPos();
-      medals.forEach(function(x){if(!x.got){var d=Math.hypot(_ep2.x-x.def.x,_ep2.z-x.def.z);if(d<nd){nd=d;nm=x}}});
+      for(var _mni=0;_mni<medals.length;_mni++){var _mx=medals[_mni];
+        if(!_mx.got){var d=Math.hypot(_ep2.x-_mx.def.x,_ep2.z-_mx.def.z);
+          if(d<nd){nd=d;nm=_mx}}}
       setHtmlIf("taskSub",nm?((indoor?"先出"+escHtml(indoor.b.n)+" · ":"")+
         navArrow(_ep2.x,_ep2.z,nm.def.x,nm.def.z,yaw)+" 最近的纪念章在 "+escHtml(nm.def.n)+
         " · <span class=\"dist\">"+Math.round(nd)+" 米</span> · M 看地图"):

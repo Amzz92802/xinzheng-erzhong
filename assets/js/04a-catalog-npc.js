@@ -151,16 +151,19 @@ function clearInterior(){
     var c=interiorG.children[i];
     if(c===indoorLight||c===indoorAmb)continue;
     interiorG.remove(c);
-    c.traverse(function(m){if(m.geometry)m.geometry.dispose()});
+    disposeObjectTree(c);   /* 新建材质/贴图真释放, 共享缓存不误伤 (A220) */
   }
   indoorActs=[]; indoorCols=[]; boardRedraw=null; window.__classClock=null;
 }
 function enterRoom(b,floor,room){
   clearInterior();
   if(typeof buildingG!=="undefined")buildingG.visible=false;   /* 房间与整栋楼室内互斥, 防叠场 */
+  /* 室内锚点=楼栋真实坐标 (A225): 旧版自己班/食堂/实验楼写的是
+     旧布局坐标 (离作息点 27/64/27 米), effPos 拿它算作息距离——
+     坐在自己教室里上课、食堂里吃饭、考场里考试全算没赶上,
+     地图红点也落在几十米外。统一用楼栋坐标, 不再特例。 */
   indoor={b:b,mode:"room",floor:floor,room:room,
-    anchor:room.mine?{x:14.5,z:-35.5}:b.id==="canteen"?{x:-49,z:16}:
-           b.id==="lab"?{x:74,z:-73.5}:{x:b.x,z:b.z}};
+    anchor:{x:b.x,z:b.z}};
   onRoof=null; pose=null;
   if(typeof stopFlightState==="function")stopFlightState();   /* A144: 按钮文字/人物显隐一起同步 */
   lightOn=true; windowOpen=false;
@@ -199,15 +202,16 @@ function enterRoom(b,floor,room){
     Math.max(IN.z-indoor.d/2+.5,Math.min(IN.z+indoor.d/2-.5,player.position.z+Math.cos(yaw)*3.2)));
   $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
   $("btnExitIndoor").classList.remove("hidden");
-  paused=false; velY=0; airborne=false;
+  syncPausedAfterClose(); clearLandingMotion();   /* A207: 动量一并清, 不只竖直速度 */
   $("place").textContent=b.n+" · "+floor.n+" · "+room.n;
   chime([523,659]);
 }
 function exitIndoor(){
   if(indoor&&indoor.mode==="building"){exitBuildingWalk();return}
-  if(onRoof){var rb=onRoof; onRoof=null;
+  if(onRoof){var rb=onRoof; onRoof=null; clearLandingMotion();   /* A207 */
     player.position.set(rb.x,0,rb.z); $("btnExitIndoor").classList.add("hidden"); return}
   if(!indoor)return;
+  clearLandingMotion();   /* A207: 出楼落地不带旧动量 */
   var b=indoor.b; indoor=null; pose=null; bState=null;
   interiorG.visible=false; buildingG.visible=false; clearInterior(); clearBuilding();
   player.position.set(b.x,0,b.z); player.rotation.y=0; yaw=0; pitch=.27; camDist=9.5;
@@ -223,7 +227,7 @@ function goRoof(b){
   camera.position.set(b.roof.x-14,b.roof.y+6,b.roof.z+12);
   $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
   $("btnExitIndoor").classList.remove("hidden");
-  paused=false; velY=0; airborne=false;
+  syncPausedAfterClose(); clearLandingMotion();   /* A207 */
   toast(b.roof.label,"爬梯上来，整个新校区都在脚下：蓝顶、红跑道、凤台路。互动下楼。");
   chime([659,880,1108]);
 }
@@ -255,7 +259,7 @@ function openBuilding(b,fromIndoor){
   $("btnDirClose").onclick=function(){
     $("dirOverlay").classList.add("hidden");
     if(fromIndoor)exitIndoor();
-    paused=false;
+    syncPausedAfterClose();   /* A199 */
   };
   $("dirOverlay").classList.remove("hidden");
   $("dirOverlay").querySelector(".sheet").scrollTop=0;
@@ -428,56 +432,61 @@ function updateNPCs(dt){
   __npcFrame++;
   _playerVel(dt);
   if(mode==="gao")assignNPCPhases(false);
-  npcs.forEach(function(n,ni){
-    if(paused&&mode!=="menu")return;   /* 暂停真冻结, 不再后台演待机动作 */
+  /* 每帧闭包清零 (A174): 以前 24 名同学每人每帧建一个 anim 闭包、
+     焦点位置每人重算一遍。改 for 循环+焦点只算一次+动画内联,
+     路线/作息/动画 LOD 判定逐项不变。 */
+  var _focus=(mode==="menu")?camera.position:player.position;
+  for(var ni=0;ni<npcs.length;ni++){
+    var n=npcs[ni];
+    if(paused&&mode!=="menu")continue;   /* 暂停真冻结, 不再后台演待机动作 */
     /* 动画 LOD: 不可见的人只走路线不算关节; 远处隔帧动画、dt 放大,
        步态速度不变。近处同学照旧每帧, 避让和待机动作不受影响。
        手机 (A148) 46m 外隔帧、90m 外四帧算一次, 关节计算大头先砍。 */
-    var _focus=(mode==="menu")?camera.position:player.position;
     var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
     var _div=_dist>(IS_PHONE?90:1e9)?4:(_dist>(IS_PHONE?46:82)?2:1);
     var _animDt=dt*_div;
     var _skipAnim=n.present===false||!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
-    function anim(spd){
-      if(_skipAnim)return;
-      animatePerson(n.g,spd,_animDt);
-      npcReact(n.g,_animDt,spd);
-    }
     if(mode==="gao"){
       if(!n.path||!n.path.length){
         if(n.hub==="track"&&n.present!==false){          /* 操场上绕圈跑操 */
           n.path=[[-83,-150],[-120,-80],[-83,-10],[-46,-80]];
-        }else{anim(0);return}
+        }else{
+          if(!_skipAnim){animatePerson(n.g,0,_animDt);npcReact(n.g,_animDt,0)}
+          continue;
+        }
       }
       var t=n.path[0], tx=t[0]+n.off[0], tz=t[1]+n.off[1];
       var dx=tx-n.g.position.x, dz=tz-n.g.position.z, d=Math.hypot(dx,dz);
       var sp=Math.min(30,(n.teacher?2.6:3.4)+speeds[speedIdx]*2.4)*(timePaused?0:1);
       if(d<1.6){ n.path.shift();
         if(!n.path.length&&n.inside){n.present=false;n.g.visible=false}   /* 进楼了 */
-        return;
+        continue;
       }
       n.g.position.x+=dx/d*Math.min(d,sp*dt); n.g.position.z+=dz/d*Math.min(d,sp*dt);
       var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.g.rotation.y+=diff*Math.min(1,dt*8);
       snowStepNPC(n,sp,dt);                    /* 雪天赶课路上也留脚印 */
-      anim(Math.min(9,sp));
-      return;
+      if(!_skipAnim){var _asp=Math.min(9,sp);
+        animatePerson(n.g,_asp,_animDt);npcReact(n.g,_animDt,_asp)}
+      continue;
     }
     /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
     /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站 */
     var _rain=(typeof weather!=="undefined"&&weather==="rain");
     var _spd=n.speed*(_rain?(n.g.userData.hasUmb?1.1:1.5):1);
-    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);anim(0);return}
+    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);
+      if(!_skipAnim){animatePerson(n.g,0,_animDt);npcReact(n.g,_animDt,0)}
+      continue}
     if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
       if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
-      return}
+      continue}
     n.g.position.x+=ddx/dd*_spd*dt; n.g.position.z+=ddz/dd*_spd*dt;
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
     snowStepNPC(n,_spd,dt);                    /* 雪天漫游也留脚印 */
-    anim(_spd);
-  });
+    if(!_skipAnim){animatePerson(n.g,_spd,_animDt);npcReact(n.g,_animDt,_spd)}
+  }
 }
 /* NPC 对话 (原创台词) */
 var NPC_LINES={
@@ -504,16 +513,29 @@ var NPC_LINES={
 var crush={pts:0,talks:0,seen:{}};
 function crushStage(){return crush.pts>=70?3:crush.pts>=40?2:crush.pts>=15?1:0}
 function crushAdd(n,msg){
+  /* 好感跟熟悉度同一把锁 (A211): 旧版 crushAdd 不查 lifeStamp,
+     站在她面前反复点「递一包零食」一口气刷满 100,「慢慢攒」
+     成了空话, 朋友加成和成就也跟着白拿。现在同一天(漫游同一
+     时段)只认真聊一次, 之后再聊只说话不涨好感; 说话计数也
+     挪到真选了聊法才记, 打开就走不算认真说过话。 */
+  var r=relFor("林小满"), stamp=lifeStamp();
+  if(r.last===stamp){
+    toast("林小满 · 好感 "+crush.pts,mode==="gao"?
+      "今天已经认真聊过了。好感慢慢攒，明天再来找她。":
+      "刚认真聊过，过一会儿再来。好感慢慢攒，不是一次聊满的。");
+    return false;
+  }
+  r.last=stamp; crush.talks++; recordLifeTalk("林小满");
   var before=crushStage(); crush.pts=Math.min(100,crush.pts+n);
   if(typeof checkAch==="function")setTimeout(checkAch,900);
-  relFor("林小满").pts=Math.max(relFor("林小满").pts,crush.pts);
+  r.pts=Math.max(r.pts,crush.pts);
   stats.mood=Math.min(100,stats.mood+4); renderStats();
   if(crushStage()>before){
     var ev=["","她冲你点点头：「又是你啊。{C}班的，对吧？」——眼熟了。",
       "她把笔记推过来：「我整理的错题，你拿去看。别弄丢，弄丢了请我喝奶茶。」——朋友了。",
       "晚自习下课，她在立德楼前站了一会儿，看见你才走：「……顺路，一起吧。」——心动了。"][crushStage()];
     ev=myClass?ev.replace("{C}",myClass).replace("{F}",classInfo().floor):ev.replace("{C}班的，对吧？","立德楼那边的，对吧？");
-    setTimeout(function(){toast("林小满 · 好感 "+crush.pts,ev)},600);
+    delayedToast("林小满 · 好感 "+crush.pts,ev,600);   /* 不盖主菜单、回菜单攒着补播 (A186/A189/A196), 好感已记账 */
   }else if(msg)toast("林小满 · 好感 "+crush.pts,msg);
 }
 var CRUSH_LINES=[
@@ -522,18 +544,19 @@ var CRUSH_LINES=[
  ["「你来了正好，帮我看看这道题——我请你吃食堂的鸡腿。」","「我妈说高三别想别的。……我就是随便一说，你别多想。」","「周测在实验楼，你坐我斜后边。别踢我椅子啊。」"],
  ["「今天晚自习下课……你走哪条路？」她问得很随意，耳朵有点红。","「毕业照那天，你站我旁边行不行？就、就是个子正好。」","「考完试，我们去大门口拍张照吧。三年了，还没拍过。」"]];
 function talkCrush(){
-  crush.talks++; recordLifeTalk("林小满");
   var st=crushStage(), ls=CRUSH_LINES[st];
+  var canGain=canGainRel("林小满");
+  var talkedSub=mode==="gao"?"今天已经聊过 · 明天再涨":"刚聊过 · 过一会儿再涨";
   var line=ls[Math.floor(Math.random()*ls.length)];
   line=myClass?line.replace("{C}",myClass).replace("{F}",classInfo().floor):line.replace("{C}班的？你们班在立德楼{F}吧。","立德楼那边的？高三的吧。");
   var stageN=["陌生","眼熟","朋友","心动"][st];
   var opts=[
-    {label:"聊聊最近的卷子",sub:"好感 +3",fn:function(){crushAdd(3,"聊着聊着就到教学楼了。她说下次把错题本带给你看。")}},
-    {label:"递一包零食",sub:"兜里藏的 · 好感 +6",fn:function(){
+    {label:"聊聊最近的卷子",sub:canGain?"好感 +3":talkedSub,fn:function(){crushAdd(3,"聊着聊着就到教学楼了。她说下次把错题本带给你看。")}},
+    {label:"递一包零食",sub:canGain?"兜里藏的 · 好感 +6":talkedSub,fn:function(){
       crushAdd(6,st<1?"她愣了一下：「……谢谢。保安没摸出来？」":"「你怎么知道我喜欢这个！」她拆开先递给你一块。")}},
-    {label:"借笔记",sub:"好感 +4",fn:function(){
+    {label:"借笔记",sub:canGain?"好感 +4":talkedSub,fn:function(){
       crushAdd(4,"笔记字迹工工整整，最后一页夹着一张海棠花瓣做的书签。") }}];
-  if(timeMin>=1020||st>=2)opts.push({label:"放学同路走一段",sub:"好感 +8",fn:function(){
+  if(timeMin>=1020||st>=2)opts.push({label:"放学同路走一段",sub:canGain?"好感 +8":talkedSub,fn:function(){
     crushAdd(8,"路灯把两个人的影子拉得很长。谁都没说话，又好像说了很多。快到宿舍时岳主任的手电扫过来，你俩同时加快脚步，然后一起笑出声。")}});
   opts.push({label:"先走了，卷子还没写完",sub:"",fn:function(){}});
   showEvent("林小满 · "+stageN+"（好感 "+crush.pts+"）",
@@ -541,14 +564,24 @@ function talkCrush(){
 }
 function talkNPC(n){
   if(n.crush){talkCrush();return}
-  recordLifeTalk(n.name);
   var r=relFor(n.name), stage=relStage(r.pts), canGain=canGainRel(n.name);
   function choice(label,fx,pts,msg,helped){
     return {label:label,
-      sub:fxText(fx)+(canGain?" · 熟悉度 +"+pts:" · 今天已经聊过"),
+      /* 状态加成跟熟悉度同一把锁 (A211): 旧版熟悉度一天只涨一次,
+         选项的学力/人缘/心情却每次照涨——站在一个同学面前反复
+         点「聊聊最近的卷子」就能把学力刷满, 科目短板也跟着涨,
+         考试分全靠刷对话。副标题还写着「今天已经聊过」, 加成
+         却照给, 话和账对不上。现在同一天(漫游同一时段)只认真
+         聊一次: 加成、帮忙计数、说话计数都只在那一次记, 打开
+         就走也不算认真说过话; 之后再聊只说话, 不涨数值。 */
+      sub:canGain?fxText(fx)+" · 熟悉度 +"+pts:
+        (mode==="gao"?"今天已经认真聊过 · 明天再涨":"刚认真聊过 · 过一会儿再涨"),
       fn:function(){
-        applyFx(fx);
-        if(helped&&canGain)ensureLife().helped++;
+        if(canGainRel(n.name)){
+          applyFx(fx);
+          if(helped)ensureLife().helped++;
+          recordLifeTalk(n.name);
+        }
         addRel(n.name,pts,msg);
         renderStats();
       }};

@@ -441,7 +441,7 @@ function startNavPilot(){
     var b=BUILDINGS.filter(function(q){return q.id==="lide"})[0];
     enterBuildingWalk(b);
   }
-  closeOverlays(); paused=false;
+  closeOverlays();   /* A199: closeOverlays 已按剩余面板重算暂停, 不再无条件放行 */
   if(navViz)navViz.visible=true;
   if(navPilotNPC)navPilotNPC.visible=true;
   /* 站西头走廊往东看: 网格、黄线、试点 NPC 一眼全在画面里 */
@@ -475,9 +475,7 @@ function enterBuildingWalk(b,opt){
   buildingG.visible=true; interiorG.visible=false;
   indoor={b:b,mode:"building",floor:b.floors[0],room:{n:"一楼走廊"},
     w:bState.W+bState.stairW,d:bState.D,
-    anchor:b.id==="lide"?{x:16,z:-36.5}:b.id==="canteen"?{x:-49,z:16}:
-           b.id==="lab"||b.id==="labW"?{x:74,z:-73.5}:
-           b.id.indexOf("boy")===0?{x:76,z:68}:b.id.indexOf("girl")===0?{x:20,z:60}:{x:b.x,z:b.z}};
+    anchor:{x:b.x,z:b.z}};   /* 锚点=楼栋真实坐标 (A225): 旧特例是旧布局坐标, 楼里作息永远完不成 */
   onRoof=null; pose=null;
   if(typeof stopFlightState==="function")stopFlightState();   /* A144: 传送进楼不带着飞行/无人机状态 */
   if(opt&&opt.lx!=null){
@@ -496,6 +494,7 @@ function enterBuildingWalk(b,opt){
   chime([523,659]);
 }
 function exitBuildingWalk(spawn){
+  clearLandingMotion();   /* 暂停菜单「离开室内」传送式出楼, 落地不带旧动量 (A207) */
   var b=indoor.b;
   indoor=null; bState=null; buildingG.visible=false; interiorG.visible=false;
   clearBuilding(); clearInterior(); pose=null;

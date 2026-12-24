@@ -9,18 +9,22 @@ function enterGame(){
   /* A144: 进游戏先把上一局的拍照/瞬时输入/奔跑开关收干净, 人物
      显隐按当前视角与无人机状态同步 (第一人称回菜单再进不再露模型)。 */
   document.body.classList.remove("photo");
+  if(typeof clearToasts==="function")clearToasts();   /* 进场提示排第一, 上一局过期提示清掉 (A193) */
+  if(typeof clearQueuedEvents==="function")clearQueuedEvents();   /* 上一局排队事件不串进新局 (A209) */
   if(typeof resetTransientInput==="function")resetTransientInput();
   runToggle=false;
   if(typeof syncRunToggle==="function")syncRunToggle();
   if(typeof syncFreeStateUI==="function")syncFreeStateUI();
   else player.visible=!firstPerson;
   $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
-  document.body.classList.add("playing"); paused=false; velY=0; airborne=false; snackArmed=true;
+  document.body.classList.add("playing"); paused=false; clearLandingMotion(); snackArmed=true;   /* 上一局冲刺动量不带进出生点 (A208) */
   /* 进游戏先说清鼠标怎么锁/怎么放 (A147), 顶栏下方露几秒自己消失 */
   if(typeof showLockEntryHint==="function")showLockEntryHint();
   if(!window.__rotHintDone){window.__rotHintDone=true;   /* 竖屏横屏提示只露9秒, 之后不再挡画面 */
     setTimeout(function(){$("rotateHint").classList.add("gone")},9000)}
   $("medalN").textContent=medalCount()+"/14"; chime([523,659,784]);
+  if(typeof flushAchPending==="function")setTimeout(flushAchPending,900);   /* 菜单期间攒下的成就提示进场补播 (A192) */
+  if(typeof flushToastPending==="function")setTimeout(flushToastPending,900);   /* 菜单期间攒下的延迟提示同样补播 (A196), 排在进场提示后面 */
   /* 绑骨主角默认开: 进游戏就懒加载上身, 加载失败静默回捏人外观;
      用户在暂停菜单手动关过就尊重, 本次打开不再自动开 */
   if(typeof setRigTrial==="function"&&!rigTrial.on&&!rigTrial.userOff)setRigTrial(true,true);
@@ -108,16 +112,31 @@ function startGao(){
     (myClass?"6:20 到高三"+myClass+"班早读（"+classInfo().where+"）。":"6:20 到立德楼早读。")+"上课涨学力，但睡不够、饿着肚子效率打折——吃饭午休也是备考。左下「校园生活」有今日小目标；操场、篮球场、立德楼院落、广场和宿舍楼下能自由活动，和人认真说话会攒熟悉度。蓝色光柱是立德楼，走丢了按地图。");
   applySky(); __zoneLOD(true);   /* A161 */
   if(_day.intro&&campaign.introDay!==campaign.day){
-    campaign.introDay=campaign.day;
-    var _intro=_day.intro;
-    setTimeout(function(){
-      if(mode!=="gao"||dayOver)return;
-      showEvent(_intro.title,_intro.tx,_intro.choices.map(function(c){
-        return {label:c.label,sub:c.sub,fn:function(){
-          applyFx(c.fx); toast(c.label,fxText(c.fx));
-        }};
-      }));
-    },700);
+    var _intro=_day.intro, _introDay=campaign.day, _introTries=0;
+    /* 开场事件没真播出来不许记账 (A197): 旧版先写 introDay 再等
+       700ms, 期间回菜单事件永不播、记账却已落, 这一天的开场
+       故事和选择加成整段丢失。现在播出来才记; 面板开着就等
+       关了再播 (最多等约 14 秒), 回菜单/过完一天不记, 下次
+       进这一天照常播。 */
+    (function _showIntro(){
+      setTimeout(function(){
+        if(mode!=="gao"||dayOver||!campaign||campaign.day!==_introDay||
+           campaign.introDay===_introDay)return;
+        /* 拍照/白模里开场事件等退出再播且不记账 (A210): 旧版只等
+           面板, 等满约 14 秒就叠到取景/白模上; 若走事件队列又会
+           先记 introDay, 回菜单清队列后整段故事丢失。 */
+        if(eventHeld(document.body.classList.contains("photo"),
+             typeof massing!=="undefined"&&massing)){_showIntro();return}
+        if(typeof __anyOverlayOpen==="function"&&__anyOverlayOpen()&&
+           ++_introTries<=20){_showIntro();return}
+        campaign.introDay=_introDay;
+        showEvent(_intro.title,_intro.tx,_intro.choices.map(function(c){
+          return {label:c.label,sub:c.sub,fn:function(){
+            applyFx(c.fx); toast(c.label,fxText(c.fx));
+          }};
+        }));
+      },700);
+    })();
   }
 }
 $("btnGao").onclick=function(){$("charOverlay").classList.remove("hidden")};
@@ -7121,12 +7140,12 @@ setLideSample(1,true);   /* 进游戏即三栋深度层, 不用先点开关 */
 var lideCams=[
   {n:"机位A · 南院落45°",fn:function(){teleportTo(52,-40,"机位A 南院落45°: 柱列/栏板/走廊凹进",Math.PI/4,.16,15)}},
   {n:"机位B · 三楼走廊45°",fn:function(){
-    var lide=BUILDINGS[0]; enterBuildingWalk(lide);
+    var lide=BUILDINGS[0]; enterBuildingWalk(lide); clearLandingMotion();   /* A207 */
     player.position.set(IN.x+26,2*FLOOR_H,IN.z-0.85);
     player.rotation.y=-Math.PI/2; indoor.floor=lide.floors[2];
     yaw=Math.PI/2-.2; pitch=.08; camDist=5;
     camera.position.set(player.position.x+4,player.position.y+2.4,player.position.z+2);
-    paused=false; closeOverlays();
+    closeOverlays();   /* A199: 机位B 同理, 关层后重算暂停 */
     toast("机位B 三楼走廊45°","沿走廊斜看: 横梁/柱头/栏板内框/窗洞深框。"+__lidePerfText());
   }},
   {n:"机位C · 北立面45°",fn:function(){teleportTo(46,-94,"机位C 北立面45°: 窗深框+米白竖鳍",Math.PI*3/4,.16,15)}},
@@ -7152,49 +7171,72 @@ if($("btnLideCam"))$("btnLideCam").onclick=function(){
    排序, pushOut 的先后结果不变; 雪人这类会开关的动态碰撞单独查。
    后续系统再 push 新碰撞体时按长度变化自动重建。 */
 /*__colliderGridPureStart*/
-var __colGrid=null,__colGridLen=-1,__colDynamic=[],__colQuery=0;
+/* 候选零分配 (A173): 这个查询每帧跑三遍 (人物碰撞/脚下高度/镜头
+   避障), 以前每遍新建数组+每格拼一个 "gx,gz" 字符串键, 60 帧就是
+   每秒近两百个数组加几百个字符串喂 GC。现在结果写进一份 scratch
+   数组 (三处调用都是拿到立刻用完、不留引用、不嵌套, 一份够用),
+   格键改数字 (校园坐标 ±330m, 格号 ±21, 偏移后拼一个整数)。 */
+var __colGrid=null,__colGridLen=-1,__colDynamic=[],__colQuery=0,__colOut=[];
+/* 候选按格范围缓存 (A176): 人物碰撞/脚下高度/镜头避障三处查询的
+   格范围走动时几秒才变一格, 以前每帧每处都重扫格子+重排顺序+
+   新建排序闭包。现在同格范围直接拿缓存的候选表 (三处都只读
+   遍历、不改表), 碰撞体增删触发网格重建时整表作废; 动态碰撞体
+   存的是引用, 位置开关照常生效。缓存封顶 256 个格范围防涨。 */
+var __colCache={},__colCacheN=0;
+function __colOrdCmp(a,b){return a._ord-b._ord}
+function __colKey(gx,gz){return (gx+64)*128+(gz+64)}
 function __ensureColliderGrid(){
   if(__colGrid&&__colGridLen===colliders.length)return;
   __colGrid={}; __colDynamic=[]; __colGridLen=colliders.length;
+  __colCache={}; __colCacheN=0;
   for(var i=0;i<colliders.length;i++){
     var c=colliders[i]; c._ord=i;
     if(c.dynamic){__colDynamic.push(c); continue}
     var gx1=Math.floor(c.x1/16),gx2=Math.floor(c.x2/16),
         gz1=Math.floor(c.z1/16),gz2=Math.floor(c.z2/16);
     for(var gx=gx1;gx<=gx2;gx++)for(var gz=gz1;gz<=gz2;gz++){
-      var k=gx+","+gz;
+      var k=__colKey(gx,gz);
       (__colGrid[k]||(__colGrid[k]=[])).push(c);
     }
   }
 }
 function colliderCandidates(x1,z1,x2,z2){
   __ensureColliderGrid();
-  var out=[],seen=++__colQuery;
   var gx1=Math.floor(x1/16),gx2=Math.floor(x2/16),
       gz1=Math.floor(z1/16),gz2=Math.floor(z2/16);
+  var ck=(gx1+64)+(gx2+64)*128+(gz1+64)*16384+(gz2+64)*2097152;
+  var hit=__colCache[ck];
+  if(hit)return hit;
+  var out=[];   /* 缓存表独立一份, 不与 scratch 混用 (A176) */
+  var seen=++__colQuery;
   for(var gx=gx1;gx<=gx2;gx++)for(var gz=gz1;gz<=gz2;gz++){
-    var cell=__colGrid[gx+","+gz]; if(!cell)continue;
+    var cell=__colGrid[__colKey(gx,gz)]; if(!cell)continue;
     for(var i=0;i<cell.length;i++){
       var c=cell[i];
       if(c._seen!==seen){c._seen=seen; out.push(c)}
     }
   }
   for(var j=0;j<__colDynamic.length;j++)out.push(__colDynamic[j]);
-  out.sort(function(a,b){return a._ord-b._ord});
+  out.sort(__colOrdCmp);
+  if(__colCacheN>=256){__colCache={};__colCacheN=0}
+  __colCache[ck]=out; __colCacheN++;
   return out;
 }
 /*__colliderGridPureEnd*/
-function collide(p){
-  function pushOut(c){
-    /* 带 h 的是台阶/路缘/绿篱/花坛这类真高度障碍 (2026-12-21 同学反馈:
-       矮台阶要能跳上去走过去, 别一直绕路)。高差 0.66m 内直接跨步上;
-       再高就得跳, 脚离顶 0.66m 内才让进 (攀上去); 墙和楼没有 h, 照旧挡死。 */
-    if(c.h!=null&&p.y>=c.h-.66)return;
-    if(p.x>c.x1&&p.x<c.x2&&p.z>c.z1&&p.z<c.z2){
-      var dl=p.x-c.x1,dr=c.x2-p.x,dn=p.z-c.z1,ds=c.z2-p.z,m=Math.min(dl,dr,dn,ds);
-      if(m===dl)p.x=c.x1; else if(m===dr)p.x=c.x2; else if(m===dn)p.z=c.z1; else p.z=c.z2;
-    }
+/* 推出式碰撞 (A176 提模块函数): 以前 collide 每帧调用都新建
+   pushOut 闭包+几处 some/forEach 闭包, 现在全改 for 循环, 判定
+   与先后顺序逐项不变。
+   带 h 的是台阶/路缘/绿篱/花坛这类真高度障碍 (2026-12-21 同学反馈:
+   矮台阶要能跳上去走过去, 别一直绕路)。高差 0.66m 内直接跨步上;
+   再高就得跳, 脚离顶 0.66m 内才让进 (攀上去); 墙和楼没有 h, 照旧挡死。 */
+function __pushOut(c,p){
+  if(c.h!=null&&p.y>=c.h-.66)return;
+  if(p.x>c.x1&&p.x<c.x2&&p.z>c.z1&&p.z<c.z2){
+    var dl=p.x-c.x1,dr=c.x2-p.x,dn=p.z-c.z1,ds=c.z2-p.z,m=Math.min(dl,dr,dn,ds);
+    if(m===dl)p.x=c.x1; else if(m===dr)p.x=c.x2; else if(m===dn)p.z=c.z1; else p.z=c.z2;
   }
+}
+function collide(p){
   if(indoor&&indoor.mode==="building"&&bState){
     if(bState.teach){teachCollide(p); return}
     var lx=p.x-IN.x, lz=p.z-IN.z, W=bState.W, D=bState.D;
@@ -7202,7 +7244,9 @@ function collide(p){
     if(!noclip){var _sc2=stairCollide(lx,lz,p.y); lx=_sc2[0]; lz=_sc2[1];}
     if(!noclip){
       var lv=currentLevel(), doors=bState.doors[lv]||[];
-      var inDoor=doors.some(function(dr){return Math.abs(lx-dr.x)<.62});
+      var inDoor=false;
+      for(var _di=0;_di<doors.length;_di++)
+        if(Math.abs(lx-doors[_di].x)<.62){inDoor=true;break}
       if(lz<-D/2+.26&&!inDoor&&lz>-D/2-1.0)lz=-D/2+.26;        /* 北墙 (门洞可过, 窗过不去) */
       var inEntry=lv===0&&Math.abs(lx-bState.entranceX)<.95;
       /* 栏杆柱内侧面在 D/2-.21 (柱宽.42, 附楼等通用楼型), 人体+书包半径约.30:
@@ -7215,10 +7259,12 @@ function collide(p){
     return;
   }
   if(indoor){
-    if(!noclip)indoorCols.forEach(pushOut);
+    if(!noclip)for(var _ii=0;_ii<indoorCols.length;_ii++)__pushOut(indoorCols[_ii],p);
     p.x=Math.max(IN.x-indoor.w/2+.3,Math.min(IN.x+indoor.w/2-.3,p.x));
     var _rds=window.__roomDoors&&window.__roomDoors.length?window.__roomDoors:[{x:-indoor.w/2+1.5}];
-    var doorGap=_rds.some(function(rd){return Math.abs((p.x-IN.x)-rd.x)<.72});
+    var doorGap=false;
+    for(var _ri=0;_ri<_rds.length;_ri++)
+      if(Math.abs((p.x-IN.x)-_rds[_ri].x)<.72){doorGap=true;break}
     p.z=Math.max(IN.z-indoor.d/2+.3,
       Math.min(IN.z+indoor.d/2+(doorGap?1.1:-.3),p.z));
     return;
@@ -7228,12 +7274,15 @@ function collide(p){
     p.z=Math.max(onRoof.roof.z-onRoof.roof.d/2,Math.min(onRoof.roof.z+onRoof.roof.d/2,p.z));
     return;
   }
-  var inStrip=BUILDINGS.some(function(b){          /* 门洞通道不被楼体碰撞挡住 */
-    var dir=b.dir||[0,-1], rx=p.x-b.x, rz=p.z-b.z;
-    return Math.abs(-rx*dir[1]+rz*dir[0])<(TEACH_LINKS[b.id]?2.6:1.35)&&(rx*dir[0]+rz*dir[1])>-2.5&&(rx*dir[0]+rz*dir[1])<5;
-  });
+  var inStrip=false;          /* 门洞通道不被楼体碰撞挡住 */
+  for(var _bi=0;_bi<BUILDINGS.length;_bi++){
+    var _b=BUILDINGS[_bi], dir=_b.dir||[0,-1], rx=p.x-_b.x, rz=p.z-_b.z;
+    if(Math.abs(-rx*dir[1]+rz*dir[0])<(TEACH_LINKS[_b.id]?2.6:1.35)&&
+       (rx*dir[0]+rz*dir[1])>-2.5&&(rx*dir[0]+rz*dir[1])<5){inStrip=true;break}
+  }
   if(!noclip&&!(flying&&p.y>3)){
-    if(!inStrip)colliderCandidates(p.x-3,p.z-3,p.x+3,p.z+3).forEach(pushOut);
+    if(!inStrip){var _cc=colliderCandidates(p.x-3,p.z-3,p.x+3,p.z+3);
+      for(var _ci2=0;_ci2<_cc.length;_ci2++)__pushOut(_cc[_ci2],p)}
     if(p.y<2.2){                                   /* 围墙围栏 (翻越走互动) */
       var fh=fenceHit(p.x,p.z);
       if(fh&&fh.d<.55){
@@ -7279,6 +7328,24 @@ var last=performance.now(), elapsed=0, hudTick=0;
    暂停菜单画质行; 进游戏头 240 帧记基线。动态分辨率按 P50 细档升降像素比
    (目标 P50≤20ms), 阴影图按 P50 分档, 手动画质选择锁定不再被自动改回去。 */
 var __qLevel=0,__qLast=0,__qManual=false,__qUp=0,__qToasted=false;
+/* 热降频 30 帧 (A162): 动态分辨率已经压到 .72 以下、帧 P50 还连续
+   两轮 >27ms, 说明手机在硬撑——120Hz 屏上每帧赶着算完、GPU 几乎
+   不歇, 越玩越烫越卡。这时把帧率稳稳锁到 30, 每帧之间留出歇气
+   的空档, 画面反而比 35~45 帧乱跳更稳、发热明显降。锁帧期间帧
+   间隔是自己定的 33ms, 不能喂给帧率统计 (同 A149 闲置限帧), 所以
+   每 12 秒开一次约 0.9 秒的探针窗口放开锁帧真测一轮: P50 回到
+   20ms 以下就解锁, 还烫就继续锁。手动选了画质档就不锁, 听用户的。 */
+/*__thermalPureStart*/
+function thermalShouldCap(isPhone,manual,p50,prCur,hotStreak){
+  return !!isPhone&&!manual&&p50>27&&prCur<=.72&&hotStreak>=2;
+}
+function thermalShouldRelease(p50){return p50<20}
+function thermalHotStreak(prev,p50,prCur){
+  return (p50>27&&prCur<=.72)?prev+1:0;
+}
+/*__thermalPureEnd*/
+window.__thermal30=false; window.__thermalProbing=false;
+var __thermalHot=0,__thermalProbeAt=0,__thermalProbeUntil=0,__thermalToasted=false;
 var __prChangeAt=0,__shChangeAt=0;   /* 档位变更冷却 (A149): 改像素比要重分配绘图缓冲、开关阴影要全材质重编译, 本身就是一顿卡+一股热, 不能每 600ms 来一次 */
 /* 手机档 (A148/A150): 自动像素比上限 1.05、起步 1.0, 自动降档下限 0.5;
    硬封顶 1.5 (用户同意 Feed 条目)——自动档不往 1.5 抬免得更烫, 只有
@@ -7297,6 +7364,7 @@ function __perfLabel(){
   el.textContent="卡了会自动降档 · 帧 P50 "+(p.p50?p.p50.toFixed(1)+"ms":"--")+
     " · "+(p.fps?Math.round(p.fps)+"fps":"--")+" · 像素比 "+__prCur.toFixed(2)+
     (window.__ambDiv>2?" · 环境降频×"+window.__ambDiv:"")+
+    (window.__thermal30?" · 30帧省电":"")+
     (p.baseline?" · 基线 P50 "+p.baseline.p50.toFixed(1)+"ms":"");
 }
 function __applyPR(){
@@ -7322,6 +7390,24 @@ function __adaptQuality(now){
     pr:__prCur,level:__qLevel,drawCalls:renderer.info.render.calls,
     triangles:renderer.info.render.triangles,manual:__qManual};
   __perfLabel();
+  /* 热降频判定 (A162): 手动档立刻解锁; 探针窗口测完决定去留;
+     没锁时累计「压了分辨率还烫」的轮数, 够两轮就锁 30 帧。 */
+  if(__qManual){
+    if(window.__thermal30){window.__thermal30=false;window.__thermalProbing=false;__perfLabel()}
+    __thermalHot=0;
+  }else if(window.__thermalProbing&&now>=__thermalProbeUntil){
+    window.__thermalProbing=false;
+    if(thermalShouldRelease(p50)){
+      window.__thermal30=false; __thermalHot=0; __perfLabel();
+    }else __thermalProbeAt=now+12000;   /* 还烫: 继续锁, 12 秒后再探 */
+  }else if(!window.__thermal30){
+    __thermalHot=thermalHotStreak(__thermalHot,p50,__prCur);
+    if(thermalShouldCap(IS_PHONE,__qManual,p50,__prCur,__thermalHot)){
+      window.__thermal30=true; __thermalProbeAt=now+12000; __perfLabel();
+      if(!__thermalToasted&&mode!=="menu"){__thermalToasted=true;
+        if(typeof toast==="function")toast("已切到 30 帧省电","手机有点烫了，先稳稳锁 30 帧降温，画面和操作都不变。凉下来会自动恢复；暂停菜单画质里能手动改。");}
+    }
+  }
   if(LOWGPU||__qManual)return;   /* 主菜单也降档: 全校背景是最重的一幕,不能等进游戏才自救 */
   /* 动态分辨率 (A149 按锁帧上限重新校准): 手机锁 60 帧后帧间隔下限
      就是 16.7ms, A148 的升档线 15.5ms 永远够不着 (降下去升不回来),
@@ -7396,6 +7482,12 @@ function cameraFarFor(isPhone,isIndoor,isMassing){
 function depthChunkVisible(dist,radius,wasVisible){
   return dist-radius<(wasVisible?193:175);
 }
+/* 同学小件 LOD (A163): 30m 外收掉耳朵手指鞋带等小件 (person 打标),
+   回到 24m 内再放出来, 6m 迟滞临界不闪。桌面同样生效——draw 贵
+   不分平台, 30m 外小件在桌面也看不清。 */
+function smallPartsVisible(dist,wasVisible){
+  return dist<(wasVisible?30:24);
+}
 /*__npcLodPureEnd*/
 var __lodAt=0;
 /* A161: 进场/传送后强制立刻剔一轮。旧版进漫游/高三把 24 名同学
@@ -7412,9 +7504,10 @@ function __zoneLOD(force){
   var _dLab=IS_PHONE?110:170,_dTag=IS_PHONE?36:48,_dNpc=IS_PHONE?82:125,
       _dCast=IS_PHONE?34:55,_dMedal=IS_PHONE?90:140,_dLamp=IS_PHONE?58:95,
       _dTree=IS_PHONE?68:115;
-  if(!_menu&&typeof labelsOn!=="undefined")labelSprites.forEach(function(sp){
-    sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab});
-  npcs.forEach(function(n){
+  if(!_menu&&typeof labelsOn!=="undefined")
+    for(var _li=0;_li<labelSprites.length;_li++){var sp=labelSprites[_li];
+      sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab}
+  for(var _ni=0;_ni<npcs.length;_ni++){var n=npcs[_ni];
     var _nd=Math.hypot(n.g.position.x-px,n.g.position.z-pz);
     if(n.tag)n.tag.visible=npcRenderVisible(n.present!==false,_nd,_dTag,n.tag.visible);
     /* 远处同学整人剔除 (每人约60个mesh, 看不清先不画; present 管进楼);
@@ -7425,36 +7518,46 @@ function __zoneLOD(force){
       if(m.isMesh&&m.castShadow)n._castMeshes.push(m)})}
     var _wantCast=n.g.visible&&(n._castOn?_nd<_dCast+9:_nd<_dCast);   /* 迟滞 (A149): 临界距离来回走不再反复开关投射、反复重绘整张阴影图 */
     if(n._castOn!==_wantCast){n._castOn=_wantCast;
-      n._castMeshes.forEach(function(m){m.castShadow=_wantCast});
+      for(var _cmi=0;_cmi<n._castMeshes.length;_cmi++)n._castMeshes[_cmi].castShadow=_wantCast;
       __requestShadow()}   /* A154: 重绘合并, 不来一个绘一个 */
-  });
-  if(!_menu)medals.forEach(function(m){ if(!m.got){
+    /* 小件 LOD (A163): 远处同学只画大件 (躯干四肢头头发书包),
+       小件整组收掉; 名单首次遍历缓存, 之后每 .5s 只比一个布尔。
+       阴影图不因此重绘——小件影子在下一次合并重绘时自然跟上。 */
+    if(!n._smallMeshes){n._smallMeshes=[];n.g.traverse(function(m){
+      if(m.isMesh&&m.userData.small)n._smallMeshes.push(m)})}
+    var _wantSmall=smallPartsVisible(_nd,n._smallOn!==false);
+    if(n._smallOn!==_wantSmall){n._smallOn=_wantSmall;
+      for(var _smi=0;_smi<n._smallMeshes.length;_smi++)n._smallMeshes[_smi].visible=_wantSmall}
+  }
+  if(!_menu)for(var _mdi2=0;_mdi2<medals.length;_mdi2++){var m=medals[_mdi2]; if(!m.got){
     var near=Math.hypot(m.def.x-px,m.def.z-pz)<_dMedal;
-    m.g.children[2].visible=near; m.g.children[3].visible=near; }});
+    m.g.children[2].visible=near; m.g.children[3].visible=near; }}
   /* A154: 主菜单也剔远处光晕 (焦点是环绕镜头); 高杆灯/街灯光晕
      此前没登记 wx 一直全画, 现已登记世界坐标一并按距离剔 */
-  if(typeof lampGlows!=="undefined")lampGlows.forEach(function(sp){
-    if(sp.userData.wx!=null){
-      sp.userData.__near=Math.hypot(sp.userData.wx-px,sp.userData.wz-pz)<_dLamp;
-      sp.visible=glowVisible(sp.userData.__near,window.__lampF||0)}});   /* 白天不画 (A155), applySky 同一判定 */
+  if(typeof lampGlows!=="undefined")
+    for(var _gi=0;_gi<lampGlows.length;_gi++){var sp2=lampGlows[_gi];
+      if(sp2.userData.wx!=null){
+        sp2.userData.__near=Math.hypot(sp2.userData.wx-px,sp2.userData.wz-pz)<_dLamp;
+        sp2.visible=glowVisible(sp2.userData.__near,window.__lampF||0)}}   /* 白天不画 (A155), applySky 同一判定 */
   /* 深度层远块不画 (A157): 按镜头位置判 (菜单环绕/室内都对),
      压力档克隆不走这里、照旧全画测上限 */
   if(IS_PHONE&&typeof lideSample!=="undefined"&&lideSample.base&&lideSample.base.chunks){
     var _dcx=camera.position.x,_dcz=camera.position.z;
-    lideSample.base.chunks.forEach(function(im){
-      var s=im.boundingSphere; if(!s)return;
+    var _chunks=lideSample.base.chunks;
+    for(var _chi=0;_chi<_chunks.length;_chi++){var im=_chunks[_chi];
+      var s=im.boundingSphere; if(!s)continue;
       im.visible=depthChunkVisible(
         Math.hypot(s.center.x-_dcx,s.center.z-_dcz),s.radius,im.visible);
-    });
+    }
   }
   if(!_menu&&typeof __treeCrowns!=="undefined"){
     var shDirty=false;
-    __treeCrowns.forEach(function(t){
-      if(!t.crown)return;
+    for(var _tci=0;_tci<__treeCrowns.length;_tci++){var t=__treeCrowns[_tci];
+      if(!t.crown)continue;
       var _td=Math.hypot(t.x-px,t.z-pz);
       var want=t.crown.castShadow?_td<_dTree+14:_td<_dTree;   /* 同上迟滞 (A149) */
       if(t.crown.castShadow!==want){t.crown.castShadow=want;shDirty=true}
-    });
+    }
     if(shDirty)__requestShadow();   /* A154 同上合并 */
   }
 }

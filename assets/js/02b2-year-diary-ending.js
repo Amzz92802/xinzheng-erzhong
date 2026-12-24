@@ -146,18 +146,14 @@ function checkLifeGoals(force){
   if(newly.length){
     stats.mood=Math.min(100,stats.mood+3*newly.length);
     var names=newly.map(function(id){return LIFE_GOAL_DEFS[id].label}).join("、");
-    setTimeout(function(){
-      if(mode==="gao")toast("今日小目标完成",names+"。生活点 +"+(newly.length*2)+"，心情也好了一点。");
-    },750);
+    delayedToast("今日小目标完成",names+"。生活点 +"+(newly.length*2)+"，心情也好了一点。",750,"gao");   /* 回菜单攒着补播 (A196) */
   }
   if(life.goals.length&&lifeGoalsDone()===life.goals.length&&life.bonusDay!==campaign.day){
     life.bonusDay=campaign.day; life.points+=3;
     stats.mood=Math.min(100,stats.mood+5);
     stats.social=Math.min(100,(stats.social||50)+3);
     if(campaign)campaign.social=stats.social;
-    setTimeout(function(){
-      if(mode==="gao")toast("今天过得很完整","三个小目标全完成：生活点 +3，人缘 +3。这一天不只是熬过去的。");
-    },1550);
+    delayedToast("今天过得很完整","三个小目标全完成：生活点 +3，人缘 +3。这一天不只是熬过去的。",1550,"gao");   /* 同 A196 */
   }
   if(typeof renderStats==="function")renderStats();
 }
@@ -180,10 +176,21 @@ function recordLifeMedal(){
   if(mode==="gao"&&campaign&&life.day===campaign.day)life.progress.medal++;
   checkLifeGoals();
 }
+/* 自由活动跟小互动同一把锁 (A214): 旧版 life.acts 只记 1,
+   高三靠 setupLifeDay 每天清、没问题, 漫游却永远不清——
+   操场散步/院落背单词在漫游里做过一次, 以后每次都说
+   「今天已经活动过了」再不涨状态, 存档读回来也一样。
+   现在记时段戳: 高三同一天只算一次 (setupLifeDay 照常清,
+   旧存档的 1 在高三仍算今天做过), 漫游同一时段只算一次、
+   过一阵能再活动 (旧存档的 1 在漫游不认账, 立刻能活动)。 */
+function actDone(id){
+  ensureLife();
+  return mode==="gao"?!!life.acts[id]:life.acts[id]===lifeStamp();
+}
 function recordLifeActivity(id){
   ensureLife();
-  if(life.acts[id])return false;
-  life.acts[id]=1; life.totalActs++; life.points++;
+  if(actDone(id))return false;
+  life.acts[id]=lifeStamp(); life.totalActs++; life.points++;
   if(mode==="gao"&&campaign&&life.day===campaign.day)life.progress.act=1;
   checkLifeGoals();
   return true;
@@ -197,7 +204,7 @@ function addRel(name,pts,msg){
   if(gain&&after!==before)
     toast(name+" · "+after,msg+" 熟悉度 "+r.pts+"，以后见面就不是陌生人了。");
   else if(gain)toast(name+" · 熟悉度 "+r.pts,msg);
-  else toast(name+" · "+after,"今天已经认真聊过了。"+msg);
+  else toast(name+" · "+after,(mode==="gao"?"今天已经认真聊过了。":"刚认真聊过，过一会儿再聊。")+msg);
   return gain;
 }
 var LIFE_ACTS=[
@@ -255,12 +262,12 @@ function lifeActAt(){
 }
 function openLifeAct(a){
   ensureLife();
-  var done=!!life.acts[a.id];
+  var done=actDone(a.id);
   var inClass=mode==="gao"&&schedule.some(function(s){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读/.test(s.n)});
   var wmod=weatherActMod();
   var desc=a.desc+(wmod.note?"<br><br><span style='color:#a8c8e8'>"+wmod.note+"</span>":"")+
-    (done?"<br><br><span style='color:#93a0ba'>今天已经在这里活动过了，再做不重复加状态。</span>":"")+
+    (done?"<br><br><span style='color:#93a0ba'>"+(mode==="gao"?"今天已经在这里活动过了，再做不重复加状态。":"刚在这里活动过，过一会儿再来才涨状态。")+"</span>":"")+
     (inClass?"<br><br><span style='color:#e8a13a'>现在是上课时间——溜出来活动要花时间，可能错过这一节。</span>":"");
   showEvent(a.title,desc,a.choices.map(function(c){
     var fx=c.fx;
@@ -268,12 +275,12 @@ function openLifeAct(a){
       Object.keys(wmod.fx).forEach(function(k){fx[k]=(fx[k]||0)+wmod.fx[k]})}
     var sub=c.sub||fxText(fx);
     if(c.mins&&mode==="gao")sub+=(sub?" · ":"")+"用时 "+c.mins+" 分钟";
-    if(done&&!c.special)sub="今天做过 · 不重复加状态";
+    if(done&&!c.special)sub=mode==="gao"?"今天做过 · 不重复加状态":"刚做过 · 过一会儿再涨";
     return {label:c.label,sub:sub,fn:function(){
       if(c.special==="canteen"){openLife();return}
       if(c.special==="race"){startRace();return}
       if(c.special==="shoot"){shootOutdoor();return}
-      if(done){toast(a.title,"今天已经活动过了。换个地方，或者回去上课。");return}
+      if(done){toast(a.title,mode==="gao"?"今天已经活动过了。换个地方，或者回去上课。":"刚活动过。换个地方走走，过一会儿再来。");return}
       if(mode==="gao"&&!dayOver&&c.mins){
         timeMin=Math.min(1354,timeMin+c.mins);
         stats.hunger=Math.min(100,stats.hunger+c.mins*.06);
@@ -291,7 +298,7 @@ function escHtml(s){
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]});
 }
 function openLife(){
-  ensureLife();
+  ensureLife(); if(typeof pruneLifeStampMaps==="function")pruneLifeStampMaps();   /* A216 */
   if(mode==="gao")setupLifeDay();
   $("pauseOverlay").classList.add("hidden");
   paused=true;
@@ -324,7 +331,7 @@ function openLife(){
       "<span class='meta'>满分 "+d.max+" · 错题本 "+w+" 道</span></span>"+
       "<span class='meta'>掌握度 <b>"+m+"</b><br>"+
       "<button class='fixBtn' data-fix='"+d.n+"'"+(w>0&&used<2?"":" disabled")+">"+
-      (w<=0?"没欠账":used>=2?"今天订正满了":"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
+      (w<=0?"没欠账":used>=2?(mode==="gao"?"今天订正满了":"这一阵订正满了"):"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
   }).join("");
   html+="<div class='note' style='margin-top:8px'>上课涨对应科目，状态差（困、累、饿）会攒错题；"+
     "考试按科目出分，短板最拖总分。日常里所有「学力 +」都优先补最弱那科。"+
@@ -339,7 +346,7 @@ function openLife(){
   }).join("")+"</div>":"<div class='note'>还没和谁认真说过话。校园里走动的人，靠近就能聊。</div>";
   html+="<div class='secTitle'>自由活动地点</div><div class='lifeCols'>"+
     LIFE_ACTS.map(function(a){
-      return "<span>"+(life.acts[a.id]?"<b>✓</b> ":"")+a.place+
+      return "<span>"+(actDone(a.id)?"<b>✓</b> ":"")+a.place+
         "<br><small style='color:#93a0ba'>"+a.choices.map(function(c){return c.label}).join(" · ")+"</small></span>";
     }).join("")+"</div>";
   checkAch(true);   /* 面板打开时静默同步解锁状态, 不弹提示挡面板 */
@@ -379,7 +386,7 @@ function openLife(){
 $("btnLifePause").onclick=openLife;
 $("btnLifeClose").onclick=function(){
   $("lifeOverlay").classList.add("hidden");
-  if(mode!=="menu")paused=false;
+  syncPausedAfterClose();   /* A199: 结算/事件叠在上面时不放行 */
 };
 
 /* 关键日之间的几周日常: 玩家选怎么过, 学力/状态/人缘随之变 */

@@ -346,9 +346,11 @@ function roomShell(w,d,opt){
         act(x,d/2-1.2,1.9,"开 / 关窗户",function(){
           windowOpen=!windowOpen;
           if(__winPane)__winPane.rotation.y=windowOpen?-.95:0;
+          var _wg=windowOpen&&smallGain("window@"+(opt.plate||""));
+          if(_wg)stats.mood=Math.min(100,stats.mood+2);
           toast(windowOpen?"窗户推开了":"窗户关上了",
-            windowOpen?"走廊的风灌进来，窗帘鼓起来，楼下有人在喊人。":"风声一下子远了。");
-          if(windowOpen)stats.mood=Math.min(100,stats.mood+2);
+            (windowOpen?"走廊的风灌进来，窗帘鼓起来，楼下有人在喊人。":"风声一下子远了。")+
+            (windowOpen&&!_wg?smallNote():""));
         });
       }
     }
@@ -503,6 +505,15 @@ function isClassTime(){
   return mode==="gao"&&schedule.some(function(s){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读|周测/.test(s.n)});
 }
+/*__boardSigPureStart*/
+/* 黑板重绘签名 (A222): 板面内容只随倒计时天数/本节科目/角落
+   粉笔字变, 旧版却跟挂钟一起每游戏分钟整板重画+整图上传
+   (1024×240), 时间极速档在教室里每 .17 秒来一次, 手机白烧。
+   签名没变就不重画; 挂钟 192px 照旧每分钟走字。 */
+function boardSig(empty,left,subj,note,mine){
+  return (empty?"E":"C")+"|"+(mine?left:"")+"|"+(subj||"")+"|"+(note||"");
+}
+/*__boardSigPureEnd*/
 function buildClassroom(room,empty){
   /* 2026-12-21 用户确认朝向 (所有教室统一): 前黑板在东墙, 后黑板 (金榜题名) 在西墙,
      座位面朝东; 南墙是走廊侧, 东头前门、西头后门, 两扇都能推开进出走廊。
@@ -525,7 +536,15 @@ function buildClassroom(room,empty){
   var key=indoor.b.id+"|"+room.n;
   var boardCv=document.createElement("canvas"); boardCv.width=1024; boardCv.height=240;
   var boardTx=new THREE.CanvasTexture(boardCv); boardTx.colorSpace=THREE.SRGBColorSpace;
+  var __boardSig=null;
   boardRedraw=function(){
+    var _left=(typeof campaign!=="undefined"&&campaign)?campaignDay().left:280;
+    var _cur=(typeof schedule!=="undefined")?schedule.filter(function(s){
+      return timeMin>=s.t&&timeMin<s.e})[0]:null;
+    var _sig=boardSig(empty,_left,_cur&&_cur.subj,boardState[key],
+      isMyClass(room.n));
+    if(_sig===__boardSig)return;   /* 内容没变不重画 (A222) */
+    __boardSig=_sig;
     var c=boardCv.getContext("2d"),W=1024,H=240;
     c.fillStyle="#24473a";c.fillRect(0,0,W,H);
     for(var i=0;i<260;i++){c.fillStyle="rgba(220,235,225,.07)";
@@ -546,9 +565,6 @@ function buildClassroom(room,empty){
       c.fillText("（上一届擦剩",36,100);c.fillText("　的半行字）",36,146);}
     else{
       /* 左板随真实进度走: 倒计时天数跟关键日, 科目跟当前作息节次 */
-      var _left=(typeof campaign!=="undefined"&&campaign)?campaignDay().left:280;
-      var _cur=(typeof schedule!=="undefined")?schedule.filter(function(s){
-        return timeMin>=s.t&&timeMin<s.e})[0]:null;
       c.fillText(isMyClass(room.n)?"距高考 "+_left+" 天":"今日课程",36,54);
       c.font="500 25px 'Kaiti SC','KaiTi','Songti SC',serif";
       c.fillText(_cur&&_cur.subj?("本节 "+_cur.subj):"错题先自己",36,108);
@@ -661,8 +677,10 @@ function buildClassroom(room,empty){
     nosign.position.set(.6,1.02,-.06); nosign.rotation.y=Math.PI;
     if(_fd)_fd.g.add(nosign); else {nosign.position.set(4.8,1.6,d/2-.16); g.add(nosign)}
     act(-w/2+1.6,-4.3,2.0,"看海报 · 2026考完就去看世界",function(){
-      toast("2026 考完就去看世界","贴了一整年，边角都卷了。每次做不出来题就抬头看一眼。");
-      stats.mood=Math.min(100,stats.mood+3); renderStats()});
+      var _g=smallGain("poster@"+room.n);
+      if(_g)stats.mood=Math.min(100,stats.mood+3);
+      toast("2026 考完就去看世界","贴了一整年，边角都卷了。每次做不出来题就抬头看一眼。"+(_g?"":smallNote()));
+      renderStats()});
     act(-1.3,.8,2.0,"和同桌小声说话",function(){
       /* 岳主任原话梗 (用户确认): 班里一说话他就出现, 每次说法随机、意思不变 */
       var ls=["「继续说啊咋不说了 不是可能说吗」",
@@ -672,8 +690,9 @@ function buildClassroom(room,empty){
       showEvent("岳主任在班门口",ls[Math.floor(Math.random()*ls.length)]+
         "<br><br>全班瞬间静音，只有翻卷子的声音。他吵完，语气又慢下来：「高三了啊，心收一收啊。听话啊。」",
         [{label:"低头写题",sub:"疲劳 +2",fn:function(){stats.fatigue=Math.min(100,stats.fatigue+2);renderStats()}},
-         {label:"等他走远再说",sub:"心情 +3",fn:function(){
-            stats.mood=Math.min(100,stats.mood+3);renderStats();
+         {label:"等他走远再说",sub:smallSub("deskmate@"+room.n,"心情 +3"),fn:function(){
+            if(smallGain("deskmate@"+room.n))stats.mood=Math.min(100,stats.mood+3);
+            renderStats();
             toast("脚步声远了","同桌憋着笑把纸条推过来：刚才说到哪儿了？")}}]);
     });
   }
@@ -765,10 +784,12 @@ function buildClassroom(room,empty){
     var brm=box(.045,1.35,.045,mat(0x8a6a4a,.8),.55,.68,-.15,dp); brm.rotation.z=.16;
     box(.3,.3,.07,mat(0xc4a06a,.95),.66,.14,-.15,dp);
     act(-w/2+1.6,0,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
-      toast(mine?"金榜题名":"后黑板",mine?
+      var _g=smallGain("backboard@"+room.n);
+      if(_g)stats.mood=Math.min(100,stats.mood+4);
+      toast(mine?"金榜题名":"后黑板",(mine?
         "整面绿黑板写满了全班的签名，中间四个大字。左边班级日报信息栏的日期，还停在最后那天。":
-        "班级日报信息栏、值日表，还有粉笔写的大字。");
-      stats.mood=Math.min(100,stats.mood+4); renderStats();
+        "班级日报信息栏、值日表，还有粉笔写的大字。")+(_g?"":smallNote()));
+      renderStats();
     });
   })();
   /* 真窗 (按用户教室照片): 黑色窗框, 上大下小两排, 无窗帘, 玻璃透明。
@@ -831,11 +852,15 @@ function buildClassroom(room,empty){
       crown.position.set(tx,GY+5.6,tz); g.add(crown);
     });
     act(0,d/2-1.2,1.9,"趴走廊窗边看看",function(){
-      toast("走廊窗","窗外就是开敞走廊和栏板，对面楼的走廊也看得清。岳主任的脚步声先从这儿传进来。");
-      stats.mood=Math.min(100,stats.mood+2); renderStats()});
+      var _g=smallGain("winS@"+room.n);
+      if(_g)stats.mood=Math.min(100,stats.mood+2);
+      toast("走廊窗","窗外就是开敞走廊和栏板，对面楼的走廊也看得清。岳主任的脚步声先从这儿传进来。"+(_g?"":smallNote()));
+      renderStats()});
     act(-2.4,-d/2+1.3,1.9,"看北窗外",function(){
-      toast("北窗","院落、对面教学楼的开敞走廊，还有栏板上的金字。雪天从这儿看出去最好看。");
-      stats.mood=Math.min(100,stats.mood+2); renderStats()});
+      var _g=smallGain("winN@"+room.n);
+      if(_g)stats.mood=Math.min(100,stats.mood+2);
+      toast("北窗","院落、对面教学楼的开敞走廊，还有栏板上的金字。雪天从这儿看出去最好看。"+(_g?"":smallNote()));
+      renderStats()});
   })();
   /* 黑板两侧黑音箱 (东墙, 挂在黑板两头上方) + 课程表 (南墙前门边墙垛) */
   [-3.72,3.72].forEach(function(z){
@@ -889,8 +914,10 @@ function buildClassroom(room,empty){
   box(.07,.1,.06,mat(0x2c6aa0,.5),3.66,.82,-d/2+.65,g);
   col(3.9,-d/2+.45,1.4,.7);
   act(3.55,-d/2+1.4,1.7,"接一杯水",function(){
-    stats.mood=Math.min(100,stats.mood+3); chime([880]);
-    toast("饮水机","咕咚咕咚。课间接水的人排成队，这桶又快见底了。")});
+    var _g=smallGain("water@"+room.n);
+    if(_g)stats.mood=Math.min(100,stats.mood+3);
+    chime([880]); renderStats();
+    toast("饮水机","咕咚咕咚。课间接水的人排成队，这桶又快见底了。"+(_g?"":smallNote()))});
   /* 窗下整排白色红边储物柜 + 柜顶盆栽 (教室高清照) */
   cabinetRow(g,-.4,-d/2+.35,6,0,true); col(-.4,-d/2+.35,7.4,.7);   /* 北墙窗下整排白储物柜 */
   for(var pp2=0;pp2<6;pp2++){
@@ -953,15 +980,17 @@ function buildClassroom(room,empty){
             "没人敢接话。老师点点头，转身接着往下写——好像什么都没发生过。",
             [{label:"低头装记笔记",sub:"笔在纸上划拉，其实一个字没写",fn:function(){
                 toast("躲过一劫","同桌在草稿纸角上写了四个字推过来：继续继续。")}},
-             {label:"憋笑憋到肩膀抖",sub:"心情 +5 · 有风险",fn:function(){
-                stats.mood=Math.min(100,stats.mood+5);
+             {label:"憋笑憋到肩膀抖",sub:smallSub("teacher@"+room.n,"心情 +5 · 有风险"),fn:function(){
+                if(smallGain("teacher@"+room.n))stats.mood=Math.min(100,stats.mood+5);
                 toast("被点名了","老师看了你一眼：「你也继续？」你立刻不抖了。")}}]);
           return;
         }
         showEvent("老师","「这道题去年考过，今年换个问法还得会。别光抄答案，把过程写给我看。」<br><br>粉笔灰落在袖口上，老师拍了拍手。",
-          [{label:"点头记下",sub:"心情 +3",fn:function(){stats.mood=Math.min(100,stats.mood+3)}},
-           {label:"问一道错题",sub:"疲劳 +2 · 心里踏实了",fn:function(){
-             stats.fatigue=Math.min(100,stats.fatigue+2);stats.mood=Math.min(100,stats.mood+5);
+          [{label:"点头记下",sub:smallSub("teacher@"+room.n,"心情 +3"),fn:function(){
+             if(smallGain("teacher@"+room.n))stats.mood=Math.min(100,stats.mood+3)}},
+           {label:"问一道错题",sub:smallSub("teacher@"+room.n,"疲劳 +2 · 心里踏实了"),fn:function(){
+             stats.fatigue=Math.min(100,stats.fatigue+2);
+             if(smallGain("teacher@"+room.n))stats.mood=Math.min(100,stats.mood+5);
              toast("问明白了","卡了三天的那一步，原来就差一条辅助线。")}}]);
       });
     }
@@ -976,27 +1005,36 @@ function buildClassroom(room,empty){
   act(mySeat[0]-.7,mySeat[1],1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
     if(mode==="gao"&&isClassTime()&&!empty){
       showEvent("上课趴桌","眼皮沉得像挂了铅。书立起来挡着脸，趴五分钟——老师的脚步声在过道里来来回回。",
-        [{label:"趴五分钟",sub:"睡眠 +11 · 可能被发现",fn:function(){
+        [{label:"趴五分钟",sub:smallSub("nap@"+room.n,"睡眠 +11 · 可能被发现"),fn:function(){
             setPose("nap",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
-            stats.sleep=Math.min(100,stats.sleep+11); stats.fatigue=Math.max(0,stats.fatigue-6);
+            if(smallGain("nap@"+room.n)){
+              stats.sleep=Math.min(100,stats.sleep+11);
+              stats.fatigue=Math.max(0,stats.fatigue-6);}
             if(Math.random()<.34){stats.mood=Math.max(0,stats.mood-7);
               toast("被敲桌子了","「困就站后面清醒清醒。」全班憋着笑，你耳朵发烫。");}
             else toast("睡了个整觉","五分钟像五十分钟。醒来时黑板已经换了一面。");
           }},
-         {label:"撑住听课",sub:"疲劳 +4 · 这节没落下",fn:function(){
+         {label:"撑住听课",sub:smallSub("nap@"+room.n,"疲劳 +4 · 这节没落下"),fn:function(){
             setPose("sit",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
-            stats.fatigue=Math.min(100,stats.fatigue+4); stats.mood=Math.min(100,stats.mood+3);
+            stats.fatigue=Math.min(100,stats.fatigue+4);
+            if(smallGain("nap@"+room.n))stats.mood=Math.min(100,stats.mood+3);
             toast("撑住了","下课铃响的时候，你把最后一道也记完了。")}}]);
     }else{
       setPose("nap",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
-      stats.sleep=Math.min(100,stats.sleep+8);
-      toast("趴在桌上","桌面凉凉的。挪动摇杆就能起来。");
+      var _g=smallGain("nap@"+room.n);
+      if(_g)stats.sleep=Math.min(100,stats.sleep+8);
+      toast("趴在桌上","桌面凉凉的。挪动摇杆就能起来。"+(_g?"":smallNote()));
     }
     renderStats();
   });
-  /* 偷吃同学乐事薯片 (同学提议, 用户确认): 同桌桌上一袋可见的乐事, 课间可偷吃 */
+  /* 偷吃同学乐事薯片 (同学提议, 用户确认): 同桌桌上一袋可见的乐事, 课间可偷吃。
+     A213: eaten 以前只记在这间教室的闭包里, 出门再进来袋子就满血复活,
+     换间教室又是新的一袋。现在偷吃与「忍住」共用 chips 一把锁 (同一天
+     只算一份), chipsSteal 记着今天已经捏过/分过——当前教室与重进教室袋子都瘪着;
+     同一次没走开时第二口照旧算 (总共两口, 第二口必被抓)。 */
   if(!empty)(function(){
-    var bx=(isMyClass(room.n)?-.96:.46)+.1, bz=(isMyClass(room.n)?1.6:0)+.15, eaten=0;   /* 同桌桌上 */
+    var bx=(isMyClass(room.n)?-.96:.46)+.1, bz=(isMyClass(room.n)?1.6:0)+.15,
+        eaten=smallDone("chipsSteal")?2:0, chipsGain=false;   /* 同桌桌上 */
     var bagTex=canvasTex(200,260,function(c,W,H){
       c.fillStyle="#1d7a3a"; c.fillRect(0,0,W,H);
       c.fillStyle="#16602d"; for(var i=0;i<W;i+=8)c.fillRect(i,0,3,18),c.fillRect(i,H-18,3,18);
@@ -1017,18 +1055,31 @@ function buildClassroom(room,empty){
     var bag=new THREE.Mesh(new THREE.BoxGeometry(.23,.3,.075),
       [sideM,sideM,sideM,sideM,bagM,bagM]);
     bag.position.set(bx,.93,bz); bag.rotation.set(-.32,.5,.08);
+    if(eaten>=2){bag.scale.y=.72; bag.rotation.z+=.44}   /* 今天捏过了, 袋子瘪着 */
     bag.castShadow=true; g.add(bag);
     act(bx-.5,bz,1.7,"偷吃同学的乐事薯片",function(){
       if(mode==="gao"&&isClassTime()){
         toast("上课呢","袋子一响全班都得回头。等下课铃——它就躺在同桌书堆边上，跑不了。");
         return;
       }
-      if(eaten>=2){ toast("袋子空了","就剩个底儿和一手黄瓜味。同桌回来一看就知道是谁。"); return; }
+      if(eaten>=2){ toast("袋子空了","就剩个底儿和一手黄瓜味。同桌回来一看就知道是谁。"+smallNote()); return; }
       showEvent("乐事 · 黄瓜味",
         "同桌去接水了。那袋乐事开着口躺在书堆边上，黄瓜味一阵一阵往外冒——"+
         "保安亭摸兜都没摸走的漏网之鱼。<br><br>就捏两片。两片应该看不出来……吧？",
-        [{label:"捏两片，速战速决",sub:"饥饿 -9 · 可能被抓现行",fn:function(){
+        [{label:"捏两片，速战速决",
+          sub:eaten===1&&chipsGain?"再捏两片 · 饥饿 -9 · 这次多半被抓":
+              smallSub("chips","饥饿 -9 · 可能被抓现行"),
+          fn:function(){
+            if(eaten===0){
+              chipsGain=smallGain("chips");
+              if(chipsGain)smallGain("chipsSteal");
+            }
             eaten++; bag.scale.y=eaten>1?.72:.88; bag.rotation.z+=.22;
+            if(!chipsGain){
+              eaten=2; bag.scale.y=.72; bag.rotation.z=.52; smallGain("chipsSteal");
+              toast("同桌把袋子收走了","「今天这袋已经分过了。」他把瘪袋子塞回书堆——想吃，明天再说。"+smallNote());
+              renderStats(); return;
+            }
             stats.hunger=Math.max(0,stats.hunger-9);
             if(eaten>1||Math.random()<.42){
               stats.mood=Math.max(0,stats.mood-6);
@@ -1039,10 +1090,16 @@ function buildClassroom(room,empty){
             }
             renderStats();
           }},
-         {label:"忍住，等他回来分",sub:"心情 +2 · 讲义气",fn:function(){
-            stats.mood=Math.min(100,stats.mood+2);
-            toast("讲义气","同桌回来把袋子往你这边一推：「吃吧，嫩眼都直了。」");
-            stats.hunger=Math.max(0,stats.hunger-5); renderStats();
+         {label:"忍住，等他回来分",sub:smallSub("chips","心情 +2 · 讲义气"),fn:function(){
+            var _g=smallGain("chips");
+            if(_g){
+              stats.mood=Math.min(100,stats.mood+2);
+              stats.hunger=Math.max(0,stats.hunger-5);}
+            /* 分过/捏过袋子就瘪着, 当前教室和重进教室看到的一致 */
+            smallGain("chipsSteal"); eaten=2; bag.scale.y=.72; bag.rotation.z=.52;
+            toast("讲义气",_g?"同桌回来把袋子往你这边一推：「吃吧，嫩眼都直了。」":
+              "同桌把瘪袋子往书堆里塞了塞：「今天这袋已经分过了，明天再说。」"+smallNote());
+            renderStats();
           }}]);
     });
   })();

@@ -822,6 +822,7 @@ function snowStepNPC(n,sp,dt){
 var rainGain=null;
 function setRainAudio(on,gesture){
   try{
+    if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音不唤醒 (A224) */
     if(on&&!AC&&!gesture)return;                 /* 还没任何声音手势, 等下次点击再说 */
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();
@@ -847,6 +848,7 @@ document.addEventListener("pointerdown",function(){
    没用户手势不硬开 AudioContext (跟雨声同一条规矩), 点一下/按一下键就解锁。 */
 var stepNoiseBuf=null, stepLastIdx=null, stepFoot=1;
 function audioUnlock(){
+  if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音时点击不唤醒音频图 (A224) */
   try{
     if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();

@@ -472,7 +472,75 @@ function person(opt){
   g.userData.umbrella=umb; g.userData.canopy=canopy;
   g.userData.hasUmb=opt.umb!=null?opt.umb:Math.random()<.68;
   g.userData.umbAmt=0;
+  /* 小件标记 (A163): 一人约 60 个部件, 耳朵/手指/鞋带/刘海发束这类
+     半径 9cm 以下的小件在 30m 外不到两个像素, 却每人占约 30 个
+     draw。打标后 __zoneLOD 按距离整组开关 (近了回来, 6m 迟滞)。
+     显隐有人管的部件不打标: 冬装/围巾/夏日收起件/袖筒袖口 (换季管)、
+     手机/哈气/雨伞 (道具管)、刘海 (发型管), 免得远近切换把它们
+     误开回来。脚下接触影是透明片, 远处一并收掉省透明排序。 */
+  contact.userData.small=1;
+  (function(){
+    var keep=new Set();
+    (g.userData.coatParts||[]).forEach(function(m){keep.add(m)});
+    (g.userData.scarfParts||[]).forEach(function(m){keep.add(m)});
+    (g.userData.summerHide||[]).forEach(function(m){keep.add(m)});
+    (g.userData.armParts||[]).forEach(function(a){keep.add(a.sleeve);keep.add(a.cuff)});
+    keep.add(fringe);
+    [phone,umb].forEach(function(p){p.traverse(function(m){keep.add(m)})});
+    g.traverse(function(m){
+      if(!m.isMesh||keep.has(m)||m.userData.small)return;
+      if(!m.geometry.boundingSphere)m.geometry.computeBoundingSphere();
+      var r=m.geometry.boundingSphere.radius*
+        Math.max(Math.abs(m.scale.x),Math.abs(m.scale.y),Math.abs(m.scale.z));
+      if(r<.09)m.userData.small=1;
+    });
+  })();
   scene.add(g); return g;
+}
+/*__poseScratchStart*/
+/* 姿势 scratch 复用 (A172): 以前 animatePerson 每人每帧新建 W/I 两个
+   姿势对象 (各 25 个字段), 跳跃时还把整张六套姿势表 (9 套×3 帧×12 数)
+   的嵌套数组重建一遍——近处几个同学+主角每帧几百个小对象喂 GC,
+   手机上 GC 一顿就是一卡。姿势表提为常量, W/I 改模块 scratch 逐字段
+   覆盖 (调用是顺序的、不重入, 一份够用), 数值与旧版逐项一致。 */
+  var __jumpPoseTable={ /* [髋L,髋R,膝L,膝R,臂L,臂R,肘L,肘R,臂展L,臂展R,躯干前倾,髋高] */
+    stand:[[ -.25, .18, .45, .30, -2.65,-2.65, -.25,-.25, -.18, .18, -.06, .97],
+           [ -.85,-.45, 1.15, .75,  -.55, -.55, -.45,-.45, -.95, .95,  .10, .93],
+           [ -.45, .30,  .55, .35,  -.85, -.85, -.35,-.35, -.70, .70,  .16, .92]],
+    stand1:[[ -.15, .22, .35, .28, -2.75,-2.60, -.20,-.30, -.22, .20, -.08, .97],
+           [-1.18,-1.02, 1.92,1.74,  -.28, -.28, -.55,-.55, -.58, .58,  .20, .90],
+           [ -.38, .12,  .50, .40,  -.85, -.80, -.38,-.38, -.76, .76,  .18, .92]],
+    run:  [[-1.05, .72, 1.45, .18, -2.35,  .85, -.55,-.35, -.25, .20,  .14, .96],
+           [ -.55,-.15,  .85, .95, -1.15, -.65, -.70,-.60, -.55, .55,  .18, .94],
+           [ -.75, .45,  .45, .70,  -.45, -1.05, -.50,-.55, -.65, .65,  .22, .92]],
+    run1: [[-1.00, .62, 1.32, .24, -2.52,-2.28, -.42,-.42, -.30, .28,  .12, .96],
+           [ -.70,-.30,  .92,1.02,  -.92, -.88, -.62,-.62, -.72, .72,  .17, .93],
+           [ -.80, .38,  .46, .66, -1.02, -.94, -.46,-.46, -.68, .68,  .21, .92]],
+    run2: [[-1.02, .58, 1.38, .22, -1.55,-1.30, -.85,-.95, -.34, .34,  .16, .96],
+           [-1.28,-1.05, 1.95,1.70,  -.72, -.66, -.60,-.58, -.62, .62,  .24, .91],
+           [ -.82, .30,  .42, .62, -1.18,-1.05, -.50,-.52, -.66, .66,  .26, .92]],
+    run3: [[-1.08, .66, 1.42, .20,   .72,  .58, -.38,-.34, -.30, .30,  .18, .96],
+           [ -.78,-.42, 1.10, 1.05,  -.35, -.42, -.72,-.68, -.78, .78,  .22, .93],
+           [ -.70, .48,  .48, .72,  -.95, -.88, -.48,-.50, -.70, .70,  .24, .92]],
+    sprint:[[-1.25, .95, 1.55, .12, -2.55, 1.05, -.45,-.30, -.20, .16,  .24, .97],
+           [ -.95,-.35, 1.05, 1.15, -1.45, -.85, -.60,-.55, -.45, .45,  .28, .95],
+           [-1.00, .55,  .35, .85,  -.55, -1.35, -.45,-.50, -.60, .60,  .32, .92]],
+    sprint1:[[-1.18, .88, 1.48, .16, -1.85,-1.65, -.70,-.78, -.28, .26,  .22, .97],
+           [-1.22,-.62, 1.55, 1.28,  -.88, -.80, -.66,-.62, -.58, .58,  .30, .93],
+           [-1.02, .42,  .38, .80, -1.25,-1.12, -.50,-.54, -.64, .64,  .34, .92]],
+    fall: [[ -.30, .25, .40, .45,  -.70, -.70, -.40,-.40, -1.05,1.05,  .05, .94],
+           [ -.45, .35, .60, .55,  -.95, -.95, -.50,-.50, -1.15,1.15,  .10, .93],
+           [ -.55, .40, .50, .45,  -1.15,-1.15, -.45,-.45, -.95, .95,  .18, .92]]
+  };
+var __poseW={},__poseI={},__jumpPoseArr=new Array(12);
+function __lerpRf(a,b,rf){return a+(b-a)*rf}
+function __apJoint(obj,prop,v,k){obj.rotation[prop]+=(v-obj.rotation[prop])*k}
+function __blendPose(k,sm,w,kFast,kSlow){
+  var t=__poseI[k]+(__poseW[k]-__poseI[k])*w;
+  if(sm[k]==null){sm[k]=t;return t}
+  var rate=(k.indexOf("tor")===0||k.indexOf("head")===0||k==="chest")?kSlow:kFast;
+  sm[k]+=(t-sm[k])*rate;
+  return sm[k];
 }
 function animatePerson(g,speed,dt,airborne){
   var u=g.userData;
@@ -489,38 +557,9 @@ function animatePerson(g,speed,dt,airborne){
     var ja=(typeof jumpAnim!=="undefined")?jumpAnim:{kind:"stand"};
     if(typeof flying!=="undefined"&&flying)ja={kind:"fall"};
     var vy=(typeof velY!=="undefined")?velY:0;
-    var TABLE={ /* [髋L,髋R,膝L,膝R,臂L,臂R,肘L,肘R,臂展L,臂展R,躯干前倾,髋高] */
-      stand:[[ -.25, .18, .45, .30, -2.65,-2.65, -.25,-.25, -.18, .18, -.06, .97],
-             [ -.85,-.45, 1.15, .75,  -.55, -.55, -.45,-.45, -.95, .95,  .10, .93],
-             [ -.45, .30,  .55, .35,  -.85, -.85, -.35,-.35, -.70, .70,  .16, .92]],
-      stand1:[[ -.15, .22, .35, .28, -2.75,-2.60, -.20,-.30, -.22, .20, -.08, .97],
-             [-1.18,-1.02, 1.92,1.74,  -.28, -.28, -.55,-.55, -.58, .58,  .20, .90],
-             [ -.38, .12,  .50, .40,  -.85, -.80, -.38,-.38, -.76, .76,  .18, .92]],
-      run:  [[-1.05, .72, 1.45, .18, -2.35,  .85, -.55,-.35, -.25, .20,  .14, .96],
-             [ -.55,-.15,  .85, .95, -1.15, -.65, -.70,-.60, -.55, .55,  .18, .94],
-             [ -.75, .45,  .45, .70,  -.45, -1.05, -.50,-.55, -.65, .65,  .22, .92]],
-      run1: [[-1.00, .62, 1.32, .24, -2.52,-2.28, -.42,-.42, -.30, .28,  .12, .96],
-             [ -.70,-.30,  .92,1.02,  -.92, -.88, -.62,-.62, -.72, .72,  .17, .93],
-             [ -.80, .38,  .46, .66, -1.02, -.94, -.46,-.46, -.68, .68,  .21, .92]],
-      run2: [[-1.02, .58, 1.38, .22, -1.55,-1.30, -.85,-.95, -.34, .34,  .16, .96],
-             [-1.28,-1.05, 1.95,1.70,  -.72, -.66, -.60,-.58, -.62, .62,  .24, .91],
-             [ -.82, .30,  .42, .62, -1.18,-1.05, -.50,-.52, -.66, .66,  .26, .92]],
-      run3: [[-1.08, .66, 1.42, .20,   .72,  .58, -.38,-.34, -.30, .30,  .18, .96],
-             [ -.78,-.42, 1.10, 1.05,  -.35, -.42, -.72,-.68, -.78, .78,  .22, .93],
-             [ -.70, .48,  .48, .72,  -.95, -.88, -.48,-.50, -.70, .70,  .24, .92]],
-      sprint:[[-1.25, .95, 1.55, .12, -2.55, 1.05, -.45,-.30, -.20, .16,  .24, .97],
-             [ -.95,-.35, 1.05, 1.15, -1.45, -.85, -.60,-.55, -.45, .45,  .28, .95],
-             [-1.00, .55,  .35, .85,  -.55, -1.35, -.45,-.50, -.60, .60,  .32, .92]],
-      sprint1:[[-1.18, .88, 1.48, .16, -1.85,-1.65, -.70,-.78, -.28, .26,  .22, .97],
-             [-1.22,-.62, 1.55, 1.28,  -.88, -.80, -.66,-.62, -.58, .58,  .30, .93],
-             [-1.02, .42,  .38, .80, -1.25,-1.12, -.50,-.54, -.64, .64,  .34, .92]],
-      fall: [[ -.30, .25, .40, .45,  -.70, -.70, -.40,-.40, -1.05,1.05,  .05, .94],
-             [ -.45, .35, .60, .55,  -.95, -.95, -.50,-.50, -1.15,1.15,  .10, .93],
-             [ -.55, .40, .50, .45,  -1.15,-1.15, -.45,-.45, -.95, .95,  .18, .92]]
-    };
     /* variant 0 是无后缀的基础套 (run/sprint/stand), 1..3 带数字后缀 */
     var _key=(ja.variant===0||ja.variant==null)?ja.kind:ja.kind+ja.variant;
-    var P=TABLE[_key]||TABLE.stand;
+    var P=__jumpPoseTable[_key]||__jumpPoseTable.stand;
     /* velY 连续插值: +3.6 以上纯上升帧, 0 纯顶点帧, -3.8 以下纯下落帧, 中间 smoothstep */
     var _a,_b,_f;
     if(vy>=0){_a=P[0];_b=P[1];_f=1-Math.min(1,vy/3.6)}
@@ -529,19 +568,19 @@ function animatePerson(g,speed,dt,airborne){
     /* 镜像: 同一套动作左右互换 (起跳腿/举手侧跟着换), 跑跳不再每次同一只手上举。
        套别由 startJump 抽签袋轮换 (跑跳4套/冲刺2套/原地2套), 镜像再翻一倍。 */
     var _mir=!!ja.mirror;
-    function mixv(i){
-      var j=(_mir&&i<10)?(i^1):i;
-      var v=_a[j]+(_b[j]-_a[j])*_f;
-      return (_mir&&i>=8&&i<10)?-v:v;
+    var _jp=__jumpPoseArr;   /* 12 个关节目标算进 scratch, 不建闭包 (A172) */
+    for(var _ji=0;_ji<12;_ji++){
+      var _jj=(_mir&&_ji<10)?(_ji^1):_ji;
+      var _jv=_a[_jj]+(_b[_jj]-_a[_jj])*_f;
+      _jp[_ji]=(_mir&&_ji>=8&&_ji<10)?-_jv:_jv;
     }
     var k=1-Math.exp(-dt*11);   /* 关节角速度封顶, 摆臂不瞬移也不拖泥带水 */
-    function ap(obj,prop,v){obj.rotation[prop]+=(v-obj.rotation[prop])*k}
-    ap(u.legL,"x",mixv(0)); ap(u.legR,"x",mixv(1));
-    ap(u.legL,"z",0); ap(u.legR,"z",0);   /* 横移起跳空中收回侧步 */
-    ap(u.kneeL,"x",mixv(2)); ap(u.kneeR,"x",mixv(3));
-    ap(u.armL,"x",mixv(4)); ap(u.armR,"x",mixv(5));
-    ap(u.elbowL,"x",mixv(6)); ap(u.elbowR,"x",mixv(7));
-    ap(u.armL,"z",mixv(8)); ap(u.armR,"z",mixv(9));
+    __apJoint(u.legL,"x",_jp[0],k); __apJoint(u.legR,"x",_jp[1],k);
+    __apJoint(u.legL,"z",0,k); __apJoint(u.legR,"z",0,k);   /* 横移起跳空中收回侧步 */
+    __apJoint(u.kneeL,"x",_jp[2],k); __apJoint(u.kneeR,"x",_jp[3],k);
+    __apJoint(u.armL,"x",_jp[4],k); __apJoint(u.armR,"x",_jp[5],k);
+    __apJoint(u.elbowL,"x",_jp[6],k); __apJoint(u.elbowR,"x",_jp[7],k);
+    __apJoint(u.armL,"z",_jp[8],k); __apJoint(u.armR,"z",_jp[9],k);
     /* 走空跌落久了手臂划圈找平衡 (真人从台边掉下去就是这样), 短落不划 */
     if(ja.kind==="fall"&&(ja.airT||0)>.32){
       var _w=Math.min(1,((ja.airT||0)-.32)/.25), _wt=(ja.airT||0)*9.5;
@@ -549,12 +588,12 @@ function animatePerson(g,speed,dt,airborne){
       u.armR.rotation.x+=(-1.15+Math.sin(_wt+Math.PI)*1.05-u.armR.rotation.x)*_w*.55;
     }
     var _vc=Math.max(-4,Math.min(4,vy));
-    if(u.ankleL){ap(u.ankleL,"x",.375+_vc*.056); ap(u.ankleR,"x",.40+_vc*.056)}  /* 上升绷脚尖, 下落放平迎地 */
-    if(u.torso){ap(u.torso,"x",mixv(10));
-      ap(u.torso,"y",(ja.kind==="sprint"?.13:ja.kind==="run"?.07:0)*(_mir?-1:1)); ap(u.torso,"z",0)}
-    ap(u.hips,"x",mixv(10)*.55); ap(u.hips,"y",0); ap(u.hips,"z",0);
-    u.hips.position.y+=(mixv(11)-u.hips.position.y)*k;
-    if(u.head){ap(u.head,"x",.085-_vc*.034); ap(u.head,"y",0)}   /* 上升抬头, 下落低头看落点 */
+    if(u.ankleL){__apJoint(u.ankleL,"x",.375+_vc*.056,k); __apJoint(u.ankleR,"x",.40+_vc*.056,k)}  /* 上升绷脚尖, 下落放平迎地 */
+    if(u.torso){__apJoint(u.torso,"x",_jp[10],k);
+      __apJoint(u.torso,"y",(ja.kind==="sprint"?.13:ja.kind==="run"?.07:0)*(_mir?-1:1),k); __apJoint(u.torso,"z",0,k)}
+    __apJoint(u.hips,"x",_jp[10]*.55,k); __apJoint(u.hips,"y",0,k); __apJoint(u.hips,"z",0,k);
+    u.hips.position.y+=(_jp[11]-u.hips.position.y)*k;
+    if(u.head){__apJoint(u.head,"x",.085-_vc*.034,k); __apJoint(u.head,"y",0,k)}   /* 上升抬头, 下落低头看落点 */
     /* 把空中姿势记进地面平滑器, 落地时从空中姿势连续收回走跑, 不 snap */
     if(u._sm){var _s=u._sm;
       _s.legLx=u.legL.rotation.x;_s.legRx=u.legR.rotation.x;
@@ -583,46 +622,67 @@ function animatePerson(g,speed,dt,airborne){
   var _dk=1-Math.exp(-dt*6);
   u.dirF+=(_wf-u.dirF)*_dk; u.dirS+=(_ws-u.dirS)*_dk;
   var rf=Math.max(0,Math.min(1,(speed-3.1)/2.4)); rf=rf*rf*(3-2*rf);  /* 走->跑连续过渡 */
-  function _lp(a,b){return a+(b-a)*rf}
   u.idlePhase+=dt*1.6;
   var ip=u.idlePhase, stepLen=.6+Math.min(speed,7)*.095;
   if(speed>.03)u.phase+=dt*speed*Math.PI/stepLen;
   var s=Math.sin(u.phase), c=Math.cos(u.phase), amp=Math.min(.82,stepLen*.58);
   var dF=u.dirF, dS=u.dirS, aF=Math.abs(dF), aS=Math.abs(dS);
   var swing=amp*dF;                             /* 倒退时摆动自然反相 */
-  var W={ /* 移动姿势目标 */
-    legLx:(s+.12*Math.sin(2*u.phase))*swing,
-    legRx:(-s+.12*Math.sin(2*u.phase+Math.PI))*swing,
-    legLz:-dS*(.02+.24*s)-aS*.04,               /* 横移侧步: 双脚交替朝移动侧探 */
-    legRz:-dS*(.02-.24*s)+aS*.04,
-    kneeLx:.06+(Math.max(0,-c)*amp*_lp(1.2,1.8)+Math.max(0,s)*.06)*Math.max(aF,aS*.55),
-    kneeRx:.06+(Math.max(0,c)*amp*_lp(1.2,1.8)+Math.max(0,-s)*.06)*Math.max(aF,aS*.55),
-    ankLx:(-.18*Math.max(0,c)+.55*Math.max(0,-c)*_lp(1,1.25))*aF,
-    ankRx:(-.18*Math.max(0,-c)+.55*Math.max(0,c)*_lp(1,1.25))*aF,
-    armLx:-s*swing*.8, armRx:s*swing*.8,        /* 手臂与同侧腿反相, 倒退跟着反 */
-    armLz:-.065-Math.max(0,-s)*.03-aS*.13,      /* 横移时手臂微微张开找平衡 */
-    armRz:.065+Math.max(0,s)*.03+aS*.13,
-    elbLx:-_lp(.34,.98)-Math.max(0,s)*amp*.5*aF,
-    elbRx:-_lp(.34,.98)-Math.max(0,-s)*amp*.5*aF,
-    hipsY:.915+Math.abs(c)*_lp(.032,.075),
-    hipsX:-dS*.03*s,                            /* 横移重心左右倒 */
-    hipsRx:_lp(.04,.13)*Math.max(dF,-.35),      /* 倒退不前倾, 微微后坐 */
-    hipsRy:s*.07*aF, hipsRz:c*_lp(.06,.045)+dS*.04,
-    torRx:_lp(.015,.1)*Math.max(dF,-.3), torRy:-s*.11*aF,
-    torRz:-c*.035+dS*.08,                       /* 身体朝横移方向倾 */
-    headRx:_lp(-.01,.06), headRy:s*.04*aF, headRz:-c*.02,
-    chest:1
-  };
+  var W=__poseW;   /* scratch 复用逐字段覆盖 (A172) */
+  W.legLx=(s+.12*Math.sin(2*u.phase))*swing;
+  W.legRx=(-s+.12*Math.sin(2*u.phase+Math.PI))*swing;
+  W.legLz=-dS*(.02+.24*s)-aS*.04;
+  W.legRz=-dS*(.02-.24*s)+aS*.04;
+  W.kneeLx=.06+(Math.max(0,-c)*amp*__lerpRf(1.2,1.8,rf)+Math.max(0,s)*.06)*Math.max(aF,aS*.55);
+  W.kneeRx=.06+(Math.max(0,c)*amp*__lerpRf(1.2,1.8,rf)+Math.max(0,-s)*.06)*Math.max(aF,aS*.55);
+  W.ankLx=(-.18*Math.max(0,c)+.55*Math.max(0,-c)*__lerpRf(1,1.25,rf))*aF;
+  W.ankRx=(-.18*Math.max(0,-c)+.55*Math.max(0,c)*__lerpRf(1,1.25,rf))*aF;
+  W.armLx=-s*swing*.8;
+  W.armRx=s*swing*.8;
+  W.armLz=-.065-Math.max(0,-s)*.03-aS*.13;
+  W.armRz=.065+Math.max(0,s)*.03+aS*.13;
+  W.elbLx=-__lerpRf(.34,.98,rf)-Math.max(0,s)*amp*.5*aF;
+  W.elbRx=-__lerpRf(.34,.98,rf)-Math.max(0,-s)*amp*.5*aF;
+  W.hipsY=.915+Math.abs(c)*__lerpRf(.032,.075,rf);
+  W.hipsX=-dS*.03*s;
+  W.hipsRx=__lerpRf(.04,.13,rf)*Math.max(dF,-.35);
+  W.hipsRy=s*.07*aF;
+  W.hipsRz=c*__lerpRf(.06,.045,rf)+dS*.04;
+  W.torRx=__lerpRf(.015,.1,rf)*Math.max(dF,-.3);
+  W.torRy=-s*.11*aF;
+  W.torRz=-c*.035+dS*.08;
+  W.headRx=__lerpRf(-.01,.06,rf);
+  W.headRy=s*.04*aF;
+  W.headRz=-c*.02;
+  W.chest=1;
   W.ankLx-=W.kneeLx*.32; W.ankRx-=W.kneeRx*.32; /* 脚掌滚动跟膝走 */
-  var I={ /* 站立姿势目标: 重心微移 + 呼吸 */
-    legLx:0,legRx:0,legLz:0,legRz:0,kneeLx:.02,kneeRx:.02,ankLx:0,ankRx:0,
-    armLx:0,armRx:0,armLz:-.065,armRz:.065,elbLx:-.18,elbRx:-.18,
-    hipsY:.92+Math.sin(ip)*.006, hipsX:Math.sin(ip*.45)*.012,
-    hipsRx:0, hipsRy:0, hipsRz:Math.sin(ip*.45)*.018,
-    torRx:0, torRy:Math.sin(ip*.45)*-.02, torRz:Math.sin(ip*.45)*-.012,
-    headRx:Math.sin(ip*.5)*.045, headRy:Math.sin(ip*.37)*.2, headRz:Math.sin(ip*.45)*-.01,
-    chest:1+Math.sin(ip*1.15)*.015
-  };
+  var I=__poseI;   /* scratch 复用逐字段覆盖 (A172) */
+  I.legLx=0;
+  I.legRx=0;
+  I.legLz=0;
+  I.legRz=0;
+  I.kneeLx=.02;
+  I.kneeRx=.02;
+  I.ankLx=0;
+  I.ankRx=0;
+  I.armLx=0;
+  I.armRx=0;
+  I.armLz=-.065;
+  I.armRz=.065;
+  I.elbLx=-.18;
+  I.elbRx=-.18;
+  I.hipsY=.92+Math.sin(ip)*.006;
+  I.hipsX=Math.sin(ip*.45)*.012;
+  I.hipsRx=0;
+  I.hipsRy=0;
+  I.hipsRz=Math.sin(ip*.45)*.018;
+  I.torRx=0;
+  I.torRy=Math.sin(ip*.45)*-.02;
+  I.torRz=Math.sin(ip*.45)*-.012;
+  I.headRx=Math.sin(ip*.5)*.045;
+  I.headRy=Math.sin(ip*.37)*.2;
+  I.headRz=Math.sin(ip*.45)*-.01;
+  I.chest=1+Math.sin(ip*1.15)*.015;
   /* 雨伞开合: 下雨+室外+带了伞才撑, 约半秒展开/收起; 进楼 (玩家进室内时
      同行/试点 NPC 也在室内) 自动收。主角与手电手不撑。 */
   var _umbWant=(typeof player!=="undefined"&&g!==player&&u.hasUmb&&!u.noUmb&&
@@ -768,31 +828,24 @@ function animatePerson(g,speed,dt,airborne){
      待机动作进出/落地收势全部连续。速率够快不拖步态, 只去掉机械感。 */
   if(!u._sm)u._sm={};
   var _sm=u._sm, _kFast=1-Math.exp(-dt*15), _kSlow=1-Math.exp(-dt*9.5);
-  function B(k){
-    var t=I[k]+(W[k]-I[k])*w;
-    if(_sm[k]==null){_sm[k]=t;return t}
-    var rate=(k.indexOf("tor")===0||k.indexOf("head")===0||k==="chest")?_kSlow:_kFast;
-    _sm[k]+=(t-_sm[k])*rate;
-    return _sm[k];
-  }
-  u.legL.rotation.x=B("legLx"); u.legR.rotation.x=B("legRx");
-  u.legL.rotation.z=B("legLz"); u.legR.rotation.z=B("legRz");
-  u.kneeL.rotation.x=B("kneeLx"); u.kneeR.rotation.x=B("kneeRx");
-  if(u.ankleL){u.ankleL.rotation.x=B("ankLx"); u.ankleR.rotation.x=B("ankRx")}
-  u.armL.rotation.x=B("armLx"); u.armR.rotation.x=B("armRx");
-  u.armL.rotation.z=B("armLz"); u.armR.rotation.z=B("armRz");
-  u.elbowL.rotation.x=B("elbLx"); u.elbowR.rotation.x=B("elbRx");
+  u.legL.rotation.x=__blendPose("legLx",_sm,w,_kFast,_kSlow); u.legR.rotation.x=__blendPose("legRx",_sm,w,_kFast,_kSlow);
+  u.legL.rotation.z=__blendPose("legLz",_sm,w,_kFast,_kSlow); u.legR.rotation.z=__blendPose("legRz",_sm,w,_kFast,_kSlow);
+  u.kneeL.rotation.x=__blendPose("kneeLx",_sm,w,_kFast,_kSlow); u.kneeR.rotation.x=__blendPose("kneeRx",_sm,w,_kFast,_kSlow);
+  if(u.ankleL){u.ankleL.rotation.x=__blendPose("ankLx",_sm,w,_kFast,_kSlow); u.ankleR.rotation.x=__blendPose("ankRx",_sm,w,_kFast,_kSlow)}
+  u.armL.rotation.x=__blendPose("armLx",_sm,w,_kFast,_kSlow); u.armR.rotation.x=__blendPose("armRx",_sm,w,_kFast,_kSlow);
+  u.armL.rotation.z=__blendPose("armLz",_sm,w,_kFast,_kSlow); u.armR.rotation.z=__blendPose("armRz",_sm,w,_kFast,_kSlow);
+  u.elbowL.rotation.x=__blendPose("elbLx",_sm,w,_kFast,_kSlow); u.elbowR.rotation.x=__blendPose("elbRx",_sm,w,_kFast,_kSlow);
   if(u.umbAmt>.01){   /* 举伞: 右上臂微前抬、肘弯起握柄在胸前, 左臂照常摆 */
     var _ua=u.umbAmt;
     u.armR.rotation.x+=(-.22-u.armR.rotation.x)*_ua;
     u.armR.rotation.z+=(.20-u.armR.rotation.z)*_ua;
     u.elbowR.rotation.x+=(-1.02-u.elbowR.rotation.x)*_ua;
   }
-  u.hips.position.y=B("hipsY"); u.hips.position.x=B("hipsX");
-  u.hips.rotation.x=B("hipsRx"); u.hips.rotation.y=B("hipsRy"); u.hips.rotation.z=B("hipsRz");
-  if(u.torso){u.torso.rotation.x=B("torRx"); u.torso.rotation.y=B("torRy"); u.torso.rotation.z=B("torRz")}
-  u.head.rotation.x=B("headRx"); u.head.rotation.y=B("headRy"); u.head.rotation.z=B("headRz");
-  if(u.chest){var _br=B("chest"); u.chest.scale.set(_br,1,.59*_br)}
+  u.hips.position.y=__blendPose("hipsY",_sm,w,_kFast,_kSlow); u.hips.position.x=__blendPose("hipsX",_sm,w,_kFast,_kSlow);
+  u.hips.rotation.x=__blendPose("hipsRx",_sm,w,_kFast,_kSlow); u.hips.rotation.y=__blendPose("hipsRy",_sm,w,_kFast,_kSlow); u.hips.rotation.z=__blendPose("hipsRz",_sm,w,_kFast,_kSlow);
+  if(u.torso){u.torso.rotation.x=__blendPose("torRx",_sm,w,_kFast,_kSlow); u.torso.rotation.y=__blendPose("torRy",_sm,w,_kFast,_kSlow); u.torso.rotation.z=__blendPose("torRz",_sm,w,_kFast,_kSlow)}
+  u.head.rotation.x=__blendPose("headRx",_sm,w,_kFast,_kSlow); u.head.rotation.y=__blendPose("headRy",_sm,w,_kFast,_kSlow); u.head.rotation.z=__blendPose("headRz",_sm,w,_kFast,_kSlow);
+  if(u.chest){var _br=__blendPose("chest",_sm,w,_kFast,_kSlow); u.chest.scale.set(_br,1,.59*_br)}
 }
 
 var player=person({detail:1,h:1.74,kind:"tee",jacket:0xf2f0ea,print:0x1d2026,pants:0x1d2026,flare:true,packC:0x22262c,shoe:0xf0ece0,hair:0x4a3220,face:0}); /* 白T黑微喇长裤, 棕发, 174cm */
