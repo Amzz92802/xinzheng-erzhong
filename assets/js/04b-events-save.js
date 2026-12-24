@@ -1499,11 +1499,13 @@ $("btnFriendCode").onclick=function(){
 };
 function updateFriends(dt){
   friends.forEach(function(f){
-    /* 同学角色远处不画不算关节 (A150), 路线照走 */
+    /* 同学角色远处不画不算关节 (A150), 路线照走;
+       深夜同样回宿舍清空 (A487), 不整夜在校园里逛 */
+    var _deep=mode!=="menu"&&typeof deepNightEmpty==="function"&&deepNightEmpty(timeMin);
     if(typeof __setPersonAttached==="function")
-      __setPersonAttached(f.g,typeof personNear==="function"?personNear(f.g):mode!=="menu");
-    else f.g.visible=mode!=="menu";
-    if(mode==="menu"||paused)return;
+      __setPersonAttached(f.g,!_deep&&(typeof personNear==="function"?personNear(f.g):mode!=="menu"));
+    else f.g.visible=!_deep&&mode!=="menu";
+    if(mode==="menu"||paused||_deep)return;
     if(f.wait>0){f.wait-=dt; if(f.g.visible){animatePerson(f.g,0,dt); npcReact(f.g,dt,0)} return}   /* 同学角色也躲人让路 (A237), 以前玩家能直接穿过去 */
     var t=f.route[f.idx%f.route.length], dx=t[0]-f.g.position.x, dz=t[1]-f.g.position.z, dd=Math.hypot(dx,dz);
     if(dd<1.6){f.idx++; if(Math.random()<.35)f.wait=2+Math.random()*4; return}

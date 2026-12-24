@@ -634,25 +634,7 @@ scene.add(inst); window.__grassTufts=inst;
   [[-12,-30,0],[-12,24,0],[-12,84,0],[-12,140,0],[-40,-50,1.57],[80,-50,1.57],[-60,52,1.57],[84,52,1.57],
    [120,-24,0],[120,48,0],[-44,8,0],[40,52,1.57]].forEach(function(p){roadSign(p[0],p[1],p[2])});
   /* 灰柱有顶连廊 (连接红砖教学楼) */
-  function coveredWalk(x,z1,z2,green){
-    var len=Math.abs(z2-z1), g=new THREE.Group();
-    g.position.set(x,0,(z1+z2)/2); scene.add(g);
-    var roofM=green?__stdMat({color:0x22706a,roughness:.5,metalness:.2,transparent:true,opacity:.92})
-                   :mat(0x46536a,.7);
-    var r=box(3.6,.22,len+1.4,roofM,0,3.6,0,g); r.rotation.z=.045;
-    box(3.9,.14,len+1.7,green?0x17605a:0x333f52,0,3.82,0,g);
-    var n=Math.max(2,Math.round(len/4.5));
-    for(var i=0;i<=n;i++)[-1.55,1.55].forEach(function(o){
-      box(.34,3.6,.34,green?0x3d5a50:0x9a9c98,o,1.8,-len/2+i*(len/n),g);
-    });
-    if(green)for(var q=0;q<Math.round(len*1.6);q++){   /* 棚架藤蔓 */
-      var v=new THREE.Mesh(new THREE.IcosahedronGeometry(.55+((q*37)%10)/22,0),
-        __stdMat({color:q%2?0x3d5c33:0x4a6b3a,roughness:1,flatShading:true}));
-      v.position.set(((q*53)%30)/10-1.5,3.95,-len/2+ (q*.83)%len); v.scale.y=.55; g.add(v);
-    }
-    flat(4.2,len+2,apronM,x,(z1+z2)/2,.068);
-  }
-  teachBridgeExt(-97.3,-78.8,-88); teachBridgeExt(-129.3,-110.8,-120);   /* 西侧连廊, 每层+厕所 */
+    teachBridgeExt(-97.3,-78.8,-88); teachBridgeExt(-129.3,-110.8,-120);   /* 西侧连廊, 每层+厕所 */
   /* 绿顶棚架连廊无新校区画面依据, 不做; 行政楼南青绿车棚在航拍里, 见车棚阵列 */
   /* 第二尊古人石像与校门白色雕像疑为同一尊重复, 已删, 只留校门那尊 */
   /* 看台棚/南小看台: 航拍正射帧里都没有 (露天青蓝座席, 南边是篮球场), 已删 */

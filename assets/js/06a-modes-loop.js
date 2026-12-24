@@ -2316,7 +2316,8 @@ function setRigTrial(on,quiet){
   var st=$("rigSt");
   if(!quiet)rigTrial.userOff=!on;
   if(!on){
-    if(typeof procLoco!=="undefined"&&procLoco.on)setProcLoco(false);
+    /* 程序化行走是独立偏好 (A478 默认开): 关绑骨只是暂时不用,
+       updateProcLoco 自己认 rigTrial.on, 重新开绑骨自动接上 */
     rigTrial.on=false; rigTrial._posed=false;
     if(rigTrial.group)rigTrial.group.visible=false;
     __rigShowProcedural(true);
@@ -2420,6 +2421,11 @@ function updateRigTrial(dt,spd,air){
     targetTs=rigTrial.acts.jump?1:rigStrideScale("air",spd,false);
   }else if(backward){
     desired="walk"; targetTs=rigStrideScale("walk",spd,true);
+  }else if(spd>1.35&&typeof procLoco!=="undefined"&&procLoco.on&&
+      typeof procStairInfo==="function"&&procStairInfo()){
+    /* 楼梯跑 (A479): 腿是程序化一步两级踩踏面, 上身切 Mixamo 跑姿衔接
+       (楼梯跑速上限 2.24 低于平地进跑线 3.9, 不特判上身还是走姿) */
+    desired="run"; targetTs=rigStrideScale("run",Math.max(spd,3.2),false);
   }else{
     desired=rigGroundState(spd,rigTrial.state);
     targetTs=rigStrideScale(desired,spd,false);
@@ -2455,16 +2461,19 @@ function updateRigTrial(dt,spd,air){
   rigTrial.group.position.y=-.13*_sq;
   rigTrial.group.scale.y=1-.07*_sq;
   rigTrial.mixer.update(dtA);   /* 每帧只调一次 */
-  if(typeof updateProcLoco==="function")updateProcLoco(dt,spd,air);   /* A471 对照样板: 规划+IK 覆写腿髋 */
+  if(typeof updateProcLoco==="function")updateProcLoco(dt,spd,air);   /* A478: 走/楼梯规划+IK 覆写腿髋, 跑跳淡出交回 Mixamo */
 }
 if($("btnRig"))$("btnRig").onclick=function(){setRigTrial(!rigTrial.on)};
-/* ============ 程序化行走对照样板 (A471): 骨骼驱动 ============
+/* ============ 程序化行走 (A471 样板 → A478 默认开): 骨骼驱动 ============
    规划器在 01a (procFootUpdate); 这里把落脚点用双骨 IK 写到 Mixamo
    骨骼上: 大腿/小腿解析解 (余弦定理), 膝盖朝前, 脚掌保持水平
-   (踏面是平的), 髋部随支撑脚左右倒 + 按速度下沉。默认关。 */
-var procLoco={on:false,bones:null,plan:null,lastPos:null,vel:{x:0,z:0},
-  ms:0,subAt:0,wasAir:false,footQ:null,captureYaw:0};
-window.__procLocoOn=false;
+   (踏面是平的), 髋部随支撑脚左右倒 + 按速度下沉。走路/楼梯
+   权重 1, 跑步/跳跃按 procBlendTarget 平滑淡出到 0 交回 Mixamo
+   原动作 (骨骼四元数 slerp 混合, 与 crossFade 同步不硬切);
+   权重归零后停算规划器省手机性能, 慢下来重新落脚规划淡入。 */
+var procLoco={on:true,bones:null,plan:null,lastPos:null,vel:{x:0,z:0},
+  ms:0,subAt:0,wasAir:false,footQ:null,captureYaw:0,weight:0};
+window.__procLocoOn=true;
 function procFindBones(){
   if(!_pq1){_pq1=new THREE.Quaternion();_pq2=new THREE.Quaternion();
     _pv1=new THREE.Vector3();_pv2=new THREE.Vector3()}
@@ -2554,7 +2563,20 @@ function procSetFootFlat(foot,side,swingQ){
   foot.updateMatrixWorld(true);
 }
 function updateProcLoco(dt,spd,air){
-  if(!procLoco.on||!rigTrial.on||!rigTrial.mixer)return;
+  if(!rigTrial.on||!rigTrial.mixer)return;
+  var stair0=procStairInfo();
+  var target=procLoco.on?procBlendTarget(spd,air,stair0):0;
+  /* 权重平滑跟随目标: 走→跑约 .3 秒淡出同 crossFade, 起跳更快
+     淡出让跳跃动作接管, 落地/慢下来再淡入 */
+  var _wk=1-Math.exp(-dt*(air?16:10));
+  procLoco.weight+=(target-procLoco.weight)*_wk;
+  if(Math.abs(target-procLoco.weight)<.01)procLoco.weight=target;
+  var w=procLoco.weight;
+  if(w<=.01){   /* 跑/跳/关开关: 纯 Mixamo, 停算规划器 */
+    procLoco.plan=null; procLoco.lastPos=null;
+    if(rigTrial.group)rigTrial.group.position.x=0;
+    return;
+  }
   var bones=procFindBones(); if(!bones)return;
   var t0=performance.now();
   var p=player.position;
@@ -2570,21 +2592,29 @@ function updateProcLoco(dt,spd,air){
     procLoco.vel.z+=(vz-procLoco.vel.z)*k;
   }
   procLoco.lastPos={x:p.x,z:p.z};
-  if(air){procLoco.wasAir=true;return}   /* 空中仍 Mixamo 跑姿拖腿, 落地重钉脚 */
-  if(procLoco.wasAir){
+  if(air)procLoco.wasAir=true;   /* 空中权重快速淡出, 落地重钉脚再淡入 */
+  else if(procLoco.wasAir){
     procLoco.wasAir=false;
     procLoco.plan=procFootInit(p.x,groundY(),p.z,player.rotation.y);
   }
-  var stair=procStairInfo();
+  var stair=stair0;
   var body={x:p.x,y:groundY(),z:p.z};
   procFootUpdate(procLoco.plan,Math.min(dt,.05),body,procLoco.vel,
     player.rotation.y,stair);
   /* 髋部: 按速度下沉 (腿够得着落脚点) + 重心倒向支撑脚 */
-  var drop=stair?.035:Math.min(.09,.03+spd*.009);
+  var drop=(stair?.035:Math.min(.09,.03+spd*.009))*w;
   var stance=procLoco.plan.feet.filter(function(f){return !f.swing});
-  var sway=stance.length===1?stance[0].side*.022:0;
+  var sway=(stance.length===1?stance[0].side*.022:0)*w;
   rigTrial.group.position.y+=-drop;
   rigTrial.group.position.x=sway;
+  /* 过渡期先存 Mixamo 本帧腿骨姿势, IK 解完按权重 slerp 混合;
+     权重满 1 时不存不混, 走路零额外开销 */
+  var _legBones=null,_mixQ=null;
+  if(w<.999){
+    _legBones=[bones.lUp,bones.lLeg,bones.lFoot,
+               bones.rUp,bones.rLeg,bones.rFoot];
+    _mixQ=_legBones.map(function(b){return b.quaternion.clone()});
+  }
   player.updateMatrixWorld(true);   /* IK 用本帧世界坐标, 不用上一帧渲染矩阵 */
   var fwd=new THREE.Vector3(Math.sin(player.rotation.y),0,
     Math.cos(player.rotation.y));
@@ -2596,17 +2626,22 @@ function updateProcLoco(dt,spd,air){
     new THREE.Vector3(feet[1].x,feet[1].y+.16,feet[1].z),fwd);
   procSetFootFlat(bones.lFoot,"l",feet[0].swing?feet[0].t/feet[0].dur:null);
   procSetFootFlat(bones.rFoot,"r",feet[1].swing?feet[1].t/feet[1].dur:null);
+  if(_legBones)for(var _bi=0;_bi<_legBones.length;_bi++){
+    var _ikQ=_legBones[_bi].quaternion.clone();
+    _legBones[_bi].quaternion.copy(_mixQ[_bi]).slerp(_ikQ,w);
+  }
   procLoco.ms+=(performance.now()-t0-procLoco.ms)*.05;
   procLoco.subAt-=dt;
   if(procLoco.subAt<=0){
     procLoco.subAt=.5;
     var sub=$("procSub"), plan=procLoco.plan;
-    if(sub)sub.textContent=(stair?"楼梯上：限速 "+procStairSpeedCap().toFixed(2)+
-        "m/s 只能走 · 一级一踏面":"平地：落脚规划+双骨 IK")+
+    if(sub)sub.textContent=(stair?"楼梯上：能跑（上限 "+procStairSpeedCap().toFixed(2)+
+        "m/s）· "+(spd>1.35?"一步两级":"一级一踏面")+"踩踏面中心":(w<.99?"走→跑过渡：IK 权重 "+
+        Math.round(w*100)+"% 淡出交回 Mixamo 跑":"平地走：落脚规划+双骨 IK"))+
       " · 步频 "+(plan.cadence?plan.cadence.toFixed(1):"--")+"步/秒"+
       " · 步长 "+(plan.lastStepLen?plan.lastStepLen.toFixed(2):"--")+"m"+
       (plan.lastLandErr!=null?" · 踏面中心误差 "+(plan.lastLandErr*100).toFixed(1)+"cm":"")+
-      " · 计算 "+procLoco.ms.toFixed(2)+"ms/帧。关掉回 Mixamo 动作对照";
+      " · 计算 "+procLoco.ms.toFixed(2)+"ms/帧。跑步跳跃上身仍 Mixamo，关掉回纯 Mixamo 对照";
   }
 }
 function setProcLoco(on){
@@ -2616,12 +2651,12 @@ function setProcLoco(on){
   if(on){
     if(!rigTrial.on)setRigTrial(true);
     procLoco.plan=null; procLoco.lastPos=null; procLoco.bones=null;
-    toast("程序化行走对照（测试）",
-      "腿和髋改程序化落脚+IK，上身仍 Mixamo 动作。去教学楼楼梯上下走：楼梯上只能走不能跑（限速0.84m/s），一级一踏面踩。暂停菜单这行有步频/步长/踏面误差/耗时，关掉即回原动作对照。");
+    toast("程序化行走",
+      "走路和上下楼梯腿部落脚规划+双骨 IK，楼梯也能跑（上限2.24m/s保证规划跟得上，一步两级仍踩踏面中心，上身跑姿）；平地跑步、跳跃和上身仍 Mixamo 原样，走→跑平滑衔接。暂停菜单这行有步频/步长/踏面误差/耗时。");
   }else{
-    if(rigTrial.group){rigTrial.group.position.x=0}
+    /* 不硬切: 权重在 updateProcLoco 里平滑淡出到纯 Mixamo */
     var sub=$("procSub");
-    if(sub)sub.textContent="默认关。打开后腿部改落脚规划+双骨 IK，楼梯一级一踏面、只能走不能跑；上身和跳跃仍 Mixamo 动作，关掉同机位对照";
+    if(sub)sub.textContent="已关：走路楼梯也回纯 Mixamo 动作。打开后走路和上下楼梯腿部落脚规划+双骨 IK、楼梯能跑一步两级踩踏面中心；平地跑步跳跃上身始终 Mixamo";
   }
 }
 if($("btnProc"))$("btnProc").onclick=function(){setProcLoco(!procLoco.on)};

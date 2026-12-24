@@ -90,6 +90,17 @@ function applyFx(fx){
   if(typeof checkLifeGoals==="function")checkLifeGoals();
 }
 function campaignDay(){return CAMPAIGN_DAYS[Math.min(campaign?campaign.day:0,CAMPAIGN_DAYS.length-1)]}
+/*__labExamPureStart*/
+/* 实验楼考试认考试日 (A481): 旧版 buildLab/labLights 只认
+   钟点——高三模式每天 15:00-16:15 实验楼都「考试进行中」,
+   16 个考生+2 个监考坐在里面, 上午场的期中/一模/三模/高考
+   反倒没人; 与「实验楼只有考试时才去」(A480) 直接冲突。
+   现在认 campaignDay().exam: 考试那节课前后 (提前 20 分钟
+   开灯进场、交卷后留 15 分钟) 才算考试中, 其余日子空楼。 */
+function labExamNow(modeName,exam,t){
+  return modeName==="gao"&&!!exam&&t>=exam.t-20&&t<exam.t+55;
+}
+/*__labExamPureEnd*/
 /* ---- 四季流转: 280天从九月初走到高考六月, 每个关键日有自己的季节天气 ----
    倒计时280≈九月初开学, 240≈十月中, 200≈十一月下旬, 160≈十二月底,
    110≈二月中, 100≈二月底百日誓师, 60≈四月初, 30≈五月初, 7/1/0≈六月高考。
@@ -162,7 +173,6 @@ function studyScore(){
   return Math.min(700,180+eff*5.6);
 }
 function stateScore(){return Math.max(0,Math.min(750,375+(stats.sleep-50)*2+(stats.mood-50)*1.2-(stats.fatigue-50)*1.5-(stats.hunger-50)*.8))}
-function examScore(){return examBreakdown().total}
 function setupExamDay(){
   var ci=(typeof classInfo==="function")?classInfo():{x:20,where:""};
   [[580,"上午第三节"],[920,"下午第三节"]].forEach(function(q){

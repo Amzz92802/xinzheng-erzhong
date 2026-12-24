@@ -157,13 +157,6 @@ function navSegmentWalkable3(a,b){   /* a,b=[x,z,y] */
   }
   return true;
 }
-function navSegmentWalkable(fi,a,b){
-  var d=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(d/.09));
-  for(var i=0;i<=n;i++){
-    if(!navPointWalkable(fi,a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n))return false;
-  }
-  return true;
-}
 function navFunnel(portals){
   /* 漏斗拉直 (string pulling): portals 为 {l,r} 左右点, 内部用 (x,-z) 换算朝向 */
   function P(p){return [p[0],-p[1]]}

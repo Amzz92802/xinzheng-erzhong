@@ -156,7 +156,7 @@ function buildWC(room){
   /* ---- 岳主任厕所逮抽烟 (用户梗: 啥都管, 最好来个厕所逮抽烟的) ----
      只在西侧连廊男厕所 (左手那间), 第一次进来必撞上, 之后随机; 三幕台词轮换,
      轻松搞笑不说教, 同学一律不具名。玩家是真来洗手的那个。 */
-  if(room.gender==="m"&&room.n.indexOf("连廊")>=0&&(!window.__yueWcSeen||Math.random()<.6)){
+  if(room.gender==="m"&&room.n.indexOf("连廊")>=0&&indoorAwake(timeMin)&&(!window.__yueWcSeen||Math.random()<.6)){ /* A482 深夜岳主任不在厕所逮人, 首撞不消耗 */
     window.__yueWcSeen=1;
     var yd=yueProps(inPerson(YUE_LOOK,-.1,.35,2.02,"岳主任"));
     yd.userData.armR.rotation.x=-1.25;                       /* 指着隔断前头那两个 */

@@ -505,6 +505,16 @@ function bunk(g,x,z,ry,seed,visit){
 }
 
 
+/*__indoorAwakePureStart*/
+/* 室内的人认时间 (A482): 旧版教室/体育馆/办公室/走廊/宿舍
+   里的人只认模式不认钟点——漫游跟随现实时间凌晨三点进教室,
+   老师还指着黑板讲课、三个同学坐着听; 体育馆六个人站着;
+   高三回寝洗漱时段教室走廊还满是人; 上课时间小猴子还坐在
+   宿舍上铺。作息 6:20 到班、22:20 熄灯, 室内有人只在
+   5:50-22:32 (早到晚走各留一截), 深夜空屋子。保安亭和
+   行政楼值班老师是值班岗, 不受此限。 */
+function indoorAwake(t){return t>=350&&t<1352}
+/*__indoorAwakePureEnd*/
 function isClassTime(){
   return mode==="gao"&&schedule.some(function(s){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读|周测/.test(s.n)});
@@ -960,14 +970,14 @@ function buildClassroom(room,empty){
     toast(room.n,"桌椅摞着，黑板上还有上一届擦剩的半行字。安静得能听见自己的脚步。");
   }else{
     /* 同学与老师 (上课时满座感, 课间三三两两) */
-    var n=isClassTime()?11:(mode==="gao"?5:3);
+    var n=!indoorAwake(timeMin)?0:(isClassTime()?11:(mode==="gao"?5:3)); /* A482 深夜教室没人 */
     for(var i=0;i<n;i++){
       var st=seats[(i*7+3)%seats.length];
       var p=inPerson(npcLooks[i%npcLooks.length],st[0]-.62,st[1],Math.PI/2);   /* 坐椅子上朝东看黑板 */
       sitPose(p);
       if(i%4===2)p.userData.hips.rotation.x=.55;               /* 低头写题 */
     }
-    if(!isClassTime()&&mode==="gao"&&!empty){
+    if(indoorAwake(timeMin)&&!isClassTime()&&mode==="gao"&&!empty){
       /* 课间: 后排窗边三三两两站着说话, 不再全员坐着发呆 */
       [[-3.9,-3.4,.7],[-3.3,-2.8,-2.2],[-4.0,2.9,1.2],[-3.4,3.5,-1.9],[1.2,-4.35,.4]]
         .forEach(function(q,qi){
@@ -976,7 +986,7 @@ function buildClassroom(room,empty){
           if(qi%2)sp2.userData.head.rotation.y=.35;
         });
     }
-    if(isClassTime()||mode!=="gao"){
+    if(indoorAwake(timeMin)&&(isClassTime()||mode!=="gao")){ /* A482 深夜老师不在讲台 */
       var tc=inPerson(teacherLooks[room.n.length%4],w/2-1.75,.9,-Math.PI/2+.25,
         isMyClass(room.n)?"班主任":"任课老师");               /* 站讲台边面朝全班 (西) */
       tc.userData.armR.rotation.x=-1.15;                       /* 指着黑板 */

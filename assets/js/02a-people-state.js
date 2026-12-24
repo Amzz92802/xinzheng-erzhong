@@ -696,6 +696,10 @@ function __blendPose(k,sm,w,kFast,kSlow){
   sm[k]+=(t-sm[k])*rate;
   return sm[k];
 }
+/* 淋雨打断的待机套 (A483): 旧版每人每帧拿 ia.kind 跟
+   78 个字符串逐个比对 (animatePerson 热路径, 24 名同学
+   60 帧叠起来是固定开销), 改集合一次查找, 名单逐项不变。 */
+var __rainIdleStop=new Set(["phone","stretch","fan","sweat","warm","blow","yawn","rub","doze","sneeze","lace","collar","visor","watch","strap","tiptoe","pat","neck","scratch","legshake","kick","twist","shrug","gaze","wave","pace","swing","squat","hairtie","sole","behind","earbud","ankle","wrist","chin","calf","push","selfie","lookback","zip","dust","sigh","shoulder","hop","cuff","facerub","thigh","backbend","palmstretch","toescuff","heelrock","knuckle","crossleg","nailpick","balance","noserub","armstretch","backscratch","handflick","blowfringe","sidebend","legswing","temple","quad","belly","fingertap","waistband","browpinch","fingercount","earpick","neckrub","shoeshake","rollsleeve","lunge","kneehug","armcircles","highknee","handclap"]);
 function animatePerson(g,speed,dt,airborne){
   var u=g.userData;
   if(!airborne&&typeof player!=="undefined"&&g!==player&&mode!=="menu"&&
@@ -1329,42 +1333,7 @@ function animatePerson(g,speed,dt,airborne){
     if(speed>.35||u.moveW>.3){
       if(ia.kind==="wipe")u._lensWipeCd=Math.max(u._lensWipeCd||0,6);
       ia.kind=null;ia.next=Math.max(ia.next,2.5+Math.random()*4)}
-    else if(_rainExposed&&(ia.kind==="phone"||ia.kind==="stretch"||
-        ia.kind==="fan"||ia.kind==="sweat"||ia.kind==="warm"||
-        ia.kind==="blow"||ia.kind==="yawn"||ia.kind==="rub"||
-        ia.kind==="doze"||ia.kind==="sneeze"||ia.kind==="lace"||
-        ia.kind==="collar"||ia.kind==="visor"||
-        ia.kind==="watch"||ia.kind==="strap"||
-        ia.kind==="tiptoe"||ia.kind==="pat"||ia.kind==="neck"||
-        ia.kind==="scratch"||ia.kind==="legshake"||
-        ia.kind==="kick"||ia.kind==="twist"||
-        ia.kind==="shrug"||ia.kind==="gaze"||
-        ia.kind==="wave"||ia.kind==="pace"||
-        ia.kind==="swing"||ia.kind==="squat"||
-        ia.kind==="hairtie"||ia.kind==="sole"||
-        ia.kind==="behind"||ia.kind==="earbud"||
-        ia.kind==="ankle"||ia.kind==="wrist"||
-        ia.kind==="chin"||ia.kind==="calf"||
-        ia.kind==="push"||ia.kind==="selfie"||
-        ia.kind==="lookback"||ia.kind==="zip"||
-        ia.kind==="dust"||ia.kind==="sigh"||
-        ia.kind==="shoulder"||ia.kind==="hop"||
-        ia.kind==="cuff"||ia.kind==="facerub"||
-        ia.kind==="thigh"||ia.kind==="backbend"||
-        ia.kind==="palmstretch"||ia.kind==="toescuff"||
-        ia.kind==="heelrock"||ia.kind==="knuckle"||
-        ia.kind==="crossleg"||ia.kind==="nailpick"||
-        ia.kind==="balance"||ia.kind==="noserub"||
-        ia.kind==="armstretch"||ia.kind==="backscratch"||
-        ia.kind==="handflick"||ia.kind==="blowfringe"||
-        ia.kind==="sidebend"||ia.kind==="legswing"||
-        ia.kind==="temple"||ia.kind==="quad"||
-        ia.kind==="belly"||ia.kind==="fingertap"||
-        ia.kind==="waistband"||ia.kind==="browpinch"||
-        ia.kind==="fingercount"||ia.kind==="earpick"||
-        ia.kind==="neckrub"||ia.kind==="shoeshake"||
-        ia.kind==="rollsleeve"||ia.kind==="lunge"||
-        ia.kind==="kneehug")){
+    else if(_rainExposed&&__rainIdleStop.has(ia.kind)){ /* A483 集合查找, 不再逐套比对 */
       ia.kind=null;ia.next=Math.min(ia.next,.6+Math.random())}
     else if(ia.kind){
       ia.t+=dt;
@@ -1470,7 +1439,10 @@ function animatePerson(g,speed,dt,airborne){
           :ia.kind==="shoeshake"?"rollsleeve"
           :ia.kind==="rollsleeve"?"lunge"
           :ia.kind==="lunge"?"kneehug"
-          :ia.kind==="kneehug"?"wrist"
+          :ia.kind==="kneehug"?"armcircles"
+          :ia.kind==="armcircles"?"highknee"
+          :ia.kind==="highknee"?"handclap"
+          :ia.kind==="handclap"?"wrist"
           :ia.kind==="lace"?"pocket"
           :(ia.kind==="phone"?"chat":"phone");   /* 不连着做同一套, 同族里换一套 (A405/A406/A408-A410) */
         if(ia.kind==="strap"&&!u.packG)ia.kind="pocket";   /* 没背书包不颠肩带 (A413) */
@@ -1552,6 +1524,9 @@ function animatePerson(g,speed,dt,airborne){
               :ia.kind==="rollsleeve"?3.4
               :ia.kind==="lunge"?3.8
               :ia.kind==="kneehug"?3.6
+              :ia.kind==="armcircles"?3.4
+              :ia.kind==="highknee"?3.0
+              :ia.kind==="handclap"?2.6
               :5+Math.random()*3;
       }
     }
@@ -2419,6 +2394,38 @@ function animatePerson(g,speed,dt,airborne){
         I.torRx+=(.10+.05*_kh[1])*_amt; I.torRz+=.05*_kh[0]*_amt;
         I.headRx+=.16*_amt;
         I.headRy+=(_kh[2]-I.headRy)*_amt;           /* 抱着还不忘看人来没来 */
+      }else if(ia.kind==="armcircles"){      /* 双臂画圈 (A475): 双臂伸直抡圆了画圈活动肩, 头还左右看着等人 */
+        var _ac=typeof armCirclePose==="function"?armCirclePose(_t):[1,0,0];
+        var _ax=-1.45+1.45*_ac[0];            /* 垂下→举过头→垂下, 一圈 */
+        I.armLx+=(_ax-I.armLx)*_amt; I.armRx+=(_ax-I.armRx)*_amt;
+        I.armLz+=(-.55*_ac[1]-I.armLz)*_amt;  /* 画到侧面时胳膊往外张 */
+        I.armRz+=(.55*_ac[1]-I.armRz)*_amt;
+        I.elbLx+=(-.12-I.elbLx)*_amt; I.elbRx+=(-.12-I.elbRx)*_amt;
+        I.torRx+=(-.04*_ac[1])*_amt; I.hipsY+=.012*Math.max(0,-_ac[0])*_amt;
+        I.kneeLx+=.06*_amt; I.kneeRx+=.06*_amt;
+        I.headRy+=(_ac[2]-I.headRy)*_amt;     /* 画着圈不忘看人来没来 */
+      }else if(ia.kind==="highknee"){        /* 原地高抬腿 (A476): 大腿轮着抬到腰高原地踏步, 胳膊反着摆 */
+        var _hk=typeof highKneePose==="function"?highKneePose(_t):[0,0,1];
+        I.legLx+=(-1.05*_hk[0]-I.legLx)*_amt; /* 左大腿抬到腰高 */
+        I.legRx+=(-1.05*_hk[1]-I.legRx)*_amt;
+        I.kneeLx+=(1.45*_hk[0])*_amt; I.kneeRx+=(1.45*_hk[1])*_amt;
+        I.ankLx-=.30*_hk[0]*_amt; I.ankRx-=.30*_hk[1]*_amt;
+        I.armRx+=(-.75*_hk[0]-I.armRx)*_amt;  /* 左腿起右臂往前摆 */
+        I.armLx+=(-.75*_hk[1]-I.armLx)*_amt;
+        I.elbLx+=(-.85-I.elbLx)*_amt; I.elbRx+=(-.85-I.elbRx)*_amt;
+        I.hipsY+=.018*_hk[2]*_amt;            /* 踏步时重心一颠一颠 */
+        I.hipsRz+=(.05*(_hk[0]-_hk[1]))*_amt;
+        I.torRx+=.06*_amt; I.headRx+=.12*_amt;
+        I.headRy*=(1-.8*_amt);
+      }else if(ia.kind==="handclap"){        /* 拍手灰 (A477): 双手在身前对拍把灰拍掉, 低头看着手 */
+        var _hc=typeof handClapPose==="function"?handClapPose(_t):[0,.30];
+        I.armLx+=(-.72-I.armLx)*_amt; I.armRx+=(-.72-I.armRx)*_amt;
+        I.elbLx+=(-.55-I.elbLx)*_amt; I.elbRx+=(-.55-I.elbRx)*_amt;
+        I.armLz+=(.40-.34*_hc[0]-I.armLz)*_amt;   /* 两手往中间拍合 */
+        I.armRz+=(-.40+.34*_hc[0]-I.armRz)*_amt;
+        I.torRx+=(.08+.03*_hc[0])*_amt; I.hipsY-=.004*_hc[0]*_amt;
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+        I.headRx+=_hc[1]*_amt; I.headRy*=(1-.8*_amt);   /* 低头看着手上的灰 */
       }else{                                  /* 揣兜: 重心压一条腿, 另一条腿虚点地 */
         I.armLx+=(.14-I.armLx)*_amt; I.armRx+=(.14-I.armRx)*_amt;
         I.elbLx+=(-.58-I.elbLx)*_amt; I.elbRx+=(-.58-I.elbRx)*_amt;

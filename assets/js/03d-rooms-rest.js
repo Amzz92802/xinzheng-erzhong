@@ -56,7 +56,7 @@ function buildOffice(room){
     leaf.scale.y=.7; g.add(leaf);
   }
   /* 老师在批卷子 */
-  var nT=mode==="gao"&&timeMin>400&&timeMin<1320?3:1;
+  var nT=!indoorAwake(timeMin)?0:(mode==="gao"&&timeMin>400&&timeMin<1320?3:1); /* A482 深夜办公室没人批卷子 */
   [[-3.2,-.85,Math.PI],[2.4,.35,0],[-.4,-.85,Math.PI]].slice(0,nT).forEach(function(q,i){
     var t=inPerson(teacherLooks[(seed+i)%4],q[0],q[1],q[2],i===0?(special?"值班老师":"学科老师"):null);
     sitPose(t); t.userData.hips.rotation.x=.3;
@@ -67,6 +67,7 @@ function buildOffice(room){
   if(special||indoor.b.id==="lide"){
     act(-.4,-2.9,2.4,special?"开请假条（特快办公室）":"找老师开请假条",function(){
       if(mode!=="gao"){toast("请假条","漫游模式不用请假——整个校园都是你的。");return}
+      if(!indoorAwake(timeMin)){toast("办公室没人","灯关着，老师都回去了。假条明天早读前再来开。");return} /* A482 */
       /* A213: 假条本身也一天只开一次——旧版只锁心情/睡眠加成,
          leaveUntil 每次照样往后延, 反复来开就能整天不算迟到。
          「算了，我还能撑」不占请假机会 (leave 只管真请假),
@@ -83,7 +84,7 @@ function buildOffice(room){
               leaveUntil=timeMin+105; if(typeof syncDayState==="function")syncDayState();   /* 假条时限跟当日状态走 (A232) */
               if(smallGain("leaveGain"))stats.mood=Math.min(100,stats.mood+6);
               toast("假条到手","红章一盖，名正言顺。两节课内自由活动，不算旷课。");
-            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},
+            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就回宿舍躺着，别在这儿续假。」"+smallNote());}},
          {label:"请半天，出去透透气",
           sub:smallSub("leave","半天内不扣心情"+(_gainLeft?" · 睡眠 +6":" · 今天的加成已经领过了"),
                        "今天已经请过假了 · 明天再来"),
@@ -92,7 +93,7 @@ function buildOffice(room){
               leaveUntil=timeMin+300; if(typeof syncDayState==="function")syncDayState();
               if(smallGain("leaveGain"))stats.sleep=Math.min(100,stats.sleep+6);
               toast("半天假","「回来把卷子补上。」校门外凤台路的风都是自由的。");
-            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},
+            }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就回宿舍躺着，别在这儿续假。」"+smallNote());}},
          {label:"算了，我还能撑",
           sub:smallSub("leaveGain","心情 +4 · 不占请假机会"),
           fn:function(){
@@ -110,7 +111,7 @@ function buildOffice(room){
 function buildLab(room){
   /* 用户确认: 实验楼是考试的地方, 平时没人。考场中性布局: 单人单桌拉开间距、
      桌角座位号、监考桌、挂钟、黑板考场牌; 不编造标语与科目安排。 */
-  var w=14.5,d=9.5,g=interiorG, exam=mode==="gao"&&timeMin>=900&&timeMin<975;
+  var w=14.5,d=9.5,g=interiorG, exam=typeof labExamNow==="function"&&labExamNow(mode,(typeof campaignDay==="function")?campaignDay().exam:null,timeMin); /* A481 认考试日, 不再每天下午都考试 */
   roomShell(w,d,{plate:room.n,floor:"tile",low:0xaebbc2});
   box(6.8,1.6,.12,mat(0x5a6a72,.6),-.8,2.05,-d/2+.2,g);
   var bd=new THREE.Mesh(new THREE.PlaneGeometry(6.5,1.45),__stdMat({
@@ -335,7 +336,7 @@ function buildDorm(room){
   sch.position.set(-1.9,2.05,-d/2+.16); g.add(sch);
   if(visit){
     toast(room.n,"参观模式：8人间两侧各两组上下铺、粉紫窗帘、玻璃阳台门，整整齐齐，看一眼就走，不翻东西。");
-  }else if(mode==="gao"&&(timeMin<400||timeMin>1300)){
+  }else if(mode==="gao"&&indoorAwake(timeMin)&&(timeMin<400||timeMin>1300)){   /* A487 深夜室友睡了, 不站着聊到三点 */
     var r1=inPerson(npcLooks[2],3.1,.9,-Math.PI/2,"室友"); sitPose(r1);
     var r2=inPerson(npcLooks[5],-2.4,-2.6,.6,null);
     act(.9,1.9,2.0,"和室友聊两句",function(){
@@ -365,7 +366,7 @@ function buildDorm(room){
     renderStats();
     toast("床边","卷子摊在膝盖上。熄灯前还能再做一道。"+(_g?"":smallNote()));
   });
-  if(!visit&&!teacher&&indoor.b&&(indoor.b.id==="boy1"||indoor.b.id==="boy2")){
+  if(!visit&&!teacher&&indoor.b&&(indoor.b.id==="boy1"||indoor.b.id==="boy2")&&indoorAwake(timeMin)&&!isClassTime()){ /* A482 上课/深夜小猴子不在上铺 */
     /* 小猴子 (2026-12-21 用户确认: 朋友的外号)。只用外号的虚构化室友,
        不用真名、不复制真人脸、不编具体真事; 上铺探头, 床边挂着零食袋。 */
     var mk=inPerson({h:1.70,kind:"tee",jacket:0x2c2c30,print:0xf2c94c,pants:0x3a4048,pack:false,hairStyle:"buzz",face:1},
@@ -516,7 +517,7 @@ function buildCorridor(room){
   bt.position.set(w/2-1.0,1.26,-d/2+.7); g.add(bt);
   box(.55,.85,.45,mat(0x1e7a4c,.7),-w/2+1.0,.43,-d/2+.7,g);
   col(w/2-1.0,-d/2+.7,.5,.5); col(-w/2+1.0,-d/2+.7,.65,.55);   /* 饮水机/垃圾桶实体 (A281) */
-  if(mode==="gao"&&!isClassTime()){
+  if(indoorAwake(timeMin)&&mode==="gao"&&!isClassTime()){ /* A482 回寝时段走廊没人 */
     for(var q=0;q<4;q++){
       var p=inPerson(npcLooks[(q*3+1)%npcLooks.length],-w/4+q*3.2,(q%2)?.8:-.6,q*1.4);
     }
@@ -621,7 +622,7 @@ function buildCanteen(room){
     facePay.rotation.x=-.35;
     box(.24,.12,.03,__stdMat({color:0x9fd8c8,emissive:0x2a6a58,emissiveIntensity:.8}),
       x+winStep/2-.28,1.42,-d/2+2.0,g).rotation.x=-.35;
-    if(i%2===0){ /* 窗口里的工作人员 */
+    if(i%2===0&&((timeMin>=400&&timeMin<465)||(timeMin>=690&&timeMin<755)||(timeMin>=1030&&timeMin<1095))){ /* 窗口工作人员只在备餐+饭点 (A487 深夜窗口后没人站着) */
       var a=inPerson({kind:"tee",jacket:0xf2f0ea,print:0xc9ced4,pants:0x3a4048,pack:false,pony:true},
         x,-d/2+.6,0,i===6?"食堂阿姨":null);
       a.userData.armR.rotation.x=-.9;
@@ -677,9 +678,11 @@ function buildCanteen(room){
   col(-w/2+2.2,d/2-.7,3.5,.8); col(w/2-1.8,d/2-.75,2.7,1.0);   /* 洗手池/回收台实体 (A281) */
   var rec=plateMesh("餐具回收",false); rec.position.set(w/2-1.8,.66,d/2-1.22); rec.rotation.y=Math.PI; g.add(rec);   /* 贴回收台正面 */
   /* 饭点人潮: 学生吃饭只在一二层学生食堂排队; 三层教师食堂是老师 */
-  var meal=mode==="gao"&&((timeMin>=425&&timeMin<460)||(timeMin>=715&&timeMin<750)||(timeMin>=1055&&timeMin<1090));
+  /* 饭点跟真实作息 (早饭7:10/午饭12:00/晚饭17:40 前后排队窗):
+     漫游跟随现实时间同理, 非饭点窗口不开、没人坐着吃饭 (A480) */
+  var meal=(timeMin>=425&&timeMin<460)||(timeMin>=715&&timeMin<750)||(timeMin>=1055&&timeMin<1090);
   if(teacher){
-    var tn=meal?9:3;
+    var tn=meal?9:(indoorAwake(timeMin)?1:0);   /* 非饭点值班老师, 深夜教师食堂也空 (A480/A487) */
     for(var i=0;i<tn;i++){
       var tx=[-8.4,-2.8,2.8,8.4][i%4]+(i%2?.8:-.8), tz=[-.6,2.6,5.6][i%3]+(i%2?.82:-.82);
       var tp2=inPerson(teacherLooks[i%4],tx,tz,i%2?Math.PI:0,i===0?"值班老师":null); sitPose(tp2);
@@ -691,7 +694,7 @@ function buildCanteen(room){
       inPerson(npcLooks[(qi*3+qj)%npcLooks.length],
         -winSpan/2+(qi*2+1)*winStep+(qj%2?.14:-.1),-d/2+3.1+qj*.85,Math.PI+(qj%2?.16:-.12));
     }
-    var n=meal?18:5;
+    var n=meal?18:0;   /* 非饭点学生食堂空荡荡, 没人坐着吃饭 (A480) */
     for(var i=0;i<n;i++){
       var x=[-12.6,-8.4,-4.2,0,4.2,8.4,12.6][i%7]+(i%2?.8:-.8), z=[-1.2,1.8,4.8][i%3]+(i%2?.82:-.82);
       var p=inPerson(npcLooks[(i*3)%npcLooks.length],x,z,i%2?Math.PI:0); sitPose(p);
@@ -699,6 +702,7 @@ function buildCanteen(room){
     }
   }
   act(-2.6,-d/2+3.1,2.6,"窗口点餐",function(){
+    if(!meal){toast("窗口没开","非饭点窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40 再来。");return}
     /* 食堂按早午晚三顿算 (A212): 三顿照常吃, 同一顿连点不再刷 */
     var mk="meal"+(timeMin<600?"b":timeMin<1020?"l":"d");
     function eat(hunger,mood,sleep,title,tx){
@@ -853,7 +857,7 @@ function buildHall(room){
       ball.position.set(-15.1+(b%4)*.4,.78+Math.floor(b/4)*.26,8.6+(b%2)*.3-.15); g.add(ball);
     }
     col(-14.5,8.6,1.6,1.0);   /* 球车实体 (A281) */
-    for(var q=0;q<6;q++)inPerson(npcLooks[(q*3+3)%npcLooks.length],-6+q*2.4,(q%2?3.2:-2.4),q*1.2);
+    if(indoorAwake(timeMin))for(var q=0;q<6;q++)inPerson(npcLooks[(q*3+3)%npcLooks.length],-6+q*2.4,(q%2?3.2:-2.4),q*1.2); /* A482 凌晨体育馆没人 */
     act(8.6,0,3.0,"投一个篮",function(){
       shootBall(IN.x+8.6,IN.z,IN.x+12.425,3.05,IN.z,null,{net:window.__gymNetEast})});
     act(0,8.4,2.4,"在场边长凳坐一会儿",function(){

@@ -240,39 +240,6 @@ function goRoof(b){
   toast(b.roof.label,"爬梯上来，整个新校区都在脚下：蓝顶、红跑道、凤台路。互动下楼。");
   chime([659,880,1108]);
 }
-function openBuilding(b,fromIndoor){
-  paused=true;
-  $("dirTitle").textContent=b.n;
-  $("dirNote").textContent=b.note+" 点房间直接推门进去。";
-  var body=$("dirBody"); body.innerHTML="";
-  b.floors.forEach(function(fl){
-    var h=document.createElement("div"); h.className="secTitle"; h.textContent=fl.n; body.appendChild(h);
-    var grid=document.createElement("div"); grid.className="roomGrid"; body.appendChild(grid);
-    fl.rooms.forEach(function(rm){
-      var btn=document.createElement("button");
-      if(rm.mine)btn.className="mine";
-      btn.innerHTML=(rm.mine?"★ ":"")+rm.n+(rm.type==="empty"?"<small>桌椅摞着</small>":
-        rm.type==="corridor"?"<small>白柱 · 栏板金字</small>":"");
-      btn.onclick=function(){enterRoom(b,fl,rm)};
-      grid.appendChild(btn);
-    });
-  });
-  if(b.roof){
-    var h2=document.createElement("div"); h2.className="secTitle"; h2.textContent="楼顶"; body.appendChild(h2);
-    var g2=document.createElement("div"); g2.className="roomGrid"; body.appendChild(g2);
-    var rb=document.createElement("button");
-    rb.innerHTML="爬梯上"+b.roof.label+"<small>看全景</small>";
-    rb.onclick=function(){goRoof(b)}; g2.appendChild(rb);
-  }
-  $("btnDirClose").textContent=fromIndoor?"离开这栋楼":"不进去了";
-  $("btnDirClose").onclick=function(){
-    $("dirOverlay").classList.add("hidden");
-    if(fromIndoor)exitIndoor();
-    syncPausedAfterClose();   /* A199 */
-  };
-  $("dirOverlay").classList.remove("hidden");
-  $("dirOverlay").querySelector(".sheet").scrollTop=0;
-}
 
 
 /* ============ NPC 按真实作息全校流动 + 老师 + 夜巡 + 跑操方阵 ============ */
@@ -327,14 +294,14 @@ function phaseFor(teacher){
   var t=timeMin;
   if(teacher){
     if(t<365)return ["tdorm",1]; if(t<720)return ["lide",1]; if(t<760)return ["canteen",1];
-    if(t<815)return ["tdorm",1]; if(t<920)return ["lide",1]; if(t<965)return ["lab",1];
+    if(t<815)return ["tdorm",1]; if(t<1060)return ["lide",1];   /* 实验楼只有考试时才去, 平时不排日常相位 (A480) */
     if(t<1060)return ["lide",1]; if(t<1090)return ["canteen",1]; if(t<1320)return ["lide",1];
     return ["tdorm",1];
   }
   if(t<352)return ["home",1]; if(t<430)return ["lide",1]; if(t<452)return ["canteen",1];
   if(t<558)return ["lide",1]; if(t<582)return ["track",0]; if(t<720)return ["lide",1];
   if(t<745)return ["canteen",1]; if(t<788)return ["lide",1]; if(t<815)return ["nap",1];
-  if(t<918)return ["lide",1]; if(t<965)return ["lab",1]; if(t<1060)return ["lide",1];
+  if(t<1060)return ["lide",1];   /* 同上: 实验楼不进日常作息 (A480) */
   if(t<1085)return ["canteen",1]; if(t<1320)return ["lide",1]; return ["home",1];
 }
 function assignNPCPhases(force){
@@ -555,6 +522,16 @@ function updateNPCs(dt){
         animatePerson(n.g,_asp,_animDt);npcReact(n.g,_animDt,_asp)}
       continue;
     }
+    /* 深夜校园没人 (A485, 用户拍板推翻 A480 留六分之一):
+       熄灯后 (22:20) 到清晨学生 NPC 全部回宿舍清空, 校园里
+       只剩查寝老师/夜巡/门卫这类值班角色; 大事件疏散/停电
+       集合时临时放出来的人 (A486) 不在此列。菜单背景保留人气 */
+    var _nightRoam=mode!=="menu"&&deepNightEmpty(timeMin);
+    if(_nightRoam&&!(window.__evHold&&window.__evHold[ni])){
+      if(!n._nightHidden){n._nightHidden=true;n.g.visible=false}
+      continue;
+    }
+    if(n._nightHidden){n._nightHidden=false;n.g.visible=true}
     /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
     /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站;
@@ -752,8 +729,12 @@ var xiaoman, xmIdx=0, xmWait=0;
 })();
 var XM_ROUTE=[[20,-52,6],[44,-52,4],[66,-44,0],[66,8,0],[40,20,5],[8,48,0],[-30,58,0],[-45,72,6],[-18,58,0],[8,20,0],[8,-36,0]];
 function updateXiaoman(dt){
-  __setPersonAttached(xiaoman,personNear(xiaoman));
-  if(mode==="menu"||paused)return;
+  /* 深夜校园没人 (A487): 林小满也是学生, 熄灯后回宿舍,
+     以前只有普通同学清空、她还整夜在校园里逛。路线冻结,
+     天亮接着走; 主菜单背景不受影响。 */
+  var _deep=mode!=="menu"&&deepNightEmpty(timeMin);
+  __setPersonAttached(xiaoman,!_deep&&personNear(xiaoman));
+  if(mode==="menu"||paused||_deep)return;
   if(xmWait>0){xmWait-=dt; if(xiaoman.visible){animatePerson(xiaoman,0,dt); npcReact(xiaoman,dt,0)} return}
   var pt=XM_ROUTE[xmIdx], dx=pt[0]-xiaoman.position.x, dz=pt[1]-xiaoman.position.z, d=Math.hypot(dx,dz);
   if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
@@ -796,8 +777,11 @@ var YUE_SPOTS={
        "「寝室卫生明天查，被子叠成豆腐块的加分，叠成馒头的……也行吧。」"]};
 function updateYue(dt){
   updateXiaoman(dt);
-  __setPersonAttached(yue,personNear(yue));
-  if(mode==="menu"||paused)return;
+  /* 深夜只剩值班岗 (A487): 岳主任查完寝也回去休息,
+     夜里校园归夜巡老师和查寝老师, 他不再整夜巡逻。 */
+  var _deep=mode!=="menu"&&deepNightEmpty(timeMin);
+  __setPersonAttached(yue,!_deep&&personNear(yue));
+  if(mode==="menu"||paused||_deep)return;
   yueCool-=dt;
   if(yueWait>0){                                    /* 停下查岗: 左右扫视 */
     yueWait-=dt; if(yue.visible){animatePerson(yue,0,dt); npcReact(yue,dt,0)}
@@ -890,6 +874,200 @@ function updatePatrol(dt){
     }
   }
 }
+/* ============ 老师查寝 + 深夜大事件 (A484-A486) ============
+   用户 2026-12-24 拍板: 添加老师查寝; 深夜校园没人, 但随机
+   触发大事件 (停电/着火)。查寝: 21:55-23:05 男老师查男生
+   宿舍两栋、女老师查女生宿舍两栋 (通用 NPC, 不用真名真脸;
+   男女分开查是常理推定, 学校具体安排未确证留白), 沿楼前
+   逐栋停、敲门探头记人数; 玩家在宿舍里能听见敲门, 熄灯后
+   在外头撞见被提醒回宿舍 (文案中性, 不编处分制度)。
+   大事件: 深夜每晚低概率 roll 一次 (火警 6%/停电 12%),
+   触发->提示->NPC 反应->恢复完整流程, 不烧建筑; 暂停菜单
+   有测试入口方便核对。证据档位: 通用生活常识。 */
+/*__nightPureStart*/
+function dormCheckWindow(t){return t>=1315&&t<1385}
+function deepNightEmpty(t){return t>=1340||t<350}
+function nightEventRoll(r){return r<.06?"fire":(r<.18?"power":null)}
+/*__nightPureEnd*/
+var __checkTeachers=[];
+(function(){
+  var defs=[
+    {look:0,tag:"查寝老师",route:[[78,96],[92,96],[106,96],[92,112],[78,130],[92,130],[106,130],[92,112]]},
+    {look:1,tag:"查寝老师",route:[[12,60],[26,60],[40,60],[26,78],[12,96],[26,96],[40,96],[26,78]]}];
+  defs.forEach(function(d){
+    var g=person(teacherLooks[d.look]);
+    g.userData.noIdle=1; g.userData.noUmb=1;
+    g.position.set(d.route[0][0],0,d.route[0][1]);
+    var tag=nameSprite(d.tag,1.5,"#f0d9a8"); tag.position.y=2.0; g.add(tag);
+    box(.24,.32,.04,mat(0x8a6a4a,.7),-.24,1.05,.18,g);   /* 记名本 */
+    g.visible=false; scene.add(g);
+    __checkTeachers.push({g:g,route:d.route,idx:0,wait:0,knock:0,cool:0});
+  });
+})();
+var __checkAnnounced=false,__checkKnockCool=0;
+function updateDormCheck(dt){
+  var active=(mode==="roam"||mode==="gao")&&!paused&&
+    (dormCheckWindow(timeMin)||!!window.__evPatrol);
+  if(!active){
+    __checkTeachers.forEach(function(c){if(c.g.visible)__setPersonAttached(c.g,false)});
+    if(!dormCheckWindow(timeMin))__checkAnnounced=false;
+    return;
+  }
+  if(!__checkAnnounced){
+    __checkAnnounced=true;
+    if(Math.hypot(player.position.x-60,player.position.z-100)<95)
+      toast("查寝老师来了","22:00 下晚自习，查寝老师往宿舍楼去了——男寝女寝各一位，逐栋敲门记人数。");
+  }
+  __checkTeachers.forEach(function(c){
+    __setPersonAttached(c.g,personNear(c.g)||
+      Math.hypot(c.g.position.x-player.position.x,c.g.position.z-player.position.z)<130);
+    var t=c.route[c.idx],dx=t[0]-c.g.position.x,dz=t[1]-c.g.position.z,d=Math.hypot(dx,dz);
+    if(d>26){c.g.position.set(t[0],0,t[1]);d=0}   /* 窗口刚开/事件巡查: 直接到岗 */
+    if(c.wait>0){
+      c.wait-=dt; c.knock+=dt;
+      c.g.rotation.y=0;   /* 面朝宿舍楼敲门探头 */
+      c.g.userData.armR.rotation.x=-1.5+Math.sin(c.knock*7)*.35;
+      c.g.userData.head.rotation.x=.18+Math.sin(c.knock*2.2)*.08;
+      if(c.g.visible)animatePerson(c.g,0,dt);
+      c.g.userData.armR.rotation.x=-1.5+Math.sin(c.knock*7)*.35;
+      if(c.wait<=0)c.idx=(c.idx+1)%c.route.length;
+    }else if(d<1.2){
+      c.wait=3.2; c.knock=0;
+    }else{
+      var sp=mode==="gao"?Math.min(9,2.2+speeds[speedIdx]*1.2):2.2;
+      npcWalkStep(c.g,dx,dz,sp,dt);
+      c.g.rotation.y=Math.atan2(dx,dz);
+      if(c.g.visible){animatePerson(c.g,Math.min(6,sp),dt);npcReact(c.g,dt,sp,true)}
+    }
+    /* 熄灯后在外头撞见查寝老师: 中性提醒, 不编处分 */
+    c.cool-=dt;
+    if(timeMin>=1340&&!indoor&&!onRoof&&c.cool<=0&&
+       Math.hypot(player.position.x-c.g.position.x,player.position.z-c.g.position.z)<7){
+      c.cool=70;
+      toast("查寝老师","「熄灯了，怎么还在外头？赶紧回宿舍，查到你那间没人不好交代。」");
+      chime([392,330]);
+    }
+  });
+  /* 玩家在宿舍里: 敲门查到你这间 */
+  __checkKnockCool-=dt;
+  if(indoor&&indoor.b&&/boy|girl/.test(indoor.b.id)&&__checkKnockCool<=0&&mode!=="menu"){
+    __checkKnockCool=100;
+    showEvent("咚咚咚——查寝","走廊里脚步声停在你宿舍门口，敲了三下：「查寝——人都齐了没？」<br><br>手电光从门缝底下扫过去。",
+      [{label:"应一声：齐了齐了",sub:"正常流程",fn:function(){
+          toast("查寝老师","「行，早点睡。」脚步声往下一间去了，本子上划了一笔。");}},
+       {label:"装睡不出声",sub:"",fn:function(){
+          toast("查寝老师","门外停了两秒：「……睡得还挺快。」脚步声走远了。卧谈会可以开始了。");}}]);
+  }
+}
+/* ---- 深夜大事件: 停电 / 火警 ---- */
+var __nightEv=null,__evRolledKey="";
+window.__powerF=1; window.__evHold=null; window.__evPatrol=false;
+var __fireFx=null;
+function __evHoldNpcs(list,spots){
+  window.__evHold={};
+  list.forEach(function(ni,i){
+    var n=npcs[ni]; if(!n)return;
+    n._evPrev={x:n.g.position.x,z:n.g.position.z,ry:n.g.rotation.y,vis:n.g.visible,present:n.present};
+    n.g.position.set(spots[i%spots.length][0],0,spots[i%spots.length][1]);
+    n.g.rotation.y=Math.random()*6.28; n.present=true;
+    __setPersonAttached(n.g,true);
+    window.__evHold[ni]=1;
+  });
+}
+function __evReleaseNpcs(){
+  if(!window.__evHold)return;
+  Object.keys(window.__evHold).forEach(function(k){
+    var n=npcs[k]; if(!n||!n._evPrev)return;
+    n.g.position.set(n._evPrev.x,0,n._evPrev.z); n.g.rotation.y=n._evPrev.ry;
+    n.present=n._evPrev.present; __setPersonAttached(n.g,false);
+    delete n._evPrev;
+  });
+  window.__evHold=null;
+}
+function triggerNightEvent(kind){
+  if(__nightEv||mode==="menu")return false;
+  __nightEv={kind:kind,t:0,phase:0};
+  window.__evPatrol=true;
+  if(kind==="power"){
+    window.__powerF=0;
+    toast("停电了","啪——全校的灯一起灭了。宿舍楼里一阵骚动，查寝老师打着手电往楼里赶。",true);
+    chime([330,262]);
+    var spots=[]; for(var i=0;i<6;i++)spots.push([84+i*3.2,94+(i%2)*3]);
+    __evHoldNpcs([12,13,14,15,16,17],spots);
+  }else{
+    toast("火警！","男生宿舍楼下配电箱冒烟起火，警报响了——老师组织往操场疏散集合，别回头拿东西！",true);
+    chime([880,880,880]);
+    var spots2=[]; for(var j=0;j<12;j++)spots2.push([-95+(j%4)*7,-95+Math.floor(j/4)*8]);
+    __evHoldNpcs([0,1,2,3,4,5,6,7,8,9,10,11],spots2);
+    if(!__fireFx){
+      __fireFx=new THREE.Group();
+      for(var s=0;s<9;s++){
+        var sm=new THREE.Mesh(new THREE.SphereGeometry(.5+s*.16,9,7),
+          __stdMat({color:0x3a3a40,transparent:true,opacity:.42,roughness:1,depthWrite:false}));
+        sm.position.set(Math.sin(s*2.1)*.5,1+s*.85,Math.cos(s*1.7)*.5);
+        sm.userData.ph=s; __fireFx.add(sm);
+      }
+      var glow=new THREE.Mesh(new THREE.SphereGeometry(.85,12,9),
+        new THREE.MeshBasicMaterial({color:0xff7a26,transparent:true,opacity:.85}));
+      glow.position.y=.55; glow.userData.glow=1; __fireFx.add(glow);
+      var fl=new THREE.PointLight(0xff8a3a,60,26,1.6); fl.position.y=1.2; __fireFx.add(fl);
+      __fireFx.position.set(92,0,94); scene.add(__fireFx);
+    }
+    __fireFx.visible=true;
+  }
+  return true;
+}
+window.__triggerNightEvent=triggerNightEvent;
+/* 回主菜单清掉进行中的大事件 (A487): 以前停电时回菜单,
+   __powerF 还压着 0, 下一局白天路灯窗灯也跟着灭。 */
+window.__clearNightEvent=function(){
+  __nightEv=null; window.__powerF=1; window.__evPatrol=false;
+  __evReleaseNpcs();
+  if(__fireFx)__fireFx.visible=false;
+};
+function updateNightEvent(dt){
+  /* 每晚深夜 roll 一次, 概率低不天天发生 */
+  if(!__nightEv&&(mode==="roam"||mode==="gao")&&!paused&&deepNightEmpty(timeMin)){
+    var key=mode==="gao"?("g"+(campaign?campaign.day:0)+"-"+(campaign?campaign.repeat:0))
+      :("r"+new Date().toDateString());
+    if(key!==__evRolledKey){
+      __evRolledKey=key;
+      var kind=nightEventRoll(Math.random());
+      if(kind)setTimeout(function(){triggerNightEvent(kind)},4000+Math.random()*20000);
+    }
+  }
+  if(!__nightEv||paused)return;   /* A487 暂停面板后事件不偷偷走完, 测试触发关面板才开始 */
+  var ev=__nightEv; ev.t+=dt;
+  if(ev.kind==="power"){
+    if(ev.t>42&&ev.phase===0){ev.phase=1;toast("来电了","灯闪了两下，亮了。楼下的人陆续回宿舍，查寝继续。");chime([523,659])}
+    if(ev.phase===1)window.__powerF=Math.random()<.5?.25:1;   /* 恢复时闪两下 */
+    if(ev.t>46){window.__powerF=1;__evReleaseNpcs();window.__evPatrol=false;__nightEv=null}
+  }else{
+    if(__fireFx&&__fireFx.visible){
+      __fireFx.children.forEach(function(m){
+        if(m.userData.glow){var s=1+Math.sin(elapsed*11)*.22;m.scale.set(s,s*.8,s)}
+        else if(m.userData.ph!=null){
+          m.position.y=1+((elapsed*.55+m.userData.ph*.85)%7.5);
+          m.material.opacity=.42*(1-(m.position.y-1)/8);
+        }
+      });
+    }
+    if(ev.t>8&&ev.phase===0){ev.phase=1;
+      toast("操场集合","各班在操场列队点名，老师拿着名单一排排数。烟还在往上冒，消防车的声音由远及近。")}
+    if(ev.t>52&&ev.phase===1){ev.phase=2;
+      toast("火警解除","配电箱的火扑灭了，确认没有蔓延。老师组织大家有序回宿舍，今晚查寝加查一轮。");
+      chime([523,659,784])}
+    if(ev.t>58){
+      if(__fireFx)__fireFx.visible=false;
+      __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
+    }
+  }
+  /* 集合/楼下的人站着动一动, 不僵住 */
+  if(window.__evHold)Object.keys(window.__evHold).forEach(function(k){
+    var n=npcs[k]; if(n&&n.g.visible)animatePerson(n.g,0,dt);
+  });
+}
+
 /* ============ 整队人群实体 (A239) ============
    跑操方阵 96 人 + 跟跑教师/班旗、球场 3v3 六人以前是实例化
    整队, 没接单人碰撞, 玩家能从人身上穿过去 (A238 记的漏网)。

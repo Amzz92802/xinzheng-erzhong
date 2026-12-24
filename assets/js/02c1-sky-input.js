@@ -425,13 +425,14 @@ function nightWinKindFactor(kind,tMin){
   var t=((tMin%1440)+1440)%1440;
   if(kind==="teach")return .07+.93*__winBand(t,360,1330,20);
   if(kind==="corr")return .25+.75*__winBand(t,360,1330,20);
-  if(kind==="lab")return .1+.7*__winBand(t,360,1230,20);
+  if(kind==="lab")return .06;   /* 实验楼只有考试时才去, 平时夜里不整栋亮灯 (A480) */
   if(kind==="dorm"){
     var morning=.7*__winBand(t,330,395,15);
     var evening=.85*__winBand(t,1040,1340,12);
     return Math.max(.08,morning,evening,.25*__winBand(t,395,1040,30));
   }
   if(kind==="canteen"){
+    if(t>=1340||t<350)return 0;   /* 食堂没有夜宵, 深夜全关一扇不亮 (A487) */
     var meal=Math.max(__winBand(t,415,460,12),__winBand(t,700,755,12),
       __winBand(t,1040,1100,12));
     return Math.max(.06,meal,.3*__winBand(t,360,1200,30));
@@ -448,12 +449,13 @@ function winKindGate(h,factor){
 var __duskInit=false,__winLampLast=-1,__winKindKey="",__duskV=null,__duskM=null,__duskQ=null,__duskS=null;
 var __duskSettled=false,__duskLampLast=-1,__duskTimeLast=-1e9;
 function updateDuskLamps(dt){
-  var lamp=window.__lampF==null?1:window.__lampF;
+  var lamp=(window.__lampF==null?1:window.__lampF)*(window.__powerF==null?1:window.__powerF); /* A486 停电: 路灯窗灯一起灭 */
   /* A152: 白天 lamp=0/夜里 lamp=1 长时间不变, 逐盏灯+逐扇窗每帧
      重算纯白算。全部起辉/熄灭稳定且 lamp/作息没变就整轮跳过;
      黄昏爬升、熄灯/饭点比例变化时照常逐盏走。 */
   if(__duskInit&&__duskSettled&&Math.abs(lamp-__duskLampLast)<.001&&
-     Math.abs((typeof timeMin!=="undefined"?timeMin:0)-__duskTimeLast)<.5)return;
+     Math.abs((typeof timeMin!=="undefined"?timeMin:0)-__duskTimeLast)<.5&&
+     (window.__powerF==null?1:window.__powerF)===window.__duskPowerLast)return;
   if(!__duskInit){
     __duskInit=true; __duskV=new THREE.Vector3();
     lampGlows.forEach(function(sp){
@@ -501,7 +503,7 @@ function updateDuskLamps(dt){
     var __kf={},__kKey="";
     ["teach","corr","lab","dorm","admin","canteen"].forEach(function(k){
       __kf[k]=nightWinKindFactor(k,typeof timeMin!=="undefined"?timeMin:1200);
-      __kKey+=Math.round(__kf[k]*50)+",";
+      __kKey+=Math.round(__kf[k]*50)+","; __kKey+="p"+(window.__powerF==null?1:window.__powerF);
     });
     if(Math.abs(lamp-__winLampLast)>.003||__kKey!==__winKindKey){
       __winLampLast=lamp; __winKindKey=__kKey;
@@ -511,7 +513,7 @@ function updateDuskLamps(dt){
       for(var i=0;i<base.length;i++){
         var a=base[i];
         var f=winFactor(lamp,.12+.62*__hash3(a[0],a[1],a[2]))*
-          winKindGate(__hash3(a[2],a[0],a[1]),__kf[a[6]]==null?1:__kf[a[6]]);
+          winKindGate(__hash3(a[2],a[0],a[1]),(__kf[a[6]]==null?1:__kf[a[6]])*(window.__powerF==null?1:window.__powerF));
         __duskM.compose(__duskV.set(a[0],a[1],a[2]),__duskQ,
           __duskS.set(a[3]*Math.max(f,.001),a[4]*Math.max(f,.001),a[5]));
         window.__nightWins.setMatrixAt(i,__duskM);
@@ -519,7 +521,7 @@ function updateDuskLamps(dt){
       window.__nightWins.instanceMatrix.needsUpdate=true;
     }
   }
-  __duskSettled=_settled; __duskLampLast=lamp;
+  __duskSettled=_settled; __duskLampLast=lamp; window.__duskPowerLast=(window.__powerF==null?1:window.__powerF);
   __duskTimeLast=(typeof timeMin!=="undefined"?timeMin:0);
 }
 
@@ -2407,6 +2409,13 @@ function setSnow(on,quiet,keepWeather){
   applySky();
 }
 $("btnSnow").onclick=function(){setSnow(!snow)};
+var __evTestKind="power";
+$("btnNightEv").onclick=function(){   /* A486 大事件测试入口 */
+  if(typeof window.__triggerNightEvent==="function"&&window.__triggerNightEvent(__evTestKind)){
+    toast("大事件触发",__evTestKind==="power"?"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。":"火警：男生宿舍楼下冒烟，操场疏散集合。");
+    __evTestKind=__evTestKind==="power"?"fire":"power";
+  }else toast("大事件","已经在进行中，或主菜单里不能触发——进漫游/高三再试。");
+};
 function goMenu(){
   observing=false; binoAmt=0; binoProp.visible=false;
   unlockMouse();   /* 程序释放不设 Esc 宽限 (A147) */
@@ -2425,6 +2434,7 @@ function goMenu(){
   if(typeof npcs!=="undefined")npcs.forEach(function(n){n.present=true});   /* A150: 高三进楼的同学回菜单背景照常逛 */
   clearToasts();   /* 上一局没播完的提示不带回菜单/下一局 (A193) */
   if(typeof clearQueuedEvents==="function")clearQueuedEvents();   /* 排队事件不串局 (A209) */
+  if(typeof window.__clearNightEvent==="function")window.__clearNightEvent();   /* A487 大事件不串局 */
   mode="menu"; paused=false; marker.visible=false; dayOver=false;
   $("hud").classList.add("hidden"); $("menu").classList.remove("hidden");
   /* 回菜单关全部面板 (A201): 旧版只关地图/暂停/生活/结算, 结算

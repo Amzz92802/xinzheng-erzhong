@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a238";
+var GAME_VERSION="2026.12.24 · a241";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -1157,6 +1157,13 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
      人抱着一条腿的膝盖站着晃。提裤腰/捏眉心/数手指/
      掏耳朵/揉后颈/抖鞋各匀 .01, 新三套各 .02, 总量仍
      是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 双臂画圈+原地高抬腿+拍手灰 (A475/A476/A477): 甩胳
+     膊活动肩都有了, 跑前站着的同学没人双臂抡圆了画圈;
+     原地小跳都有了, 没人轮着把大腿抬到腰高原地踏步热
+     身; 拍裤腿灰都有了, 手上沾了灰没人双手对拍拍掉。
+     拽袖口/搓脸/捶大腿/扶腰后仰/推掌/脚尖蹭地各匀
+     .01, 新三套各 .02, 总量仍是 1; 冷/热/淋雨/犯困/
+     花粉旧轮换逐值不变 */
   return roll<.02?"phone":roll<.04?"chat":roll<.05?"stretch":
     roll<.06?"pocket":roll<.07?"watch":roll<.08?"strap":
     roll<.09?"tiptoe":roll<.10?"pat":roll<.11?"neck":
@@ -1169,19 +1176,20 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
     roll<.30?"calf":roll<.31?"push":roll<.32?"selfie":
     roll<.33?"lookback":roll<.34?"zip":roll<.35?"dust":
     roll<.36?"sigh":roll<.37?"shoulder":roll<.38?"hop":
-    roll<.40?"cuff":roll<.42?"facerub":roll<.44?"thigh":
-    roll<.46?"backbend":roll<.48?"palmstretch":
-    roll<.50?"toescuff":roll<.52?"heelrock":
-    roll<.54?"knuckle":roll<.56?"crossleg":roll<.58?"nailpick":
-    roll<.60?"balance":roll<.62?"noserub":roll<.64?"armstretch":
-    roll<.66?"backscratch":roll<.68?"handflick":
-    roll<.70?"blowfringe":roll<.72?"sidebend":
-    roll<.74?"legswing":roll<.76?"temple":
-    roll<.78?"quad":roll<.80?"belly":roll<.82?"fingertap":
-    roll<.84?"waistband":roll<.86?"browpinch":
-    roll<.88?"fingercount":roll<.90?"earpick":
-    roll<.92?"neckrub":roll<.94?"shoeshake":
-    roll<.96?"rollsleeve":roll<.98?"lunge":"kneehug";
+    roll<.39?"cuff":roll<.40?"facerub":roll<.41?"thigh":
+    roll<.42?"backbend":roll<.43?"palmstretch":
+    roll<.44?"toescuff":roll<.46?"heelrock":
+    roll<.48?"knuckle":roll<.50?"crossleg":roll<.52?"nailpick":
+    roll<.54?"balance":roll<.56?"noserub":roll<.58?"armstretch":
+    roll<.60?"backscratch":roll<.62?"handflick":
+    roll<.64?"blowfringe":roll<.66?"sidebend":
+    roll<.68?"legswing":roll<.70?"temple":
+    roll<.72?"quad":roll<.74?"belly":roll<.76?"fingertap":
+    roll<.78?"waistband":roll<.80?"browpinch":
+    roll<.82?"fingercount":roll<.84?"earpick":
+    roll<.86?"neckrub":roll<.88?"shoeshake":
+    roll<.90?"rollsleeve":roll<.92?"lunge":roll<.94?"kneehug":
+    roll<.96?"armcircles":roll<.98?"highknee":"handclap";
 }
 /* 打喷嚏姿势 (A408): 先慢慢仰头吸气 (酝酿), 猛地往前一
    栽打出来, 再缓过来, 一周期约 1.3 秒。返回 [头前倾,
@@ -1714,18 +1722,61 @@ function kneeHugPose(t){
   var pull=.5+.5*Math.sin(tt*2.2);
   return [w,pull,.24*Math.sin(tt*.7)];
 }
-/* ============ 程序化行走对照样板 (A471, 2026-12-24) ============
+/* 双臂画圈 (A475): 甩胳膊 (A425) 是前后甩, 跑前热身
+   站着等人的同学还会双臂伸直抡圆了画圈活动肩。返回
+   [圈的余弦 -1..1, 圈的正弦 -1..1, 头扫视], t=0 时
+   双臂垂在身侧, 约 0.57 圈/秒, 画着还左右看着等人 */
+function armCirclePose(t){
+  var tt=t||0, a=tt*3.6;
+  return [Math.cos(a),Math.sin(a),.22*Math.sin(tt*.8)];
+}
+/* 原地高抬腿 (A476): 原地小跳 (A442) 都有了, 跑前站
+   着等人的同学没人轮着把大腿抬到腰高、原地踏步热
+   身。返回 [左腿抬起量 0..1, 右腿抬起量 0..1, 重心
+   颠], t=0 时双脚落地, 约 1.6 步/秒左右轮换 */
+function highKneePose(t){
+  var tt=t||0, s=Math.sin(tt*5.0);
+  return [Math.max(0,s),Math.max(0,-s),Math.abs(Math.cos(tt*5.0))];
+}
+/* 拍手灰 (A477): 拍裤腿灰 (A439) 都有了, 扶过栏杆搬
+   过东西手上沾了灰, 站着等人的同学没人双手对拍把灰
+   拍掉。返回 [拍合的劲 0..1, 低头量], t=0 时还没拍
+   合, 约 2.2 次/秒连拍几下 */
+function handClapPose(t){
+  var tt=t||0, c=Math.pow(Math.abs(Math.sin(tt*6.9)),1.5);
+  return [c,.30+.05*c];
+}
+/* ============ 程序化行走 (A471 样板 → A478 正式做进游戏) ============
    参考 three-procedural-locomotion 的方法 (MIT, 只学思路不拷代码):
    步态节奏 + 落脚规划 + 双骨 IK + 脚贴地面, 楼梯一级一踏面。
    本实现自研: 脚在世界坐标钉住 (支撑脚零滑步), 摆动脚按预测落点
    迈出; 上下楼落点吸附到踏面中心、脚高等于踏面高, 步长正好一级
-   踏面深, 且楼梯上速度钳到步行 (只能走不能跑)。默认关, 暂停菜单
-   「程序化行走对照」开关打开才接管绑骨主角的腿和髋, 上身仍 Mixamo
-   动作, 跳跃空中仍原动作——对照样板, 不整套替换。纯逻辑可单测。 */
+   踏面深。a237 对照结论
+   用户拍板「把有用的做进游戏、没用就不改了」: 走路和上下楼梯
+   默认启用 (暂停菜单开关保留作回退), 跑步/跳跃/上身继续 Mixamo
+   原样不替——跑速下程序化步长到极限观感不如 Mixamo 跑。走→跑
+   在 rigGroundState 滞回带 (3.2–3.9m/s) 内按 procBlendTarget
+   平滑淡出 IK 权重, 与动作 crossFade 同步, 不硬切。纯逻辑可单测。 */
 /*__procLocoPureStart*/
-function procStairSpeedCap(){return .84}   /* 踏面 .28m × 3 步/秒,  brisk 步行上楼 */
+/* 楼梯速度上限 (A479 用户拍板「上楼梯也能跑」): 不再钳到步行
+   .84, 放宽到 2.24m/s——一步跨两级 (2×.28m) × 4 步/秒, 落脚
+   规划跟得上、每步仍踩踏面中心; 再快步频/步幅就假了, 这是
+   保证落点准的上限, 不是只能走。平地跑仍 Mixamo 原样。 */
+function procStairSpeedCap(){return 2.24}
+function procStairStride(spd){return spd>1.35?2:1}   /* 跑楼梯一步两级, 走一级 */
+/* IK 权重目标 (A478): 楼梯上恒 1 (速度已被钳到步行); 平地走
+   (<=3.2, rigGroundState 退跑线) 全权, 跑 (>=3.9 进跑线) 归零
+   交回 Mixamo, 中间 smoothstep 平滑过渡; 空中归零 (跳跃原样) */
+function procBlendTarget(spd,air,stair){
+  if(air)return 0;
+  if(stair)return 1;
+  if(spd<=3.2)return 1;
+  if(spd>=3.9)return 0;
+  var q=(3.9-spd)/.7;
+  return q*q*(3-2*q);
+}
 function procStepLength(spd,stair){
-  if(stair)return stair.tread;
+  if(stair)return stair.tread*procStairStride(spd);
   return Math.min(1.35,.30+.22*Math.max(0,spd));
 }
 function procStairHeight(st,u){
@@ -1802,7 +1853,8 @@ function procFootUpdate(st,dt,body,vel,heading,stair){
         if(ok==null&&!o.swing)
           ok=procStairK(stair,(o.x-stair.ox)*stair.ux+(o.z-stair.oz)*stair.uz);
         if(ok!=null&&Math.abs(velU)>.04)
-          k=Math.max(0,Math.min(stair.risers-2,ok+(velU>0?1:-1)));
+          k=Math.max(0,Math.min(stair.risers-2,
+            ok+(velU>0?1:-1)*procStairStride(Math.abs(velU))));
         if(k!=null){
           u=stair.entry+(k+.5)*stair.tread;
           ty=procStairHeight(stair,u);
@@ -1814,7 +1866,8 @@ function procFootUpdate(st,dt,body,vel,heading,stair){
     }
     f.swing=true;f.t=0;f.dur=dur;
     f.fx=f.x;f.fy=f.y;f.fz=f.z;f.tx=tx;f.ty=ty;f.tz=tz;f.k=k;
-    f.lift=stair?stair.riser+.055:Math.min(.16,.055+spd*.014);
+    f.lift=stair?stair.riser*procStairStride(spd)+.055
+      :Math.min(.16,.055+spd*.014);   /* 跨两级摆动脚抬高过中间踏步沿 */
     st.lastStepLen=Math.hypot(tx-o.x,tz-o.z);
     otherSwing=true;
   }
@@ -3474,24 +3527,6 @@ function boxPhotoGeo(w,h,d,scale){
    dorm:  红砖米白腰线 + 密集小窗 + 空调外机
    grey:  行政楼浅灰石材拼板   hall: 红砖高窗柱列   canteen: 大玻璃窗 */
 var __facadeCache={};
-function facade(width,floors,style){
-  style=style||"teach"; if(style==="brick")style="teach"; if(style==="cream")style="hall";
-  var ck=width+"|"+floors+"|"+style;
-  if(__facadeCache[ck])return __facadeCache[ck];
-  var __t=facadeDraw(width,floors,style);
-  (function(){var c=__t.image,g=c.getContext("2d"),W=c.width,H=c.height;
-    var gr=g.createLinearGradient(0,H*.78,0,H);
-    gr.addColorStop(0,"rgba(30,26,20,0)");gr.addColorStop(1,"rgba(30,26,20,.42)");
-    g.fillStyle=gr;g.fillRect(0,H*.78,W,H*.22);
-    gr=g.createLinearGradient(0,0,0,H*.1);
-    gr.addColorStop(0,"rgba(30,30,36,.30)");gr.addColorStop(1,"rgba(30,30,36,0)");
-    g.fillStyle=gr;g.fillRect(0,0,W,H*.1);
-    [0,W].forEach(function(x){var e=g.createLinearGradient(x,0,x+(x?-26:26),0);
-      e.addColorStop(0,"rgba(34,30,24,.34)");e.addColorStop(1,"rgba(34,30,24,0)");
-      g.fillStyle=e;g.fillRect(x?W-26:0,0,26,H)});
-    __t.needsUpdate=true;})();
-  __facadeCache[ck]=__t; return __t;
-}
 function facadeDraw(width,floors,style){
   var isLong=width>=18;
   var step=style==="dorm"?3.6:style==="hall"?5.2:style==="grey"?3.9:4.3;
@@ -4056,13 +4091,6 @@ function __pineProto(seed){
   }
   __cluster(F,R,new THREE.Vector3(p.x,H+.28,p.z),1.35,{cards:3,flat:true,pitch:-.3});
   return {bark:B.build(),leaf:F.build(),tips:tips,h:H,kind:"needle"};
-}
-function __treeProto(kind,idx){
-  var k=kind+idx;
-  if(!__treeProtos[k])
-    __treeProtos[k]=kind==="poplar"?__poplarProto(900+idx*131):
-      kind==="pine"?__pineProto(500+idx*97):__broadProto(100+idx*173);
-  return __treeProtos[k];
 }
 /* ============ 风场 (2026-12-23 继续做 A36) ============
    以前树冠焊死、国旗自顾自飘、落叶匀速斜落、雨雪直上直下, 各演各的。

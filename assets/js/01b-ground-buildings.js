@@ -619,19 +619,7 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
 /* ============ east gate: 灰色石材牌坊大门 (按 2026-12-21 大门照片程序化建模) ============ */
 (function(){
   var g=new THREE.Group(); g.position.set(136,0,8); scene.add(g);
-  function granite(base,seam,rows,colsN){
-    return canvasTex(256,256,function(c,W,H){
-      c.fillStyle=base; c.fillRect(0,0,W,H);
-      for(var i=0;i<5200;i++){
-        c.fillStyle=["rgba(255,255,255,.32)","rgba(38,40,46,.34)","rgba(150,152,158,.4)","rgba(90,92,100,.36)"][i%4];
-        c.fillRect(Math.random()*W,Math.random()*H,1.7,1.7);
-      }
-      c.strokeStyle=seam; c.lineWidth=2.4;
-      for(var r=0;r<=rows;r++){c.beginPath();c.moveTo(0,r*H/rows);c.lineTo(W,r*H/rows);c.stroke()}
-      for(var q=0;q<=colsN;q++){c.beginPath();c.moveTo(q*W/colsN,0);c.lineTo(q*W/colsN,H);c.stroke()}
-    });
-  }
-  var stoneM=photoMat("stone-gate",2.6,0xd4d6d8,.62);
+    var stoneM=photoMat("stone-gate",2.6,0xd4d6d8,.62);
   var stoneDarkM=photoMat("stone-gate",2.6,0x8f9296,.7);
   var slabM=photoMat("stone-gate",2.6,0xbfc2c6,.6);
   /* 视频帧校准 (航拍大门.mp4 0-6s / 视频2 50-52s): 整块深方柱, 石基座, 柱面拼缝 */

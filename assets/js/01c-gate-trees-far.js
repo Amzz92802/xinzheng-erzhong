@@ -2308,8 +2308,8 @@ function steamLevel(timeMin,seasonKey){
 }
 function bathSteamLevel(timeMin,seasonKey){
   var t=((timeMin%1440)+1440)%1440;
-  if(t<1290||t>1370)return 0;                    /* 21:30-22:50 洗漱高峰 */
-  var up=Math.min(1,(t-1290)/20), dn=Math.min(1,(1370-t)/20);
+  if(t<1290||t>1340)return 0;                    /* 21:30-22:20 洗漱高峰, 熄灯前收 (A487 以前冒到 22:50) */
+  var up=Math.min(1,(t-1290)/20), dn=Math.min(1,(1340-t)/12);
   var mult=seasonKey==="winter"?1.4:seasonKey==="summer"?.4:.9;
   return Math.min(1,Math.min(up,dn)*mult);
 }
