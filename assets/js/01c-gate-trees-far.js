@@ -1841,6 +1841,16 @@ var __cat=null;
   ball(headG,fur,0,0,0,.088,.08,.082);
   ball(headG,cream,0,-.032,.055,.052,.04,.045);       /* 口鼻奶白 */
   ball(headG,pink,0,-.012,.098,.013,.009,.008);       /* 鼻子 */
+  /* 猫哈气 (A384): 冷天鼻子前一小团白雾, 同人哈气一张纹理;
+     平时隐藏, updateCat 按冷空气开关 */
+  if(!window.__breathTex)window.__breathTex=canvasTex(64,64,function(c){
+    var gr=c.createRadialGradient(32,32,2,32,32,30);
+    gr.addColorStop(0,"rgba(240,246,252,.85)");gr.addColorStop(1,"rgba(240,246,252,0)");
+    c.fillStyle=gr;c.fillRect(0,0,64,64)});
+  var catBreath=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:window.__breathTex,transparent:true,opacity:0,depthWrite:false}));
+  catBreath.position.set(0,-.02,.13); catBreath.scale.set(.05,.04,1);
+  catBreath.visible=false; headG.add(catBreath);
   var eyes=[];
   [-1,1].forEach(function(sd){
     var ear=new THREE.Mesh(new THREE.ConeGeometry(.034,.075,4),fur);
@@ -1878,6 +1888,7 @@ var __cat=null;
   g.position.set(__CAT_SPOTS[0].x,0,__CAT_SPOTS[0].z);
   scene.add(g);
   __cat={g:g,bodyG:bodyG,headG:headG,legs:legs,tail:tailSegs,eyes:eyes,torso:torso,
+    breath:catBreath,
     snowCap:snowCap,snowAmt:0,wetFur:0,
     furMats:[[fur,0xd98a3d,.30],[furD,0xb06a28,.26],[cream,0xf3e3c8,.24]],
     spot:0,x:__CAT_SPOTS[0].x,z:__CAT_SPOTS[0].z,hd:2.2,state:"sit",t:4,
@@ -1966,27 +1977,48 @@ function updateCat(dt){
       groundUnderShelter(c.y,shelterTopAt(c.x,c.z,shelters));
     var _catWetT=clothWetTargets(wx==="rain",0,!_catUnder)[0];
     c.wetFur=clothWetStep(c.wetFur||0,_catWetT,dt);
-    if(Math.abs(c.wetFur-(c._wetFurShown==null?-1:c._wetFurShown))>.004){
-      c._wetFurShown=c.wetFur;
+    var _effFur=Math.min(1,c.wetFur+(c._meltFur||0)); /* 淋湿+化雪湿毛 (A355) */
+    if(Math.abs(_effFur-(c._wetFurShown==null?-1:c._wetFurShown))>.004){
+      c._wetFurShown=_effFur;
       c.furMats.forEach(function(r){
-        r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(c.wetFur,r[2]))});
+        r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(_effFur,r[2]))});
     }
-    c.snowAmt=snowCapStep(c.snowAmt||0,snowy&&!_catUnder,wx==="rain",dt);
+    var _catPrevSnow=c.snowAmt||0;
+    c.snowAmt=snowCapStep(_catPrevSnow,snowy&&!_catUnder,wx==="rain",dt);
     if(c.shakeT>0||c.state==="roll")c.snowAmt*=Math.exp(-dt*5); /* 抖雪 */
+    /* 猫背化雪湿毛 (A355): 背上的雪躲进棚下化掉不是消失,
+       化水渗进毛里毛色跟着深一截; 抖掉的大半干着落地 */
+    c._meltFur=(c._meltFur||0)*Math.exp(-dt/80);
+    if(typeof meltWetGain==="function")
+      c._meltFur=Math.min(1,c._meltFur+meltWetGain(_catPrevSnow,c.snowAmt,
+        c.shakeT>0||c.state==="roll",wx==="rain"));
+    if(c._meltFur<.001)c._meltFur=0;
     /* 抖水 (A350): 以前橘猫淋透了躲进棚下从不抖水——真猫淋完
        雨第一件事就是全身一抖甩一圈水。湿透+没在淋雨+站着时
        抖 .7 秒, 毛干一截、脚边甩一圈小湿点, 冷却一阵不连抖 */
     if(c._bodyShakeCd>0)c._bodyShakeCd-=dt;
     if(c._bodyShakeT>0)c._bodyShakeT+=dt;
     if(typeof catShakeWant==="function"&&
-       catShakeWant(c.wetFur,wx==="rain"&&!_catUnder,c.state,c._bodyShakeCd||0)){
+       /* 化雪渗进毛里的湿也算 (A374): 以前只认淋湿量, 背雪
+          化进毛里毛潮着也不抖 */
+       catShakeWant(_effFur,wx==="rain"&&!_catUnder,c.state,
+         c._bodyShakeCd||0,c.snowAmt,
+         /* 背雪进棚/雪停了才抖 (A370), 还在雪里不抖, 下雨冲雪不抖 */
+         wx!=="rain"&&(!snowy||_catUnder),
+         /* 跟随停下也抖 (A378): 跟一路淋一路, 在脚边坐下状态
+            还是 follow, 以前从不抖 */
+         c.state==="follow"&&dPlayer<=2.0)){
       c._bodyShakeT=0.0001; c._bodyShakeCd=26;
-      c.wetFur*=.55; c.snowAmt*=.4;
-      if(typeof wetPrints!=="undefined"&&dPlayer<55)
-        for(var _bsi=0;_bsi<6;_bsi++){
-          var _bsa=_bsi/6*Math.PI*2+Math.random()*.6;
+      /* 甩多少按实际湿+雪算 (A374): 以前固定六个一样大的
+         湿点, 背雪抖和淋透抖一个样 */
+      var _bsp=typeof catShakePatch==="function"?
+        catShakePatch(_effFur,c.snowAmt):[6,.5,.55];
+      c.wetFur*=.55; c._meltFur=(c._meltFur||0)*.55; c.snowAmt*=.4;
+      if(typeof wetPrints!=="undefined"&&dPlayer<55&&_bsp[0]>0)
+        for(var _bsi=0;_bsi<_bsp[0];_bsi++){
+          var _bsa=_bsi/_bsp[0]*Math.PI*2+Math.random()*.6;
           wetPrints.add(c.x+Math.sin(_bsa)*.34,c.z+Math.cos(_bsa)*.34,
-            _bsa,0,.55,c.y,.5,1.1);
+            _bsa,0,_bsp[2],c.y,_bsp[1],1.1);
         }
     }
     if(c.snowCap){
@@ -2027,7 +2059,11 @@ function updateCat(dt){
     if(c.t<=0||Math.hypot(c.tx-c.x,c.tz-c.z)<.4){c.state="sit";c.t=3+Math.random()*3}
   }else if(catFollowOk(c.pets,c.followLeft)&&!menuMode&&py<3&&dPlayer<40){
     c.state="follow";
-    if(dPlayer>2.0){c.tx=px;c.tz=pz;moving=Math.min(3.0,.6+dPlayer*.55)}
+    if(dPlayer>2.0){c.tx=px;c.tz=pz;
+      /* 抖完再跟 (A382): 抖水没抖完停在原地, 不颤着追人 */
+      moving=Math.min(3.0,.6+dPlayer*.55)*
+        (typeof catFollowMoveMul==="function"?catFollowMoveMul(c._bodyShakeT||0):1);
+      if(!moving)wantSit=1;}
     else wantSit=1;
     if(c.followLeft<=0){c.state="sit";c.t=5}
   }else if(c.state==="follow"){
@@ -2224,6 +2260,24 @@ function updateCat(dt){
     seg.rotation.x=tailUp*(i===0?1:.55)+Math.sin(el*2.1+i*.9)*.07*(1+c.roll);
     seg.rotation.z=Math.sin(el*(moving?3.4:1.6)+i*1.1)*.16+c.sit*.35*(i===0?1:.4);
   });
+  /* 猫哈气 (A384): 人冷天一呼一团, 猫鼻子前以前干干净净。
+     睡着喘得慢、团子小; 窜逃翻肚皮不冒; 离远了不占绘制 */
+  if(c.breath){
+    var _cbWant=typeof catBreathWant==="function"&&
+      catBreathWant(snowy,window.__clothSeason,c.state)&&dPlayer<30;
+    if(_cbWant){
+      var _cbCyc=c.loaf>.6?3.4:2.2;
+      var _cbT=(el%_cbCyc)/_cbCyc;
+      if(_cbT<.45){
+        var _cbF=_cbT/.45;
+        c.breath.visible=true;
+        c.breath.material.opacity=.30*Math.sin(_cbF*Math.PI)*
+          (c.loaf>.6?.7:1);
+        c.breath.scale.set(.035+.05*_cbF,.028+.04*_cbF,1);
+        c.breath.position.set(0,-.02+.012*_cbF,.13+.05*_cbF);
+      }else c.breath.visible=false;
+    }else c.breath.visible=false;
+  }
   /* 夜里眼睛反光 */
   var sunEl=(window.__sunEl==null?20:window.__sunEl);
   var glow=sunEl<0?.85:0;

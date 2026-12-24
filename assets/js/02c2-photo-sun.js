@@ -1064,6 +1064,12 @@ function squeakLevel(shoeWet,surf){ /* 湿鞋踩瓷砖吱吱响 (A349): 鞋底�
   if(surf!=="tile"||!(shoeWet>.25))return 0;
   return Math.min(1,(shoeWet-.25)/.6);
 }
+function npcSqueakGain(dist,shoeWet,underRoof){ /* 同学湿鞋也吱 (A353):
+  以前只有主角的湿鞋踩瓷砖响, 同学躲进连廊车棚湿印一步一个
+  却静悄悄。只认棚下/楼里干地面、玩家 14 米内, 越近越响 */
+  if(!underRoof||!(dist>=0)||dist>14)return 0;
+  return squeakLevel(shoeWet,"tile")*.5*(1-dist/14);
+}
 /*__wetPrintPureEnd*/
 var wetPrints=(function(){
   var N=320, shape=new THREE.Shape();         /* 鞋印轮廓同雪脚印一把尺 */
@@ -1142,17 +1148,41 @@ function wetKindAt(x,z,y,indoorPerson){ /* 脚下这一步算哪种地面 (A336)
 function wetStepNPC(g,sp,dt){ /* 同学鞋底带水 (A336), 步距同雪脚印 */
   if(!g||sp<.4)return;
   var u=g.userData;
-  if(Math.hypot(g.position.x-player.position.x,
-                g.position.z-player.position.z)>55){u._wetAcc=0;return}
+  var _dist=Math.hypot(g.position.x-player.position.x,
+                g.position.z-player.position.z);
+  if(_dist>55){u._wetAcc=0;return}
   u._wetAcc=(u._wetAcc||0)+sp*dt;
   var step=.62+sp*.045;
   while(u._wetAcc>=step){
     u._wetAcc-=step; u._wetSide=-(u._wetSide||1);
-    var r=shoeWetStep(u._shoeWet||0,
-      wetKindAt(g.position.x,g.position.z,g.position.y,u.indoorPerson));
+    var _wetBefore=u._shoeWet||0;
+    var _kind=wetKindAt(g.position.x,g.position.z,g.position.y,
+      u.indoorPerson);
+    var r=shoeWetStep(_wetBefore,_kind);
     u._shoeWet=r[0];
-    if(r[1]>0)wetPrints.add(g.position.x,g.position.z,g.rotation.y,
-      u._wetSide,.94,g.position.y,r[1]);
+    if(r[1]>0){
+      wetPrints.add(g.position.x,g.position.z,g.rotation.y,
+        u._wetSide,.94,g.position.y,r[1]);
+      /* 同学湿鞋踩棚下干地面也吱 (A353): 以前只有主角响。
+         玩家在楼里时不隔墙听室外同学的鞋 */
+      if(_kind==="dry"&&typeof npcSqueakGain==="function"&&
+         typeof stepSound==="function"&&
+         !(typeof indoor!=="undefined"&&indoor&&!u.indoorPerson)){
+        var _underRoof=!!u.indoorPerson||
+          (typeof shelters!=="undefined"&&
+           groundUnderShelter(g.position.y,
+             shelterTopAt(g.position.x,g.position.z,shelters)));
+        var _gain=npcSqueakGain(_dist,_wetBefore,_underRoof);
+        if(_gain>0){
+          var _dx=g.position.x-player.position.x,
+              _dz=g.position.z-player.position.z;
+          var _pan=_dist>.1?Math.max(-.7,Math.min(.7,
+            (_dx*Math.cos(player.rotation.y)-
+             _dz*Math.sin(player.rotation.y))/_dist*.7)):0;
+          stepSound("tile",_gain,_pan,_wetBefore);
+        }
+      }
+    }
   }
 }
 /* 雨声: 滤波白噪声, 下雨淡入、停雨淡出; 没用户手势时不硬开 AudioContext。
@@ -1265,7 +1295,7 @@ var STEP_SURF={ /* fc=噪声滤波中心, dur=时长, g=音量, th=低频闷响�
   wet:     {fc:1500,q:.8, dur:.11,g:.09, th:95, tg:.5},   /* 湿透的硬化地面 (A308) */
   puddle:  {fc:1900,q:.7, dur:.13,g:.085,th:80, tg:.35}   /* 一脚踩进水洼 */
 };
-function stepSound(surf,strength,pan){
+function stepSound(surf,strength,pan,shoeWetOverride){
   if(!AC||AC.state!=="running")return;
   try{
     var P=STEP_SURF[surf]||STEP_SURF.concrete, t=AC.currentTime;
@@ -1315,7 +1345,8 @@ function stepSound(surf,strength,pan){
        带走一截) 自然没了; 球砸地/落地共用 stepSound,
        只认 tile 不误响 */
     var _sq=(typeof squeakLevel==="function")?
-      squeakLevel(typeof playerShoeWet!=="undefined"?playerShoeWet:0,surf):0;
+      squeakLevel(shoeWetOverride!=null?shoeWetOverride:
+        (typeof playerShoeWet!=="undefined"?playerShoeWet:0),surf):0;
     if(_sq>0){
       var so=AC.createOscillator(), sg=AC.createGain();
       var sf=1500+Math.random()*700;

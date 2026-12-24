@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a199";
+var GAME_VERSION="2026.12.24 · a234";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -704,8 +704,11 @@ function leafDevilBlocked(top){return top>3.2}
    玩家在室外, 教室/走廊里的人下雨也撑伞; 玩家进楼, 室外同学
    的伞隔着窗全收掉; 走进连廊雨棚车棚牌坊底下也不收。现在按
    每个人自己: 下雨+带了伞+不是室内人+头顶没遮蔽才撑。 */
-function umbrellaWant(rain,hasUmb,noUmb,indoorPerson,underShelter){
-  return (rain&&hasUmb&&!noUmb&&!indoorPerson&&!underShelter)?1:0;
+function umbrellaWant(rain,hasUmb,noUmb,indoorPerson,underShelter,snowUse){
+  /* 雪天也撑伞 (A359): 以前伞只认下雨, 雪夜全校没一个人撑伞——
+     真校园里下大雪撑伞挡雪的不少。snowUse 是这个人雪天愿不愿意
+     撑 (约半数带伞的愿意, 其余嫌麻烦拍拍就走), 雨天照旧人人撑 */
+  return ((rain||snowUse)&&hasUmb&&!noUmb&&!indoorPerson&&!underShelter)?1:0;
 }
 /* 雨天赶路认遮蔽 (A306): 没带伞小跑躲雨、雨里不久站, 躲进
    连廊雨棚底下就恢复正常步速和停留, 不在棚下还一路小跑。 */
@@ -760,29 +763,40 @@ function snowCapStep(cur,exposedSnow,raining,dt){
 /* 湿透了站着滴水 (A345): 收伞伞尖续滴 (A340) 有了, 淋透的衣服
    躲进棚/进楼站着却一滴不滴。湿量过 .65、没在淋雨时, 脚边
    约一两秒落一小滴进湿印池, 越湿滴得越勤。返回 [新计时, 滴不滴] */
-function clothDripTick(wet,notRainedOn,timer,dt){
+function clothDripTick(wet,notRainedOn,timer,dt,speed){
   if(wet<.65||!notRainedOn)return [timer,0];
   timer-=dt;
   if(timer>0)return [timer,0];
-  return [1.1+(1-wet)*1.6,1];
+  /* 边走边滴 (A377): 以前只有站着才滴, 淋透的人走进走廊一路
+     干干净净——化雪滴水走着都滴 (A358), 淋透的衣服反倒不滴。
+     走起来滴得稀一点 (水被步子甩散), 一路留小湿点; speed
+     省略同旧版逐值一致 */
+  var sp=Math.min(3,Math.max(0,speed||0));
+  return [(1.1+(1-wet)*1.6)*(1+sp*.35),1];
 }
 /* 眼镜镜片起雾/挂雨珠 (A347): 以前眼镜只有镜框没有镜片, 同学
    looks 里还没一个人戴眼镜——高中生一半戴眼镜, 校园里全是裸眼
    不像。镜片补上以后: 隆冬室外镜片冻凉, 一进暖和的楼里立刻
    蒙一层雾、过一会儿慢慢散; 没伞淋雨镜片挂雨珠。chilled 是
    镜片凉透的程度, env: cold=冷室外 warm=暖室内 rain=淋雨
-   mild=其余。返回 [雾, 凉, 雨珠] */
-function lensFogStep(fog,chilled,drop,env,dt){
-  var cT=env==="cold"?1:0;
-  var cTau=env==="cold"?20:(env==="warm"?35:30);
+   snow=没伞沾雪 (A364) mild=其余。返回 [雾, 凉, 雨珠] */
+function lensFogStep(fog,chilled,drop,env,dt,hoodAmt){
+  var cT=(env==="cold"||env==="snow")?1:0;
+  var cTau=(env==="cold"||env==="snow")?20:(env==="warm"?35:30);
   chilled=chilled+(cT-chilled)*(1-Math.exp(-dt/cTau));
   if(Math.abs(chilled-cT)<.01)chilled=cT;
   var fT=env==="warm"?chilled:0;      /* 进楼才起雾, 雾随镜片回暖散 */
   var fTau=fT>fog?2.5:14;             /* 起雾几秒, 散雾慢得多 */
   fog=fog+(fT-fog)*(1-Math.exp(-dt/fTau));
   if(Math.abs(fog-fT)<.01)fog=fT;
-  var dT=env==="rain"?.55:0;
-  var dTau=dT>drop?3:20;              /* 雨珠挂得快, 干得慢 */
+  /* 雪花落镜片化珠 (A364): 以前雪天只算镜片冻凉, 没伞的人
+     镜片上雪花一片不化、干干净净。雪珠比雨珠少、化得慢,
+     过擦镜线照样抬手擦; 撑伞的人 env 走 cold 不沾。 */
+  /* 兜帽遮镜片 (A379): 兜帽扣上 (A375) 帽檐挡掉大半雨雪,
+     镜片以前照样挂满。hoodAmt 省略同旧版逐值一致 */
+  var _hood=Math.max(0,Math.min(1,hoodAmt||0));
+  var dT=(env==="rain"?.55:(env==="snow"?.38:0))*(1-.55*_hood);
+  var dTau=dT>drop?(env==="snow"?7:3):20; /* 雨珠挂得快, 雪珠慢, 干得更慢 */
   drop=drop+(dT-drop)*(1-Math.exp(-dt/dTau));
   if(Math.abs(drop-dT)<.01)drop=dT;
   return [fog,chilled,drop];
@@ -800,17 +814,1057 @@ function canopyDripTick(timer,active,dt){
   if(timer>0)return [timer,0];
   return [.45,1];
 }
+/* 伞顶积雪+收伞抖雪 (A360/A361): 雪天撑伞有了 (A359), 可伞面
+   顶上光秃秃——肩头头顶书包顶都积雪, 雪单单绕开伞顶下。
+   撑开在雪里伞顶慢慢白 (比肩头快, 伞面平), 进棚/收伞慢慢化;
+   收伞那一下大半抖落在脚边, 不是收起来雪凭空没了。
+   canopySnowShake 返回 [新积雪量, 抖没抖] */
+function canopySnowStep(cur,exposedSnow,raining,dt){
+  var target=exposedSnow?1:0;
+  var tau=exposedSnow?16:(raining?5:26);
+  var v=cur+(target-cur)*(1-Math.exp(-dt/tau));
+  return Math.abs(v-target)<.01?target:v;
+}
+function canopySnowShake(arm,umbAmt,canopySnow){
+  if(umbAmt>.6)return [canopySnow,1,0];
+  if(arm&&umbAmt<.3)return [canopySnow*.22,0,canopySnow>.22?1:0];
+  return [canopySnow,arm,0];
+}
+/* 撑伞肩头少积雪 (A362): 伞顶积雪有了, 可撑伞的人肩头头顶
+   照样积满——伞挡了个寂寞。cover=umbAmt: 撑满时肩头只剩
+   一成半 (斜飘的雪), 积得也慢; 没撑伞同 snowCapStep 一把尺 */
+function snowCapCoverStep(cur,exposedSnow,raining,dt,cover){
+  var c=Math.max(0,Math.min(1,cover||0));
+  var target=exposedSnow?1-c*.85:0;
+  var tau=exposedSnow?22*(1+c*1.6):(raining?6:30);
+  var v=cur+(target-cur)*(1-Math.exp(-dt/tau));
+  return Math.abs(v-target)<.01?target:v;
+}
+/* 伞顶雪积厚了抖一抖 (A365): 伞顶积雪 (A360) 以前只在收伞时
+   抖落 (A361), 雪里走久了伞顶白满、伞面还挺得笔直, 没人
+   抬手抖。积过线、还撑着在雪里、冷却过了就抖几下, 雪抖掉
+   大半留一层; 伞面也随雪重微微下沉倾斜, 不是硬挺着。
+   canopySag 返回 [伞面高度倍率, 额外后倾] */
+function canopyHeavyShakeWant(canopySnow,umbAmt,exposedSnow,cooldown){
+  return canopySnow>.78&&(umbAmt||0)>.6&&!!exposedSnow&&cooldown<=0;
+}
+function canopyHeavyShakeStep(canopySnow,dt){
+  var v=canopySnow+(.38-canopySnow)*(1-Math.exp(-dt/.22));
+  return v<.39?.38:v;
+}
+/* 重雪抖落有落点 (A367): 伞顶雪积厚抬手抖 (A365) 以前只见伞上
+   的白少一截, 抖下来的雪团凭空没了——收伞抖雪脚边还有一摊
+   (A361), 撑着抖反倒干干净净。返回 [湿印浓淡, 湿印大小],
+   雪越厚落得越实; 没到重雪线不落。 */
+function canopyHeavyShakePatch(canopySnow){
+  if(!(canopySnow>.78))return [0,0];
+  var k=Math.min(1,(canopySnow-.78)/.22);
+  return [.55+.35*k,1.7+.8*k];
+}
+function canopySag(canopySnow,umbAmt){
+  var load=Math.max(0,Math.min(1,canopySnow||0))*
+    Math.max(0,Math.min(1,umbAmt||0));
+  return [1-.12*load,.055*load];
+}
+/* 伞顶残雪化湿伞面 (A363): 收伞抖掉大半 (A361), 剩下的残雪
+   进棚慢慢化以前凭空消失——伞面一点不潮、伞尖一滴不滴。
+   自然化掉的渗进伞面 (同化雪湿肩 A355 一把尺), 收伞/重雪
+   抖掉的大半是干着落地的只潮一点点, 雨冲掉的不另算
+   (雨本身已把伞面淋湿 A348)。三段损失分开算湿量增量 */
+function canopySnowWetGain(prevSnow,afterStep,afterClose,afterHeavy,raining){
+  if(raining)return 0;
+  var melt=Math.max(0,(prevSnow||0)-(afterStep||0));
+  var close=Math.max(0,(afterStep||0)-(afterClose||0));
+  var heavy=Math.max(0,(afterClose||0)-(afterHeavy||0));
+  return melt*.55+close*.15+heavy*.08;
+}
+/* 伞顶残雪化滴 (A363): 残雪还厚、正在化 (进了棚/收了伞/
+   雪停了, 没被雨冲) 时伞尖一两秒落一小滴, 雪越厚滴得越勤;
+   还在雪里撑着积雪不滴。返回 [新计时, 滴不滴] */
+function canopyMeltDripTick(canopySnow,melting,timer,dt){
+  if(canopySnow<.07||!melting)return [timer,0];
+  timer-=dt;
+  if(timer>0)return [timer,0];
+  return [1.5+(.3-Math.min(.3,canopySnow))*3,1];
+}
+/* 撑伞站雪里空手揣兜 (A366): 待机动作撑伞时全停 (右手占着),
+   雪天站着等人的同学左手干晾在冷风里、两脚纹丝不动, 不像
+   没伞的人搓手哈气跺脚。冷天撑满伞站稳, 左手揣兜、脚下
+   轻轻跺; 走起来左臂照常摆, 进棚收伞回普通待机 */
+function umbrellaColdIdleWant(cold,indoorPerson,umbAmt,speed,moveW){
+  return !!cold&&!indoorPerson&&(umbAmt||0)>.6&&
+    speed<=.35&&(moveW||0)<=.3;
+}
+/* 撑伞左手擦镜片 (A369): 擦镜片 (A351) 以前只认没撑伞——右手
+   举着伞, 左手明明空着 (冷天还揣兜 A366), 镜片蒙了雾挂了
+   雪珠也只能干等它自己散。站稳、伞撑满、雾/珠过线就左手
+   抬起来擦, 走起来不擦 (免跟步态打架)。 */
+function umbrellaLensWipeWant(fog,drop,umbAmt,speed,moveW,cooldown){
+  return (fog>.42||drop>.34)&&(umbAmt||0)>.6&&
+    speed<=.35&&(moveW||0)<=.3&&cooldown<=0;
+}
 /* 猫抖水 (A350): 毛淋湿变深、背积雪 (A346) 都有, 可橘猫淋透了
    躲进棚下从不抖水——真猫淋完雨第一件事就是全身一抖甩一圈水。
    湿量过 .45、没在淋雨、站着/坐着/舔毛时抖, 抖完毛干一截,
    冷却一阵不连抖。amp 是抖动幅度随时间衰减的包络 */
-function catShakeWant(wetFur,rainedOn,state,cooldown){
-  return wetFur>.45&&!rainedOn&&cooldown<=0&&
-    (state==="sit"||state==="groom"||state==="wander");
+function catShakeWant(wetFur,rainedOn,state,cooldown,snowAmt,snowSheltered,followStill){
+  /* 背雪进棚也抖 (A370): 抖水只认淋湿量, 可背上积了雪躲进
+     棚下 (或雪停了) 的猫从不抖——雪只靠体温慢慢化进毛里。
+     真猫背上白一层, 进棚第一件事也是全身一抖。还在雪里
+     不抖 (抖了又落), 窜逃睡觉翻肚皮不抖。 */
+  var wetWant=wetFur>.45&&!rainedOn;
+  var snowWant=(snowAmt||0)>.42&&!!snowSheltered;
+  /* 跟随停下也抖 (A378): 猫认了人跟着走, 淋透了在你脚边坐下
+     状态还是 follow, 以前不在抖水名单里——跟一路淋一路, 停下
+     也不抖, 非等跟随过期。followStill=跟随中已停稳才算 */
+  return (wetWant||snowWant)&&cooldown<=0&&
+    (state==="sit"||state==="groom"||state==="wander"||
+     (state==="follow"&&!!followStill));
 }
 function catShakeAmp(t){ /* t=抖了多久, 约 .7 秒抖完 */
   if(t<0||t>=.7)return 0;
   return Math.sin(t/.7*Math.PI);
+}
+/* 擦镜片 (A351): 镜片起雾挂雨珠 (A347) 有了, 可戴眼镜的同学
+   站在棚下雾蒙蒙一片也从不抬手擦, 全靠自己慢慢散。雾/雨珠
+   过线、没撑伞、冷却过了就擦, 擦的时候雾和雨珠散得快得多。 */
+function lensWipeWant(fog,drop,umbAmt,cooldown){
+  return (fog>.42||drop>.34)&&(umbAmt||0)<.3&&cooldown<=0;
+}
+function lensWipeStep(fog,drop,dt){
+  fog*=Math.exp(-dt/.45); drop*=Math.exp(-dt/.35);
+  return [fog<.01?0:fog,drop<.01?0:drop];
+}
+/* 进棚抖雪 (A354): 肩头头顶积雪 (A344) 有了, 可同学走进连廊
+   车棚, 肩上的雪还得靠体温慢慢化半分钟, 没人拍一拍。积雪
+   过线、头顶有遮蔽或进了楼、没撑伞就抬手拍, 拍的时候雪
+   掉得快得多; 还在雪里走不拍 (拍了又落)。 */
+function snowBrushWant(snowAmt,exposedSnow,underRoof,umbAmt,cooldown){
+  return snowAmt>.32&&!exposedSnow&&underRoof&&
+    (umbAmt||0)<.3&&cooldown<=0;
+}
+function snowBrushStep(snowAmt,dt){
+  var v=snowAmt*Math.exp(-dt/.55);
+  return v<.01?0:v;
+}
+/* 化雪湿肩 (A355): 肩头头顶积雪进棚进楼会化 (A344), 可化掉的
+   雪凭空消失——衣服一点不潮。真化雪是渗进肩头的: 积雪少一截,
+   上身湿量涨一截; 拍掉的雪大半是干着落地的, 只潮一点点;
+   雨冲掉的不另算 (雨本身已经在淋湿)。返回湿量增量 */
+function meltWetGain(prevSnow,newSnow,brushing,raining){
+  var lost=Math.max(0,(prevSnow||0)-(newSnow||0));
+  if(!lost||raining)return 0;
+  return lost*(brushing?.15:.55);
+}
+/* 裤脚鞋面沾雪 (A356): 肩头头顶书包顶都积雪了, 可雪地里走
+   一圈裤脚鞋面干干净净——真走雪地裤脚鞋帮全是白的, 进棚
+   慢慢化、化成湿裤脚。站着不动沾得慢 (雪只落不踢), 走起来
+   踢雪沾得快; 雨一冲就没。返回新沾雪量 */
+function snowLegStep(cur,walkingSnow,standingSnow,raining,dt,cover){
+  /* 撑伞站着裤脚少沾雪 (A368): 肩头认伞 (A362), 裤脚不认——
+     撑满伞站在雪里等人, 裤脚鞋面照样积满, 像雪专挑伞下钻。
+     站着落雪被伞挡掉大半 (只剩斜飘的), 走起来踢雪是脚下
+     的事、伞挡不住, 照旧沾得快。cover 省略同旧版逐值一致。 */
+  var c=Math.max(0,Math.min(1,cover||0));
+  var target=walkingSnow?1:(standingSnow?1-c*.78:0);
+  var tau=walkingSnow?14:(standingSnow?45*(1+c*1.4):(raining?6:25));
+  var v=cur+(target-cur)*(1-Math.exp(-dt/tau));
+  return Math.abs(v-target)<.01?target:v;
+}
+/* 沾雪化湿裤脚 (A356): 裤脚的雪进棚化掉不是消失, 是渗进
+   裤脚——沾雪少一截, 裤子湿量涨一截 (同化雪湿肩一把尺,
+   雨冲不另算)。返回湿量增量 */
+function snowLegMeltGain(prevLegs,newLegs,raining){
+  var lost=Math.max(0,(prevLegs||0)-(newLegs||0));
+  if(!lost||raining)return 0;
+  return lost*.5;
+}
+/* 化雪滴水 (A358): 淋透的衣服站着滴水 (A345), 可积着雪进
+   走廊, 肩上的雪化了脚边一滴没有。积雪还厚、正在化 (进了
+   棚/楼, 没在下雪里、没被雨冲) 时, 脚边一两秒落一小滴,
+   雪越厚滴得越勤。返回 [新计时, 滴不滴] */
+function meltDripTick(snowAmt,melting,timer,dt){
+  if(snowAmt<.25||!melting)return [timer,0];
+  timer-=dt;
+  if(timer>0)return [timer,0];
+  return [1.3+(1-snowAmt)*1.8,1];
+}
+/* 拍雪落地有痕 (A371): 进棚拍肩头头顶的雪 (A354) 以前只见
+   肩上白少一截, 拍下来的雪凭空没了——收伞抖雪脚边有一摊
+   (A361)、重雪抖伞沿伞边落三摊 (A367), 人自己拍的反倒
+   干干净净。返回 [湿印浓淡, 湿印大小], 积雪越厚落得越实;
+   没到拍雪线 (.32) 不落。 */
+function snowBrushPatch(snowAmt){
+  if(!(snowAmt>.32))return [0,0];
+  var k=Math.min(1,(snowAmt-.32)/.68);
+  return [.5+.35*k,1.5+.9*k];
+}
+/* 待机动作认淋雨 (A372): 待机轮换以前只认冷 (搓手) 和热
+   (扇风), 没带伞淋着雨站着的同学照样低头刷手机、双臂举过
+   头伸懒腰——真淋雨站着的人是缩着脖子抱着胳膊等雨小。
+   rainExposed=下雨+没撑伞+头顶没遮蔽+不是室内人。非淋雨
+   时与旧轮换逐值一致 (冷 .45 搓手/热 .42 扇风/手机 .3/
+   聊天 .58/伸懒腰 .74/揣兜), 淋雨时大半缩脖抱臂, 其余
+   揣兜或短聊, 不刷手机不伸懒腰。 */
+function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
+  if(rainExposed)return roll<.62?"hunch":(roll<.82?"pocket":"chat");
+  /* 冷天不光搓手也哈气暖手 (A406): 以前 warm 一套双手拢到
+     嘴前来回搓, 真人隆冬站着是搓一阵、拢起手哈一口热气
+     暖一阵。冷天总量仍 .45, 匀一截给 blow; 非冷天逐值同旧版 */
+  /* 冷天/春天也打喷嚏 (A408): 鼻尖冻红、围巾结霜都有了,
+     隆冬站着的人从不打喷嚏, 海棠季花粉满天也没人打。
+     冷天总量仍 .45 匀一截给 sneeze; 春天室外 (pollen)
+     单独匀 .07, 不传 pollen 且非冷天逐值同旧版 */
+  if(cold&&roll<.24)return "warm";
+  if(cold&&roll<.39)return "blow";
+  if(cold&&roll<.45)return "sneeze";
+  /* 热天拽衣领扇风 (A410): 扇风擦汗都有了, 夏日站着的
+     人没人拽着衣领一扇一扇往里灌风。热天总量仍 .42
+     三套分; 非热天逐值同旧版 */
+  if(hot&&roll<.16)return "fan";
+  if(hot&&roll<.29)return "sweat";   /* 热天不光扇风, 也抬胳膊擦汗 (A394) */
+  if(hot&&roll<.37)return "collar";
+  /* 夏日手搭凉棚望远 (A411): 扇风擦汗拽衣领都有了, 正午
+     站在广场上的人没人抬手遮阳眯眼找人。热天总量仍 .42 */
+  if(hot&&roll<.42)return "visor";
+  if(pollen&&roll<.07)return "sneeze";
+  /* 清晨/深夜犯困 (A401): 早读前和晚自习后站着等人的同学
+     以前照样精神抖擞刷手机聊天, 没人打哈欠。sleepy 时先
+     匀三成给哈欠, 其余轮换照旧; 不传 sleepy 逐值同旧版 */
+  /* 犯困不光打哈欠也揉眼睛 (A402): 哈欠匀一半给双手揉眼,
+     总量仍是 .28, 不传 sleepy 逐值同旧版 */
+  /* 犯困站着打瞌睡点头 (A405): 哈欠揉眼都有了, 清晨深夜
+     站着等人的同学还站得笔直——真人这时候头一点一点往
+     下栽、猛地一惊抬起来。犯困总量匀到 .30 三套分, 白天
+     (不传 sleepy) 逐值同旧版 */
+  if(sleepy&&roll<.11)return "yawn";
+  if(sleepy&&roll<.20)return "rub";
+  if(sleepy&&roll<.30)return "doze";
+  /* 站着弯腰系鞋带 (A409): 鞋带建模都有了, 全校没人鞋带
+     开过——真校园里站着等人的同学隔一阵就弯腰系一下。
+     揣兜份额匀 .08 给 lace, 其余轮换逐值同旧版 */
+  /* 等人抬腕看表+往上颠书包 (A412/A413): 站着等人只会
+     刷手机聊天揣兜系鞋带, 没人抬腕看时间, 背书包的同学
+     肩带滑下来也从不往上颠一下。手机/聊天/伸懒腰/揣兜
+     各匀一点, 鞋带份额不动 */
+  /* 踮脚张望+拍兜找东西+活动脖子 (A414/A415/A416): 等人
+     抬腕看表都有了, 校门口人多时没人踮起脚越过人头找人;
+     揣兜站着的人从不拍兜确认饭卡钥匙还在不在; 站久了
+     没人活动活动脖子。各套匀一点, 总量仍是 1 */
+  /* 挠头+抱臂抖腿+低头踢石子 (A417/A418/A419): 站着等人的
+     同学想事从不挠头, 不耐烦也没人抱着胳膊抖腿, 脚边有
+     石子更没人低头踢着玩。各套匀一点, 总量仍是 1 */
+  /* 扭腰+耸肩+仰头看天 (A420/A421/A422): 活动脖子都有了,
+     站久了的同学腰从来不扭、肩从来不耸着放松, 更没人
+     叉着腰仰头看天发呆。各套匀一点, 总量仍是 1 */
+  /* 挥手+踱步+甩胳膊 (A423/A424/A425): 站着等人的同学
+     看见熟人从不抬手打招呼, 等急了没人原地小步踱来踱
+     去, 站久了更没人甩甩胳膊活动肩。各套匀一点, 总量
+     仍是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 蹲下+扎头发+看鞋底 (A426/A427/A428): 等人等久了没人
+     蹲下歇腿, 扎马尾的女生散了也从不重新扎, 走着走着
+     觉得鞋底粘了东西更没人抬脚看。手机/聊天/伸懒腰各
+     匀一点, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换不变 */
+  /* 背手+戴耳机+转脚踝 (A429/A430/A431): 站着等人的同学
+     没人背着手晃悠着看, 掏耳机戴上更没人做, 站久了脚
+     踝僵也没人抬脚转一转。手机/聊天各匀 .02, 伸懒腰/
+     揣兜/看表/颠书包/踮脚各匀 .01, 总量仍是 1; 冷/热/
+     淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 转手腕+托下巴+压腿 (A432/A433/A434): 转脚踝都有了,
+     站久了手腕发僵没人握着转一转; 等人想事的同学没人
+     托着下巴出神; 跑完站着的更没人退一步压压小腿。手
+     机/聊天各匀 .02, 伸懒腰/揣兜/看表/颠书包/踮脚各匀
+     .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换不变 */
+  /* 推眼镜+自拍+扭头往后看 (A435/A436/A437): 眼镜会滑到
+     鼻尖 (A396) 却没人抬手推回去; 刷手机的同学从不举起
+     来自拍一张; 身后有人喊更没人扭头看。手机/聊天各匀
+     .02, 拍兜/活动脖子/系鞋带/挠头/抖腿各匀 .01, 总量
+     仍是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 整理拉链+拍裤腿灰+叉腰叹气 (A438/A439/A440): 站着等
+     人的同学衣服拉链开了没人低头整理, 裤腿沾了灰没人弯
+     腰拍一拍, 等久了更没人叉着腰叹口气。手机/聊天各匀
+     .02, 伸懒腰/揣兜/看表/颠书包/踮脚各匀 .01, 总量仍
+     是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 揉肩膀+原地小跳+拽袖口 (A441/A442/A443): 活动脖子
+     甩胳膊都有了, 肩膀发僵没人抬手揉一揉; 踮脚踱步都有
+     了, 等人等得发冷没人原地小跳两下热热身; 整理拉链有
+     了, 袖口缩上去没人轮着往下拽。手机/聊天/伸懒腰/揣
+     兜/拍兜/活动脖子/系鞋带/挠头/抖腿各匀 .01, 总量仍
+     是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 揉脸+捶腿+扶腰后仰 (A444/A445/A446): 揉眼睛有了,
+     犯困站着的人没人双手搓脸醒醒神; 系鞋带看鞋底都有
+     了, 腿酸没人弯腰捶捶大腿; 扭腰压腿都有了, 站久了
+     没人双手扶腰往后仰一仰。踢石子/扭腰/耸肩/看天/挥
+     手/踱步/甩胳膊/蹲下/看鞋底各匀 .01, 总量仍是 1;
+     冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 推掌+脚尖蹭地+倒脚掌 (A447/A448/A449): 伸懒腰是双臂
+     举过头, 站久了没人十指交叉掌心朝外往前推一推; 踢石
+     子看鞋底都有了, 等人无聊没人低头拿脚尖在地上蹭来蹭
+     去; 踮脚踱步都有了, 双手揣兜站着的更没人脚跟脚尖前
+     后倒着晃。背手/戴耳机/转脚踝/转手腕/托下巴/压腿/推
+     眼镜/自拍/扭头往后看各匀 .01, 总量仍是 1; 冷/热/淋
+     雨/犯困/花粉旧轮换逐值不变 */
+  /* 掰手指+交叉腿站+抠指甲 (A450/A451/A452): 推掌转手腕
+     都有了, 手指发僵没人轮着压手指掰关节; 揣兜压一条腿
+     有了, 等久了没人双腿交叉脚尖点地站; 拍兜找东西都有
+     了, 站着无聊没人低头抠指甲。整理拉链/拍裤腿灰/叉腰
+     叹气/揉肩膀/原地小跳/拽袖口/搓脸/捶大腿/扶腰后仰各
+     匀 .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换不变 */
+  /* 单脚站+揉鼻子+抱肘拉伸 (A453/A454/A455): 交叉腿站
+     都有了, 等人无聊没人抬起一条腿单脚站着晃; 打喷嚏
+     抠指甲都有了, 鼻子痒没人抬手揉一揉; 压腿推掌都有
+     了, 肩发僵没人抱着胳膊肘往胸前拉。伸懒腰/揣兜/看
+     表/颠书包/踮脚/拍兜各匀 .005, 推掌/脚尖蹭地/倒脚
+     掌/掰手指/交叉腿/抠指甲各匀 .01, 总量仍是 1; 冷/
+     热/淋雨/犯困/花粉旧轮换逐值不变 */
+  /* 挠背+甩手+吹刘海 (A456/A457/A458): 揉肩抱肘都有
+     了, 后背痒没人反手挠一挠; 转手腕掰手指都有了, 手
+     麻了没人垂着甩一甩; 挠头扎头发都有了, 刘海垂下来
+     挡眼没人仰头吹一吹。手机/聊天/单脚站/揉鼻子/抱肘
+     各匀 .01, 伸懒腰/揣兜/看表/颠书包/踮脚/拍兜各匀
+     .005, 活动脖子匀 .01, 总量仍是 1; 冷/热/淋雨/犯
+     困/花粉旧轮换逐值不变 */
+  /* 侧弯腰+摆腿+揉太阳穴 (A459/A460/A461): 扭腰扶腰
+     后仰都有了, 站久了没人一手叉腰一手过头往侧边弯一
+     弯; 压腿转脚踝都有了, 腿僵没人扶着胯前后摆一摆;
+     揉眼睛搓脸都有了, 头发胀没人双手揉太阳穴。系鞋
+     带/挠头/抖腿/踢石子/扭腰/耸肩/看天/挥手/踱步各
+     匀 .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换
+     逐值不变 */
+  /* 拉大腿+摸肚子+抱臂敲手指 (A462/A463/A464): 压小腿
+     摆腿都有了, 大腿前侧发僵没人反手抓脚踝拉一拉; 等
+     饭等人的同学饿了没人摸摸肚子; 抱臂抖腿有了, 等得
+     不耐烦没人抱着胳膊手指在胳膊上敲。甩胳膊/蹲下/扎
+     头发/看鞋底/背手/戴耳机/转脚踝/转手腕/托下巴各
+     匀 .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换
+     逐值不变 */
+  return roll<.02?"phone":roll<.04?"chat":roll<.05?"stretch":
+    roll<.06?"pocket":roll<.07?"watch":roll<.08?"strap":
+    roll<.09?"tiptoe":roll<.10?"pat":roll<.11?"neck":
+    roll<.12?"lace":roll<.13?"scratch":roll<.14?"legshake":
+    roll<.15?"kick":roll<.16?"twist":roll<.17?"shrug":
+    roll<.18?"gaze":roll<.19?"wave":roll<.20?"pace":
+    roll<.21?"swing":roll<.22?"squat":roll<.23?"hairtie":
+    roll<.24?"sole":roll<.25?"behind":roll<.26?"earbud":
+    roll<.27?"ankle":roll<.28?"wrist":roll<.29?"chin":
+    roll<.31?"calf":roll<.33?"push":roll<.35?"selfie":
+    roll<.37?"lookback":roll<.39?"zip":roll<.41?"dust":
+    roll<.43?"sigh":roll<.45?"shoulder":roll<.47?"hop":
+    roll<.49?"cuff":roll<.51?"facerub":roll<.53?"thigh":
+    roll<.55?"backbend":roll<.57?"palmstretch":
+    roll<.59?"toescuff":roll<.61?"heelrock":
+    roll<.63?"knuckle":roll<.65?"crossleg":roll<.67?"nailpick":
+    roll<.69?"balance":roll<.71?"noserub":roll<.73?"armstretch":
+    roll<.76?"backscratch":roll<.79?"handflick":
+    roll<.82?"blowfringe":roll<.85?"sidebend":
+    roll<.88?"legswing":roll<.91?"temple":
+    roll<.94?"quad":roll<.97?"belly":"fingertap";
+}
+/* 打喷嚏姿势 (A408): 先慢慢仰头吸气 (酝酿), 猛地往前一
+   栽打出来, 再缓过来, 一周期约 1.3 秒。返回 [头前倾,
+   躯干前倾, 胸口起伏, 喷气团强度], t=0 时全 0 同站直,
+   栽得最深在周期约六成处, 喷气团只在打出来那一下有 */
+function sneezePose(t){
+  var p=((t||0)%1.3)/1.3, head,tor,chest,puff=0;
+  if(p<.55){var q=p/.55, e=q*q*(3-2*q);       /* 仰头酝酿 */
+    head=-.20*e; tor=-.05*e; chest=.035*e}
+  else if(p<.68){var q2=(p-.55)/.13;          /* 猛地栽下去 */
+    head=-.20+.58*q2; tor=-.05+.17*q2;
+    chest=.035-.055*q2; puff=Math.sin(q2*Math.PI)}
+  else{var q3=(p-.68)/.32, e3=(1-q3)*(1-q3);  /* 缓过来 */
+    head=.38*e3; tor=.12*e3; chest=-.02*e3}
+  return [head,tor,chest,puff];
+}
+/* 打瞌睡点头姿势 (A405): 头慢慢往下栽、栽到底猛地一惊
+   抬起来, 一周期约 1.7 秒。返回 [头前倾, 躯干前倾, 重心
+   侧晃], t=0 时全 0 同站直, 栽得最深在周期约七成处 */
+function dozeNodPose(t){
+  var p=((t||0)%1.7)/1.7, e;
+  if(p<.72){var q=p/.72; e=q*q*(3-2*q)}        /* 慢慢栽下去 */
+  else{var q2=(p-.72)/.28; e=(1-q2)*(1-q2)}   /* 一惊抬起来, 快 */
+  return [.40*e,.07*e,.018*Math.sin((t||0)*1.9)*e];
+}
+/* 抱臂抖腿姿势 (A418): 等人不耐烦的经典抖法——脚尖点地、
+   脚跟高频上下抖, 膝盖跟着颤, 整个人微微发颠。返回
+   [膝弯, 脚踝, 重心颠], t=0 时全 0, 约 2.4 次/秒 */
+function legShakePose(t){
+  var b=Math.max(0,Math.sin((t||0)*15.08));
+  return [.15*b,-.22*b,.006*b];
+}
+/* 低头踢石子姿势 (A419): 右脚先慢慢往后收蓄势, 猛地往前
+   一踢, 再落回来晃两下, 一周期约 1.4 秒。返回 [大腿摆,
+   膝弯, 脚踝], t=0 时全 0 同站直, 踢出去在周期约四成处 */
+function kickPebblePose(t){
+  var p=((t||0)%1.4)/1.4, leg,knee,ank;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.35){var e=ss(p/.35); leg=.28*e; knee=.50*e; ank=.18*e}
+  else if(p<.50){var q=(p-.35)/.15;
+    leg=.28-.83*q; knee=.50-.42*q; ank=.18-.40*q}
+  else{var e2=1-ss((p-.50)/.50);
+    leg=-.55*e2; knee=.08*e2+.10*Math.sin((p-.50)*12.56)*e2;
+    ank=-.22*e2}
+  return [leg,knee,ank];
+}
+/* 扭腰活动腰 (A420): 站久了叉腰左右扭腰, 上身转、胯
+   反着稳住、头跟着慢半拍反向, 一周期约 1.5 秒。返回
+   [躯干转, 胯转, 头转], t=0 时全 0 同站直 */
+function waistTwistPose(t){
+  var w=Math.sin((t||0)*4.19);
+  return [.42*w,-.10*w,-.20*w];
+}
+/* 耸肩放松 (A421): 双肩一耸一落、摊手, 头往肩膀里
+   缩。返回 [耸起量 0..1, 肘弯增量], t=0 时全 0, 约
+   0.67 次/秒一耸 */
+function shoulderShrugPose(t){
+  var lift=Math.pow(Math.max(0,Math.sin((t||0)*4.2)),1.5);
+  return [lift,.55*lift];
+}
+/* 挥手打招呼 (A423): 看见熟人抬起右手左右挥, 头跟着
+   一点一点。返回 [挥手摆 -1..1, 点头量], t=0 时摆在
+   正中、头不点, 约 1.2 次/秒挥一个来回 */
+function wavePose(t){
+  var tt=t||0;
+  return [Math.sin(tt*7.54),
+    .07*Math.pow(Math.max(0,Math.sin(tt*2.6)),2)];
+}
+/* 原地踱步 (A424): 等急了在原地小步踱——双脚轮着往前
+   探一小步再收回来, 重心左右倒、胯跟着转, 不真走开
+   (路线作息不动)。返回 [左腿摆, 右腿摆, 左膝弯,
+   右膝弯, 重心侧移, 重心起伏, 胯转], t=0 时双腿中立、
+   左膝正抬起迈第一步, 一步约 0.58 秒 */
+function pacePose(t){
+  var tt=t||0, s=Math.sin(tt*5.46), c=Math.cos(tt*5.46);
+  return [.22*s,-.22*s,
+    .20*Math.max(0,c),.20*Math.max(0,-c),
+    .032*s,.011*Math.abs(c),.07*s];
+}
+/* 甩胳膊活动肩 (A425): 站久了双臂前后交替甩起来松松
+   肩, 躯干跟着左右转、膝盖微微弹。返回 [左臂摆,
+   右臂摆, 躯干转, 重心起伏], t=0 时双臂中立、重心
+   正弹起, 一周期约 1.43 秒 */
+function armSwingPose(t){
+  var tt=t||0, s=Math.sin(tt*4.4);
+  return [.55*s,-.55*s,.13*s,.010*Math.abs(Math.cos(tt*4.4))];
+}
+/* 蹲下等人 (A426): 等久了蹲在路边歇腿是校园常景, 以前
+   全校站得再久也没人蹲。按大腿小腿各 .42 米算: 大腿前
+   倾 1.12、膝弯 1.92、脚踝回 .80, 鞋底正好贴地, 胯降
+   .385 米; 蹲稳了微微起伏。返回 [胯降, 大腿摆, 膝弯,
+   脚踝, 重心侧晃], 进出由待机淡入淡出带 */
+function squatPose(t){
+  var tt=t||0;
+  return [.385+.008*Math.sin(tt*1.7),-1.12,1.92,-.80,
+    .016*Math.sin(tt*.9)];
+}
+/* 重新扎马尾 (A427): 马尾会摆 (A389) 了, 散了却没人重
+   扎——真校园里女生站着等人的时候双手拢到脑后重新扎
+   一下太常见。返回 [拢头发的顿挫 -1..1, 马尾抬起量,
+   低头量], 约 0.83 次/秒拢一下 */
+function hairTiePose(t){
+  var tt=t||0, b=Math.sin(tt*5.2);
+  return [b,.45+.12*Math.sin(tt*5.2+.6),
+    .16+.05*Math.sin(tt*2.6)];
+}
+/* 抬脚看鞋底 (A428): 系鞋带 (A409)、踢石子 (A419) 都
+   有了, 走着觉得鞋底粘了东西, 没人停下来抬脚扭身看
+   一眼。右腿往后抬、膝弯起来、脚尖抖两下想甩掉, 上身
+   扭过去看。返回 [大腿后摆, 膝弯, 脚踝, 躯干扭] */
+function soleCheckPose(t){
+  var tt=t||0;
+  return [.52,1.30+.10*Math.sin(tt*6.0),-.55,.38];
+}
+/* 背手等人 (A429): 挥手踱步都有了, 站着等人的同学没人
+   背着手在原地轻轻晃、脑袋左右扫着看来没来——真校园
+   里这是等人最常见的站姿之一。返回 [重心侧晃, 头扫视,
+   胸口起伏], t=0 时全 0 同站直, 扫视一来回约 11 秒 */
+function behindBackPose(t){
+  var tt=t||0;
+  return [.020*Math.sin(tt*.8),.35*Math.sin(tt*.55),
+    .03*Math.sin(tt*1.6)];
+}
+/* 戴耳机 (A430): 刷手机聊天都有了, 站着等人的同学没人
+   掏出耳机塞进耳朵——右手抬到耳边按一按、头往手那边
+   歪, 按稳了才放下。返回 [按耳量 0..1, 头歪量], t=0
+   时全 0, 约 0.38 次/秒按一下 */
+function earbudPose(t){
+  var tt=t||0, press=Math.pow(Math.max(0,Math.sin(tt*2.4)),2);
+  return [press,.12*press];
+}
+/* 转脚踝 (A431): 踢石子看鞋底都有了, 站久了脚踝发僵
+   没人抬起一只脚脚尖点地转一转活动活动。返回 [膝弯,
+   脚踝俯仰, 大腿侧摆], 脚尖点地画圈约 0.57 次/秒 */
+function ankleCirclePose(t){
+  var tt=t||0;
+  return [.20+.05*Math.sin(tt*3.6),-.38+.20*Math.sin(tt*3.6),
+    .10+.07*Math.cos(tt*3.6)];
+}
+/* 转手腕 (A432): 转脚踝 (A431) 都有了, 站久了手腕发僵
+   没人右手握着左手腕转一转活动活动。返回 [转腕摆
+   -1..1, 左肘弯增量, 低头量], t=0 时摆在正中, 约
+   0.7 次/秒转一个来回 */
+function wristCirclePose(t){
+  var tt=t||0;
+  return [Math.sin(tt*4.4),.14*Math.cos(tt*4.4),
+    .22+.03*Math.sin(tt*2.2)];
+}
+/* 托下巴想事 (A433): 挠头 (A417) 都有了, 站着等人想事
+   的同学没人右手托着下巴、左手抱着右肘出神。返回
+   [思考点头量, 头歪量, 重心侧晃], t=0 时全 0 同站直,
+   点头一来回约 4.5 秒, 慢悠悠的 */
+function chinThinkPose(t){
+  var tt=t||0;
+  return [.05*Math.pow(Math.max(0,Math.sin(tt*1.4)),2),
+    .10+.03*Math.sin(tt*.7),.018*Math.sin(tt*.55)];
+}
+/* 压腿拉伸 (A434): 蹲下歇腿 (A426)、转脚踝 (A431) 都
+   有了, 跑完站着等人的同学没人退一步、后脚跟踩实压
+   压小腿。返回 [后撤腿摆, 前腿膝弯, 躯干前倾, 胯降],
+   压稳了轻轻弹两下, 一弹约 1.1 秒 */
+function calfStretchPose(t){
+  var tt=t||0, b=Math.pow(Math.max(0,Math.sin(tt*5.7)),2);
+  return [.48,.34+.07*b,.16+.035*b,-.052-.010*b];
+}
+/* 推眼镜 (A435): 眼镜跑累了会滑到鼻尖 (A396)、镜片会起
+   雾有人擦 (A351), 可站着等人的同学镜框滑下来从不抬手
+   推回去——戴眼镜的人一天推八百回。返回 [推的劲 0..1,
+   头微低量], 一周期约 1.15 秒推一下, t=0 时劲在谷底 */
+function glassesPushPose(t){
+  var tt=t||0, p=Math.pow(Math.max(0,Math.sin(tt*5.46)),2);
+  return [p,.06+.03*p];
+}
+/* 举手机自拍 (A436): 刷手机聊天都有了, 站着等人的同学
+   从不举起手机自拍一张——真校园里对着海棠和晚霞自拍的
+   一大把。返回 [举机晃 -1..1, 头歪量, 重心轻颠], t=0 时
+   晃在正中、头不歪, 找角度约 0.45 次/秒慢慢挪 */
+function selfiePose(t){
+  var tt=t||0;
+  return [Math.sin(tt*2.83),.14+.05*Math.sin(tt*1.9),
+    .008*Math.abs(Math.sin(tt*3.4))];
+}
+/* 扭头往后看 (A437): 挥手打招呼都有了, 身后有人喊名字
+   没人扭头看——站着等人的同学听见动静先扭头是本能。
+   返回 [躯干扭, 头扭, 重心侧移], t=0 时全 0 同站直,
+   扭过去停一停再扭回来, 一周期约 2.6 秒 */
+function lookBackPose(t){
+  var p=((t||0)%2.6)/2.6, e;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.30)e=ss(p/.30);              /* 猛地扭过去 */
+  else if(p<.68)e=1;                 /* 停住看清是谁 */
+  else e=1-ss((p-.68)/.32);          /* 扭回来 */
+  return [.38*e,.62*e,.020*e];
+}
+/* 整理拉链 (A438): 拽衣领扇风 (A410)、拍兜找东西 (A415)
+   都有了, 站着等人的同学拉链开了、衣领歪了从不低头整
+   理——右手捏着拉链头往上拉、左手拽着下摆。返回 [拉起
+   量 0..1, 低头量, 胸口起伏], 一周期约 1.6 秒拉一下,
+   t=0 时拉起量在谷底 */
+function zipperTidyPose(t){
+  var p=((t||0)%1.6)/1.6, pull;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.45)pull=ss(p/.45);              /* 慢慢拉上去 */
+  else if(p<.60)pull=1;                 /* 拉到头顿一下 */
+  else pull=1-ss((p-.60)/.40);          /* 松手落回来 */
+  return [pull,.30+.08*pull,.012*pull];
+}
+/* 拍裤腿灰 (A439): 系鞋带 (A409)、踢石子 (A419)、看鞋
+   底 (A428) 都有了, 裤腿沾了灰站着等人的同学从不弯腰
+   拍一拍。返回 [左右手交替相位 -1..1, 躯干前倾, 低头
+   量], t=0 时相位在正中, 约 1.1 次/秒轮着拍 */
+function dustPantsPose(t){
+  var tt=t||0;
+  return [Math.sin(tt*7.0),.42+.04*Math.sin(tt*3.5),.30];
+}
+/* 叉腰叹气 (A440): 抱臂抖腿 (A418)、踱步 (A424) 都有
+   了, 等人等久了没人叉着腰深吸一口气再长长叹出来。返
+   回 [胸口起伏, 头俯仰, 肩膀垮下量 0..1, 躯干前倾],
+   t=0 时全 0 同站直, 一周期约 2.8 秒: 先吸气挺胸、再
+   叹气垮肩低头、最后缓回来 */
+function sighPose(t){
+  var p=((t||0)%2.8)/2.8, chest,head,drop,tor;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.35){var e=ss(p/.35);            /* 深吸一口气 */
+    chest=.030*e; head=-.10*e; drop=0; tor=-.03*e}
+  else if(p<.75){var q=ss((p-.35)/.40); /* 长长叹出来 */
+    chest=.030-.040*q; head=-.10+.38*q; drop=q; tor=-.03+.11*q}
+  else{var e2=1-ss((p-.75)/.25);        /* 缓回来站直 */
+    chest=-.010*e2; head=.28*e2; drop=e2; tor=.08*e2}
+  return [chest,head,drop,tor];
+}
+/* 揉肩膀 (A441): 活动脖子 (A416)、甩胳膊 (A425) 都有
+   了, 站久了肩膀发僵没人抬手揉一揉——右手搭到左肩上
+   一下一下捏。返回 [揉动相位 -1..1, 按压力 0..1, 头
+   歪量], t=0 时相位在正中、还没按下去, 约 0.8 次/秒 */
+function shoulderRubPose(t){
+  var tt=t||0, s=Math.sin(tt*5.0);
+  return [s,Math.pow(Math.max(0,s),2),.07+.03*Math.sin(tt*2.5)];
+}
+/* 原地小跳热身 (A442): 踮脚张望 (A414)、踱步 (A424)
+   都有了, 等人等得身上发僵没人原地小跳两下——先屈膝
+   蓄势、双脚离地、落地屈膝缓冲, 胳膊跟着摆。返回
+   [胯升降, 膝弯, 脚踝, 摆臂 -1..1], t=0 时全 0 同站
+   直, 一跳约 0.72 秒; 蓄势/落地时胯降与膝弯按大腿小
+   腿各 .42 米对齐, 鞋底不穿地 */
+function warmupHopPose(t){
+  var p=((t||0)%0.72)/0.72, knee,ank,arm,clear=0;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.28){var e=ss(p/.28);                 /* 屈膝蓄势 */
+    knee=.42*e; ank=-.18*e; arm=-e}
+  else if(p<.62){var q=(p-.28)/.34;          /* 双脚离地 */
+    knee=.42-.30*Math.sin(q*Math.PI);
+    ank=-.18-.20*Math.sin(q*Math.PI); arm=-1+2*q;
+    clear=.058*Math.sin(q*Math.PI)}
+  else if(p<.82){var e2=ss((p-.62)/.20);     /* 落地缓冲 */
+    knee=.42-.08*e2; ank=-.18+.06*e2; arm=1-1.4*e2}
+  else{var e3=1-ss((p-.82)/.18);             /* 站直缓回来 */
+    knee=.34*e3; ank=-.12*e3; arm=-.4*e3}
+  /* 胯降按膝弯几何算 (小腿 .42 米): 蓄势/落地鞋底正好
+     贴地不沉, 离地那截才是真净空 */
+  return [-.42*(1-Math.cos(knee))+clear,knee,ank,arm];
+}
+/* 轮着拽袖口 (A443): 整理拉链 (A438)、拍裤腿灰
+   (A439) 都有了, 袖口缩上去站着等人的同学从不低头轮
+   着往下拽。返回 [哪边袖子 -1..1, 拽的劲 0..1, 低头
+   量], 正数是右手拽左袖、负数反过来, t=0 时在正中
+   换手, 一边约 0.7 秒拽一下 */
+function cuffTugPose(t){
+  var tt=t||0, s=Math.sin(tt*4.49);
+  return [s,Math.pow(Math.abs(s),1.5),.30+.04*Math.abs(s)];
+}
+/* 双手搓脸醒神 (A444): 揉眼睛 (A402) 是拳头揉眼窝,
+   犯困站着等人的同学还会双手捂住整张脸上下搓一搓醒
+   神。返回 [搓动相位 -1..1, 按压力 0..1, 头俯仰],
+   t=0 时相位在正中、头还没低下去, 约 0.9 次/秒 */
+function faceRubPose(t){
+  var tt=t||0, s=Math.sin(tt*5.65);
+  return [s,Math.pow(Math.abs(s),1.5),.14+.05*s];
+}
+/* 弯腰捶大腿 (A445): 系鞋带 (A409)、看鞋底 (A428)、
+   拍裤腿灰 (A439) 都有了, 站久了跑完腿酸没人弯腰轮
+   着拳头捶捶大腿。返回 [哪边捶 -1..1, 落拳劲 0..1,
+   躯干前倾], 正数是右拳落下, t=0 时在正中换手, 两
+   边轮着约 1.2 次/秒 */
+function thighPoundPose(t){
+  var tt=t||0, s=Math.sin(tt*7.54);
+  return [s,Math.pow(Math.abs(s),2),.17+.03*Math.abs(s)];
+}
+/* 扶腰后仰 (A446): 扭腰 (A420)、压腿 (A434)、伸懒
+   腰都有了, 站久了腰发僵没人双手扶着后腰往后仰一仰
+   挺挺胸。返回 [后仰量 0..1, 胸口起伏, 头后仰],
+   t=0 时全 0 同站直, 一周期约 3.4 秒: 慢慢仰下去、
+   停一停、再缓回来 */
+function backBendPose(t){
+  var p=((t||0)%3.4)/3.4, e;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.38)e=ss(p/.38);              /* 慢慢往后仰 */
+  else if(p<.62)e=1;                 /* 仰到底停一停 */
+  else e=1-ss((p-.62)/.38);          /* 缓回来站直 */
+  return [e,.030*e,-.30*e];
+}
+/* 十指交叉往前推掌 (A447): 伸懒腰是双臂举过头, 转手腕
+   (A432) 是握着手腕转, 站久了手指发僵没人十指交叉、掌
+   心朝外往前推一推。返回 [推开量 0..1, 胸口起伏, 头微
+   低量], t=0 时全 0 同站直, 一周期约 3.2 秒: 慢慢推开、
+   推到底停一停、再收回来 */
+function palmStretchPose(t){
+  var p=((t||0)%3.2)/3.2, e;
+  function ss(q){q=Math.max(0,Math.min(1,q));return q*q*(3-2*q)}
+  if(p<.38)e=ss(p/.38);              /* 掌心朝外慢慢推开 */
+  else if(p<.62)e=1;                 /* 推到底停一停 */
+  else e=1-ss((p-.62)/.38);          /* 收回来站直 */
+  return [e,.018*e,.16*e];
+}
+/* 脚尖蹭地 (A448): 踢石子 (A419)、看鞋底 (A428)、转脚
+   踝 (A431) 都有了, 等人无聊站着的同学没人低头拿一只脚
+   的脚尖在地上左右蹭来蹭去。返回 [蹭动相位 -1..1, 脚尖
+   压地劲 0..1, 低头量], t=0 时相位在正中、还没压下去,
+   约 0.42 次/秒蹭一个来回 */
+function toeScuffPose(t){
+  var tt=t||0, s=Math.sin(tt*2.62);
+  return [s,Math.pow(Math.abs(s),1.5),.30+.04*Math.abs(s)];
+}
+/* 前后倒脚掌 (A449): 踮脚张望 (A414)、原地踱步 (A424)、
+   原地小跳 (A442) 都有了, 双手揣兜站着等人的同学没人脚
+   跟脚尖前后倒着晃。返回 [倒动相位 -1..1, 脚踝俯仰, 重
+   心起伏, 躯干俯仰], 正数是重心倒向脚尖、脚跟离地, 负
+   数是倒回脚跟、脚尖翘起, 一周期约 2.24 秒 */
+function heelToeRockPose(t){
+  var tt=t||0, s=Math.sin(tt*2.8);
+  return [s,-.10-.12*s,
+    .012*Math.max(0,s)-.004*Math.max(0,-s),-.03*s];
+}
+/* 轮着掰手指 (A450): 推掌 (A447)、转手腕 (A432) 都
+   有了, 站久了手指发僵没人双手在胸前轮着压手指掰一掰
+   关节。返回 [哪边压 -1..1, 压的劲 0..1, 低头量], 正
+   数是右手压左手指、负数反过来, t=0 时在正中换手,
+   一边约 0.85 秒压一下 */
+function knuckleCrackPose(t){
+  var tt=t||0, s=Math.sin(tt*3.67);
+  return [s,Math.pow(Math.abs(s),1.5),.26+.04*Math.abs(s)];
+}
+/* 双腿交叉站 (A451): 揣兜压一条腿、踮脚踱步都有了,
+   等久了的同学没人右腿交叉到左腿前、脚尖点地站着晃。
+   返回 [重心侧晃 -1..1, 胯沉量, 头扫视], t=0 时重心
+   在正中、头正对前方, 晃一个来回约 7 秒, 慢悠悠的 */
+function crossLegPose(t){
+  var tt=t||0, s=Math.sin(tt*.9);
+  return [s,.010+.004*Math.abs(s),.30*Math.sin(tt*.55)];
+}
+/* 低头抠指甲 (A452): 拍兜找东西 (A415)、整理拉链
+   (A438) 都有了, 站着无聊等人的同学没人低头抠指甲边
+   上的倒刺。返回 [抠动相位 -1..1, 抠的劲 0..1, 低头
+   量], t=0 时相位在正中、还没抠下去, 约 1.4 次/秒 */
+function nailPickPose(t){
+  var tt=t||0, s=Math.sin(tt*8.8);
+  return [s,Math.pow(Math.abs(s),2),.38+.03*Math.abs(s)];
+}
+/* 单脚站平衡 (A453): 交叉腿站 (A451)、踮脚张望都有了,
+   等人无聊的同学没人抬起一条腿单脚站着晃。返回 [晃动
+   -1..1, 胳膊扑腾量, 头扫视], t=0 时晃动在正中、头正
+   对前方, 晃得不匀速像真在找平衡 */
+function balancePose(t){
+  var tt=t||0, w=(Math.sin(tt*2.6)+.5*Math.sin(tt*4.3))/1.5;
+  return [w,Math.abs(w),.26*Math.sin(tt*.8)];
+}
+/* 揉鼻子 (A454): 打喷嚏 (A408)、抠指甲都有了, 鼻子痒
+   站着等人的同学没人抬手揉一揉。返回 [揉动相位 -1..1,
+   揉的劲 0..1, 低头量], t=0 时相位在正中, 约 1.4 次/秒
+   左右蹭 */
+function noseRubPose(t){
+  var tt=t||0, s=Math.sin(tt*9.0);
+  return [s,Math.abs(s),.30+.04*Math.abs(s)];
+}
+/* 抱肘拉伸肩 (A455): 压腿 (A434)、推掌都有了, 站久了
+   肩发僵没人把一条胳膊横过胸前、另一只手抱着肘往里
+   拉。返回 [拉的劲 0..1, 躯干跟着转, 头侧倾], t=0 时
+   还没拉上劲, 一拉一松约 3 秒 */
+function armStretchPose(t){
+  var tt=t||0, p=.5-.5*Math.cos(tt*2.1);
+  return [p,-.10*p,.08*p];
+}
+/* 反手挠背 (A456): 揉肩膀 (A441)、抱肘拉伸 (A455) 都
+   有了, 后背痒站着等人的同学没人反手到背后挠一挠。返
+   回 [挠动相位 -1..1, 挠的劲 0..1, 躯干跟着扭], t=0
+   时相位在正中, 约 1.4 次/秒上下挠 */
+function backScratchPose(t){
+  var tt=t||0, s=Math.sin(tt*8.6);
+  return [s,Math.pow(Math.abs(s),1.5),.07*s];
+}
+/* 垂手甩一甩 (A457): 转手腕 (A432)、掰手指 (A450) 都
+   有了, 手麻了站着等人的同学没人垂着手快速甩几下。返
+   回 [甩动 -1..1, 甩的劲 0..1, 头扫视], 一周期约 2.8
+   秒: 前半段连甩几下、后半段停下看看人来没来, t=0
+   时还没甩起来 */
+function handFlickPose(t){
+  var tt=t||0, p=(tt%2.8)/2.8;
+  var env=p<.55?Math.sin(p/.55*Math.PI):0;
+  return [Math.sin(tt*13)*env,env,.24*Math.sin(tt*.7)];
+}
+/* 仰头吹刘海 (A458): 挠头 (A417)、扎头发 (A427) 都
+   有了, 刘海垂下来挡眼站着等人的同学没人仰起头吹一
+   吹。返回 [吹的劲 0..1, 头后仰量, 胸口起伏], t=0 时
+   全 0 同站直, 约 1.5 秒吹一口、连吹两口歇一歇 */
+function blowFringePose(t){
+  var tt=t||0, e=Math.pow(Math.abs(Math.sin(tt*2.1)),3);
+  return [e,-.20*e,.022*e];
+}
+/* 侧弯腰拉伸 (A459): 扭腰 (A420)、扶腰后仰 (A446) 都
+   有了, 站久了腰侧发僵没人一手叉腰、一手举过头往侧边
+   弯一弯。返回 [弯的劲 0..1, 躯干侧倾, 头侧倾], t=0
+   时全 0 同站直, 一弯一回约 3.4 秒, 弯到底停一停 */
+function sideBendPose(t){
+  var tt=t||0, e=Math.pow(Math.abs(Math.sin(tt*.92)),1.6);
+  return [e,.24*e,.10*e];
+}
+/* 前后摆腿 (A460): 压小腿 (A434)、转脚踝都有了, 腿
+   僵站着等人的同学没人扶着胯把一条腿前后摆一摆活动
+   髋。返回 [摆动 -1..1 (正=往前), 膝弯, 重心晃], t=0
+   时腿在正中, 约 0.9 次/秒一个来回, 往后摆膝弯得多 */
+function legSwingPose(t){
+  var tt=t||0, s=Math.sin(tt*5.65);
+  return [s,.28-.24*s,.010*s];
+}
+/* 揉太阳穴 (A461): 揉眼睛、搓脸都有了, 头发胀站着
+   等人的同学没人双手食指按着太阳穴画圈揉一揉。返回
+   [揉动相位 -1..1, 揉的劲 0..1, 低头量], t=0 时相位
+   在正中, 约 1.1 次/秒画圈 */
+function templeRubPose(t){
+  var tt=t||0, s=Math.sin(tt*6.9);
+  return [s,.5+.5*Math.abs(s),.30+.03*Math.abs(s)];
+}
+/* 反手拉大腿 (A462): 压小腿 (A434)、摆腿 (A460) 都
+   有了, 大腿前侧发僵站着等人的同学没人反手抓着脚踝
+   把脚跟往屁股上拉。返回 [拉的摆动 -1..1, 拉的劲
+   0..1, 重心晃], t=0 时摆在正中, 一拉一松约 0.57
+   次/秒, 拉的时候整个人微微晃着找平衡 */
+function quadStretchPose(t){
+  var tt=t||0, s=Math.sin(tt*3.6);
+  return [s,.5+.5*Math.abs(s),.018*Math.sin(tt*1.8)];
+}
+/* 摸肚子 (A463): 拍兜找东西、叉腰叹气都有了, 等饭
+   等人饿了的同学没人低头摸摸肚子。返回 [揉动相位
+   -1..1, 揉的劲 0..1, 低头量], t=0 时相位在正中,
+   约 0.8 次/秒画圈揉 */
+function bellyRubPose(t){
+  var tt=t||0, s=Math.sin(tt*5.0);
+  return [s,.5+.5*Math.abs(s),.26+.04*Math.abs(s)];
+}
+/* 抱臂敲手指 (A464): 抱臂抖腿 (A418) 有了, 等得不
+   耐烦的同学没人抱着胳膊、手指在胳膊上一下一下敲。
+   返回 [敲动 0..1, 敲的劲 0..1, 头扫视], t=0 时还没
+   敲下去, 约 1.5 次/秒敲一下, 敲着还左右看着等人 */
+function fingerTapPose(t){
+  var tt=t||0, tap=Math.pow(Math.max(0,Math.sin(tt*9.4)),1.5);
+  return [tap,.4+.6*tap,.26*Math.sin(tt*.75)];
+}
+/* 衣服汗渍 (A407): 额头汗珠 (A404)、擦汗 (A394) 都有了,
+   夏日正午/跑累的人腋下后背衣服却干干爽爽——真人这时候
+   腋下后背早洇出一片深色。active=热天在外头或体力账过
+   线, 汗渍慢慢洇开 (τ40, 不是一热就湿透), 凉快下来/歇
+   过来慢慢干 (τ90)。返回新汗渍量 0..1 */
+function sweatPatchStep(cur,active,dt){
+  var t=active?1:0;
+  var v=(cur||0)+(t-(cur||0))*(1-Math.exp(-dt/(t>(cur||0)?40:90)));
+  return Math.abs(v-t)<.01?t:v;
+}
+/* 撑伞站着左手看手机 (A373): 待机动作撑伞时全停, 冷天左手
+   揣兜跺脚 (A366)、镜片蒙雾左手擦 (A369) 都有了, 可不冷的
+   雨天撑伞站着等人, 左手还是干晾着——真校园里这时候大半
+   人左手摸出手机低头看。冷天不看 (揣兜优先), 走起来收。 */
+function umbrellaPhoneWant(rain,cold,indoorPerson,umbAmt,speed,moveW,cooldown){
+  return !!rain&&!cold&&!indoorPerson&&(umbAmt||0)>.6&&
+    speed<=.35&&(moveW||0)<=.3&&cooldown<=0;
+}
+/* 猫抖水甩多少 (A374): 抖水 (A350/A370) 以前不管淋透还是
+   背雪, 都甩固定六个一样大的湿点、毛湿量一律砍半——背雪
+   进棚抖的是雪团, 化雪渗进毛里的湿 (A355) 还不算进抖水
+   门槛, 猫毛潮着也不抖。返回 [湿点个数, 浓淡, 大小], 按
+   实际要甩掉的湿+雪算; 都没过线不甩。 */
+function catShakePatch(wetFur,snowAmt){
+  var load=Math.max(wetFur||0,(snowAmt||0)*.85);
+  if(load<=.42)return [0,0,0];
+  var k=Math.min(1,(load-.42)/.58);
+  return [4+Math.round(k*4),.4+.35*k,.45+.3*k];
+}
+/* 卫衣兜帽戴上 (A375): 穿卫衣没带伞的同学淋雨小跑、雪里走,
+   背后堆着的兜帽从来不戴——真校园里这时候兜帽早扣头上了。
+   没撑伞、头顶没遮蔽、正在下雨或下雪才戴; 进棚进楼、撑起
+   伞就放下。夏日兜帽收起 (短袖) 时 hasHood 传假不戴 */
+function hoodUpWant(hasHood,raining,snowy,exposed,umbAmt){
+  return !!hasHood&&(raining||snowy)&&!!exposed&&(umbAmt||0)<.3;
+}
+/* 雪夜哈气 (A376): 走路哈气以前只认冬/冷季穿衣, 手动开雪夜
+   版 (或高三雪天) 穿衣没跟上时, 雪里走的人嘴前干干净净——
+   站着搓手那团认雪 (A372 待机), 走路这团不认。现在下雪
+   本身就算冷空气; 进楼不冒, 主角第一人称不糊脸 */
+function breathWant(clothKey,snowy,indoorPerson,playerHidden){
+  return (clothKey==="winter"||clothKey==="cold"||!!snowy)&&
+    !indoorPerson&&!playerHidden;
+}
+/* 兜帽顶雪盖 (A379): 兜帽扣上 (A375) 以后头顶雪盖还贴在
+   头发上、帽顶光秃秃——雪该落在帽顶。返回 [抬高, 后移,
+   放大倍率], 兜帽放下逐值回原位 */
+function hoodSnowCapPose(hoodAmt){
+  var h=Math.max(0,Math.min(1,hoodAmt||0)), e=h*h*(3-2*h);
+  return [.038*e,-.034*e,1+.16*e];
+}
+/* 冷天哈气认运动量 (A380): 哈气周期以前写死 2.6 秒, 冷天
+   奔跑赶路的人跟站着的人一个喘法。跑起来喘得快、团子大
+   也浓; 站着/慢走同旧版。返回 [周期秒, 浓淡倍率, 大小倍率] */
+function breathCycle(speed){
+  var k=Math.max(0,Math.min(1,((speed||0)-1.2)/3.6));
+  return [2.6-1.25*k,1+.55*k,1+.45*k];
+}
+/* 滴水落身后 (A381): 边走边滴 (A377) 以前水滴落在脚正中,
+   人往前走、湿点却在脚下原地冒。走起来滴点落在身后一截
+   (衣摆下沿的水被步子甩在后面), 站着同旧版落脚边 */
+function dripTrailBack(speed){
+  var sp=Math.max(0,Math.min(3,speed||0));
+  return sp<.35?0:.14+.09*sp;
+}
+/* 猫抖完再跟 (A382): 跟随猫停稳抖水 (A378) 以前抖到一半
+   你一走它立刻跟跑, 全身颤着追人。抖水没抖完先停在原地
+   抖完再跟; 不在抖/没跟随同旧版。返回跟随移动倍率 */
+function catFollowMoveMul(shakeT){
+  return (shakeT>0&&shakeT<.7)?0:1;
+}
+/* 兜帽放下抖雪 (A383): 雪落帽顶 (A379) 以后, 进棚把兜帽
+   放回背后那一下帽顶的雪凭空没了——真人放下兜帽, 帽顶的
+   雪哗啦落在身后。兜帽量向下穿过 .55 且积雪够厚才落一摊,
+   返回 [湿印浓淡, 大小], 没穿过/雪太薄不落 */
+function hoodDownShakePatch(prevAmt,amt,snowAmt){
+  if(!((prevAmt||0)>.55&&(amt||0)<=.55)||(snowAmt||0)<=.3)return [0,0];
+  var k=Math.max(0,Math.min(1,((snowAmt||0)-.3)/.7));
+  return [.45+.4*k,.5+.5*k];
+}
+/* 猫哈气 (A384): 人冷天一呼一团白雾 (A39/A376), 橘猫雪里
+   坐着鼻子前干干净净。下雪本身算冷空气, 冬/冷季同理;
+   窜逃翻肚皮时不冒 (头不在那儿), 睡着冒得慢由调用处认 */
+function catBreathWant(snowy,clothKey,state){
+  return (!!snowy||clothKey==="winter"||clothKey==="cold")&&
+    state!=="flee"&&state!=="roll";
+}
+/* 围巾哈气结霜 (A385): 隆冬围围巾的人哈气全扑在围巾上,
+   嘴下那一圈毛线该结一层白霜——以前围巾顶积雪 (A357)
+   有了, 正面光秃秃。冷空气里慢慢结 (τ45), 进楼/围巾收起
+   化得快些 (τ18)。返回新结霜量 */
+function scarfFrostStep(cur,coldAir,scarfOn,dt){
+  var t=(coldAir&&scarfOn)?1:0;
+  var v=(cur||0)+(t-(cur||0))*(1-Math.exp(-dt/(t> (cur||0)?45:18)));
+  return Math.abs(v-t)<.01?t:v;
+}
+/* 举伞手酸换握 (A386): 伞举久了右手一直一个姿势纹丝不动,
+   真人举一阵就垂一下手、换个握法再举回去。撑满 22 秒以上、
+   没在抖伞顶雪 (A365) 才换握, 冷却一阵不连换 */
+function umbrellaRegripWant(holdT,umbAmt,cooldown,canopyShaking){
+  return (holdT||0)>22&&(umbAmt||0)>.6&&(cooldown||0)<=0&&!canopyShaking;
+}
+/* 风吹到人身上 (A387-A389): 全校风场 (A36) 喂了树冠/国旗/
+   落叶/雨斜/雪飘/晾衣, 唯独人身上没风——下雨风最劲 (基数
+   1.0) 撑伞的人伞面纹丝不动, 隆冬围巾垂尾焊在胸前, 马尾
+   跑起来也不摆。三个纯函数只算幅度 (弧度), 相位由调用处
+   按各自 idlePhase 错开, 不全校同步晃。雾天风基数 .12,
+   幅度归零同旧版; 室内/棚下调用处传遮蔽, 这里只认风速 */
+function umbrellaWindWobble(wind,umbAmt){
+  var w=Math.max(0,wind||0);
+  return Math.min(.085,Math.max(0,(w-.18)*.09))*
+    Math.max(0,Math.min(1,umbAmt||0));
+}
+/* 围巾垂尾飘 (A388): 返回 [抬起量, 横摆幅度]。风越大垂尾
+   越往外飘起, 封顶不翻过肩; 微风只轻轻横摆 */
+function scarfTailFlutter(wind){
+  var w=Math.max(0,wind||0);
+  return [Math.min(.30,Math.max(0,(w-.22)*.38)),
+          Math.min(.16,Math.max(0,(w-.10)*.17))];
+}
+/* 马尾摆 (A389): 风加跑动带起的风。站着微风几乎不动,
+   冲刺时自己带风马尾也摆; 封顶不甩过头 */
+function ponytailWindSway(wind,speed){
+  var eff=Math.max(0,wind||0)+Math.max(0,Math.min(7.4,speed||0))*.055;
+  return Math.min(.22,Math.max(0,(eff-.16)*.24));
+}
+/* 书包跑动颠 (A390): 马尾围巾都动了, 背后书包却焊在背上——
+   跑起来包身该跟着步子上下颠、左右晃, 肩带贴肩不动。
+   返回 [俯仰幅度, 侧晃幅度] (弧度); 站着慢走几乎不动,
+   冲刺封顶不甩过肩。相位由调用处认步频 u.phase */
+function packBounceAmp(speed){
+  var s=Math.max(0,Math.min(7.4,speed||0));
+  var a=Math.min(.06,Math.max(0,(s-.9)*.013));
+  return [a,a*.55];
+}
+/* 刘海风吹 (A391): 马尾摆了, 正面刘海还是一整块贴额头。
+   风加跑动带起的风把刘海往上掀、左右偏; 兜帽扣上时
+   刘海压在帽檐下不掀 (hoodAmt 认), 寸头中分没刘海由
+   调用处认显隐。返回 [掀起量, 偏摆幅度] (弧度) */
+function fringeWindLift(wind,speed,hoodAmt){
+  var eff=Math.max(0,wind||0)+
+    Math.max(0,Math.min(7.4,speed||0))*.05;
+  var free=1-Math.max(0,Math.min(1,hoodAmt||0));
+  return [Math.min(.16,Math.max(0,(eff-.20)*.20))*free,
+          Math.min(.07,Math.max(0,(eff-.14)*.08))*free];
+}
+/* 衣摆飘 (A392): 围巾垂尾飘了, 上衣下摆还焊在腰上。
+   风大或跑起来衣摆微微外张、左右轻摆; 隆冬羽绒下摆
+   盖着它 (coatOn) 时不飘, 免得在羽绒里面乱动。
+   返回 [外张量, 摆动幅度] */
+function hemFlutter(wind,speed,coatOn){
+  if(coatOn)return [0,0];
+  var eff=Math.max(0,wind||0)+
+    Math.max(0,Math.min(7.4,speed||0))*.045;
+  return [Math.min(.05,Math.max(0,(eff-.25)*.06)),
+          Math.min(.035,Math.max(0,(eff-.18)*.045))];
+}
+/* 跑累了扶膝喘气 (A393): 赶课跑、校队跑圈的人一停下来
+   跟没事人一样站着刷手机, 真人得弯腰扶膝喘一阵。体力
+   账: 快跑攒、站着散得快、慢走散得慢; 攒过线一停下就
+   扶膝喘, 喘多久认攒了多少。撑伞时右手占着不扶膝 */
+function exertionStep(cur,speed,dt){
+  var c=Math.max(0,Math.min(1,cur||0)),s=speed||0,d=Math.max(0,dt||0);
+  if(s>3)c+=(s-3)*d*.16;
+  else if(s<.35)c-=d/9;
+  else c-=d/22;
+  return Math.max(0,Math.min(1,c));
+}
+function pantWant(exertion,speed,moveW,umbAmt){
+  return (exertion||0)>.55&&(speed||0)<=.35&&(moveW||0)<=.3&&
+    (umbAmt||0)<.3;
+}
+function pantDur(exertion){
+  return 2.6+2.8*Math.max(0,Math.min(1,exertion||0));
+}
+/* 书包挂件摆 (A395): 包身跑起来颠了 (A390), 拉链上挂的
+   小挂件还焊在包上。挂件是钟摆: 走起来前后荡、跑起来
+   荡得大, 相位比包身慢一拍由调用处错开。返回
+   [前后幅度, 左右幅度] (弧度), 站着归零垂着不动 */
+function packCharmSwing(speed){
+  var s=Math.max(0,Math.min(7.4,speed||0));
+  var a=Math.min(.52,Math.max(0,(s-.4)*.11));
+  return [a,a*.6];
+}
+/* 眼镜往下滑 (A396): 扶膝喘气 (A393) 头低着、热天擦汗
+   (A394) 额头有汗, 戴眼镜的同学镜框还焊在鼻梁上纹丝
+   不动——真人这时候眼镜早滑到鼻尖了。返回下滑量 0..1,
+   调用处平滑后换算位移/倾角; 平时站着走着为 0 同旧版 */
+function glassesSlip(exertion,pantAmt,sweatAmt){
+  var run=Math.max(0,Math.min(1,((exertion||0)-.78)/.22))*.45;
+  return Math.max(0,Math.min(1,Math.max(pantAmt||0,
+    (sweatAmt||0)*.85,run)));
+}
+/* 卫衣抽绳荡 (A397): 书包挂件荡了 (A395), 胸前两根抽绳
+   还焊在卫衣上。抽绳是短钟摆: 走起来前后荡、跑起来
+   荡得大, 风里站着也轻轻飘。返回 [前后幅度, 左右幅度]
+   (弧度), 室内没风由调用处传 0 */
+function drawstringSwing(speed,wind){
+  var s=Math.max(0,Math.min(7.4,speed||0));
+  var w=Math.max(0,wind||0);
+  var a=Math.min(.5,Math.max(0,(s-.35)*.1)+
+    Math.min(.12,Math.max(0,(w-.2)*.1)));
+  return [a,a*.55];
+}
+/* 淋透头发塌 (A398): 头发淋湿变深有了 (A343), 可发型
+   还蓬着跟没淋一样——真淋透的头发贴头皮、刘海一绺绺
+   垂下来。返回 [发盖高度倍率, 刘海下垂弧度]; 兜帽扣着
+   (A375) 头发没淋, 不塌; 干着逐值同旧版 */
+function wetHairFlatten(wetTop,hoodAmt){
+  var w=Math.max(0,Math.min(1,((wetTop||0)-.25)/.75))*
+    (1-Math.max(0,Math.min(1,hoodAmt||0)));
+  return [1-.13*w,.17*w];
+}
+/* 鼻尖耳朵冻红 (A399): 哈气一团团 (A376)、围巾结霜 (A385)
+   都有了, 冷天在外头站久走久的人鼻尖耳朵却一点不红——
+   真人隆冬清晨进校门, 鼻尖耳朵早冻红了。冷空气里慢慢
+   红 (τ55, 不是一出门就红), 进楼暖过来慢慢退 (τ25)。
+   兜帽扣着耳朵遮住大半, 耳红由调用处按 hoodAmt 打折 */
+function coldRedStep(cur,coldOut,dt){
+  var t=coldOut?1:0;
+  var v=(cur||0)+(t-(cur||0))*(1-Math.exp(-dt/(t>(cur||0)?55:25)));
+  return Math.abs(v-t)<.01?t:v;
+}
+/* 跑累热天脸红 (A400): 扶膝喘气 (A393)、擦汗 (A394)、
+   眼镜滑到鼻尖 (A396) 都有了, 脸却一点不红。返回脸红
+   量 0..1: 喘气最红, 擦汗次之, 冲刺跑久了边跑边红,
+   夏日正午站着也微微泛红; 平时为 0 同旧版 */
+function flushAmt(exertion,pantAmt,sweatAmt,hot){
+  var run=Math.max(0,Math.min(1,((exertion||0)-.6)/.4))*.7;
+  return Math.max(0,Math.min(1,Math.max(pantAmt||0,
+    (sweatAmt||0)*.8,run,hot?.35:0)));
+}
+/* 手冻红 (A403): 鼻尖耳朵冻红 (A399) 有了, 冷天露在外头
+   的手却一点不红——隆冬清晨进校门, 没揣兜的手早冻红了。
+   cover=手被护住的程度 (揣兜/抱臂/搓手 0..1), 护得越严
+   红得越轻; 没冻红 (coldRed=0) 逐值同旧版 */
+function handRedAmt(coldRed,cover){
+  var c=Math.max(0,Math.min(1,coldRed||0));
+  var v=Math.max(0,Math.min(1,cover||0));
+  return c*(1-.7*v);
+}
+/* 额头汗珠 (A404): 跑累脸红 (A400)、擦汗 (A394) 都有了,
+   额头却干干净净一颗汗珠没有。返回汗珠量 0..1: 扶膝喘
+   最多, 擦汗次之, 冲刺久了边跑边冒, 夏日正午站着微微
+   有; 平时为 0 同旧版 */
+function sweatBeadAmt(exertion,pantAmt,sweatAmt,hot){
+  var run=Math.max(0,Math.min(1,((exertion||0)-.68)/.32))*.75;
+  return Math.max(0,Math.min(1,Math.max(pantAmt||0,
+    (sweatAmt||0)*.85,run,hot?.3:0)));
 }
 /*__SHELTER_PURE_END__*/
 /* ============ 照片纹理材质库 (2026-12-22 学 Kingway Zuel Online 实机方法) ============
