@@ -285,6 +285,13 @@ function ballSurfaceStep(p,v,cols,cars,out){
   }
   return out;
 }
+function ballGroundSurf(indoor,floorY,wetKind,snowy,sheltered){
+  /* 球砸地面的音色认地面 (A311/A333): 室内/台面照旧 court,
+     室外地面雪盖时是闷的砸雪声, 棚下干地面不算雪, 其余认湿不湿 */
+  if(indoor||floorY>.13)return "court";
+  if(snowy&&!sheltered)return "snow";
+  return wetKind||"court";
+}
 /*__ballPureEnd*/
 var ballMesh, ballAnim=null, ballStreak=0;
 (function(){
@@ -503,13 +510,70 @@ function updateBall(dt){
   }
   if(p.y<=_floorY){
     p.y=_floorY;
+    /* 球砸地面认湿不湿 (A311): 以前下雨时体育馆里球也带
+       水花声、雨停球砸水洼反而不溅。室外地面层查
+       groundWetAt, 洼里溅水声+一圈涟漪, 台面上照旧 court。
+       雪盖时认雪面 (A333): 砸下去是闷声, 还砸出一个雪坑 (A331)。 */
+    var _snowy=typeof snow!=="undefined"&&snow;
+    var _sheltered=_snowy&&!a.indoor&&typeof shelters!=="undefined"&&
+      typeof groundUnderShelter==="function"&&
+      groundUnderShelter(0,shelterTopAt(p.x,p.z,shelters));
+    var _bSurf=ballGroundSurf(a.indoor,_floorY,
+      (!a.indoor&&_floorY<=.13&&typeof groundWetAt==="function")?
+        groundWetAt(p.x,p.z,0):null,_snowy,_sheltered);
     if(Math.abs(a.vy)>1.15){
       if(typeof stepSound==="function")
-        stepSound("court",Math.min(1,Math.abs(a.vy)/6.5),0);
+        stepSound(_bSurf,Math.min(1,Math.abs(a.vy)/6.5),0);
+      if(_bSurf==="puddle"&&typeof spawnRipple==="function")
+        spawnRipple(p.x,.1,p.z,.42,1.2);
+      if(_bSurf==="snow"&&typeof snowPrints!=="undefined"&&
+         typeof snowTrackGeom==="function"){
+        var _dg=snowTrackGeom("dent");
+        snowPrints.add(p.x,p.z,Math.atan2(a.vx,a.vz),0,_dg.s,0,_dg.stretch,_dg.lat);
+      }
+      /* 球面带水 (A339): 砸进洼/雪地球面全湿, 再砸到干地面
+         落一个湿印; 以前球滚过水洼进棚下干地面一道痕不留,
+         鞋底猫爪都带水唯独球自带烘干 */
+      if(typeof ballWetStep==="function"&&typeof wetPrints!=="undefined"){
+        var _bw=ballWetStep(a._ballWet||0,_bSurf); a._ballWet=_bw[0];
+        if(_bw[1]>0&&_floorY<=.13)
+          wetPrints.add(p.x,p.z,Math.atan2(a.vx,a.vz),0,1.7,0,_bw[1],.85);
+      }
       a.vy=-a.vy*.62; a.vx*=.78; a.vz*=.78;
     }else{
       a.vy=0;
       var fr=Math.exp(-dt*1.7); a.vx*=fr; a.vz*=fr;
+      /* 滚过水洼拖一串小圈 (A311), 按滚距攒 .6 米一圈 */
+      var _rsp=Math.hypot(a.vx,a.vz);
+      if(_bSurf==="puddle"&&_rsp>1){
+        a._pudAcc=(a._pudAcc||0)+_rsp*dt;
+        if(a._pudAcc>=.6){a._pudAcc=0;
+          if(typeof spawnRipple==="function")
+            spawnRipple(p.x,.1,p.z,.26,1.05)}
+      }
+      /* 球滚过雪地留一道沟 (A331): 以前脚印爪印都有, 球滚
+         一圈雪面干干净净。按滚距攒段落进脚印池, 慢滚不刷段,
+         棚下干地面 _bSurf 不是 snow 自然不留。 */
+      if(_bSurf==="snow"&&_rsp>.8&&typeof snowPrints!=="undefined"&&
+         typeof snowSegStep==="function"&&typeof snowTrackGeom==="function"){
+        var _bg=snowTrackGeom("ball"),
+            _bst=snowSegStep(a._snowAcc||0,_rsp*dt,_bg.seg);
+        a._snowAcc=_bst[0];
+        for(var _bk=0;_bk<_bst[1];_bk++)
+          snowPrints.add(p.x,p.z,Math.atan2(a.vx,a.vz),0,_bg.s,0,_bg.stretch,_bg.lat);
+      }else a._snowAcc=0;
+      /* 球滚过洼/湿面/雪地蓄水, 滚进棚下干地面拖一道水痕
+         一段比一段淡 (A339), 按滚距 .5 米一段同雪沟一把尺 */
+      if(typeof ballWetStep==="function"&&typeof wetPrints!=="undefined"&&
+         typeof snowSegStep==="function"&&_floorY<=.13&&_rsp>.8){
+        var _bst2=snowSegStep(a._wetAcc||0,_rsp*dt,.5);
+        a._wetAcc=_bst2[0];
+        for(var _wk2=0;_wk2<_bst2[1];_wk2++){
+          var _bw2=ballWetStep(a._ballWet||0,_bSurf); a._ballWet=_bw2[0];
+          if(_bw2[1]>0)
+            wetPrints.add(p.x,p.z,Math.atan2(a.vx,a.vz),0,1.47,0,_bw2[1],1.15);
+        }
+      }else a._wetAcc=0;
     }
   }
   /* 撞围网/墙/人反弹 (A244/A259/A261): 室外围网+玩家/
@@ -1446,6 +1510,8 @@ function updateFriends(dt){
     var sp=2.3;
     if(typeof npcWalkStep==="function")npcWalkStep(f.g,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
     else{f.g.position.x+=dx/dd*sp*dt; f.g.position.z+=dz/dd*sp*dt}
+    if(typeof puddleStepFx==="function")puddleStepFx(f.g,sp,dt);   /* 踩水洼起涟漪 (A310) */
+    if(typeof wetStepNPC==="function")wetStepNPC(f.g,sp,dt);   /* 鞋底带水 (A336) */
     var tg=Math.atan2(dx,dz), df=((tg-f.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     f.g.rotation.y+=df*Math.min(1,dt*7); if(f.g.visible){animatePerson(f.g,sp,dt); npcReact(f.g,dt,sp)}
   });

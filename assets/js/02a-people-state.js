@@ -116,6 +116,16 @@ function person(opt){
   var jacketD=fabricMat(shade(opt.jacket||0x24365a,.78),.94);
   var pantsD=fabricMat(shade(opt.pants||0x2a3040,.75),.96);
   var hairM=__stdMat({color:opt.hair||0x241c18,map:window.__hairTex,roughness:.65});
+  /* 淋雨变深登记 (A343): 上身/裤子两组材质+原色+湿透深度,
+     animatePerson 按湿量压暗, 干透逐值还原。羽绒面料疏水深得
+     少, 围巾毛线吸水深得多, 头发湿了也深一截 */
+  var wetTopMats=[], wetLegMats=[], lensM=null; /* lensM 进 userData 字面量 (A347) */
+  function regWet(list,m,hex,depth){list.push([m,hex,depth])}
+  regWet(wetTopMats,jacket,opt.jacket||0x24365a,.36);
+  regWet(wetTopMats,jacketD,shade(opt.jacket||0x24365a,.78),.30);
+  regWet(wetTopMats,hairM,opt.hair||0x241c18,.22);
+  regWet(wetLegMats,pants,opt.pants||0x2a3040,.32);
+  regWet(wetLegMats,pantsD,shade(opt.pants||0x2a3040,.75),.28);
   var detail=!!opt.detail;
   /* 脚下接触影: 阴影贴图罩不到/夜里时人物也不飘 */
   if(!window.__contactTex)window.__contactTex=canvasTex(128,128,function(c){
@@ -171,7 +181,9 @@ function person(opt){
       summerHide.push(ball(torso,mat(0x3a3e44,.6),x,.345,.112,.013,.013,.013)); /* 抽绳头 */
     });
   }else if(opt.kind==="jacket"){
-    summerHide.push(ball(torso,mat(opt.inner||0xf0ece6,.9),0,.32,.062,.125,.21,.055));/* 里面的T恤 */
+    var innerM=mat(opt.inner||0xf0ece6,.9);
+    regWet(wetTopMats,innerM,opt.inner||0xf0ece6,.30);
+    summerHide.push(ball(torso,innerM,0,.32,.062,.125,.21,.055));/* 里面的T恤 */
     [-1,1].forEach(function(sd){
       var panel=box(.085,.46,.018,jacket,sd*.118,.32,.1,torso); panel.rotation.y=-sd*.22;
       summerHide.push(panel);
@@ -180,12 +192,15 @@ function person(opt){
     });
     [-.09,.09].forEach(function(x){summerHide.push(box(.09,.025,.012,jacket,x,.13,.104,torso))}); /* 兜盖 */
   }else{
+    var printMat=mat(opt.print||0x35486e,.9);
+    regWet(wetTopMats,printMat,opt.print||0x35486e,.30);
     var printM=new THREE.Mesh(new THREE.CylinderGeometry(.112,.112,.13,16,1,true,-.55,1.1),
-      mat(opt.print||0x35486e,.9));
+      printMat);
     printM.position.y=.41; printM.scale.z=.92; torso.add(printM);    /* 胸前印花贴着胸走 */
   }
   if(opt.pack!==false){                                              /* 双肩包: 圆角包身+前兜+提手+肩带 */
     var packM=mat(opt.packC||0xa03424,.92), strapM=mat(0x2c2c30,.9);
+    regWet(wetTopMats,packM,opt.packC||0xa03424,.30);
     ball(torso,packM,0,.295,-.178,.152,.222,.082);
     ball(torso,packM,0,.205,-.248,.102,.125,.042);
     box(.19,.018,.012,strapM,0,.335,-.288,torso).castShadow=false;   /* 前兜拉链 */
@@ -299,9 +314,17 @@ function person(opt){
   }
   if(opt.glasses){
     var gm=mat(0x22262c,.35);
+    /* 镜片 (A347): 以前只有镜框, 镜片是空的——隆冬进楼起雾、
+       淋雨挂雨珠都无处落。两片薄圆盘, 平时一层淡淡反光,
+       雾/雨珠量驱动不透明度 (animatePerson), 一人一份材质 */
+    lensM=__stdMat({color:0xdfe9f2,roughness:.15,transparent:true,
+      opacity:.08,depthWrite:false});
     [-1,1].forEach(function(sd){
       var rim=new THREE.Mesh(new THREE.TorusGeometry(.033,.0042,7,20),gm);
       rim.position.set(sd*.038,.116,.094); rim.scale.set(1.12,.92,1); head.add(rim);
+      var lens=new THREE.Mesh(new THREE.CircleGeometry(.031,18),lensM);
+      lens.position.set(sd*.038,.116,.093); lens.scale.set(1.12,.92,1);
+      lens.castShadow=false; head.add(lens);
       box(.005,.005,.085,gm,sd*.079,.126,.052,head);
     });
     box(.026,.005,.005,gm,0,.124,.096,head);
@@ -361,6 +384,7 @@ function person(opt){
     }
     var shoe=new THREE.Group(); shoe.position.y=-.42; knee.add(shoe);
     var shoeM=mat(opt.shoe||0xe8e2d6,.68);
+    regWet(wetLegMats,shoeM,opt.shoe||0xe8e2d6,.30); /* 鞋面淋湿变深 (A343) */
     ball(shoe,mat(0xf6f2ea,.55),0,-.052,.038,.054,.023,.138);        /* 鞋底 */
     ball(shoe,shoeM,0,-.018,.026,.05,.04,.118);                      /* 鞋面 */
     ball(shoe,shoeM,0,-.03,.128,.047,.03,.045);                      /* 圆鞋头 */
@@ -387,6 +411,8 @@ function person(opt){
     armL:aL.sh,armR:aR.sh,elbowL:aL.elbow,elbowR:aR.elbow,
     legL:lL.hip,legR:lR.hip,kneeL:lL.knee,kneeR:lR.knee,
     ankleL:lL.ankle,ankleR:lR.ankle,
+    wetTopMats:wetTopMats,wetLegMats:wetLegMats,lensM:lensM,
+    wetTop:0,wetLegs:0,snowAmt:0,
     phase:Math.random()*7,h:H};
   /* 冬装层 (A39): 羽绒服蓬松身+下摆+立领+厚袖, 约半数人围围巾。
      颜色按原穿搭哈希定 (浅色上衣换深色羽绒, 深色沿用压暗), 同一个人
@@ -398,7 +424,11 @@ function person(opt){
     var coatC=lum>.52?coatPal[seed%coatPal.length]:shade(opt.jacket||0x24365a,.8);
     var coatM=fabricMat(coatC,.96), coatD=fabricMat(shade(coatC,.72),.97);
     var scarfPal=[0xa03424,0xd8c9a8,0x35486e,0x8a5a6e,0x3c5a3c,0xc96a2e,0xe8e2d2];
-    var scarfM=fabricMat(scarfPal[(seed>>3)%scarfPal.length],.98);
+    var scarfC=scarfPal[(seed>>3)%scarfPal.length];
+    var scarfM=fabricMat(scarfC,.98);
+    regWet(wetTopMats,coatM,coatC,.26);      /* 羽绒面料疏水, 深得少 (A343) */
+    regWet(wetTopMats,coatD,shade(coatC,.72),.22);
+    regWet(wetTopMats,scarfM,scarfC,.38);    /* 毛线围巾吸水, 深得多 */
     var coatParts=[], scarfParts=[];
     coatParts.push(ball(torso,coatM,0,.30,0,.205,.305,.128));        /* 蓬松衣身 */
     coatParts.push(cyl(torso,coatM,0,.075,0,.185,.20,.20,.66));      /* 下摆 */
@@ -470,8 +500,18 @@ function person(opt){
   /* 抵消举伞时上臂+前臂的 -1.24rad, 伞杆净后倾约 .26rad, 伞面罩回头顶 */
   aR.elbow.add(umb);
   g.userData.umbrella=umb; g.userData.canopy=canopy;
+  g.userData.canopyC=umbC; g.userData.canopyWet=0; /* 伞面挂水变深 (A348) */
   g.userData.hasUmb=opt.umb!=null?opt.umb:Math.random()<.68;
   g.userData.umbAmt=0;
+  /* 肩头头顶积雪 (A344): 雪里走一会儿肩上头上落一层白, 进屋
+     慢慢化、雨一冲就没。两片扁球, 积雪量驱动缩放, 平时隐藏
+     不占绘制; 材质全校共用一份 */
+  if(!window.__snowCapMat)window.__snowCapMat=__stdMat({color:0xf4f8fc,roughness:.95});
+  var snowCapHead=ball(head,window.__snowCapMat,0,.212,-.008,.072,.026,.082);
+  var snowCapSh=ball(torso,window.__snowCapMat,0,.595,-.006,.16,.032,.09);
+  snowCapHead.castShadow=snowCapSh.castShadow=false;
+  snowCapHead.visible=snowCapSh.visible=false;
+  g.userData.snowCaps=[[snowCapHead,.072,.026,.082],[snowCapSh,.16,.032,.09]];
   /* 小件标记 (A163): 一人约 60 个部件, 耳朵/手指/鞋带/刘海发束这类
      半径 9cm 以下的小件在 30m 外不到两个像素, 却每人占约 30 个
      draw。打标后 __zoneLOD 按距离整组开关 (近了回来, 6m 迟滞)。
@@ -486,6 +526,7 @@ function person(opt){
     (g.userData.summerHide||[]).forEach(function(m){keep.add(m)});
     (g.userData.armParts||[]).forEach(function(a){keep.add(a.sleeve);keep.add(a.cuff)});
     keep.add(fringe);
+    (g.userData.snowCaps||[]).forEach(function(c){keep.add(c[0])}); /* 雪盖显隐归积雪量管 (A344) */
     [phone,umb].forEach(function(p){p.traverse(function(m){keep.add(m)})});
     g.traverse(function(m){
       if(!m.isMesh||keep.has(m)||m.userData.small)return;
@@ -683,11 +724,16 @@ function animatePerson(g,speed,dt,airborne){
   I.headRy=Math.sin(ip*.37)*.2;
   I.headRz=Math.sin(ip*.45)*-.01;
   I.chest=1+Math.sin(ip*1.15)*.015;
-  /* 雨伞开合: 下雨+室外+带了伞才撑, 约半秒展开/收起; 进楼 (玩家进室内时
-     同行/试点 NPC 也在室内) 自动收。主角与手电手不撑。 */
-  var _umbWant=(typeof player!=="undefined"&&g!==player&&u.hasUmb&&!u.noUmb&&
-    typeof weather!=="undefined"&&weather==="rain"&&
-    !(typeof indoor!=="undefined"&&indoor))?1:0;
+  /* 雨伞开合 (A305): 按每个人自己的位置——下雨+带了伞+不是室内人+
+     头顶没遮蔽才撑, 约半秒展开/收起; 走进连廊/雨棚/车棚/牌坊底下
+     收伞, 出来再撑。主角与手电手不撑。以前只看玩家在不在室内,
+     教室里的人也撑伞、玩家进楼室外伞全收。 */
+  var _umbRain=(typeof weather!=="undefined"&&weather==="rain");
+  var _umbUnder=_umbRain&&typeof shelters!=="undefined"&&
+    groundUnderShelter(g.position.y,
+      shelterTopAt(g.position.x,g.position.z,shelters));
+  var _umbWant=(typeof player!=="undefined"&&g!==player)?
+    umbrellaWant(_umbRain,u.hasUmb,u.noUmb,u.indoorPerson,_umbUnder):0;
   u.umbAmt+=(_umbWant-u.umbAmt)*(1-Math.exp(-dt*5));
   if(u.umbrella){
     u.umbrella.visible=u.umbAmt>.03;
@@ -695,6 +741,129 @@ function animatePerson(g,speed,dt,airborne){
       var _us=.12+.88*u.umbAmt;                 /* 伞面从收拢展开, 不是凭空出现 */
       u.canopy.scale.set(_us,.55+.45*u.umbAmt,_us);
       u.umbrella.rotation.z=Math.sin(u.idlePhase*.7)*.035*u.umbAmt;   /* 手持微晃 */
+    }
+    /* 伞面挂水变深+伞沿滴水 (A348): 以前撑着伞走在雨里伞面
+       颜色不变、伞沿一滴不滴, 水像被伞面吃掉。撑开淋雨伞面
+       按衣服一把尺变深, 伞沿约半秒一滴顺边落进湿印池;
+       收起/进棚慢慢干透还原 */
+    if(typeof clothWetStep==="function"&&u.canopy){
+      var _cwT=(_umbRain&&u.umbAmt>.6)?1:0;
+      u.canopyWet=clothWetStep(u.canopyWet||0,_cwT,dt);
+      if(Math.abs(u.canopyWet-(u._canopyWetShown==null?-1:u._canopyWetShown))>.004){
+        u._canopyWetShown=u.canopyWet;
+        u.canopy.material.color.setHex(u.canopyC)
+          .multiplyScalar(clothWetShade(u.canopyWet,.34));
+      }
+      if(typeof canopyDripTick==="function"&&typeof wetPrints!=="undefined"&&
+         typeof player!=="undefined"&&g!==player){
+        var _cdp=canopyDripTick(u._canopyDripT||0,_cwT>0,dt);
+        u._canopyDripT=_cdp[0];
+        if(_cdp[1]&&Math.hypot(g.position.x-player.position.x,
+            g.position.z-player.position.z)<55){
+          var _ca=Math.random()*Math.PI*2,_cr=.5; /* 伞沿半径约 .54 米 */
+          wetPrints.add(g.position.x+Math.sin(_ca)*_cr,
+            g.position.z+Math.cos(_ca)*_cr,
+            g.rotation.y,0,.7,g.position.y,.5,1.05);
+        }
+      }
+    }
+  }
+  /* 收伞滴水 (A338): 雨里撑着伞走进连廊雨棚收伞, 伞面水顺伞尖
+     在脚边滴一摊; 雨停自然收伞不滴。以前伞收了水也凭空没了 */
+  if(typeof umbDripEdge==="function"&&typeof wetPrints!=="undefined"&&
+     typeof player!=="undefined"&&g!==player){
+    var _ud=umbDripEdge(u._umbDripArm||0,u.umbAmt,_umbRain);
+    u._umbDripArm=_ud[1];
+    if(u.umbAmt>.6)u._umbDripLeft=0;          /* 重新撑开, 伞尖不滴了 */
+    if(_ud[0]){u._umbDripLeft=7;u._umbDripT=.5; /* 伞尖还续滴几滴 (A340) */
+      if(Math.hypot(g.position.x-player.position.x,
+                    g.position.z-player.position.z)<55)
+        wetPrints.add(g.position.x+Math.sin(g.rotation.y)*.38,
+          g.position.z+Math.cos(g.rotation.y)*.38,
+          g.rotation.y,0,2.3,g.position.y,.9,1.25);}
+    /* 收伞不是只滴一摊就完 (A340): 伞尖的水顺着往下走,
+       人往走廊里走, 脚边约 .85 秒落一小滴, 七滴滴完。
+       以前收伞那一下一摊, 之后伞像烘干了一样 */
+    if(u._umbDripLeft>0&&u.umbAmt<.25&&typeof umbDripTick==="function"){
+      var _ut=umbDripTick(u._umbDripLeft,u._umbDripT||0,dt);
+      u._umbDripLeft=_ut[0];u._umbDripT=_ut[1];
+      if(_ut[2]&&Math.hypot(g.position.x-player.position.x,
+                            g.position.z-player.position.z)<55)
+        wetPrints.add(g.position.x+Math.sin(g.rotation.y)*.38,
+          g.position.z+Math.cos(g.rotation.y)*.38,
+          g.rotation.y,0,.9,g.position.y,.55,1.1);
+    }
+  }
+  /* 淋雨衣服变深+肩头积雪+湿透滴水 (A343-A345): 以前没带伞的
+     同学和没伞的主角雨里站半天衣服干爽、雪里走肩头光秃秃。
+     按每个人自己的位置算暴露 (同伞 A305 一把尺): 露天无伞上身
+     淋透、撑伞只湿裤脚, 躲进棚/进楼慢慢晾干; 雪天肩头头顶
+     积一层白, 进屋化、雨冲没; 湿透了没在淋雨时站着脚边滴水。
+     颜色只在湿量变了才重写, 干透逐值还原原色 */
+  if(u.wetTopMats&&typeof clothWetTargets==="function"){
+    var _snowyW=(typeof snow!=="undefined"&&snow);
+    var _isPlayerW=(typeof player!=="undefined"&&g===player);
+    var _indoorW=u.indoorPerson||
+      (_isPlayerW&&typeof indoor!=="undefined"&&indoor);
+    var _underW=_umbUnder||(_snowyW&&typeof shelters!=="undefined"&&
+      groundUnderShelter(g.position.y,
+        shelterTopAt(g.position.x,g.position.z,shelters)));
+    var _exposedW=!_indoorW&&!_underW;
+    var _wt=clothWetTargets(_umbRain,u.umbAmt,_exposedW);
+    u.wetTop=clothWetStep(u.wetTop||0,_wt[0],dt);
+    u.wetLegs=clothWetStep(u.wetLegs||0,_wt[1],dt);
+    if(Math.abs(u.wetTop-(u._wetTopShown==null?-1:u._wetTopShown))>.004){
+      u._wetTopShown=u.wetTop;
+      u.wetTopMats.forEach(function(r){
+        r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(u.wetTop,r[2]))});
+      /* 绑骨主角同淋 (A343): 模型材质收集一次, 按上身湿量压暗 */
+      if(_isPlayerW&&typeof rigTrial!=="undefined"&&rigTrial.group){
+        if(!rigTrial._wetMats){
+          rigTrial._wetMats=[];var _seenW=new Set();
+          rigTrial.group.traverse(function(o){
+            if(o.isMesh&&o.material&&o.material.color&&!_seenW.has(o.material)){
+              _seenW.add(o.material);
+              rigTrial._wetMats.push([o.material,o.material.color.getHex()]);}});
+        }
+        rigTrial._wetMats.forEach(function(r){
+          r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(u.wetTop,.32))});
+      }
+    }
+    if(Math.abs(u.wetLegs-(u._wetLegsShown==null?-1:u._wetLegsShown))>.004){
+      u._wetLegsShown=u.wetLegs;
+      u.wetLegMats.forEach(function(r){
+        r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(u.wetLegs,r[2]))});
+    }
+    u.snowAmt=snowCapStep(u.snowAmt||0,_snowyW&&_exposedW,_umbRain,dt);
+    if(u.snowCaps){
+      var _capOn=u.snowAmt>.04;
+      u.snowCaps.forEach(function(c){
+        c[0].visible=_capOn;
+        if(_capOn){var _cs=.55+.45*u.snowAmt;
+          c[0].scale.set(c[1]*_cs,c[2]*(.3+.7*u.snowAmt),c[3]*_cs)}});
+    }
+    if(typeof clothDripTick==="function"&&typeof wetPrints!=="undefined"&&speed<.6){
+      var _cd=clothDripTick(u.wetTop,!_umbRain||!_exposedW,u._clothDripT||0,dt);
+      u._clothDripT=_cd[0];
+      if(_cd[1]&&(_isPlayerW||Math.hypot(g.position.x-player.position.x,
+          g.position.z-player.position.z)<55))
+        wetPrints.add(g.position.x,g.position.z,g.rotation.y,
+          (Math.random()-.5)*1.6,.8,g.position.y,.5,1.05);
+    }
+    /* 镜片起雾/挂雨珠 (A347): 隆冬室外镜片冻凉, 进暖楼蒙雾
+       再慢慢散; 没伞淋雨挂雨珠。按本人位置判 (同伞 A305),
+       棚下连廊半室外不起雾, 只有真进楼才算暖 */
+    if(u.lensM&&typeof lensFogStep==="function"){
+      var _ckW=u.clothKey||(typeof window!=="undefined"&&window.__clothSeason);
+      var _envW=_indoorW?"warm":
+        (_umbRain&&_exposedW&&u.umbAmt<.5)?"rain":
+        ((_ckW==="winter"||_ckW==="cold"||_snowyW)&&_exposedW)?"cold":"mild";
+      var _lf=lensFogStep(u._lensFog||0,u._lensChill||0,u._lensDrop||0,_envW,dt);
+      u._lensFog=_lf[0];u._lensChill=_lf[1];u._lensDrop=_lf[2];
+      var _lo=lensOpacity(_lf[0],_lf[2]);
+      if(Math.abs(_lo-(u._lensShown==null?-1:u._lensShown))>.004){
+        u._lensShown=_lo; u.lensM.opacity=_lo;
+      }
     }
   }
   /* 待机生活动作 (2026-12-23 继续做): 同学停下时不再干站着——看手机/比划聊天/
@@ -713,7 +882,7 @@ function animatePerson(g,speed,dt,airborne){
         var _roll=Math.random();
         /* 隆冬/雪天室外站着先搓手哈气跺脚, 不是照常刷手机 (室内不冷, 照旧) */
         var _cold=(((typeof snow!=="undefined"&&snow)||u.clothKey==="winter"))&&
-          !u.indoorPerson&&!(typeof indoor!=="undefined"&&indoor);
+          !u.indoorPerson;   /* A307: 认人自己是不是室内人, 不看玩家在哪 */
         /* 夏日白天站着先扇风: 高三按 campaign 季节, 漫游按真实月份,
            跟环境声蝉鸣同一套季节判定; 下雨下雪不扇 */
         var _se=(typeof currentSeason==="function")?currentSeason():null;
@@ -884,17 +1053,17 @@ var npcRoutes=[
 var npcNames=["同学A","同学B","值日生","校队队员","课代表","同学C","住校生","同学D","同学E","体育委员","同学F","班长"];
 var npcLooks=[
  {kind:"tee",jacket:0xf2f0ea,print:0x2c3138,pants:0x1d2026,packC:0x22262c},
- {kind:"tee",jacket:0xe8d8e2,print:0xc96a8a,pants:0x4a5a72,pony:true,packC:0xc96a8a},
+ {kind:"tee",jacket:0xe8d8e2,print:0xc96a8a,pants:0x4a5a72,pony:true,packC:0xc96a8a,glasses:true},
  {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026},
  {kind:"tee",jacket:0xa03424,print:0xf2f0ea,pack:false,pants:0x22262c,shoe:0xd86a2a},
  {kind:"hoodie",jacket:0xd8d2c4,pants:0x2c3138,pony:true,packC:0x3c5a3c},
- {kind:"jacket",jacket:0x35424e,inner:0xf2f0ea,pants:0x1d2026,packC:0xe8a13a},
+ {kind:"jacket",jacket:0x35424e,inner:0xf2f0ea,pants:0x1d2026,packC:0xe8a13a,glasses:true},
  {kind:"tee",jacket:0x9ec0d8,print:0xf2f0ea,pants:0xe2ded2,pony:true,packC:0x5a3c6e},
  {kind:"tee",jacket:0xf2f0ea,print:0xa03424,pants:0x5a6a82,packC:0x24365a},
- {kind:"hoodie",jacket:0x5a6e4c,pants:0x2c2c30,packC:0xa03424},
+ {kind:"hoodie",jacket:0x5a6e4c,pants:0x2c2c30,packC:0xa03424,glasses:true},
  {kind:"tee",jacket:0x1e4a3c,print:0xf2c94c,pack:false,pants:0x1d2026,shoe:0xf2c94c},
  {kind:"jacket",jacket:0xc4b49a,inner:0x2c3138,pants:0x3a3430,pony:true,packC:0x2b5f9e},
- {kind:"tee",jacket:0x2c2c30,print:0xe8e2d2,pants:0x4a4a52,packC:0x8a4a38}
+ {kind:"tee",jacket:0x2c2c30,print:0xe8e2d2,pants:0x4a4a52,packC:0x8a4a38,glasses:true}
 ];
 var npcs=[];
 npcNames.forEach(function(name,i){

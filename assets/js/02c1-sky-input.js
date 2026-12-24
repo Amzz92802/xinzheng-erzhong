@@ -2384,6 +2384,8 @@ function setSnow(on,quiet,keepWeather){
     return;
   }
   snow=!!on; snowPts.visible=snow; snowGround.visible=snow; snowCover.visible=snow;
+  if(snow&&typeof __buildCanopySnow==="function")__buildCanopySnow(); /* 棚顶积雪 (A327) */
+  if(snow&&typeof __buildOutdoorSnow==="function")__buildOutdoorSnow(); /* 露天家具雪盖 (A329) */
   (window.__barrelSnow||[]).forEach(function(c){c.visible=snow});
   if(window.__grassTufts)__grassTufts.visible=!snow;
   (window.__treeSnow||[]).forEach(function(c){c.visible=snow});
@@ -2580,6 +2582,7 @@ function addSnack(x,y,z,i){
   }
   for(var b=0;b<7;b++)addSnack(-1.9+b*.34,.16,1.25+(b%2)*.3,i++);        /* 桌边地上还有 */
   colliders.push({x1:123.7,x2:127.3,z1:-3.3,z2:-1.1});
+  addSnowSlab(125.5,2.14,-2.2,1.3,.8,.3);   /* 零食小山山顶积雪 (A329) */
   var s=nameSprite("保安亭 · 零食小山",7.5,"#f2c94c"); s.position.set(125.5,4.4,-2.2); scene.add(s); labelSprites.push(s);
 })();
 var snackDone=false, snackArmed=true, __snackShownAt=0;

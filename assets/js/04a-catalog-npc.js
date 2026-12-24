@@ -380,15 +380,21 @@ var __reactOthers=null;
    坐标不查碰撞, 把同学顶到墙边能一路推进墙里、树干里、围栏
    外。现在挪完过一遍胶囊推出 (同玩家 collide 的室外层, 矮台阶
    路缘照旧能跨) + 围栏/伸缩门钳制, 人退到墙面就停。 */
-function npcClampWalls(gp,lowBlock){
+function npcClampWalls(gp,lowBlock,cat){
   /* lowBlock (A298): 同学不会跳, 绿篱/花箱这类矮台面也挡
-     (npcCapsulePushOut); 玩家被车推/猫沿用旧跨步尺不传。 */
+     (npcCapsulePushOut); 玩家被车推沿用旧跨步尺不传。
+     cat (A299): 猫传 {y,hopClear} 走猫尺 (catCapsulePushOut,
+     路缘跨、低台面跃、牌底下过), 围栏/伸缩门照旧钳。 */
   if(typeof colliderCandidates==="function"&&typeof capsulePushOut==="function"){
     var cols=colliderCandidates(gp.x-1.2,gp.z-1.2,gp.x+1.2,gp.z+1.2);
     var push=(lowBlock&&typeof npcCapsulePushOut==="function")?
       npcCapsulePushOut:capsulePushOut;
     for(var pass=0;pass<2;pass++)
-      for(var i=0;i<cols.length;i++)push(cols[i],gp);
+      for(var i=0;i<cols.length;i++){
+        if(cat&&typeof catCapsulePushOut==="function")
+          catCapsulePushOut(cols[i],gp,cat.y,cat.hopClear);
+        else push(cols[i],gp);
+      }
   }
   if(typeof fenceHit==="function"){
     var fh=fenceHit(gp.x,gp.z);
@@ -540,28 +546,36 @@ function updateNPCs(dt){
         continue;
       }
       npcWalkStep(n.g,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
+      if(typeof puddleStepFx==="function")puddleStepFx(n.g,Math.min(sp,6),dt);   /* 踩水洼起涟漪 (A310) */
       var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.g.rotation.y+=diff*Math.min(1,dt*8);
       snowStepNPC(n,sp,dt);                    /* 雪天赶课路上也留脚印 */
+      wetStepNPC(n.g,sp,dt);                   /* 鞋底带水进楼 (A336) */
       if(!_skipAnim){var _asp=Math.min(9,sp);
         animatePerson(n.g,_asp,_animDt);npcReact(n.g,_animDt,_asp)}
       continue;
     }
     /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
-    /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站 */
+    /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站;
+       躲进连廊/雨棚/车棚底下恢复正常步速和停留 (A306) */
     var _rain=(typeof weather!=="undefined"&&weather==="rain");
-    var _spd=n.speed*(_rain?(n.g.userData.hasUmb?1.1:1.5):1);
-    if(n.wait>0){n.wait-=dt*(_rain&&!n.g.userData.hasUmb?2.2:1);
+    var _under=_rain&&typeof shelters!=="undefined"&&
+      groundUnderShelter(n.g.position.y,
+        shelterTopAt(n.g.position.x,n.g.position.z,shelters));
+    var _spd=n.speed*rainWalkMul(_rain,n.g.userData.hasUmb,_under);
+    if(n.wait>0){n.wait-=dt*rainWaitMul(_rain,n.g.userData.hasUmb,_under);
       if(!_skipAnim){animatePerson(n.g,0,_animDt);npcReact(n.g,_animDt,0)}
       continue}
     if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
       if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
       continue}
     npcWalkStep(n.g,ddx,ddz,_spd,dt);   /* 绕路边实体 (A298) */
+    if(typeof puddleStepFx==="function")puddleStepFx(n.g,_spd,dt);   /* 踩水洼起涟漪 (A310) */
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
     snowStepNPC(n,_spd,dt);                    /* 雪天漫游也留脚印 */
+    wetStepNPC(n.g,_spd,dt);                   /* 鞋底带水进棚 (A336) */
     if(!_skipAnim){animatePerson(n.g,_spd,_animDt);npcReact(n.g,_animDt,_spd)}
   }
 }
@@ -745,6 +759,8 @@ function updateXiaoman(dt){
   if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
   var sp=2.2;
   npcWalkStep(xiaoman,dx,dz,sp,dt);   /* 不再正穿路灯杆 (28,-52) (A298) */
+  if(typeof puddleStepFx==="function")puddleStepFx(xiaoman,sp,dt);   /* 踩水洼起涟漪 (A310) */
+  wetStepNPC(xiaoman,sp,dt);                   /* 鞋底带水 (A336) */
   var tg=Math.atan2(dx,dz), df=((tg-xiaoman.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   xiaoman.rotation.y+=df*Math.min(1,dt*7);
   if(xiaoman.visible){animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp)}
@@ -804,6 +820,8 @@ function updateYue(dt){
   }
   var sp=mode==="gao"?Math.min(14,3+speeds[speedIdx]*1.2):2.9;   /* 步子比谁都快 */
   npcWalkStep(yue,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
+  if(typeof puddleStepFx==="function")puddleStepFx(yue,Math.min(sp,6),dt);   /* 踩水洼起涟漪 (A310) */
+  wetStepNPC(yue,Math.min(sp,6),dt);           /* 鞋底带水 (A336) */
   var tg=Math.atan2(dx,dz), df=((tg-yue.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   yue.rotation.y+=df*Math.min(1,dt*7);
   if(yue.visible){animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp)}
@@ -841,6 +859,8 @@ function updatePatrol(dt){
   else{
     var sp=mode==="gao"?Math.min(16,3+speeds[speedIdx]*1.4):2.6;
     npcWalkStep(patrol,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
+    if(typeof puddleStepFx==="function")puddleStepFx(patrol,Math.min(sp,6),dt);   /* 踩水洼起涟漪 (A310) */
+    wetStepNPC(patrol,Math.min(sp,6),dt);      /* 鞋底带水 (A336) */
     patrol.rotation.y=Math.atan2(dx,dz);
     if(patrol.visible){animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true)}   /* 手电手不抬 */
     patrol.userData.armR.rotation.x=-1.2;
@@ -1520,7 +1540,7 @@ function updatePickup(dt){
     var bounce=Math.abs(Math.sin(P.dribPh));
     var bIdx=Math.floor(P.dribPh/Math.PI);
     if(bIdx!==P.lastBounce){P.lastBounce=bIdx;
-      __pickSound("drib",.14*volNear)}
+      __pickSound("drib",.14*volNear); P._dribBounce=true}
     var fx2=Math.sin(handler.hd),fz2=Math.cos(handler.hd);
     var rx2=fz2,rz2=-fx2;
     /* 外人贴运球侧就换手护球 (A263): 球换到另一侧运,
@@ -1542,6 +1562,24 @@ function updatePickup(dt){
     P.bx=handler.x+rx2*.44*P.dribSide+fx2*(.22+.3*_cross);
     P.bz=handler.z+rz2*.44*P.dribSide+fz2*(.22+.3*_cross);
     P.by=.12+.72*bounce;
+    /* 雨后球场还没干, 运球拍进水洼溅一圈 (A311): 3v3 雨天
+       不开打, 只有雨停地面湿着时才有这一幕 */
+    if(P._dribBounce){P._dribBounce=false;
+      var _dw=(typeof groundWetAt==="function")?groundWetAt(P.bx,P.bz,0):null;
+      if(_dw==="puddle"){
+        if(typeof spawnRipple==="function")
+          spawnRipple(P.bx,.1,P.bz,.34,1.15);
+        if(typeof stepSound==="function")
+          stepSound("puddle",.45*volNear,0);
+      }
+      /* 运球带水 (A342): 拍进水洼球面全湿, 运到干地面每拍
+         落一个湿印、一个比一个淡; 以前只有拍进洼那一下溅圈,
+         球一离开洼就像擦干了 */
+      if(typeof ballWetStep==="function"&&typeof wetPrints!=="undefined"){
+        var _bw3=ballWetStep(P._ballWet||0,_dw||"court"); P._ballWet=_bw3[0];
+        if(_bw3[1]>0)
+          wetPrints.add(P.bx,P.bz,handler.hd,0,1.7,0,_bw3[1],.85);
+      }}
   }else if(P.ballMode==="fly"){
     P.bt+=dt;
     var u=Math.min(1,P.bt/P.bT);
@@ -1609,6 +1647,14 @@ function updatePickup(dt){
       P.by=.12;
       if(Math.abs(P.vy)>1.1){
         __pickSound("drib",Math.min(.16,.05+Math.abs(P.vy)*.02)*volNear);
+        /* 抢板球砸进水洼 (A311), 同运球一把尺 */
+        if(typeof groundWetAt==="function"&&
+           groundWetAt(P.bx,P.bz,0)==="puddle"){
+          if(typeof spawnRipple==="function")
+            spawnRipple(P.bx,.1,P.bz,.4,1.2);
+          if(typeof stepSound==="function")
+            stepSound("puddle",.55*volNear,0);
+        }
         P.vy=-P.vy*.62; P.vx*=.78; P.vz*=.78;
       }else{P.vy=0;var fr=Math.exp(-dt*1.7);P.vx*=fr;P.vz*=fr}
     }

@@ -467,6 +467,7 @@ function teachBridgeExt(z1,z2,wcZ){
   });
   colliders.push({x1:x-2.6,x2:x-.1,z1:wcZ-2.3,z2:wcZ+2.3});    /* 厕所间实体, 连廊地面可穿行 */
   mapRects.push({x:x,z:cz,w:5,d:len,c:"#7a5c48",name:"西侧连廊"});
+  addShelter(x-3.1,x+3.1,cz-len/2-1.2,cz+len/2+1.2,19.0);   /* 连廊绿顶遮蔽 (A300): 廊下不落雪 */
 }
 
 /* ================= 真实双跑楼梯间模板 (2026-12-21 重做) =================

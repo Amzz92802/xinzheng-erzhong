@@ -559,7 +559,7 @@ var rainPts;
 })();
 /* 雨圈: 雨点砸在地面/水洼上的一圈圈涟漪, 池子复用不新建。
    只在室外地面附近生成(进楼/上楼顶不冒), 半径跟着玩家走。 */
-var rainRipples=[], rainRippleAcc=0;
+var rainRipples=[], rainRippleAcc=0, __parkRippleAcc=0, __parkDripAcc=0;
 (function(){
   var geo=new THREE.RingGeometry(.82,1,20);
   for(var i=0;i<90;i++){
@@ -569,6 +569,19 @@ var rainRipples=[], rainRippleAcc=0;
     m.userData.life=0; scene.add(m); rainRipples.push(m);
   }
 })();
+function spawnRipple(x,y,z,max,boost){
+  /* 涟漪池统一入口 (A309): 雨点/踩水洼/球砸水洼共用一池,
+     boost 是踩出来的圈比雨点圈亮一档。池满就丢弃不新建。 */
+  for(var i=0;i<rainRipples.length;i++){
+    var m=rainRipples[i];
+    if(m.userData.life>0)continue;
+    m.position.set(x,y,z);
+    m.userData.life=.001; m.userData.max=max;
+    m.userData.boost=boost||1;
+    m.visible=true; return true;
+  }
+  return false;
+}
 function updateRainFx(dt){
   updateWetGround(dt);                    /* 湿地面: 下雨湿透/停雨慢干, 不下雨也要走 */
   var on=rainPts.visible&&typeof indoor!=="undefined"&&!indoor&&
@@ -585,15 +598,51 @@ function updateRainFx(dt){
           rz2=player.position.z+Math.sin(a)*r;
       var sf=(typeof surfaceTopAt==="function")?surfaceTopAt(rx2,rz2):null;
       if(sf&&sf.car)continue;
-      for(var i=0;i<rainRipples.length;i++){
-        var m=rainRipples[i];
-        if(m.userData.life>0)continue;
-        m.position.set(rx2,Math.max(.06,(sf?sf.y:0)+.06),rz2);
-        m.userData.life=.001; m.userData.max=.16+Math.random()*.3;
-        m.visible=true; break;
+      /* 遮蔽底下不冒雨圈 (A300): 车棚/雨棚/连廊/楼墙里以前照常
+         一圈圈涟漪, 躲雨的地方地面还像在挨砸 */
+      if(typeof shelters!=="undefined"&&
+         shelterTopAt(rx2,rz2,shelters)>(sf?sf.y:0)+.4)continue;
+      spawnRipple(rx2,Math.max(.06,(sf?sf.y:0)+.06),rz2,
+        .16+Math.random()*.3,1);
+    }
+    /* 停着的车车顶溅雨 (A317): 附楼停车场九辆车以前下雨
+       车顶干干净净, 雨点只砸地面。只给玩家 55 米内的车溅
+       小圈, 路上车顶不溅 (车开走圈悬空, 同 A269)。 */
+    if(window.__parkedCars&&typeof parkedRoofPoint==="function"){
+      __parkRippleAcc+=dt*16;
+      while(__parkRippleAcc>=1){
+        __parkRippleAcc-=1;
+        var pc=window.__parkedCars[
+          (Math.random()*window.__parkedCars.length)|0];
+        if(Math.hypot(pc.x-player.position.x,
+             pc.z-player.position.z)>55)continue;
+        var rp=parkedRoofPoint(pc,Math.random(),Math.random(),
+          Math.random());
+        spawnRipple(rp.x,rp.y,rp.z,.10+Math.random()*.12,.9);
       }
     }
-  }else rainRippleAcc=0;
+  }else if(!rainPts.visible&&typeof indoor!=="undefined"&&!indoor&&
+    typeof player!=="undefined"&&player.position.y<3&&
+    window.__parkedCars&&typeof parkedDripLevel==="function"){
+    /* 停着的车雨停滴水 (A321): 雨停后车顶机盖的水顺车边往
+       下滴, 以前雨一停停车场立刻干干净净。按地面湿润度续
+       滴、干透停 (同 A65 屋檐滴水一把尺), 滴在车边地面起
+       小圈; 只给玩家 55 米内的车滴 (同 A317) */
+    rainRippleAcc=0;__parkRippleAcc=0;
+    var dl=parkedDripLevel(false,__wet,
+      typeof snow!=="undefined"&&snow);
+    __parkDripAcc+=dt*7*dl;
+    while(__parkDripAcc>=1){
+      __parkDripAcc-=1;
+      var dc=window.__parkedCars[
+        (Math.random()*window.__parkedCars.length)|0];
+      if(Math.hypot(dc.x-player.position.x,
+           dc.z-player.position.z)>55)continue;
+      var dp=parkedDripPoint(dc,Math.random(),Math.random());
+      spawnRipple(dp.x,dp.y,dp.z,.09+Math.random()*.1,.85);
+    }
+    if(dl<=0)__parkDripAcc=0;
+  }else{rainRippleAcc=0;__parkRippleAcc=0;__parkDripAcc=0}
   for(var j=0;j<rainRipples.length;j++){
     var q=rainRipples[j];
     if(q.userData.life<=0)continue;
@@ -601,7 +650,8 @@ function updateRainFx(dt){
     if(q.userData.life>=1){q.userData.life=0;q.visible=false;q.material.opacity=0;continue}
     var s=.12+q.userData.life*q.userData.max*2.4;
     q.scale.set(s,s,1);
-    q.material.opacity=.42*(.65+.55*__wet)*(1-q.userData.life);   /* 地面越湿涟漪越显 */
+    q.material.opacity=Math.min(.85,.42*(.65+.55*__wet)*
+      (q.userData.boost||1)*(1-q.userData.life));   /* 地面越湿涟漪越显, 踩出的圈更亮 */
   }
 }
 /* 雨天湿地面 (2026-12-23 继续做): 以前下雨只有雨丝/涟漪/伞, 地面还是干的。
@@ -622,6 +672,37 @@ function puddleScale(wet,th){            /* 每洼门槛不同: 先小洼后大�
   if(k<=0)return 0; if(k>=1)return 1;
   return .35+.65*(k*k*(3-2*k));
 }
+function puddleDepthAt(x,z,wet,puddles){
+  /* 脚下是不是水洼 (A308): 以前水洼只有模型, 人踩上去跟踩干
+     水泥一个声、没涟漪; 雨天水花声只认全局天气, 躲进车棚
+     干地面照样溅、体育馆里球也溅, 雨停地面还湿着反而不溅。
+     现在按洼本身算: 椭圆随洼面旋转 (同 buildWetGround 的
+     e.set(0,rot,0) 一把尺), 半径随湿润度长 (puddleScale),
+     没长出来的洼不算。返回 0..1 洼心最深、洼边为 0。 */
+  if(!(wet>.02)||!puddles)return 0;
+  var best=0;
+  for(var i=0;i<puddles.length;i++){
+    var p=puddles[i], k=puddleScale(wet,p.th);
+    if(k<=0)continue;
+    var rx=p.rx*k, rz=p.rz*k, dx=x-p.x, dz=z-p.z;
+    var mr=rx>rz?rx:rz;
+    if(dx>mr||dx<-mr||dz>mr||dz<-mr)continue;
+    var cs=Math.cos(p.rot), sn=Math.sin(p.rot);
+    var lx=dx*cs-dz*sn, lz=dx*sn+dz*cs;
+    var q=(lx/rx)*(lx/rx)+(lz/rz)*(lz/rz);
+    if(q<1){var dep=1-Math.sqrt(q); if(dep>best)best=dep}
+  }
+  return best;
+}
+function wetSurfaceKind(wet,depth,underShelter,y){
+  /* 湿地面分档 (A308): 洼里是 puddle, 湿透的硬化地面是 wet,
+     遮蔽底下干地面/台面上/地面干了都不算。y 是脚下高度,
+     站花坛看台上 (y>.6) 不隔空踩地面的洼。 */
+  if(underShelter||y>.6||!(wet>.02))return null;
+  if(depth>0)return "puddle";
+  if(wet>.35)return "wet";
+  return null;
+}
 /* __wetHelpersEnd */
 var __wet=0, __wetBuilt=false, __wetLast=-1, __puddles=[], __puddleMesh=null, __streakMesh=null;
 function buildWetGround(){
@@ -633,9 +714,15 @@ function buildWetGround(){
     [94,-120,44,12,10],[-83,21,80,26,18],[-12,-20,7,150,16],[30,66,90,7,12],
     [55,90,110,7,12],[66,-100,7,110,12],[-70,-52,60,7,8]];
   areas.forEach(function(a){
-    for(var i=0;i<a[4];i++)__puddles.push({
-      x:a[0]+(rnd()-.5)*a[2], z:a[1]+(rnd()-.5)*a[3],
-      rx:1.1+rnd()*2.6, rz:.7+rnd()*1.5, rot:rnd()*Math.PI, th:.04+rnd()*.62});
+    for(var i=0;i<a[4];i++){
+      var pud={x:a[0]+(rnd()-.5)*a[2], z:a[1]+(rnd()-.5)*a[3],
+        rx:1.1+rnd()*2.6, rz:.7+rnd()*1.5, rot:rnd()*Math.PI, th:.04+rnd()*.62};
+      /* 遮蔽底下不成洼 (A304): 入口雨棚/连廊/车棚底下以前照样
+         长水洼, 躲雨的地方地面还湿成一片 (同 A300 雨圈一把尺) */
+      if(typeof shelters!=="undefined"&&
+         groundUnderShelter(0,shelterTopAt(pud.x,pud.z,shelters)))continue;
+      __puddles.push(pud);
+    }
   });
   var pTex=canvasTex(128,128,function(g){
     var gr=g.createRadialGradient(64,64,4,64,64,62);
@@ -702,6 +789,33 @@ function updateWetGround(dt){
     __puddleMesh.setMatrixAt(i,m4);
   });
   __puddleMesh.instanceMatrix.needsUpdate=true;
+}
+function groundWetAt(x,z,y){
+  /* 某处地面湿不湿 (A308): 脚步声/球声/涟漪共用一把尺——
+     雪盖住不算, 遮蔽底下干地面不算 (同 A304 成洼一把尺),
+     台面上不隔空算地面的洼。返回 "puddle"/"wet"/null。 */
+  if(typeof __wet==="undefined"||__wet<=.02)return null;
+  if(typeof snow!=="undefined"&&snow)return null;
+  var under=typeof shelters!=="undefined"&&
+    groundUnderShelter(y||0,shelterTopAt(x,z,shelters));
+  return wetSurfaceKind(__wet,
+    puddleDepthAt(x,z,__wet,__puddles),under,y||0);
+}
+function puddleStepFx(g,spd,dt){
+  /* 同学踩水洼也起涟漪 (A310): 以前只有雨点在洼面打圈,
+     人从洼中间走过去水面纹丝不动。按步距攒 .78 米一步,
+     只认看得见、脚在地面附近的人, 远处剔除的不白算。 */
+  if(!g||!g.visible||spd<.3)return;
+  if(typeof __wet==="undefined"||__wet<=.02)return;
+  if(typeof snow!=="undefined"&&snow)return;
+  var u=g.userData;
+  u._pudAcc=(u._pudAcc||0)+spd*dt;
+  if(u._pudAcc<.78)return;
+  u._pudAcc=0;
+  if(g.position.y>.6)return;
+  if(groundWetAt(g.position.x,g.position.z,g.position.y)==="puddle")
+    spawnRipple(g.position.x,.1,g.position.z,
+      .3+Math.random()*.18,1.15);
 }
 /* 雨后彩虹 + 云影 (2026-12-23 继续做): 以前雨停了天就干干净净切回晴天,
    白天云在天上飘、地面却纹丝不动。现在雨一停(地面还湿着、太阳不高)
@@ -801,9 +915,25 @@ function updateSkyFx(dt){
 }
 /* 雪地脚印 (2026-12-23 继续做): 主角和近处同学踩雪留痕, 左右脚交替、朝向跟人走,
    印子慢慢被新雪盖住 (颜色向雪地色淡、略缩), 雪停全清。池子复用+实例化一次绘制,
-   不新增逐帧分配; 只在室外留, 进楼不留, 台面上的印子贴台面 (A269)。 */
+   不新增逐帧分配; 只在室外留, 进楼不留, 台面上的印子贴台面 (A269)。
+   A331/A332: 球滚过雪地、凤台路车轮过雪面以前都不留痕, 雪像只认脚。
+   同一池子加拉伸段: 鞋印轮廓沿行进方向拉长就是一道沟/一截车辙,
+   段长=印长(.295)*s*stretch 与攒段距离对齐, 段段相接不断线。 */
+/*__snowTrackPureStart*/
+function snowSegStep(acc,dist,seg){ /* 按走过的距离攒段, 同 catPrintStep 一把尺 */
+  acc+=dist; var n=0;
+  while(acc>=seg){acc-=seg;n++}
+  return [acc,n];
+}
+function snowTrackGeom(kind){ /* 各痕迹的段几何: s=印宽倍率(印宽.116) stretch=拉长 lat=横向偏移 seg=攒段距离 */
+  if(kind==="car")return {s:2.07,stretch:4.26,lat:.82,seg:2.6};   /* 轮胎宽.24, 轮距同车轮实例±.82 */
+  if(kind==="ebike")return {s:1.05,stretch:4.84,lat:0,seg:1.5};   /* 单轮细辙 */
+  if(kind==="dent")return {s:1.7,stretch:.85,lat:0,seg:0};        /* 球砸雪坑, 近圆 */
+  return {s:1.47,stretch:1.15,lat:0,seg:.5};                      /* ball 球滚沟宽.17 */
+}
+/*__snowTrackPureEnd*/
 var snowPrints=(function(){
-  var N=420, shape=new THREE.Shape();          /* 鞋印轮廓: 前掌宽、后跟窄 */
+  var N=640, shape=new THREE.Shape();          /* 鞋印轮廓: 前掌宽、后跟窄; 池子加大给球痕车辙留位 (A331/A332) */
   shape.moveTo(0,.145);
   shape.bezierCurveTo(.05,.145,.058,.09,.052,.03);
   shape.bezierCurveTo(.047,-.02,.034,-.05,.032,-.095);
@@ -823,19 +953,25 @@ var snowPrints=(function(){
       fresh=new THREE.Color(0x7e97ad), snowCol=new THREE.Color(0xe8edf4),
       tmpC=new THREE.Color();
   for(var i=0;i<N;i++){
-    pool.push({x:0,y:0,z:0,rot:0,age:1e9,life:30,s:1});
+    pool.push({x:0,y:0,z:0,rot:0,age:1e9,life:30,s:1,st:1});
     m4.compose(v.set(0,-5,0),q.identity(),sc.set(0,0,0));
     mesh.setMatrixAt(i,m4); mesh.setColorAt(i,fresh);
   }
   var head=0;
   return {
-    add:function(x,z,ry,side,s,y){
+    add:function(x,z,ry,side,s,y,stretch,lat){
+      var lo=(lat==null?.11:lat);              /* 脚印左右分开.11, 车辙按轮距 (A332) */
+      var fx=x+Math.cos(ry)*side*lo, fz=z-Math.sin(ry)*side*lo, fy=y||0;
+      /* 遮蔽底下不留印 (A304): 车棚/雨棚/敞开走廊地面没雪,
+         以前走过去照样一串脚印印在干地面上 */
+      if(typeof shelters!=="undefined"&&
+         groundUnderShelter(fy,shelterTopAt(fx,fz,shelters)))return;
       var p=pool[head]; head=(head+1)%N;
-      p.x=x+Math.cos(ry)*side*.11;             /* 左右脚分开, 不是一条线 */
-      p.z=z-Math.sin(ry)*side*.11;
-      p.y=y||0;                                /* 台地/台面上的印子贴台面 (A269) */
-      p.rot=ry+Math.PI-side*.07;               /* 脚尖微微外八 */
-      p.age=0; p.life=26+Math.random()*8; p.s=s||1;
+      p.x=fx;                                  /* 左右脚分开, 不是一条线 */
+      p.z=fz;
+      p.y=fy;                                  /* 台地/台面上的印子贴台面 (A269) */
+      p.rot=ry+Math.PI-(lat==null?side*.07:0); /* 脚尖微微外八; 车辙球痕平行不外八 */
+      p.age=0; p.life=26+Math.random()*8; p.s=s||1; p.st=stretch||1;
     },
     update:function(dt){
       if(typeof snow==="undefined"||!snow){
@@ -852,7 +988,7 @@ var snowPrints=(function(){
           p.age+=dt;
           var f=Math.min(1,p.age/p.life), k=p.s*(1-.16*f);
           e.set(0,p.rot,0); q.setFromEuler(e);
-          m4.compose(v.set(p.x,p.y+.035,p.z),q,sc.set(k,1,k));
+          m4.compose(v.set(p.x,p.y+.035,p.z),q,sc.set(k,1,k*p.st)); /* st 沿行进方向拉长成沟/辙 (A331/A332) */
           tmpC.copy(fresh).lerp(snowCol,Math.min(1,f*1.2));
           mesh.setColorAt(i,tmpC);
         }
@@ -877,8 +1013,160 @@ function snowStepNPC(n,sp,dt){
       n.g.position.y);
   }
 }
-/* 雨声: 滤波白噪声, 下雨淡入、停雨淡出; 没用户手势时不硬开 AudioContext */
-var rainGain=null;
+/* 湿脚印进楼 (A335-A338): 雪地脚印、水洼涟漪都有了, 可鞋底
+   的水不认人——雨里雪里走一圈进走廊、进教室、躲进车棚,
+   干地面上一个印子都不留, 像鞋底自带烘干; 同学收伞进棚,
+   伞面水也不往下滴; 猫趟完水洼钻进棚下, 爪子干干净净。
+   现在鞋底带水量按步算: 踩洼/湿面/雪地蓄水, 踩干地面一步
+   一个湿印、一步比一步淡, 十来步干透; 印子在地面慢慢洇开
+   再蒸发。玩家/同学/猫同一把尺, 收伞在脚边滴一摊。 */
+/*__wetPrintPureStart*/
+function shoeWetStep(wet,kind){ /* 一步之后鞋底还剩多少水、这步落多深的印 */
+  if(kind==="puddle")return [1,0];            /* 一脚踩进洼, 鞋底全湿 */
+  if(kind==="snow")return [Math.max(wet,.9),0]; /* 雪粘鞋底, 进楼化成水 */
+  if(kind==="wet")return [Math.max(wet,.85),0];
+  if(kind==="grassWet")return [Math.max(wet,.55),0]; /* 湿草地沾一半 */
+  if(kind==="grass")return [wet*.9,0];        /* 干草地蹭掉一点, 不落印 */
+  return [wet*.78,wet>.18?Math.min(1,wet):0]; /* 干地面: 落印并带走一截水 */
+}
+function wetPrintFade(age,life){ /* 1=刚落下最深, 0=干透看不见 */
+  if(age<=0)return 1; if(age>=life)return 0;
+  var f=age/life; return (1-f)*(1-f*.35);
+}
+function ballWetStep(wet,kind){ /* 球面带水 (A339): 同鞋底一把尺, 按滚段/拍地算 */
+  if(kind==="puddle")return [1,0];            /* 滚过洼, 球面全湿 */
+  if(kind==="snow")return [Math.max(wet,.85),0]; /* 雪粘球面, 滚进棚下化成水 */
+  if(kind==="wet")return [Math.max(wet,.7),0];
+  return [wet*.82,wet>.2?Math.min(1,wet):0];  /* 干地面: 落一道水痕并带走一截 */
+}
+function umbDripTick(left,timer,dt){ /* 收伞后伞尖续滴 (A340): 约 .85 秒一滴, 滴完为止 */
+  if(left<=0)return [0,0,0];
+  timer-=dt;
+  if(timer>0)return [left,timer,0];
+  return [left-1,.85,1];
+}
+function wetPrintDryRate(wthr,tMin){ /* 湿印干速认天气 (A341): 雨里被续湿干得慢, 正午晒得快 */
+  if(wthr==="rain")return .35;
+  if(wthr==="snow")return .55;
+  if(wthr==="fog")return .7;
+  if(tMin>=600&&tMin<=960)return 1.5;         /* 10-16 点日头最毒 */
+  if(tMin<360||tMin>1140)return .8;           /* 夜里凉, 干得慢些 */
+  return 1;
+}
+function umbDripEdge(armed,amt,raining){ /* 收伞滴水只在收拢那一下滴一摊 */
+  if(amt>.6)return [0,1];                     /* 撑开了, 伞面开始攒水 */
+  if(amt<.25)return armed&&raining?[1,0]:[0,0]; /* 雨停自然收伞不滴, 也不留待滴 */
+  return [0,armed];
+}
+function squeakLevel(shoeWet,surf){ /* 湿鞋踩瓷砖吱吱响 (A349): 鞋底带水
+  进楼湿印一步一个 (A335), 可踩在走廊瓷砖上没那声吱——雨雪天
+  进教学楼, 一走廊都是湿鞋底蹭瓷砖的吱吱声, 鞋底干了就没了 */
+  if(surf!=="tile"||!(shoeWet>.25))return 0;
+  return Math.min(1,(shoeWet-.25)/.6);
+}
+/*__wetPrintPureEnd*/
+var wetPrints=(function(){
+  var N=320, shape=new THREE.Shape();         /* 鞋印轮廓同雪脚印一把尺 */
+  shape.moveTo(0,.145);
+  shape.bezierCurveTo(.05,.145,.058,.09,.052,.03);
+  shape.bezierCurveTo(.047,-.02,.034,-.05,.032,-.095);
+  shape.bezierCurveTo(.03,-.135,.015,-.15,0,-.15);
+  shape.bezierCurveTo(-.015,-.15,-.03,-.135,-.032,-.095);
+  shape.bezierCurveTo(-.034,-.05,-.047,-.02,-.052,.03);
+  shape.bezierCurveTo(-.058,.09,-.05,.145,0,.145);
+  var geo=new THREE.ShapeGeometry(shape,10);
+  geo.rotateX(-Math.PI/2);
+  var mesh=new THREE.InstancedMesh(geo,__stdMat({
+    color:0xffffff,roughness:.35,transparent:true,opacity:.55,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-3}),N);
+  mesh.frustumCulled=false; mesh.renderOrder=2; mesh.visible=false;
+  mesh.receiveShadow=true; scene.add(mesh);
+  var pool=[], m4=new THREE.Matrix4(), q=new THREE.Quaternion(),
+      e=new THREE.Euler(), v=new THREE.Vector3(), sc=new THREE.Vector3(),
+      fresh=new THREE.Color(0x2f3d4a), dryCol=new THREE.Color(0xa9b4bc),
+      tmpC=new THREE.Color();
+  for(var i=0;i<N;i++){
+    pool.push({x:0,y:0,z:0,rot:0,age:1e9,life:24,s:1,st:1,a:0});
+    m4.compose(v.set(0,-5,0),q.identity(),sc.set(0,0,0));
+    mesh.setMatrixAt(i,m4); mesh.setColorAt(i,fresh);
+  }
+  var head=0;
+  return {
+    add:function(x,z,ry,side,s,y,alpha,stretch){
+      var p=pool[head]; head=(head+1)%N;
+      p.x=x+Math.cos(ry)*side*.11;            /* 左右脚分开同雪脚印 */
+      p.z=z-Math.sin(ry)*side*.11;
+      p.y=y||0;                               /* 走廊/楼层地面贴那一层 */
+      p.rot=ry+Math.PI-side*.07;
+      p.age=0; p.life=20+Math.random()*10;
+      p.s=s||1; p.st=stretch||1; p.a=alpha==null?.8:alpha;
+    },
+    update:function(dt){
+      var any=false;
+      for(var i=0;i<N;i++)if(pool[i].age<=pool[i].life){any=true;break}
+      if(!any){if(mesh.visible)mesh.visible=false;return}
+      mesh.visible=true;
+      /* 干速认天气 (A341): 以前雨里正午一个样 20-30 秒干透——
+         下着雨印子被续湿该多留一会儿, 正午日头晒着该早点没 */
+      var _dr=wetPrintDryRate(typeof weather!=="undefined"?weather:"clear",
+        typeof timeMin!=="undefined"?timeMin:720);
+      for(var i=0;i<N;i++){
+        var p=pool[i];
+        if(p.age>p.life){
+          m4.compose(v.set(0,-5,0),q.identity(),sc.set(0,0,0));
+        }else{
+          p.age+=dt*_dr;
+          var f=Math.min(1,p.age/p.life);
+          var k=p.s*(1+.08*Math.min(1,p.age/3)); /* 水先洇开一点再干 */
+          if(f>.85){var _tf=(f-.85)/.15;k*=1-_tf*_tf*.92} /* 末段缩没, 不浅灰残留后跳变消失 */
+          e.set(0,p.rot,0); q.setFromEuler(e);
+          m4.compose(v.set(p.x,p.y+.036,p.z),q,sc.set(k,1,k*p.st));
+          tmpC.copy(dryCol).lerp(fresh,p.a*wetPrintFade(p.age,p.life));
+          mesh.setColorAt(i,tmpC);
+        }
+        mesh.setMatrixAt(i,m4);
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    }
+  };
+})();
+function updateWetPrints(dt){wetPrints.update(dt)}
+function wetKindAt(x,z,y,indoorPerson){ /* 脚下这一步算哪种地面 (A336) */
+  if(indoorPerson)return "dry";
+  if(typeof shelters!=="undefined"&&
+     groundUnderShelter(y,shelterTopAt(x,z,shelters)))return "dry";
+  if(typeof snow!=="undefined"&&snow)return "snow";
+  return groundWetAt(x,z,y)||"dry";           /* wet/puddle 同 A308 一把尺 */
+}
+function wetStepNPC(g,sp,dt){ /* 同学鞋底带水 (A336), 步距同雪脚印 */
+  if(!g||sp<.4)return;
+  var u=g.userData;
+  if(Math.hypot(g.position.x-player.position.x,
+                g.position.z-player.position.z)>55){u._wetAcc=0;return}
+  u._wetAcc=(u._wetAcc||0)+sp*dt;
+  var step=.62+sp*.045;
+  while(u._wetAcc>=step){
+    u._wetAcc-=step; u._wetSide=-(u._wetSide||1);
+    var r=shoeWetStep(u._shoeWet||0,
+      wetKindAt(g.position.x,g.position.z,g.position.y,u.indoorPerson));
+    u._shoeWet=r[0];
+    if(r[1]>0)wetPrints.add(g.position.x,g.position.z,g.rotation.y,
+      u._wetSide,.94,g.position.y,r[1]);
+  }
+}
+/* 雨声: 滤波白噪声, 下雨淡入、停雨淡出; 没用户手势时不硬开 AudioContext。
+   A303: 以前不管人在哪雨声一个音量一个亮度——教室里跟露天一样吵,
+   躲进车棚雨棚也没打顶声。现在分三档 (纯逻辑可单测): 露天原样,
+   棚下/走廊顶上雨点打顶更响更亮, 室内隔墙闷下来。 */
+var rainGain=null, rainFilter=null;
+/*__RAINAUDIO_PURE__*/
+function rainAudioMix(isIndoor,underRoof){
+  if(isIndoor)return {gain:.02,freq:520};
+  if(underRoof)return {gain:.07,freq:1900};
+  return {gain:.055,freq:1400};
+}
+/*__RAINAUDIO_PURE_END__*/
 function setRainAudio(on,gesture){
   try{
     if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音不唤醒 (A224) */
@@ -890,9 +1178,10 @@ function setRainAudio(on,gesture){
           d=buf.getChannelData(0), last=0;
       for(var i=0;i<len;i++){var w=Math.random()*2-1; last=(last+.02*w)/1.02; d[i]=last*3.2}
       var src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
-      var f=AC.createBiquadFilter(); f.type="lowpass"; f.frequency.value=1400;
+      rainFilter=AC.createBiquadFilter(); rainFilter.type="lowpass";
+      rainFilter.frequency.value=1400;
       rainGain=AC.createGain(); rainGain.gain.value=0;
-      src.connect(f).connect(rainGain).connect(audioOut()); src.start();
+      src.connect(rainFilter).connect(rainGain).connect(audioOut()); src.start();
     }
     rainGain.gain.cancelScheduledValues(AC.currentTime);
     rainGain.gain.setTargetAtTime(on?.055:0,AC.currentTime,.8);
@@ -905,7 +1194,7 @@ document.addEventListener("pointerdown",function(){
    分地面: 室内瓷砖脆、室外水泥闷、塑胶跑道软、足球场草地沙沙、雪夜踩雪咯吱、
    雨天带水花。左右脚轻微声像, 音量跟实测速度走, 落地按跌速、起跳有蹬地声。
    没用户手势不硬开 AudioContext (跟雨声同一条规矩), 点一下/按一下键就解锁。 */
-var stepNoiseBuf=null, stepLastIdx=null, stepFoot=1;
+var stepNoiseBuf=null, stepLastIdx=null, stepFoot=1, playerShoeWet=0;
 function audioUnlock(){
   if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音时点击不唤醒音频图 (A224) */
   try{
@@ -946,17 +1235,25 @@ function schoolBell(kind){
 }
 function surfaceAt(){
   if(typeof indoor!=="undefined"&&indoor)return "tile";
-  if(typeof snow!=="undefined"&&snow)return "snow";
-  var x=player.position.x, z=player.position.z;
+  /* 雪夜躲进车棚/走廊/雨棚, 脚下是干地面不咯吱 (A307, 同 A304 脚印一把尺);
+     站屋顶上 top 只高 .15 不算遮蔽, 照常踩雪 */
+  if(typeof snow!=="undefined"&&snow&&
+     !(typeof shelters!=="undefined"&&
+       groundUnderShelter(player.position.y,
+         shelterTopAt(player.position.x,player.position.z,shelters))))
+    return "snow";
+  var x=player.position.x, z=player.position.z, base="concrete";
   var dx=(x+83)/47, dz=(z+80)/82;                 /* 操场 94x164, 中心 (-83,-80) */
   if(dx*dx+dz*dz<1){
     if(Math.abs(x+83)<33&&z>-133&&z<-27)return "grass";   /* 足球场人造草 */
     var ix=(x+83)/35, iz=(z+80)/70;
     if(ix*ix+iz*iz<1&&z<-80)return "grass";               /* 北端草皮半圆 */
-    return "track";                                       /* 砖红塑胶跑道/南半圆 */
-  }
-  if(x>-129&&x<-37&&z>4.5&&z<37.5)return "court";         /* 操场正南五块篮球场 */
-  return "concrete";
+    base="track";                                         /* 砖红塑胶跑道/南半圆 */
+  }else if(x>-129&&x<-37&&z>4.5&&z<37.5)base="court";     /* 操场正南五块篮球场 */
+  /* 湿地面盖过干地面声 (A308): 踩水洼是水花声、湿透的硬化
+     地面带水声, 草地照旧沙沙; 遮蔽底下/台面上 groundWetAt
+     已挡, 雨停地面没干照样湿——以前只认正在下雨。 */
+  return groundWetAt(x,z,player.position.y)||base;
 }
 var STEP_SURF={ /* fc=噪声滤波中心, dur=时长, g=音量, th=低频闷响频率, tg=闷响占比 */
   tile:    {fc:2600,q:1.1,dur:.07,g:.085,th:150,tg:.35},
@@ -964,7 +1261,9 @@ var STEP_SURF={ /* fc=噪声滤波中心, dur=时长, g=音量, th=低频闷响�
   court:   {fc:1500,q:.9, dur:.08,g:.095,th:120,tg:.5},
   track:   {fc:620, q:.6, dur:.11,g:.085,th:88, tg:.8},
   grass:   {fc:2100,q:.5, dur:.13,g:.055,th:0,  tg:0},
-  snow:    {fc:1100,q:.8, dur:.16,g:.09, th:70, tg:.4}
+  snow:    {fc:1100,q:.8, dur:.16,g:.09, th:70, tg:.4},
+  wet:     {fc:1500,q:.8, dur:.11,g:.09, th:95, tg:.5},   /* 湿透的硬化地面 (A308) */
+  puddle:  {fc:1900,q:.7, dur:.13,g:.085,th:80, tg:.35}   /* 一脚踩进水洼 */
 };
 function stepSound(surf,strength,pan){
   if(!AC||AC.state!=="running")return;
@@ -997,15 +1296,37 @@ function stepSound(surf,strength,pan){
       og.gain.exponentialRampToValueAtTime(.0001,t+P.dur*1.1);
       o.connect(og).connect(out); o.start(t); o.stop(t+P.dur*1.15);
     }
-    if(typeof weather!=="undefined"&&weather==="rain"&&surf!=="tile"&&surf!=="grass"){
-      var ws=AC.createBufferSource(); ws.buffer=stepNoiseBuf;   /* 雨天踩水花 */
+    if(surf==="puddle"||surf==="wet"){
+      /* 水花认地面不认天气 (A308): 以前下雨就溅——躲进车棚
+         干地面溅、体育馆里球溅; 雨停地面还湿着反而不溅。
+         现在 surfaceAt/groundWetAt 说是洼/湿面才溅, 洼里
+         溅得大、湿面一层水声。 */
+      var ws=AC.createBufferSource(); ws.buffer=stepNoiseBuf;
       ws.playbackRate.value=1.25+Math.random()*.2;
       var wf=AC.createBiquadFilter(); wf.type="highpass"; wf.frequency.value=3200;
       var wg=AC.createGain();
-      wg.gain.setValueAtTime(peak*.55,t);
-      wg.gain.exponentialRampToValueAtTime(.0001,t+.14);
+      wg.gain.setValueAtTime(peak*(surf==="puddle"?1.15:.5),t);
+      wg.gain.exponentialRampToValueAtTime(.0001,t+(surf==="puddle"?.2:.14));
       ws.connect(wf).connect(wg).connect(out);
-      ws.start(t,Math.random()*.2); ws.stop(t+.16);
+      ws.start(t,Math.random()*.2); ws.stop(t+.22);
+    }
+    /* 湿鞋吱吱声 (A349): 鞋底还带水时踩瓷砖多一层短促的
+       摩擦尖声, 音高逐脚略变, 鞋底干透 (shoeWetStep 一步
+       带走一截) 自然没了; 球砸地/落地共用 stepSound,
+       只认 tile 不误响 */
+    var _sq=(typeof squeakLevel==="function")?
+      squeakLevel(typeof playerShoeWet!=="undefined"?playerShoeWet:0,surf):0;
+    if(_sq>0){
+      var so=AC.createOscillator(), sg=AC.createGain();
+      var sf=1500+Math.random()*700;
+      so.type="sine";
+      so.frequency.setValueAtTime(sf,t);
+      so.frequency.exponentialRampToValueAtTime(sf*.62,t+.07);
+      sg.gain.setValueAtTime(0,t);
+      sg.gain.linearRampToValueAtTime(peak*.5*_sq,t+.008);
+      sg.gain.exponentialRampToValueAtTime(.0001,t+.09);
+      so.connect(sg).connect(out);
+      so.start(t); so.stop(t+.11);
     }
   }catch(e){}
 }
@@ -1021,7 +1342,15 @@ function updateFootsteps(speed){
   if(speed<.55||airborne||flying||(typeof pose!=="undefined"&&pose))return;
   stepFoot=-stepFoot;
   var strength=Math.min(1,.38+speed/7.5)*(typeof firstPerson!=="undefined"&&firstPerson?1.18:1);
-  stepSound(surfaceAt(),strength,stepFoot*.13);
+  var _surf=surfaceAt();
+  stepSound(_surf,strength,stepFoot*.13);
+  /* 踩水洼起涟漪 (A309): 圈落在刚落地那只脚边, 不是人
+     中心; 右向量同人物朝向 (cos,-sin) 一把尺。 */
+  if(_surf==="puddle")
+    spawnRipple(player.position.x+Math.cos(player.rotation.y)*stepFoot*.14,
+      Math.max(.1,player.position.y+.1),
+      player.position.z-Math.sin(player.rotation.y)*stepFoot*.14,
+      .34+strength*.22,1.25);
   if(typeof leafCrunchSound==="function")leafCrunchSound(strength,stepFoot*.13); /* A104 秋日踩干叶脆响 */
   /* 雪地脚印跟脚步声同一步态相位: 脚落地那一刻落印, 左右交替;
      室内不留, 台地/花坛/绿篱台面上的印子贴台面 (A269, 以前
@@ -1030,12 +1359,44 @@ function updateFootsteps(speed){
      !(typeof indoor!=="undefined"&&indoor)&&player.position.y<1.15)
     snowPrints.add(player.position.x,player.position.z,player.rotation.y,
       stepFoot,1,player.position.y);
+  /* 鞋底带水进楼 (A335): 踩洼/湿面/雪地蓄水, 进走廊教室车棚
+     干地面一步一个湿印、一步比一步淡; 湿草地沾一半 */
+  var _wk=(_surf==="puddle"||_surf==="wet"||_surf==="snow")?_surf:
+    _surf==="grass"?(__wet>.25?"grassWet":"grass"):"dry";
+  var _wr=shoeWetStep(playerShoeWet,_wk); playerShoeWet=_wr[0];
+  if(_wr[1]>0)wetPrints.add(player.position.x,player.position.z,
+    player.rotation.y,stepFoot,1,player.position.y,_wr[1]);
+}
+function dripPlink(gain,pan){                       /* 檐口滴水声 (A328) */
+  if(!AC||AC.state!=="running"||gain<=0)return;
+  try{
+    var t=AC.currentTime,out=audioOut();
+    if(AC.createStereoPanner&&pan){var pn=AC.createStereoPanner();
+      pn.pan.value=pan; pn.connect(out); out=pn}
+    var o=AC.createOscillator(),g=AC.createGain();
+    var f=1850+Math.random()*750;                    /* 每滴音高略不同 */
+    o.type="sine";
+    o.frequency.setValueAtTime(f,t);
+    o.frequency.exponentialRampToValueAtTime(f*.52,t+.085);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(gain,t+.004);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.11);
+    o.connect(g).connect(out); o.start(t); o.stop(t+.13);
+  }catch(e){}
 }
 function landSound(amt){                            /* 落地: 跌得越狠砸得越重 */
-  stepSound(surfaceAt(),.55+amt*.85,0);
+  var s=surfaceAt();
+  stepSound(s,.55+amt*.85,0);
+  if(s==="puddle")                                  /* 砸进水洼: 一大圈 (A309) */
+    spawnRipple(player.position.x,Math.max(.1,player.position.y+.1),
+      player.position.z,.5+amt*.35,1.4);
 }
 function takeoffSound(){                            /* 起跳蹬地: 轻一下 */
-  stepSound(surfaceAt(),.42,0);
+  var s=surfaceAt();
+  stepSound(s,.42,0);
+  if(s==="puddle")
+    spawnRipple(player.position.x,Math.max(.1,player.position.y+.1),
+      player.position.z,.3,1.1);
 }
 /* 脚步声完 */
 /* 校园环境声 (2026-12-23 继续做): 清晨鸟鸣、夏日蝉鸣、夜里虫鸣、风声四层,
@@ -1061,7 +1422,7 @@ function ambienceMix(tMin,wx,seasonG,isIndoor){
   if(isIndoor){birds*=.15;cicadas*=.15;crickets*=.15;wind*=.4}
   return {birds:birds,cicadas:cicadas,crickets:crickets,wind:wind};
 }
-var ambNodes=null, ambBirdT=2;
+var ambNodes=null, ambBirdT=2, __trafAudio=null;   /* 车流声节点 (A318) */
 function ambBuild(){
   var master=AC.createGain(); master.gain.value=.9; master.connect(audioOut());
   /* 风: 粉红噪声 -> 低通, LFO 慢推增益出阵风 */
@@ -1148,6 +1509,50 @@ function updateAmbience(dt){
     var mix=ambienceMix(timeMin,typeof weather!=="undefined"?weather:"clear",
       seasonG,typeof indoor!=="undefined"&&!!indoor);
     var t=AC.currentTime;
+    /* 雨声认人在哪 (A303): 进楼闷下来, 躲棚下/走廊听打顶,
+       出来回露天; 主菜单按露天算 (镜头在校园里看雨) */
+    if(rainGain&&rainFilter&&typeof weather!=="undefined"&&weather==="rain"){
+      var rIn=typeof indoor!=="undefined"&&!!indoor;
+      var rRoof=!rIn&&typeof mode!=="undefined"&&mode!=="menu"&&
+        typeof player!=="undefined"&&typeof shelters!=="undefined"&&
+        groundUnderShelter(player.position.y,
+          shelterTopAt(player.position.x,player.position.z,shelters));
+      var rMix=rainAudioMix(rIn,rRoof);
+      rainGain.gain.setTargetAtTime(rMix.gain,t,.5);
+      rainFilter.frequency.setTargetAtTime(rMix.freq,t,.5);
+    }
+    /* 凤台路车流声 (A318): 以前整条路没声, 车过校门口只有
+       画面。噪声过低通, 音量/亮度按最近几辆车的距离车速
+       湿润度算 (trafficAudioMix), 湿路胎噪更响、礼让停住
+       只剩怠速、电动车轻、进楼闷。懒建, 同雨声一把尺。 */
+    if(typeof __traffic!=="undefined"&&typeof trafficAudioMix==="function"&&
+       typeof player!=="undefined"){
+      if(!__trafAudio){
+        var tlen=AC.sampleRate*2,tbuf=AC.createBuffer(1,tlen,AC.sampleRate),
+            td=tbuf.getChannelData(0),tlast=0;
+        for(var ti2=0;ti2<tlen;ti2++){var tw=Math.random()*2-1;
+          tlast=(tlast+.04*tw)/1.04;td[ti2]=tlast*3}
+        var tsrc=AC.createBufferSource();tsrc.buffer=tbuf;tsrc.loop=true;
+        var tf=AC.createBiquadFilter();tf.type="lowpass";tf.frequency.value=500;
+        var tg=AC.createGain();tg.gain.value=0;
+        tsrc.connect(tf).connect(tg).connect(audioOut());tsrc.start();
+        __trafAudio={gain:tg,filter:tf};
+      }
+      var tlist=[];
+      for(var tv=0;tv<__traffic.length;tv++){
+        var veh=__traffic[tv]; if(!veh.active)continue;
+        var vdx=veh.lane.x+(veh.sway||0)-player.position.x,
+            vdz=veh.z-player.position.z;
+        var vd=Math.hypot(vdx,vdz);
+        if(vd<95)tlist.push({d:vd,cur:veh.cur,kind:veh.kind});
+      }
+      var tMix=trafficAudioMix(tlist,
+        typeof __wet!=="undefined"?__wet:0,
+        typeof indoor!=="undefined"&&!!indoor,
+        typeof snow!=="undefined"&&snow);   /* 雪面胎噪闷下来 (A334) */
+      __trafAudio.gain.gain.setTargetAtTime(tMix.gain,t,.18);
+      __trafAudio.filter.frequency.setTargetAtTime(tMix.freq,t,.18);
+    }
     ambNodes.wind.gain.setTargetAtTime(mix.wind*.05,t,1.2);
     ambNodes.cic.gain.setTargetAtTime(mix.cicadas*.016,t,1.5);
     ambNodes.cri.gain.setTargetAtTime(mix.crickets*.011,t,1.5);

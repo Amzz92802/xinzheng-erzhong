@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a184";
+var GAME_VERSION="2026.12.24 · a199";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -74,6 +74,52 @@ function npcBlocks(c){
 }
 function npcCapsulePushOut(c,p){
   if(npcBlocks(c))__capsulePushBody(c,p);
+}
+/* 猫认低台面 (A299, A267 尾巴): 橘猫以前跟同学共用钳墙、
+   坐标里还没有 y——路缘台阶、绿篱、花箱对它全是墙, 跟人
+   绕到篱子后头就贴篱滑到端头, 滑不到就贴篱等跟随过期。
+   真猫不绕: 路缘 h<=.34 直接跨, 绿篱 .62/.88、花箱 .92、
+   垃圾桶 1.02 这类 h<=1.12 一跃过去 (慢走跃程短就落篱顶
+   走过去再跳下), 牌面下沿高过猫头 (.42) 照常从底下过,
+   楼墙围栏没 h/太高照旧挡死。hopClear 是这一跃能越过的
+   顶高: 起跳头几帧脚还没高过篱顶, 不放行会被胶囊推回
+   篱面冻住横移; 跃程内同高以下的低台面一并放行, 高墙
+   不在此列。证据档位: 通用生活常识。 */
+function catBlocks(c,feetY,hopClear){
+  if(c.yb!=null&&feetY+.42<=c.yb)return false;
+  if(c.h!=null){
+    if(c.h<=.34)return false;
+    if(feetY>=c.h-.05)return false;
+    if(hopClear!=null&&c.h<=hopClear)return false;
+  }
+  return true;
+}
+function catCapsulePushOut(c,p,feetY,hopClear){
+  if(catBlocks(c,feetY,hopClear))__capsulePushBody(c,p);
+}
+function catCanHop(c,feetY){
+  return c.h!=null&&c.yb==null&&c.h>.34&&c.h<=1.12&&c.h>feetY+.34;
+}
+function catHopVy(h,feetY){   /* 跃顶高过台面 .30, 重力 11 同 updateCat */
+  return Math.sqrt(2*11*Math.max(.2,h+.30-feetY));
+}
+function catSupportY(cols,x,z,feetY){
+  var gy=0;
+  if(x>136.4&&x<144.6&&Math.abs(z-8)<40)   /* 门前广场台地, 同 groundY */
+    gy=x<142.5?.36:Math.max(0,.36-(x-142.5)*.2);
+  for(var i=0;i<cols.length;i++){var c=cols[i];
+    if(c.h!=null&&c.yb==null&&c.h>gy&&c.h<=1.12&&c.h<=feetY+.34&&
+       x>c.x1&&x<c.x2&&z>c.z1&&z<c.z2)gy=c.h;
+  }
+  return gy;
+}
+/* 猫雪脚印步距 (A330): 同学/玩家雪地留印 (A269), 橘猫走过去
+   雪面干干净净, 只会甩爪子。按走过的距离攒 .34 米一爪
+   (猫步比人步密), 返回 [余数, 这一帧落几爪]。纯逻辑可单测。 */
+function catPrintStep(acc,dist){
+  acc+=dist; var n=0;
+  while(acc>=.34){acc-=.34;n++}
+  return [acc,n];
 }
 function npcAvoidSteer(x,z,ux,uz,cols,out){
   out.x=0; out.z=0;
@@ -617,6 +663,156 @@ function disposeObjectTree(root,skip){
 function __rr(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
 function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=(typeof IS_PHONE!=="undefined"&&IS_PHONE)?2:4;return t}   /* 手机各向异性减半省带宽 (A149) */
 var colliders=[], mapRects=[], labelSprites=[];
+/* 降水遮蔽表 (A300): 雨雪粒子以前只认室内外——站在车棚/雨棚/连廊/
+   牌坊底下照样淋, 从院子里看雪整片落进敞开走廊、穿过屋顶落进楼里,
+   雨圈涟漪在棚底下和楼墙里照常冒。现在每栋楼/雨棚/车棚/连廊/牌坊
+   建模时把占地+顶高登记进来 (同 colliders 一把尺, 建模处同源),
+   粒子落到顶面就回收、被风横吹进棚下也回收, 涟漪不在遮蔽下生成。
+   树冠不登记: 雨本来就从树叶里滴下来。纯逻辑可单测。 */
+var shelters=[];
+function addShelter(x1,x2,z1,z2,top){
+  shelters.push({x1:x1,x2:x2,z1:z1,z2:z2,top:top});
+}
+/* 露天家具雪盖登记 (A329): 屋顶/绿篱/停着的车/棚顶雪夜都白了
+   (A324/A327), 露天看台座席、乒乓球台、篮板顶、足球门横梁、
+   花坛、宣传栏顶、垃圾箱、路灯横臂还光秃秃。建模处同 colliders
+   一把尺登记顶面 (x,y=顶面高,z,w,d,ry,tx 坡面倾角), 雪天懒建
+   一份实例化雪盖进 snowCover; 压在遮蔽底下的 (雨棚下器材箱
+   那类) 纯函数剔除, 不在棚底下凭空长雪。 */
+var snowSlabs=[];
+function addSnowSlab(x,y,z,w,d,ry,tx){
+  snowSlabs.push({x:x,y:y,z:z,w:w,d:d,ry:ry||0,tx:tx||0});
+}
+/*__SHELTER_PURE__*/
+function shelterTopAt(x,z,list){
+  var top=-1;
+  for(var i=0;i<list.length;i++){var s=list[i];
+    if(x>s.x1&&x<s.x2&&z>s.z1&&z<s.z2&&s.top>top)top=s.top}
+  return top;
+}
+/* 粒子这一帧进了遮蔽顶面以下 (从顶上落下 crossing, 或横着被风
+   吹进棚/楼体积) 就回收; 还在顶上方的照常落。top=-1 无遮蔽。 */
+function precipUnderShelter(y,top){return top>=0&&y<top}
+/* 地面在遮蔽底下 (A304): 雪脚印/水洼这类贴地痕迹, 顶高出地面
+   .4 米以上就算有顶罩着 (同 A300 雨圈一把尺); 站屋顶上 top 只高
+   .15 不算, 楼顶照常留印成洼。top=-1 无遮蔽。 */
+function groundUnderShelter(y,top){return top>y+.4}
+/* 落叶旋风只拦高遮蔽 (A302): 楼/雨棚/连廊/牌坊 (顶>3.2) 中心
+   不许钻进去, 车棚顶 2.9 底下旋风照常卷——叶子在棚下打转是真的。 */
+function leafDevilBlocked(top){return top>3.2}
+/* 雨伞认人自己的位置 (A305): 以前开合只看玩家在不在室内——
+   玩家在室外, 教室/走廊里的人下雨也撑伞; 玩家进楼, 室外同学
+   的伞隔着窗全收掉; 走进连廊雨棚车棚牌坊底下也不收。现在按
+   每个人自己: 下雨+带了伞+不是室内人+头顶没遮蔽才撑。 */
+function umbrellaWant(rain,hasUmb,noUmb,indoorPerson,underShelter){
+  return (rain&&hasUmb&&!noUmb&&!indoorPerson&&!underShelter)?1:0;
+}
+/* 雨天赶路认遮蔽 (A306): 没带伞小跑躲雨、雨里不久站, 躲进
+   连廊雨棚底下就恢复正常步速和停留, 不在棚下还一路小跑。 */
+function rainWalkMul(rain,hasUmb,underShelter){
+  return (!rain||underShelter)?1:(hasUmb?1.1:1.5);
+}
+function rainWaitMul(rain,hasUmb,underShelter){
+  return (rain&&!hasUmb&&!underShelter)?2.2:1;
+}
+/* 只留粒子盒范围内的遮蔽, 每帧查一次表、逐粒子只查近的几处 */
+function sheltersNear(x,z,r,list,out){
+  out.length=0;
+  for(var i=0;i<list.length;i++){var s=list[i];
+    if(s.x2>x-r&&s.x1<x+r&&s.z2>z-r&&s.z1<z+r)out.push(s)}
+  return out;
+}
+/* 雪盖能不能建 (A329): 退化尺寸不建; 顶面压在遮蔽底下
+   (同 A304 地面一把尺, 顶高出顶面 .4 米算有罩) 不建——
+   雨棚/连廊底下的家具雪落不到。 */
+function snowSlabOk(s,list){
+  if(!(s.w>.05&&s.d>.05))return false;
+  return !groundUnderShelter(s.y,shelterTopAt(s.x,s.z,list));
+}
+/* 淋雨衣服变深 (A343): 鞋底带水 (A335)、收伞滴水 (A338) 都有了,
+   可人本身淋多久雨衣服都干爽——没带伞小跑躲雨的同学、没伞的
+   主角, 雨里站半天白T还是白的。湿布料颜色变深是常识: 上身/裤子
+   分开算湿量, 撑伞上身只溅一点、裤脚溅得多; 躲进棚/进楼慢慢
+   晾干, 干得比淋透慢得多。exposed=不在室内且头顶没遮蔽
+   (同 umbrellaWant 一把尺)。 */
+function clothWetTargets(rain,umbAmt,exposed){
+  if(!rain||!exposed)return [0,0];
+  var u=Math.max(0,Math.min(1,umbAmt||0));
+  return [1-u*.88,.85-u*.4];   /* 无伞上身全湿/裤子 .85; 撑满伞上身 .12/裤脚 .45 */
+}
+function clothWetStep(cur,target,dt){
+  var tau=target>cur?16:80;    /* 淋透约半分钟, 进楼晾干慢五倍 */
+  var v=cur+(target-cur)*(1-Math.exp(-dt/tau));
+  return Math.abs(v-target)<.01?target:v;
+}
+function clothWetShade(wet,depth){ /* 湿量→颜色乘数, depth 是这块料子湿透深多少 */
+  return 1-depth*Math.max(0,Math.min(1,wet||0));
+}
+/* 肩头/猫背积雪 (A344/A346): 屋顶绿篱车顶都积雪 (A324/A327/A329),
+   人在雪里走肩头头顶、猫背上却光秃秃。积起来慢, 雨一冲就没,
+   进屋慢慢化。exposedSnow=正在下雪且头顶没遮蔽。 */
+function snowCapStep(cur,exposedSnow,raining,dt){
+  var target=exposedSnow?1:0;
+  var tau=exposedSnow?22:(raining?6:30);
+  var v=cur+(target-cur)*(1-Math.exp(-dt/tau));
+  return Math.abs(v-target)<.01?target:v;
+}
+/* 湿透了站着滴水 (A345): 收伞伞尖续滴 (A340) 有了, 淋透的衣服
+   躲进棚/进楼站着却一滴不滴。湿量过 .65、没在淋雨时, 脚边
+   约一两秒落一小滴进湿印池, 越湿滴得越勤。返回 [新计时, 滴不滴] */
+function clothDripTick(wet,notRainedOn,timer,dt){
+  if(wet<.65||!notRainedOn)return [timer,0];
+  timer-=dt;
+  if(timer>0)return [timer,0];
+  return [1.1+(1-wet)*1.6,1];
+}
+/* 眼镜镜片起雾/挂雨珠 (A347): 以前眼镜只有镜框没有镜片, 同学
+   looks 里还没一个人戴眼镜——高中生一半戴眼镜, 校园里全是裸眼
+   不像。镜片补上以后: 隆冬室外镜片冻凉, 一进暖和的楼里立刻
+   蒙一层雾、过一会儿慢慢散; 没伞淋雨镜片挂雨珠。chilled 是
+   镜片凉透的程度, env: cold=冷室外 warm=暖室内 rain=淋雨
+   mild=其余。返回 [雾, 凉, 雨珠] */
+function lensFogStep(fog,chilled,drop,env,dt){
+  var cT=env==="cold"?1:0;
+  var cTau=env==="cold"?20:(env==="warm"?35:30);
+  chilled=chilled+(cT-chilled)*(1-Math.exp(-dt/cTau));
+  if(Math.abs(chilled-cT)<.01)chilled=cT;
+  var fT=env==="warm"?chilled:0;      /* 进楼才起雾, 雾随镜片回暖散 */
+  var fTau=fT>fog?2.5:14;             /* 起雾几秒, 散雾慢得多 */
+  fog=fog+(fT-fog)*(1-Math.exp(-dt/fTau));
+  if(Math.abs(fog-fT)<.01)fog=fT;
+  var dT=env==="rain"?.55:0;
+  var dTau=dT>drop?3:20;              /* 雨珠挂得快, 干得慢 */
+  drop=drop+(dT-drop)*(1-Math.exp(-dt/dTau));
+  if(Math.abs(drop-dT)<.01)drop=dT;
+  return [fog,chilled,drop];
+}
+function lensOpacity(fog,drop){ /* 平时一层淡淡反光, 起雾挂珠才白 */
+  return Math.min(.8,.08+.52*Math.max(0,Math.min(1,fog||0))
+    +.3*Math.max(0,Math.min(1,drop||0)));
+}
+/* 伞沿滴水 (A348): 收伞滴水 (A338/A340) 有了, 可撑着伞走在雨里
+   伞沿一滴不滴, 伞面颜色也不变深——水像被伞面吃掉了一样。
+   撑开淋雨时伞沿约半秒一滴顺边落下。返回 [新计时, 滴不滴] */
+function canopyDripTick(timer,active,dt){
+  if(!active)return [timer,0];
+  timer-=dt;
+  if(timer>0)return [timer,0];
+  return [.45,1];
+}
+/* 猫抖水 (A350): 毛淋湿变深、背积雪 (A346) 都有, 可橘猫淋透了
+   躲进棚下从不抖水——真猫淋完雨第一件事就是全身一抖甩一圈水。
+   湿量过 .45、没在淋雨、站着/坐着/舔毛时抖, 抖完毛干一截,
+   冷却一阵不连抖。amp 是抖动幅度随时间衰减的包络 */
+function catShakeWant(wetFur,rainedOn,state,cooldown){
+  return wetFur>.45&&!rainedOn&&cooldown<=0&&
+    (state==="sit"||state==="groom"||state==="wander");
+}
+function catShakeAmp(t){ /* t=抖了多久, 约 .7 秒抖完 */
+  if(t<0||t>=.7)return 0;
+  return Math.sin(t/.7*Math.PI);
+}
+/*__SHELTER_PURE_END__*/
 /* ============ 照片纹理材质库 (2026-12-22 学 Kingway Zuel Online 实机方法) ============
    颜色取自用户真实校园照片 (教学楼院落/校门/门内广场) 的平均色, 砖缝/铺砖缝
    按真实尺寸重绘成干净无缝纹理, base64 嵌在下方 __TEX_B64 (旧版镜像拼贴把砖缝扭弯,
@@ -3180,6 +3376,11 @@ function building(o){
   if(style!=="teach"){ /* 教学楼无雨棚门头: 敞开走廊直接进 (照片) */
   box(4.6*wide,3.4,.3,__stdMat({color:0x1c2a42,roughness:.25,metalness:.3}),0,1.7,.1,ent);
   box(6.4*wide,.35,2.6,style==="grey"?0x2e3d55:0xe6dcc8,0,3.8,1.2,ent);
+  /* 入口雨棚遮蔽 (A300): 雨棚底下躲雨不再淋 */
+  if(dir==="s")addShelter(o.x-3.2*wide,o.x+3.2*wide,o.z+o.d/2-.1,o.z+o.d/2+2.5,4.0);
+  else if(dir==="n")addShelter(o.x-3.2*wide,o.x+3.2*wide,o.z-o.d/2-2.5,o.z-o.d/2+.1,4.0);
+  else if(dir==="e")addShelter(o.x+o.w/2-.1,o.x+o.w/2+2.5,o.z-3.2*wide,o.z+3.2*wide,4.0);
+  else addShelter(o.x-o.w/2-2.5,o.x-o.w/2+.1,o.z-3.2*wide,o.z+3.2*wide,4.0);
   [-2.8*wide,2.8*wide].forEach(function(cx){var c=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,3.7,8),mat(0xe6dcc8));c.position.set(cx,1.85,2.2);c.castShadow=true;ent.add(c)});
   box(6.6*wide,.26,3.4,0x8d8880,0,.13,2.0,ent);
   box(5.8*wide,.26,2.5,0x9a958c,0,.39,1.55,ent);
@@ -3204,6 +3405,7 @@ function building(o){
     ao.rotation.x=-Math.PI/2; ao.position.set(o.x,.085,o.z); ao.renderOrder=1; __freeze(ao); scene.add(ao);
   })();
   colliders.push({x1:o.x-o.w/2-.4,x2:o.x+o.w/2+.4,z1:o.z-o.d/2-.4,z2:o.z+o.d/2+.4});
+  addShelter(o.x-o.w/2,o.x+o.w/2,o.z-o.d/2,o.z+o.d/2,h+.15);   /* 屋顶遮蔽 (A300): 顶高取檐口, 雪落檐口回收不穿楼 */
   mapRects.push({x:o.x,z:o.z,w:o.w,d:o.d,c:o.mapC||"#a05a42",name:o.name,h:h,style:style,floors:o.floors,face:o.face,flat:o.flat,plain:o.plain,roofH:o.roofH});
   if(o.name){var s=nameSprite(o.name,o.big?17:12.5); s.position.set(o.x,h+(o.flat?5.6:7.2),o.z); __freeze(s); scene.add(s); labelSprites.push(s)}
   grp.userData.ent=ent;

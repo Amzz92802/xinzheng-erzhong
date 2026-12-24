@@ -188,6 +188,7 @@ var flag;
       if(window.__treeLookCur)f.visible=window.__treeLookCur.flowers>.5;   /* 花坛花冬天收 (A37) */
     }
     colliders.push({x1:p[0]-6.5,x2:p[0]+6.5,z1:p[1]-2.5,z2:p[1]+2.5,h:.87});   /* 花坛跳上去 */
+    addSnowSlab(p[0],.87,p[1],12.2,4.2);   /* 花坛绿面雪盖, 花冬天已收 (A329) */
   });
   /* notice board */
   var nb=new THREE.Group(); nb.position.set(72,0,-24); nb.rotation.y=.5; scene.add(nb);
@@ -200,6 +201,10 @@ var flag;
   }),roughness:.7}));
   board.position.y=2.5; board.castShadow=true; nb.add(board);
   var br=gableRoof(6.8,1.4,.7,ROOF); br.position.y=3.7; nb.add(br);
+  /* 宣传栏小坡顶雪盖 (A329): 两坡同坡度贴, 坐标按 nb 转 .5 弧度
+     把本地坡面中心 (0,4.05,±.7) 转到世界 */
+  addSnowSlab(72.34,4.05,-23.39,7.2,1.55,.5,.4636);
+  addSnowSlab(71.66,4.05,-24.61,7.2,1.55,.5,-.4636);
   /* 宣传栏实体 (A279): 牌面下沿 1.4 米、两根立柱到地, 以前
      整块宣传栏能穿身。牌子转了 .5 弧度, 沿牌面轴线排五只
      小盒贴住牌面, 不拿大 AABB 把四角空气也堵上 */
@@ -272,6 +277,7 @@ function buildLampInstances(spots){
     /* 灯杆实体 (A279): 实例化时只建了模型没登记碰撞, 36 根
        路灯杆以前全能穿身而过; 高杆灯/树干早有碰撞, 灯杆补上 */
     colliders.push({x1:p[0]-.18,x2:p[0]+.18,z1:p[1]-.18,z2:p[1]+.18});
+    addSnowSlab(p[0],6.45,p[1],1.9,.16);   /* 横臂雪盖, 双头灯顶一线白 (A329) */
     m4.makeTranslation(p[0],3.2,p[1]); poleIm.setMatrixAt(i,m4);
     m4.makeTranslation(p[0],6.4,p[1]); armIm.setMatrixAt(i,m4);
     [-.9,.9].forEach(function(off,j){
@@ -325,6 +331,15 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
        车顶 1.45 米同路上车流一把尺 (surfaceTopY 车顶 1.40),
        跳得上去站, 球落车顶弹滚, 地面贴车照旧挡。 */
     colliders.push({x1:x-1.2,x2:x+1.2,z1:z-2.3,z2:z+2.3,h:1.45});
+    (window.__parkedCars=window.__parkedCars||[]).push({x:x,z:z,ry:ry}); /* 车顶溅雨 (A317) */
+    /* 停着的车雪夜积雪 (A324): 屋顶绿篱都白了, 停车场九辆车
+       车顶机盖以前光秃秃。雪盖进 snowCover 同开同关, 位置按
+       车朝向把本地偏移转到世界 (同 parkedRoofPoint 一把尺) */
+    [[1.95,1.62,-.2,1.52],[1.15,1.6,1.5,.93],[.85,1.6,-1.72,.93]].forEach(function(s){
+      var cap=box(s[0],.07,s[1],snowM,
+        x+s[2]*Math.cos(ry),s[3],z-s[2]*Math.sin(ry),snowCover);
+      cap.rotation.y=ry; cap.castShadow=false;
+    });
   }
   [[23,0xf0f0ee],[26.3,0xe6e6e2],[29.6,0x22262e],[34.5,0x8a7a3a],[37.8,0x1d2026]].forEach(function(c){
     car(c[0],27.8,Math.PI/2,c[1])});
@@ -510,6 +525,7 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
   [[102,2.5],[102,13.5],[76,2.5],[34,-58],[-44,66]].forEach(function(p2){ /* 垃圾箱 */
     box(.62,1.0,.5,0x7d8288,p2[0],.5,p2[1]); box(.68,.12,.56,0x3c4149,p2[0],1.05,p2[1]);
     colliders.push({x1:p2[0]-.34,x2:p2[0]+.34,z1:p2[1]-.28,z2:p2[1]+.28,h:1.02}); /* 垃圾箱实体 (A279) */
+    addSnowSlab(p2[0],1.11,p2[1],.68,.56);   /* 箱盖雪盖 (A329) */
   });
   (function(){ /* 艺术馆角监控杆 */
     colliders.push({x1:69.82,x2:70.18,z1:-50.18,z2:-49.82});   /* 监控杆实体 (A279) */
@@ -674,8 +690,127 @@ function trafficBrakeStep(cur,target,dt){
   var drop=Math.max(3.6*dt,(cur-target)*Math.min(1,dt*2.6));
   return Math.max(target,cur-drop);
 }
+/* 车轮认湿路面 (A313-A316, A312 记的尾巴): 凤台路以前下雨
+   只是车开慢些、灯开着——车轮过湿路面不起一点水雾, 雨一停
+   地面还湿透车速立刻回满, 夜里车灯光池干湿一个样。现在湿
+   润度 (__wet, 02c2 同 A308 一把尺) 喂给车流: 速度够快后轮
+   才甩得起雾 (礼让停住/慢爬不起), 电动车轮窄只有一缕细雾,
+   下雪不算 (雪盖住、湿润度在收干); 雨停后车速按湿润度压
+   着、地面干透才回满 (下雨/下雪/雾天的旧倍率逐值不变);
+   车灯光池湿路面更亮、拖得更长 (湿沥青反光)。 */
+function trafficSprayLevel(cur,wet,snowy,kind){
+  if(snowy||!(wet>.3)||cur<3)return 0;
+  var wf=Math.min(1,(wet-.3)/.55);
+  var sf=Math.min(1,(cur-3)/7);
+  return wf*sf*(kind==="ebike"?.38:1);
+}
+function trafficWetSlow(wx,snowy,wet){
+  var base=wx==="fog"?.6:(wx==="rain"||snowy)?.72:1;
+  if(snowy||!(wet>0))return base;
+  return Math.min(base,1-.2*Math.min(1,wet));
+}
+function trafficPoolOpacity(lightsOn,wet,snowy){
+  var w=snowy?0:Math.max(0,Math.min(1,wet||0));
+  return lightsOn*(.34+.22*w);
+}
+/* 水雾粒子一步 (A313): 甩出后受重力回落、空气阻力收掉
+   横速, 雾团越飘越大、透明度 sin 进出。p 是普通对象,
+   updateTraffic 的粒子池和 Node 单测共用这一份。 */
+function trafficSprayStep(p,dt){
+  p.life+=dt;
+  if(p.life>=p.dur){p.alpha=0;return false}
+  p.vy-=4.6*dt;
+  var drag=Math.max(0,1-1.9*dt);
+  p.vx*=drag; p.vz*=drag;
+  p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
+  if(p.y<.04){p.y=.04;p.vy=0}
+  var k=p.life/p.dur;
+  p.size=p.size0*(.55+k*1.7);
+  p.alpha=p.alpha0*Math.sin(Math.PI*k);
+  return true;
+}
+
+/* 车有声+雨刷+停着的车认雨 (A317-A320, A316 记的尾巴):
+   凤台路以前整条路没声——车从校门口过, 只有画面没有胎噪;
+   下雨汽车不开雨刷, 附楼停车场停着的九辆车车顶干干净净
+   不溅雨点。现在车流声按距离/车速/湿润度算: 湿路面胎噪
+   更响更亮 (同 A313 水雾一把尺), 礼让停住只剩近处怠速,
+   电动车轻一截没怠速, 进楼隔墙闷下来; 雨刷只在下雨时扫、
+   雨停扫回停靠位; 停着的车车顶/机盖雨点溅小圈 (路上车
+   顶不溅, 车一开走圈悬空, 同 A269)。 */
+function trafficPassGain(dist,cur,wet,kind,snowy){
+  if(!(dist>=0)||dist>90)return 0;
+  var att=1/(1+Math.pow(dist/13,2));
+  var sf=Math.max(0,Math.min(1,cur/11));
+  var w=snowy?0:Math.max(0,Math.min(1,wet||0));         /* 雪盖住湿路面, 不再按湿路涨 (A334) */
+  var base;
+  if(kind==="ebike")base=.16*sf;                        /* 电动车只有风声胎声 */
+  else if(cur<.5)base=dist<9?.10*(1-dist/9):0;          /* 礼让停住: 近处怠速, 雪天不变 */
+  else base=.16+.84*sf;
+  if(snowy&&(kind==="ebike"||cur>=.5))base*=.55;        /* 积雪吸胎噪, 只剩闷闷的压雪声 (A334) */
+  return .05*att*base*(1+(kind==="ebike"?.3:.55)*w*sf); /* 湿路胎噪涨 */
+}
+function trafficAudioMix(list,wet,isIndoor,snowy){
+  var gain=0,best=0,bestSf=0;
+  for(var i=0;i<list.length;i++){
+    var v=list[i],g=trafficPassGain(v.d,v.cur,wet,v.kind,snowy);
+    gain+=g;
+    if(g>best){best=g;bestSf=Math.max(0,Math.min(1,v.cur/11))}
+  }
+  gain=Math.min(.055,gain);
+  var w=snowy?0:Math.max(0,Math.min(1,wet||0));
+  var freq=380+520*bestSf+650*w*bestSf;                 /* 越快越湿越亮 */
+  if(snowy)freq*=.62;                                   /* 雪夜整条路闷下来 (A334) */
+  if(isIndoor){gain*=.22;freq*=.45}                     /* 隔墙闷下来 */
+  return {gain:gain,freq:freq};
+}
+function wiperAngle(phase){ /* 一圈一扫: 去程快回程稍慢, 两端停顿 */
+  var p=((phase%1)+1)%1, park=-1.05, top=.62, k;
+  if(p<.42)k=p/.42; else if(p<.52)k=1;                  /* 扫到顶停一下 */
+  else if(p<.92)k=1-(p-.52)/.40; else k=0;              /* 回停靠位停一下 */
+  k=k*k*(3-2*k);                                        /* 两端减速 */
+  return park+(top-park)*k;
+}
+function parkedRoofPoint(car,r1,r2,r3){ /* 停着的车顶面溅雨点位 */
+  var lx,lz,y;
+  if(r3<.62){lx=-1.1+r1*1.8;lz=(r2*2-1)*.7;y=1.52}      /* 车顶 */
+  else if(r3<.81){lx=1.05+r1*.95;lz=(r2*2-1)*.78;y=.92} /* 机盖 */
+  else{lx=-2.0+r1*.65;lz=(r2*2-1)*.78;y=.92}            /* 尾箱盖 */
+  var c=Math.cos(car.ry),sn=Math.sin(car.ry);
+  return {x:car.x+lx*c+lz*sn,y:y,z:car.z-lx*sn+lz*c};
+}
+/* 停着的车雨停滴水+电动车尾灯雨衣 (A321-A324, A320 记的尾巴):
+   雨一停, 车顶机盖的水顺着车边往下滴, 附楼停车场以前雨停
+   立刻干干净净; 电动车只有车头小灯没有尾灯, 夜里从后面看
+   一辆电动车是黑的, 礼让刹车也看不出来; 骑手下雨一身便服
+   照常骑, 没有雨衣。现在雨停后按地面湿润度续滴 (地面干透
+   停, 同 A65 屋檐滴水一把尺), 滴点在车边地面起小圈; 电动
+   车尾灯跟汽车同一份实例、刹车同亮; 骑手下雨换雨衣色、
+   雨停换回便服 (同雨刷开合一把尺渐变)。 */
+function parkedDripLevel(raining,wet,snowy){
+  if(raining||snowy||!(wet>.25))return 0;
+  return Math.min(1,(wet-.25)/.6);
+}
+function parkedDripPoint(car,r1,r2){ /* 车边滴水落点: 两侧车门下沿/前后保险杠边 */
+  var lx,lz;
+  if(r2<.72){lx=-1.9+r1*3.8;lz=(r2<.36?-1:1)*1.02}     /* 车身两侧 */
+  else{lx=(r2<.86?1:-1)*2.28;lz=(r1*2-1)*.8}           /* 车头/车尾 */
+  var c=Math.cos(car.ry),sn=Math.sin(car.ry);
+  return {x:car.x+lx*c+lz*sn,y:.08,z:car.z-lx*sn+lz*c};
+}
+function ebikeTailSpot(x,z,f){ /* 电动车尾灯位: 车尾正中, 同汽车尾灯一把尺 */
+  return {x:x,y:.66,z:z-f*.9};
+}
+function coatLerpHex(a,b,k){ /* 便服色->雨衣色逐通道插值, k 钳 0..1 */
+  k=Math.max(0,Math.min(1,k));
+  var r=((a>>16)&255)+(((b>>16)&255)-((a>>16)&255))*k;
+  var g=((a>>8)&255)+(((b>>8)&255)-((a>>8)&255))*k;
+  var bl=(a&255)+((b&255)-(a&255))*k;
+  return (Math.round(r)<<16)|(Math.round(g)<<8)|Math.round(bl);
+}
 /*__TRAFFIC_PURE_END__*/
 var __traffic=[],__trafParts=null,__trafKeys=null,__headMat=null,__tailMat=null,__poolMat=null;
+var __riderBase=[],__riderCoat=[0xe8c832,0x2c6ad8,0xd83a2c,0x3aa84a,0xe87ab0,0xf0f0ee,0x8a4ad8,0xe87a2c]; /* 雨衣色 (A323) */
 (function(){
   var carCols=[0xe8e8e6,0x22262c,0xb9bec6,0x8a1f1f,0x2c4a72,0x5a6068,0xd8d3c8,0x37424e,0x7a8894,0xa83226];
   var NC=16,NE=8;
@@ -694,12 +829,14 @@ var __traffic=[],__trafParts=null,__trafKeys=null,__headMat=null,__tailMat=null,
     wheel:inst(new THREE.CylinderGeometry(.33,.33,.24,10).rotateZ(Math.PI/2),
       mat(0x16181c,.95),NC*4+NE*2),
     head:inst(new THREE.BoxGeometry(.34,.15,.06),__headMat,NC*2+NE),
-    tail:inst(new THREE.BoxGeometry(.36,.13,.06),__tailMat,NC*2),
-    pool:inst(poolGeo,__poolMat,NC),
+    tail:inst(new THREE.BoxGeometry(.36,.13,.06),__tailMat,NC*2+NE), /* 电动车尾灯 (A322) */
+    pool:inst(poolGeo,__poolMat,NC+NE),   /* 电动车也有光池 (A320) */
     ebike:inst(new THREE.BoxGeometry(.42,.62,1.75),bodyM,NE),
     rider:inst(new THREE.BoxGeometry(.44,.66,.3),
       __stdMat({roughness:.9}),NE),
-    rhead:inst(new THREE.SphereGeometry(.14,8,7),mat(0xc9a184,.8),NE)
+    rhead:inst(new THREE.SphereGeometry(.14,8,7),mat(0xc9a184,.8),NE),
+    wiper:inst(new THREE.BoxGeometry(.045,.56,.03).translate(0,.28,0),
+      mat(0x1a1c20,.7),NC*2)   /* 雨刷 (A319): 枢轴在底端 */
   };
   __trafParts.body.castShadow=true; __trafParts.cabin.castShadow=true;
   var lanes=[{x:149.9,d:1},{x:153.4,d:1},{x:156.6,d:-1},{x:160.1,d:-1}]; /* 靠右行: 南行西侧/北行东侧 */
@@ -716,25 +853,93 @@ var __traffic=[],__trafParts=null,__trafKeys=null,__headMat=null,__tailMat=null,
     __traffic.push({kind:"ebike",i:j,lane:elanes[j%2],z:-300+(j*97)%600,
       spd:5+((j*29)%25)/10,cur:0,active:false,sway:0,brake:false,len:1.75,hgt:1});
     __trafParts.ebike.setColorAt(j,_c.setHex([0xb03a2c,0x2c4a72,0x22262c,0xd8d3c8][j%4]));
-    __trafParts.rider.setColorAt(j,_c.setHex([0x37424e,0x8a5a3a,0x4a5a44,0x6a3a4a,0x2c3138][j%5]));
+    __riderBase[j]=[0x37424e,0x8a5a3a,0x4a5a44,0x6a3a4a,0x2c3138][j%5];
+    __trafParts.rider.setColorAt(j,_c.setHex(__riderBase[j]));
   }
   __trafKeys=Object.keys(__trafParts);   /* 部件表固定, 键缓存 (A155) */
   /* 尾灯逐车实例色 (A242): 刹车时亮起, 礼让/跟车一眼看得出;
      平时白色不改 __tailMat 本色, 刹车时乘出亮红 */
-  for(var ti=0;ti<NC*2;ti++)__trafParts.tail.setColorAt(ti,_c.setRGB(1,1,1));
+  for(var ti=0;ti<NC*2+NE;ti++)__trafParts.tail.setColorAt(ti,_c.setRGB(1,1,1));
   if(__trafParts.tail.instanceColor)__trafParts.tail.instanceColor.needsUpdate=true;
   if(__trafParts.body.instanceColor)__trafParts.body.instanceColor.needsUpdate=true;
   if(__trafParts.ebike.instanceColor)__trafParts.ebike.instanceColor.needsUpdate=true;
   if(__trafParts.rider.instanceColor)__trafParts.rider.instanceColor.needsUpdate=true;
 })();
+/* 车轮水雾池 (A313): 一份 Points 一次绘制, 逐粒大小/透明度
+   同食堂蒸汽 (A47) 一把尺; 粒子循环复用不新建, 池满覆盖
+   最旧的。只给离玩家 140 米内的车甩雾, 远处整条路的车
+   不白算 (同 A298 远处同学走直线)。 */
+var __spray=null;
+(function(){
+  var N=particleCountFor(IS_PHONE,300);
+  var pos=new Float32Array(N*3), size=new Float32Array(N),
+      alpha=new Float32Array(N), parts=[];
+  for(var i=0;i<N;i++){pos[i*3+1]=-10;
+    parts.push({life:9,dur:1,x:0,y:-10,z:0,vx:0,vy:0,vz:0,
+      size:0,size0:1,alpha:0,alpha0:0})}
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  geo.setAttribute("aSize",new THREE.BufferAttribute(size,1));
+  geo.setAttribute("aAlpha",new THREE.BufferAttribute(alpha,1));
+  var tex=canvasTex(64,64,function(c){
+    var gr=c.createRadialGradient(32,32,2,32,32,30);
+    gr.addColorStop(0,"rgba(255,255,255,.85)");
+    gr.addColorStop(.55,"rgba(255,255,255,.34)");
+    gr.addColorStop(1,"rgba(255,255,255,0)");
+    c.fillStyle=gr;c.fillRect(0,0,64,64)});
+  var mat=new THREE.ShaderMaterial({
+    uniforms:{uTex:{value:tex},uColor:{value:new THREE.Color(0xdfe9f0)}},
+    vertexShader:"attribute float aSize; attribute float aAlpha; varying float vA;"+
+      "void main(){vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0);"+
+      "gl_PointSize=aSize*(240.0/max(1.0,-mv.z)); gl_Position=projectionMatrix*mv;}",
+    fragmentShader:"uniform sampler2D uTex; uniform vec3 uColor; varying float vA;"+
+      "void main(){vec4 t=texture2D(uTex,gl_PointCoord);"+
+      "gl_FragColor=vec4(uColor,t.a*vA); if(gl_FragColor.a<.003)discard;}",
+    transparent:true,depthWrite:false});
+  var pts=new THREE.Points(geo,mat);
+  pts.frustumCulled=false; pts.renderOrder=6; pts.visible=false;
+  scene.add(pts);
+  __spray={pts:pts,parts:parts,pos:pos,size:size,alpha:alpha,
+    mat:mat,cursor:0,any:false};
+})();
+function __spraySpawn(x,y,z,vx,vy,vz,size0,alpha0){
+  var s=__spray; if(!s)return;
+  var p=s.parts[s.cursor]; s.cursor=(s.cursor+1)%s.parts.length;
+  p.life=0; p.dur=.42+Math.random()*.3;
+  p.x=x; p.y=y; p.z=z; p.vx=vx; p.vy=vy; p.vz=vz;
+  p.size0=size0; p.alpha0=alpha0; p.size=size0*.55; p.alpha=0;
+  s.any=true;
+}
+function __sprayUpdate(dt,lamp){
+  var s=__spray; if(!s)return;
+  if(!s.any){s.pts.visible=false;return}
+  var any=false;
+  for(var i=0;i<s.parts.length;i++){
+    var p=s.parts[i];
+    if(p.life<p.dur&&trafficSprayStep(p,dt))any=true;
+    else p.alpha=0;
+    s.pos[i*3]=p.x; s.pos[i*3+1]=p.y; s.pos[i*3+2]=p.z;
+    s.size[i]=p.size; s.alpha[i]=p.alpha;
+  }
+  s.any=any; s.pts.visible=any;
+  if(!any)return;
+  /* 夜里水雾映车灯暖光, 白天冷灰 (同蒸汽 A47) */
+  s.mat.uniforms.uColor.value.setHex(lamp>.4?0xf0e2c8:0xdfe9f0);
+  s.pts.geometry.attributes.position.needsUpdate=true;
+  s.pts.geometry.attributes.aSize.needsUpdate=true;
+  s.pts.geometry.attributes.aAlpha.needsUpdate=true;
+}
 var __trafM4=new THREE.Matrix4(),__trafQ=new THREE.Quaternion(),
     __trafE=new THREE.Euler(),__trafV=new THREE.Vector3(),__trafS=new THREE.Vector3();
+var __wiperQ=new THREE.Quaternion(),__wiperAxis=new THREE.Vector3(0,0,1);
 function __trafSet(mesh,idx,x,y,z,ry,sx,sy,sz){
   __trafE.set(0,ry,0); __trafQ.setFromEuler(__trafE);
   __trafV.set(x,y,z); __trafS.set(sx||1,sy||1,sz||1);
   __trafM4.compose(__trafV,__trafQ,__trafS); mesh.setMatrixAt(idx,__trafM4);
 }
 var __trafCars=null,__trafEbikes=null,__trafSkip=false,__trafPeople=[];
+var __wiperFade=0,__wiperOn=false;   /* 雨刷开合 (A319) */
+var __coatK=-1,__coatCol=null;       /* 骑手雨衣渐变 (A323), 同雨刷一把尺 */
 /* 路上的人 (A242): 玩家+同学名单里真站在凤台路面上的人,
    车流礼让和车身实体共用。人在天上/楼里/校内不算, 名单
    数组复用不每帧分配。 */
@@ -767,12 +972,30 @@ function updateTraffic(dt){
   var t=(typeof timeMin!=="undefined")?timeMin:720;
   var dens=trafficDensity(t);
   var wx=(typeof weather!=="undefined")?weather:"clear";
-  var slow=wx==="fog"?.6:(wx==="rain"||(typeof snow!=="undefined"&&snow))?.72:1;   /* 雾天凤台路开得最慢 (A50) */
+  var snowy=typeof snow!=="undefined"&&snow;
+  var wet=(typeof __wet!=="undefined")?__wet:0;   /* 地面湿润度 (02c2, A308) */
+  /* 雨停地面还湿透时车速压着、干透才回满 (A315); 下雨/下雪/
+     雾天的旧倍率在 trafficWetSlow 里逐值不变 */
+  var slow=trafficWetSlow(wx,snowy,wet);
   var lamp=(window.__lampF==null?0:window.__lampF);
   var lightsOn=Math.max(lamp,wx==="fog"?.95:(wx==="rain")?.85:0);   /* 雾天车灯全开 */
   __headMat.color.setRGB(.55+.45*lightsOn,.56+.4*lightsOn,.58+.3*lightsOn);
   __tailMat.color.setRGB(.35+.6*lightsOn,.06,.05);
-  __poolMat.opacity=lightsOn*.34;
+  __poolMat.opacity=trafficPoolOpacity(lightsOn,wet,snowy);   /* 湿路面光池更亮 (A316) */
+  /* 雨刷 (A319): 只下雨时扫, 雨停用约一秒扫回停靠位再收 */
+  var raining=wx==="rain"&&!snowy;
+  __wiperFade=Math.max(0,Math.min(1,(__wiperFade||0)+(raining?dt*2.5:-dt)));
+  __wiperOn=__wiperFade>.02;
+  /* 骑手雨衣 (A323): 下雨换雨衣色、雨停换回便服, 渐变同
+     雨刷开合; 没变就不重写实例色 */
+  if(__trafParts.rider.instanceColor&&Math.abs(__wiperFade-__coatK)>.004){
+    __coatK=__wiperFade;
+    if(!__coatCol)__coatCol=new THREE.Color();
+    for(var ci=0;ci<__riderBase.length;ci++)
+      __trafParts.rider.setColorAt(ci,__coatCol.setHex(
+        coatLerpHex(__riderBase[ci],__riderCoat[ci%__riderCoat.length],__coatK)));
+    __trafParts.rider.instanceColor.needsUpdate=true;
+  }
   if(!__trafCars){
     __trafCars=__traffic.filter(function(v){return v.kind==="car"});
     __trafEbikes=__traffic.filter(function(v){return v.kind==="ebike"});
@@ -848,6 +1071,52 @@ function updateTraffic(dt){
       }
     });
   });
+  /* 后轮甩水雾 (A313/A314): 湿润度+车速够才起雾, 礼让停住
+     自动收; 汽车两只后轮轮流甩, 电动车后轮一缕细的。初速
+     向后上方+往外散, 之后 trafficSprayStep 接管回落。 */
+  var pz=(typeof player!=="undefined")?player.position.z:0;
+  __traffic.forEach(function(v){
+    if(!v.active)return;
+    var lv=trafficSprayLevel(v.cur,wet,snowy,v.kind);
+    if(lv<=0||Math.abs(v.z-pz)>140){v._sprayAcc=0;return}
+    v._sprayAcc=(v._sprayAcc||0)+lv*dt*44;
+    var f=v.lane.d, x=v.lane.x+(v.sway||0);
+    while(v._sprayAcc>=1){
+      v._sprayAcc-=1;
+      v._spraySide=-(v._spraySide||1);
+      var sd=v._spraySide, eb=v.kind==="ebike";
+      var wx2=eb?x:x+sd*.82;
+      var wz2=v.z-f*(eb?.62:1.45*(v.len/4.5));
+      __spraySpawn(wx2,.16,wz2,
+        sd*(.25+Math.random()*.75)*(eb?.4:1),
+        (.7+Math.random()*1.5)*(.45+.55*lv)*(eb?.55:1),
+        -f*(v.cur*.30+Math.random()*1.3),
+        (eb?.5:.95)+Math.random()*.6,
+        (eb?.16:.30)*(.4+.6*lv));
+    }
+  });
+  /* 车轮雪印 (A332, A330 记的尾巴): 凤台路整条雪盖, 车过却不留辙。
+     汽车双辙按轮距±.82、电动车单道细辙, 按走过的距离攒段落进
+     脚印池 (拉伸段, 段长与攒段距离对齐不断线); 只给玩家 55 米内
+     的车留, 停住的车距离不涨自然不落段, 礼让排队不原地刷辙。 */
+  if(snowy&&typeof snowPrints!=="undefined"&&
+     typeof snowSegStep==="function"&&typeof snowTrackGeom==="function"){
+    var _tpx=(typeof player!=="undefined")?player.position.x:0;
+    __traffic.forEach(function(v){
+      if(!v.active||v.cur<.3){v._trkAcc=0;return}
+      var _cx=v.lane.x+(v.sway||0);
+      if(Math.hypot(_cx-_tpx,v.z-pz)>55){v._trkAcc=0;return}
+      var _g=snowTrackGeom(v.kind),_st=snowSegStep(v._trkAcc||0,v.cur*dt,_g.seg);
+      v._trkAcc=_st[0];
+      var _ry=v.lane.d>0?0:Math.PI;
+      var _rz=v.z-v.lane.d*(v.kind==="ebike"?.62:1.45*(v.len/4.5)); /* 后轮落点, 同水雾一把尺 */
+      for(var _k=0;_k<_st[1];_k++){
+        if(v.kind==="ebike")snowPrints.add(_cx,_rz,_ry,0,_g.s,0,_g.stretch,_g.lat);
+        else{snowPrints.add(_cx,_rz,_ry,-1,_g.s,0,_g.stretch,_g.lat);
+             snowPrints.add(_cx,_rz,_ry,1,_g.s,0,_g.stretch,_g.lat)}
+      }
+    });
+  }
   var P=__trafParts,zero=0.0001;
   __traffic.forEach(function(v){
     /* 没上路的车以前每帧把 11 个部件的零矩阵重写一遍; 写过一次就跳过,
@@ -863,7 +1132,9 @@ function updateTraffic(dt){
         __trafSet(P.head,v.i*2,0,-10,0,0,zero,zero,zero);
         __trafSet(P.head,v.i*2+1,0,-10,0,0,zero,zero,zero);
         __trafSet(P.tail,v.i*2,0,-10,0,0,zero,zero,zero);
-        __trafSet(P.tail,v.i*2+1,0,-10,0,0,zero,zero,zero);return}
+        __trafSet(P.tail,v.i*2+1,0,-10,0,0,zero,zero,zero);
+        __trafSet(P.wiper,v.i*2,0,-10,0,0,zero,zero,zero);
+        __trafSet(P.wiper,v.i*2+1,0,-10,0,0,zero,zero,zero);return}
       var ls=v.len/4.5;
       __trafSet(P.body,v.i,x,.58*v.hgt,v.z,ry,1,v.hgt,ls);
       __trafSet(P.cabin,v.i,x,(v.van?1.32:1.12),v.z-f*(v.van?.9:.25),ry,1,v.van?1.25:1,ls);
@@ -877,25 +1148,59 @@ function updateTraffic(dt){
         var bc=v.brake?__trafBrakeCol:__trafTailCol;
         P.tail.setColorAt(v.i*2,bc); P.tail.setColorAt(v.i*2+1,bc);
       }
-      __trafSet(P.pool,v.i,x,.09,v.z+f*v.len/2,ry);
+      /* 湿路面光池拖得更长 (A316): 几何已朝车头平移, z 向
+         拉伸就是往前拖; 干路面/雪天逐值不变 */
+      __trafSet(P.pool,v.i,x,.09,v.z+f*v.len/2,ry,1,1,
+        1+(snowy?0:Math.max(0,Math.min(1,wet)))*.45);
+      /* 雨刷 (A319): 贴前挡下沿扫, 相位逐车错开; 不下雨收起 */
+      if(__wiperOn){
+        v._wp=(v._wp||0)+dt*.8;
+        var parkA=wiperAngle(0);
+        var ang=parkA+(wiperAngle(v._wp+v.i*.37)-parkA)*__wiperFade;
+        var wz=v.z+f*(1.15*ls-(v.van?.9:.25)+.04), wy=v.van?1.02:.9;
+        [-.42,.42].forEach(function(o,k){
+          __trafE.set(0,ry,0); __trafQ.setFromEuler(__trafE);
+          __trafQ.multiply(__wiperQ.setFromAxisAngle(__wiperAxis,ang));
+          __trafV.set(x+o,wy,wz); __trafS.set(1,1,1);
+          __trafM4.compose(__trafV,__trafQ,__trafS);
+          P.wiper.setMatrixAt(v.i*2+k,__trafM4);
+        });
+      }else if(!v._wiperZeroed){
+        __trafSet(P.wiper,v.i*2,0,-10,0,0,zero,zero,zero);
+        __trafSet(P.wiper,v.i*2+1,0,-10,0,0,zero,zero,zero);
+      }
+      v._wiperZeroed=!__wiperOn;
     }else{
       var wi=64+v.i*2;
       if(!v.active){__trafSet(P.ebike,v.i,0,-10,0,0,zero,zero,zero);
         __trafSet(P.rider,v.i,0,-10,0,0,zero,zero,zero);
         __trafSet(P.rhead,v.i,0,-10,0,0,zero,zero,zero);
         __trafSet(P.head,32+v.i,0,-10,0,0,zero,zero,zero);
+        __trafSet(P.tail,32+v.i,0,-10,0,0,zero,zero,zero);
         __trafSet(P.wheel,wi,0,-10,0,0,zero,zero,zero);
-        __trafSet(P.wheel,wi+1,0,-10,0,0,zero,zero,zero);return}
+        __trafSet(P.wheel,wi+1,0,-10,0,0,zero,zero,zero);
+        __trafSet(P.pool,16+v.i,0,-10,0,0,zero,zero,zero);return}
       __trafSet(P.ebike,v.i,x,.55,v.z,ry);
       __trafSet(P.rider,v.i,x,1.18,v.z-f*.12,ry);
       __trafSet(P.rhead,v.i,x,1.68,v.z-f*.1,ry);
       __trafSet(P.head,32+v.i,x,.82,v.z+f*.9,ry,.7,.7,.7);
+      /* 电动车尾灯 (A322): 以前只有车头小灯, 夜里从后面看
+         是黑的, 绕行礼让刹车也看不出来; 同汽车尾灯一把尺 */
+      var ts=ebikeTailSpot(x,v.z,f);
+      __trafSet(P.tail,32+v.i,ts.x,ts.y,ts.z,ry,.55,.8,.8);
+      if(P.tail.instanceColor)
+        P.tail.setColorAt(32+v.i,v.brake?__trafBrakeCol:__trafTailCol);
       __trafSet(P.wheel,wi,x,.3,v.z+f*.62,ry,.8,.8,.5);
       __trafSet(P.wheel,wi+1,x,.3,v.z-f*.62,ry,.8,.8,.5);
+      /* 电动车光池 (A320): 以前只有车头小灯没光池, 夜里雨里
+         一辆电动车过来路面是黑的; 小一号, 湿路同汽车拉长 */
+      __trafSet(P.pool,16+v.i,x,.09,v.z+f*.9,ry,.42,1,
+        .5*(1+(snowy?0:Math.max(0,Math.min(1,wet)))*.45));
     }
   });
   __trafKeys.forEach(function(k){P[k].instanceMatrix.needsUpdate=true});
   if(P.tail.instanceColor)P.tail.instanceColor.needsUpdate=true;
+  __sprayUpdate(dt,lamp);
 }
 var __trafBrakeCol=null,__trafTailCol=null;
 (function(){ /* THREE 已加载 (01a 先行), 刹车灯实例色常量 */
@@ -1527,6 +1832,11 @@ var __cat=null;
     var band=new THREE.Mesh(new THREE.TorusGeometry(.108,.016,6,18),furD);
     band.position.set(0,.305,z); band.scale.set(1,.94,1); bodyG.add(band);
   });
+  /* 背上积雪 (A346): 雪里坐一会儿背上一层白, 甩爪子/翻肚皮抖掉,
+     进棚慢慢化。平时隐藏不占绘制, 积雪量驱动缩放同人肩头 A344 */
+  if(!window.__snowCapMat)window.__snowCapMat=__stdMat({color:0xf4f8fc,roughness:.95});
+  var snowCap=ball(bodyG,window.__snowCapMat,0,.398,-.01,.095,.028,.165);
+  snowCap.castShadow=false; snowCap.visible=false;
   var headG=new THREE.Group(); headG.position.set(0,.40,.27); bodyG.add(headG);
   ball(headG,fur,0,0,0,.088,.08,.082);
   ball(headG,cream,0,-.032,.055,.052,.04,.045);       /* 口鼻奶白 */
@@ -1568,8 +1878,11 @@ var __cat=null;
   g.position.set(__CAT_SPOTS[0].x,0,__CAT_SPOTS[0].z);
   scene.add(g);
   __cat={g:g,bodyG:bodyG,headG:headG,legs:legs,tail:tailSegs,eyes:eyes,torso:torso,
+    snowCap:snowCap,snowAmt:0,wetFur:0,
+    furMats:[[fur,0xd98a3d,.30],[furD,0xb06a28,.26],[cream,0xf3e3c8,.24]],
     spot:0,x:__CAT_SPOTS[0].x,z:__CAT_SPOTS[0].z,hd:2.2,state:"sit",t:4,
     tx:0,tz:0,phase:0,sit:1,loaf:0,groom:0,roll:0,pets:0,followLeft:0,
+    y:0,vy:0,hopClear:null,airK:0,grounded:true,
     relocateT:40,earT:3,earFlick:0,toastShown:false,shakeT:0};
 })();
 function __catPurr(){
@@ -1627,6 +1940,7 @@ function catAct(){
   var c=__cat;
   if(!c||typeof player==="undefined"||typeof indoor!=="undefined"&&indoor)return null;
   if(player.position.y>3)return null;
+  if(c.grounded===false)return null;   /* 跃在半空摸不着 (A299) */
   var d=Math.hypot(player.position.x-c.x,player.position.z-c.z);
   if(d>2.3)return null;
   return {label:c.pets>=3?"摸摸橘猫 · 它认得你":"摸摸橘猫",fn:petCat};
@@ -1644,6 +1958,43 @@ function updateCat(dt){
   var dPlayer=Math.hypot(px-c.x,pz-c.z);
   var _catX0=c.x,_catZ0=c.z;   /* 本帧挪没挪, 挪了才过碰撞钳 (A267) */
   var spot=__CAT_SPOTS[c.spot];
+  /* 毛淋湿+背积雪 (A346): 以前雨里雪里橘猫毛色不变、背上光秃秃,
+     同人衣服 A343/肩头 A344 一把尺——露天淋雨毛变深、躲棚下慢慢
+     干, 雪里背上积白, 甩爪子翻肚皮抖掉大半 */
+  if(typeof clothWetTargets==="function"){
+    var _catUnder=(wx==="rain"||snowy)&&typeof shelters!=="undefined"&&
+      groundUnderShelter(c.y,shelterTopAt(c.x,c.z,shelters));
+    var _catWetT=clothWetTargets(wx==="rain",0,!_catUnder)[0];
+    c.wetFur=clothWetStep(c.wetFur||0,_catWetT,dt);
+    if(Math.abs(c.wetFur-(c._wetFurShown==null?-1:c._wetFurShown))>.004){
+      c._wetFurShown=c.wetFur;
+      c.furMats.forEach(function(r){
+        r[0].color.setHex(r[1]).multiplyScalar(clothWetShade(c.wetFur,r[2]))});
+    }
+    c.snowAmt=snowCapStep(c.snowAmt||0,snowy&&!_catUnder,wx==="rain",dt);
+    if(c.shakeT>0||c.state==="roll")c.snowAmt*=Math.exp(-dt*5); /* 抖雪 */
+    /* 抖水 (A350): 以前橘猫淋透了躲进棚下从不抖水——真猫淋完
+       雨第一件事就是全身一抖甩一圈水。湿透+没在淋雨+站着时
+       抖 .7 秒, 毛干一截、脚边甩一圈小湿点, 冷却一阵不连抖 */
+    if(c._bodyShakeCd>0)c._bodyShakeCd-=dt;
+    if(c._bodyShakeT>0)c._bodyShakeT+=dt;
+    if(typeof catShakeWant==="function"&&
+       catShakeWant(c.wetFur,wx==="rain"&&!_catUnder,c.state,c._bodyShakeCd||0)){
+      c._bodyShakeT=0.0001; c._bodyShakeCd=26;
+      c.wetFur*=.55; c.snowAmt*=.4;
+      if(typeof wetPrints!=="undefined"&&dPlayer<55)
+        for(var _bsi=0;_bsi<6;_bsi++){
+          var _bsa=_bsi/6*Math.PI*2+Math.random()*.6;
+          wetPrints.add(c.x+Math.sin(_bsa)*.34,c.z+Math.cos(_bsa)*.34,
+            _bsa,0,.55,c.y,.5,1.1);
+        }
+    }
+    if(c.snowCap){
+      c.snowCap.visible=c.snowAmt>.04;
+      if(c.snowCap.visible){var _ccs=.55+.45*c.snowAmt;
+        c.snowCap.scale.set(.095*_ccs,.028*(.3+.7*c.snowAmt),.165*_ccs)}
+    }
+  }
   /* 换地盘: 人离得远才换, 不当面瞬移; 下雨优先食堂/宿舍墙根 */
   c.relocateT-=dt;
   if(c.relocateT<=0){
@@ -1653,6 +2004,7 @@ function updateCat(dt){
       var ns=pool[Math.floor(Math.random()*pool.length)];
       if(ns!==c.spot){c.spot=ns;spot=__CAT_SPOTS[ns];
         c.x=spot.x+(Math.random()-.5)*4;c.z=spot.z+(Math.random()-.5)*4;
+        c.y=0;c.vy=0;c.hopClear=null;
         c.state="sit";c.t=3;}
     }
   }
@@ -1705,9 +2057,61 @@ function updateCat(dt){
     var want=Math.atan2(c.tx-c.x,c.tz-c.z);
     var dh=((want-c.hd+Math.PI*3)%(Math.PI*2))-Math.PI;
     c.hd+=Math.max(-dt*4.2,Math.min(dt*4.2,dh));
+    /* 前头是绿篱/花箱/垃圾桶这类低台面就跃过去 (A299):
+       探针探进台面、脚还在地上才起跳, 探针随速度放长
+       (快跟/窜逃提前起跳, 脚清过篱顶才进篱面; 慢悠悠
+       闲逛跃程短落篱顶走过去)。楼墙围栏不在此列, 照旧
+       贴墙滑。 */
+    if(c.grounded&&c.hopClear==null&&
+       typeof colliderCandidates==="function"&&
+       typeof catCanHop==="function"){
+      var _pd=Math.max(.42,Math.min(1,moving*.3));
+      var _px=c.x+Math.sin(c.hd)*_pd, _pz=c.z+Math.cos(c.hd)*_pd;
+      var _cols=colliderCandidates(_px-.6,_pz-.6,_px+.6,_pz+.6);
+      for(var _hi=0;_hi<_cols.length;_hi++){var _hc=_cols[_hi];
+        if(catCanHop(_hc,c.y)&&_px>_hc.x1&&_px<_hc.x2&&
+           _pz>_hc.z1&&_pz<_hc.z2){
+          c.vy=catHopVy(_hc.h,c.y); c.hopClear=_hc.h; break;
+        }
+      }
+    }
     c.x+=Math.sin(c.hd)*moving*dt; c.z+=Math.cos(c.hd)*moving*dt;
     c.phase+=dt*(moving>1.5?11:7.5);
     if(snowy&&moving<1&&Math.random()<dt*.25)c.shakeT=.5; /* 雪地甩爪子 */
+    /* 踩水洼甩爪子+起涟漪 (A312): 以前猫从洼中间趟过去
+       水面不动、爪子不甩, 雪地反而会甩。脚在地面附近才算,
+       按步距攒 .5 米一圈。 */
+    if(c.y<.3&&typeof groundWetAt==="function"&&
+       groundWetAt(c.x,c.z,c.y)==="puddle"){
+      c._pudAcc=(c._pudAcc||0)+moving*dt;
+      if(c._pudAcc>=.5){c._pudAcc=0;
+        if(typeof spawnRipple==="function")
+          spawnRipple(c.x,.1,c.z,.22,1.1);
+        if(moving<1.6&&Math.random()<.6)c.shakeT=.5;
+      }
+    }
+    /* 雪地留爪印 (A330): 同学玩家走过一串脚印, 猫走过去雪面
+       干干净净。脚在地面/台面上才落印 (跃在半空不落), 遮蔽
+       底下雪脚印池自己拦 (A304), 离人远了不占池子同同学一把尺 */
+    if(snowy&&c.grounded&&dPlayer<55&&typeof snowPrints!=="undefined"){
+      var _cs=catPrintStep(c._snowAcc||0,moving*dt); c._snowAcc=_cs[0];
+      for(var _ci2=0;_ci2<_cs[1];_ci2++){
+        c._snowSide=-(c._snowSide||.5);
+        snowPrints.add(c.x,c.z,c.hd,c._snowSide,.38,c.y);
+      }
+    }
+    /* 湿爪印进棚 (A337): 趟完水洼/雪地钻进车棚走廊, 爪子带水
+       一串小湿印、一步比一步淡, 同同学鞋底一把尺 */
+    if(c.grounded&&dPlayer<55&&typeof wetPrints!=="undefined"&&
+       typeof shoeWetStep==="function"){
+      var _cw=catPrintStep(c._wetAcc||0,moving*dt); c._wetAcc=_cw[0];
+      for(var _ci3=0;_ci3<_cw[1];_ci3++){
+        c._wetSide=-(c._wetSide||.5);
+        var _cr=shoeWetStep(c._shoeWet||0,wetKindAt(c.x,c.z,c.y,false));
+        c._shoeWet=_cr[0];
+        if(_cr[1]>0)wetPrints.add(c.x,c.z,c.hd,c._wetSide,.38,c.y,_cr[1]*.9);
+      }
+    }
   }
   if(c.shakeT>0)c.shakeT-=dt;
   /* 侧身让脚 (A247): 同学/慢走玩家逼到 .62 米内小步挪开,
@@ -1731,25 +2135,48 @@ function updateCat(dt){
       if(c.state==="sleep"){c.state="sit";c.t=4+Math.random()*3}
     }
   }
-  /* 猫不穿墙 (A267): 跟随/窜逃/闲逛/让脚以前全是直线改坐标,
-     跟人绕楼角、被冲刺吓窜、给同学让脚都能穿进楼墙、树干、
-     围栏外。现在挪完位置过一遍跟同学同一套胶囊碰撞+围栏+
-     伸缩门钳制 (npcClampWalls), 贴墙滑过去、绕墙角跟上;
-     换地盘的瞬移不挪 (_catX0 已是新位? 不——换地盘在帧首
-     改坐标, 这里照样钳一遍, 落点贴墙会被推到墙外, 正好)。 */
-  if((c.x!==_catX0||c.z!==_catZ0)&&typeof npcClampWalls==="function")
-    npcClampWalls(c);
+  /* 竖直 (A299): 脚下支撑面认低台面顶 (catSupportY, 门前
+     台地同 groundY 一条); 起跳/走空按重力 11 落, 落篱顶
+     就在篱顶走, 小台阶 .34 内直接跨上跨下不跳。 */
+  var _sup=0;
+  if(typeof colliderCandidates==="function"&&
+     typeof catSupportY==="function")
+    _sup=catSupportY(colliderCandidates(c.x-.6,c.z-.6,c.x+.6,c.z+.6),
+                     c.x,c.z,c.y);
+  if(c.vy>0||c.y>_sup+.12){
+    c.grounded=false;
+    c.vy-=11*dt; c.y+=c.vy*dt;
+    /* 只认下落落地: 上升穿过篱顶高度不是落地, 不吸附 */
+    if(c.vy<=0&&c.y<=_sup){c.y=_sup;c.vy=0;c.hopClear=null;c.grounded=true}
+  }else{
+    c.grounded=true; c.vy=0; c.hopClear=null;
+    c.y+=Math.max(-dt*2.2,Math.min(dt*2.2,_sup-c.y));
+    if(Math.abs(_sup-c.y)<.01)c.y=_sup;
+  }
+  c.airK+=((c.grounded?0:1)-c.airK)*Math.min(1,dt*7);
+  /* 猫不穿墙 (A267/A299): 跟随/窜逃/闲逛/让脚挪完位置过
+     一遍胶囊碰撞+围栏+伸缩门钳制 (npcClampWalls), 贴墙
+     滑过去、绕墙角跟上; 猫尺认脚高与这一跃的越顶高,
+     路缘跨、绿篱跃、牌底下过, 高墙照旧挡。换地盘落点
+     贴墙一并推到墙外。 */
+  if((c.x!==_catX0||c.z!==_catZ0||!c.grounded)&&
+     typeof npcClampWalls==="function")
+    npcClampWalls(c,false,c);
   /* 姿势混合 */
   var k=Math.min(1,dt*4.5);
   c.sit+=(wantSit-c.sit)*k; c.loaf+=(wantLoaf-c.loaf)*k;
   c.groom+=(wantGroom-c.groom)*k; c.roll+=(wantRoll-c.roll)*k;
   var el=(typeof elapsed!=="undefined")?elapsed:0;
   var breathe=1+Math.sin(el*(c.loaf>.6?1.5:2.6))*.018;
-  c.g.position.set(c.x,0,c.z);
+  c.g.position.set(c.x,c.y,c.z);
   c.g.rotation.y=c.hd;
   c.bodyG.position.y=-.13*c.loaf+.02*c.sit*(1-c.loaf);
-  c.bodyG.rotation.x=-.42*c.sit*(1-c.loaf)+.06*c.loaf;
-  c.bodyG.rotation.z=c.roll*Math.sin(Math.min(1,c.roll)*Math.PI)*.85;
+  /* 跃起姿势 (A299): 上升抬头、下落低头, 随竖直速度连续 */
+  c.bodyG.rotation.x=-.42*c.sit*(1-c.loaf)+.06*c.loaf
+    -Math.max(-4,Math.min(5,c.vy))*.05*c.airK;
+  c.bodyG.rotation.z=c.roll*Math.sin(Math.min(1,c.roll)*Math.PI)*.85
+    +(c._bodyShakeT>0&&typeof catShakeAmp==="function"?
+      Math.sin(el*52)*.16*catShakeAmp(c._bodyShakeT):0); /* 抖水全身颤 (A350) */
   c.torso.scale.set(.115*breathe,.105*breathe,.20);
   /* 头: 睡觉低头, 坐着看鸽子/看人, 舔毛低头凑爪子 */
   var headPitch=.55*c.loaf+.5*c.groom-.18*c.sit*(1-c.loaf);
@@ -1778,7 +2205,8 @@ function updateCat(dt){
   c.legs.forEach(function(leg,i){
     var front=i<2;
     var base=front?-.42*c.sit*(1-c.loaf):.85*c.sit*(1-c.loaf);
-    leg.rotation.x=legPose[i]*(1-c.sit)*(1-c.loaf)+base+1.25*c.loaf;
+    leg.rotation.x=legPose[i]*(1-c.sit)*(1-c.loaf)+base+1.25*c.loaf
+      +(front?-.95:.85)*c.airK;   /* 跃起前爪前伸、后腿后蹬 (A299) */
     leg.rotation.z=(front?-.06:.16*c.sit)*(i%2?1:-1);
   });
   if(c.groom>.05){
@@ -1791,7 +2219,7 @@ function updateCat(dt){
     });
   }
   /* 尾巴: 走路竖着勾, 坐着绕到身侧, 睡觉贴地, 摸时慢慢摆 */
-  var tailUp=moving?.25:(c.loaf>.6?1.25:.75*c.sit+.35);
+  var tailUp=(moving?.25:(c.loaf>.6?1.25:.75*c.sit+.35))+.45*c.airK;
   c.tail.forEach(function(seg,i){
     seg.rotation.x=tailUp*(i===0?1:.55)+Math.sin(el*2.1+i*.9)*.07*(1+c.roll);
     seg.rotation.z=Math.sin(el*(moving?3.4:1.6)+i*1.1)*.16+c.sit*.35*(i===0?1:.4);
@@ -2113,6 +2541,9 @@ function updateSweeper(dt){
     npcReact(s.g,dt,resting?0:.34);
     s.x=s.g.position.x; s.z=s.g.position.z;
   }
+  /* 雨后扫广场, 脚下水洼起圈 (A310 同学一把尺) */
+  if(typeof puddleStepFx==="function")
+    puddleStepFx(s.g,resting?0:.34,dt);
 }
 
 /* ============ 活校园: 夏夜萤火虫 (2026-12-23 A51) ============
@@ -2342,7 +2773,7 @@ function dragonflyLevel(seasonKey,sunEl,wx,snowy){
 /*__AIR_PURE_END__*/
 
 /* ---- A56 春日飘絮: 一份 Points, 绕玩家 110m 盒子循环 ---- */
-var __fluff=null,__fluffToasted=false;
+var __fluff=null,__fluffToasted=false,__fluffShelterNear=[];
 function __buildFluff(){
   var N=(typeof LOWGPU!=="undefined"&&LOWGPU)?120:240;
   var pos=new Float32Array(N*3),size=new Float32Array(N),alpha=new Float32Array(N);
@@ -2392,6 +2823,11 @@ function updateFluff(dt){
   var px=(typeof player!=="undefined")?player.position.x:0,
       pz=(typeof player!=="undefined")?player.position.z:0;
   if(typeof player!=="undefined")f.pts.position.set(px,0,pz);
+  /* 柳絮不穿楼 (A301): 絮团是玩家周围整盒飘的, 以前整片穿墙进
+     走廊、穿屋顶落进楼里。进了遮蔽体积就隐身, 飘出来再显——
+     不回收免得整盒絮在楼边扎堆重生。近表每帧过滤一次。 */
+  var fluffShelter=(typeof shelters!=="undefined")?
+    sheltersNear(px,pz,58,shelters,__fluffShelterNear):null;
   for(var i=0;i<f.n;i++){
     var x=f.pos[i*3]+dt*(.3+wind*2.1)+Math.sin(t*1.3+f.ph[i])*dt*.55;
     var oldY=f.pos[i*3+1];
@@ -2406,7 +2842,9 @@ function updateFluff(dt){
       y=particleRestY(oldY,y,surfaceTopAt(px+x,pz+z).y,.12);
     if(y<.15)y=7.5+((i*37)%40)/10; if(y>11)y=.4;
     f.pos[i*3]=x; f.pos[i*3+1]=y; f.pos[i*3+2]=z;
-    f.alpha[i]=f.level*(.3+.45*Math.abs(Math.sin(t*.9+f.ph[i]*3)));
+    f.alpha[i]=f.level*(.3+.45*Math.abs(Math.sin(t*.9+f.ph[i]*3)))*
+      ((fluffShelter&&precipUnderShelter(y,
+        shelterTopAt(px+x,pz+z,fluffShelter)))?0:1);
   }
   f.pts.geometry.attributes.position.needsUpdate=true;
   f.pts.geometry.attributes.aAlpha.needsUpdate=true;
@@ -3453,6 +3891,66 @@ function glassGlintLevel(sunEl,azDeg,faceAzDeg,wx,snowy){
   var d=(azDeg-faceAzDeg)*Math.PI/180;
   return band*__ffRamp((Math.cos(d)-.45)/.5);       /* 窗面朝向对准太阳才亮 */
 }
+/* 棚檐滴水 (A325): 屋檐滴水以前只认写死的教学楼/宿舍/两馆/
+   食堂檐口线——车棚、入口雨棚、行政楼大雨棚、校门牌坊、
+   浴室和行政楼西侧附楼的低檐一滴不滴, 躲雨站在棚边,
+   棚沿干干净净, 雨停了也不滴。现在从遮蔽表 (A300 同源
+   登记) 派生低檐 (顶 2.5–10.5 米) 的四边滴水段: 沿边
+   切 ≤3 米小段, 贴墙那段 (往外探 .35 米探进更高的楼)
+   不滴, 压在更高屋顶底下的段不滴, 滴下去正落到更低
+   棚顶上的段也不滴 (附楼南檐压着自家雨棚、牌坊主顶
+   压着翼顶), 其余段照常成线滴。 */
+function shelterDripSegments(list){
+  var segs=[];
+  function inside(x,z,s){return x>s.x1&&x<s.x2&&z>s.z1&&z<s.z2}
+  for(var i=0;i<list.length;i++){var s=list[i];
+    if(s.top<2.5||s.top>10.5)continue;
+    var edges=[[s.x1,s.z1,s.x2,s.z1,0,-1],[s.x1,s.z2,s.x2,s.z2,0,1],
+               [s.x1,s.z1,s.x1,s.z2,-1,0],[s.x2,s.z1,s.x2,s.z2,1,0]];
+    for(var e=0;e<4;e++){var ed=edges[e];
+      var len=Math.hypot(ed[2]-ed[0],ed[3]-ed[1]);
+      var n=Math.max(1,Math.ceil(len/3));
+      for(var k=0;k<n;k++){
+        var t0=k/n,t1=(k+1)/n,tm=(t0+t1)/2;
+        var mx=ed[0]+(ed[2]-ed[0])*tm,mz=ed[1]+(ed[3]-ed[1])*tm;
+        var blocked=false;
+        for(var j=0;j<list.length;j++){if(j===i)continue;var o=list[j];
+          if(o.top>s.top+1&&(inside(mx,mz,o)||
+             inside(mx+ed[4]*.35,mz+ed[5]*.35,o))){blocked=true;break}
+          if(o.top<s.top-1&&o.top>1.5&&inside(mx,mz,o)){blocked=true;break}
+        }
+        if(!blocked)segs.push({
+          x1:ed[0]+(ed[2]-ed[0])*t0,z1:ed[1]+(ed[3]-ed[1])*t0,
+          x2:ed[0]+(ed[2]-ed[0])*t1,z2:ed[1]+(ed[3]-ed[1])*t1,y:s.top});
+      }
+    }
+  }
+  return segs;
+}
+/* 棚顶积雪 (A327): 雪夜屋顶绿篱车顶都白了 (A324), 七处
+   车棚的青绿斜顶、入口雨棚、两馆和行政楼大雨棚顶却
+   光秃秃。从遮蔽表派生雪盖: 只认窄棚 (短边 ≤6.6 米,
+   附楼/牌坊整顶不算棚)、顶 ≤6 米、校门石房不算;
+   车棚顶是 .1 弧度斜顶, 雪盖同坡度贴上去, 雨棚平顶
+   雪盖贴顶面。 */
+function canopySnowSlabs(list){
+  var slabs=[];
+  for(var i=0;i<list.length;i++){var s=list[i];
+    var w=s.x2-s.x1,d=s.z2-s.z1;
+    if(s.top<2.5||s.top>6||Math.min(w,d)>6.6||s.x1>128)continue;
+    var slope=Math.abs(s.top-2.9)<.01?.1:0;   /* 车棚斜顶同建模坡度 */
+    slabs.push({x:(s.x1+s.x2)/2,z:(s.z1+s.z2)/2,w:w-.3,d:d-.3,
+      y:s.top+(slope?-.03:.015),slope:slope});
+  }
+  return slabs;
+}
+/* 檐口滴水声 (A328): 雨停后檐口续滴以前只有画面, 站棚边
+   听不见一滴一滴。正在下雨时被雨声盖住不出, 14 米外
+   听不见, 近处按距离衰减 (峰值同脚步声一档偏轻)。 */
+function dripPlinkGain(dist,wx){
+  if(wx==="rain"||dist>=14)return 0;
+  var t=1-dist/14; return .045*t*t;
+}
 /*__DRIPGLINT_PURE_END__*/
 
 /* ---- A65 屋檐滴水: 一份 InstancedMesh 水线, 沿既有檐口线落 ---- */
@@ -3482,10 +3980,23 @@ function __buildEaveDrips(){
     __eaveData.push({x:ax,z:az,x0:ax,z0:az,top:L[4],
       y:R()*L[4],v:2+R()*5,th:R(),wait:R()*1.6});
   }
+  /* 棚檐滴水 (A325): 车棚/雨棚/牌坊/浴室/附楼低檐从遮蔽表
+     派生滴水段, 密度同楼檐一把尺 (约 5 米一滴水线),
+     贴墙段与压着低棚的段纯函数里已剔。 */
+  if(typeof shelters!=="undefined")
+    shelterDripSegments(shelters).forEach(function(sg){
+      var len=Math.hypot(sg.x2-sg.x1,sg.z2-sg.z1);
+      var n=Math.max(1,Math.round(len/5));
+      for(var q=0;q<n;q++){
+        var uu=R(),bx=sg.x1+(sg.x2-sg.x1)*uu,bz=sg.z1+(sg.z2-sg.z1)*uu;
+        __eaveData.push({x:bx,z:bz,x0:bx,z0:bz,top:sg.y,
+          y:R()*sg.y,v:2+R()*5,th:R(),wait:R()*1.6});
+      }
+    });
   __eaveDrops=new THREE.InstancedMesh(
     new THREE.BoxGeometry(.028,1,.028),
     new THREE.MeshBasicMaterial({color:0xcfe0ec,transparent:true,
-      opacity:.55,depthWrite:false}),N);
+      opacity:.55,depthWrite:false}),__eaveData.length);
   __eaveDrops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   __eaveDrops.frustumCulled=false;__eaveDrops.visible=false;
   __eaveDrops.renderOrder=6;scene.add(__eaveDrops);
@@ -3493,9 +4004,42 @@ function __buildEaveDrips(){
 var __dripM=new THREE.Matrix4(),__dripQ=new THREE.Quaternion(),
     __dripE=new THREE.Euler(),__dripV=new THREE.Vector3(),
     __dripS=new THREE.Vector3();
+var __canopySnowBuilt=false,__dripPlinkAt=0;
+function __buildCanopySnow(){                    /* 棚顶积雪 (A327) */
+  if(__canopySnowBuilt||typeof shelters==="undefined")return;
+  __canopySnowBuilt=true;
+  var snowM=__stdMat({color:0xe9edf2,roughness:.95});
+  canopySnowSlabs(shelters).forEach(function(s){
+    var cap=box(s.w,.08,s.d,snowM,s.x,s.y,s.z,snowCover);
+    if(s.slope)cap.rotation.x=s.slope;           /* 车棚雪盖同斜顶坡度 */
+    cap.castShadow=false;
+  });
+}
+var __outdoorSnowBuilt=false;
+function __buildOutdoorSnow(){                   /* 露天家具雪盖 (A329) */
+  if(__outdoorSnowBuilt||typeof snowSlabs==="undefined")return;
+  __outdoorSnowBuilt=true;
+  var ok=snowSlabs.filter(function(s){
+    return typeof shelters==="undefined"||snowSlabOk(s,shelters)});
+  if(!ok.length)return;
+  /* 一百多片雪盖一份实例化, 雪夜不白加一百多个 draw */
+  var im=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+    __stdMat({color:0xe9edf2,roughness:.95}),ok.length);
+  var m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
+      e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+  ok.forEach(function(s,i){
+    e.set(s.tx,s.ry,0,"YXZ"); q.setFromEuler(e);
+    m4.compose(v.set(s.x,s.y+.035,s.z),q,sc.set(s.w,.07,s.d));
+    im.setMatrixAt(i,m4);
+  });
+  im.castShadow=false; im.receiveShadow=true;
+  if(typeof __freeze==="function")__freeze(im);
+  snowCover.add(im);
+}
 function updateEaveDrips(dt){
   var wx=(typeof weather!=="undefined")?weather:"clear";
   var snowy=(typeof snow!=="undefined"&&snow);
+  if(snowy){__buildCanopySnow();__buildOutdoorSnow()}  /* 雪夜棚顶/家具先积上雪 */
   var wet=(typeof __wet!=="undefined")?__wet:0;
   var target=eaveDripLevel(wx,snowy,wet);
   if(target>.01&&!__eaveDrops)__buildEaveDrips();
@@ -3516,6 +4060,34 @@ function updateEaveDrips(dt){
         /* 水线下端落到头顶高度、脚下有人: 溅头上收掉 (A264) */
         var _hitHead=d.y-(.32+d.v*.055)/2<1.85&&d.y>.12&&
           dripHeadHit(d.x,d.z,_dripPeople);
+        if(d.y<.12&&!_hitHead&&wx!=="rain"&&
+           typeof player!=="undefined"&&player.position.y<3&&
+           !(typeof indoor!=="undefined"&&indoor)){
+          /* 檐口滴水落地起圈 (A326): 雨停续滴以前落到地面
+             就消失, 停着的车滴水都起圈 (A321) 檐口反而不起。
+             落点认台面 (雨棚檐下是台阶), 落车顶不起圈,
+             只给玩家 55 米内的滴起 (同 A317)。 */
+          var _ddx=d.x-player.position.x,_ddz=d.z-player.position.z;
+          var _dist=Math.hypot(_ddx,_ddz);
+          if(_dist<55&&typeof spawnRipple==="function"){
+            var _sf=(typeof surfaceTopAt==="function")?
+              surfaceTopAt(d.x,d.z):null;
+            if(!(_sf&&_sf.car))
+              spawnRipple(d.x,Math.max(.06,(_sf?_sf.y:0)+.06),d.z,
+                .09+d.th*.1,.85);
+          }
+          /* 近处滴水声 (A328): 14 米内一滴一滴, 限速+抽样
+             不连成一片, 声像按相对玩家朝向的左右偏。 */
+          var _gain=dripPlinkGain(_dist,wx),_now=performance.now();
+          if(_gain>0&&_now-__dripPlinkAt>110&&Math.random()<.4&&
+             typeof dripPlink==="function"){
+            __dripPlinkAt=_now;
+            var _pan=Math.max(-.8,Math.min(.8,
+              (_ddx*Math.cos(player.rotation.y)-
+               _ddz*Math.sin(player.rotation.y))/14));
+            dripPlink(_gain,_pan);
+          }
+        }
         if(d.y<.12||_hitHead){d.y=d.top;d.v=.4;d.wait=.25+d.th*1.5;
           d.x=d.x0;d.z=d.z0} /* 回到檐口原位 (锚点存死, 砸头提前收也不漂) */
       }
@@ -3530,7 +4102,7 @@ function updateEaveDrips(dt){
      typeof mode!=="undefined"&&mode!=="menu"&&
      !(typeof indoor!=="undefined"&&indoor)){
     __eaveToasted=true;
-    toast("屋檐滴水","雨停了檐口还滴着，教学楼宿舍楼底下走路贴墙根——地面干透它才停。");
+    toast("屋檐滴水","雨停了檐口还滴着，教学楼宿舍楼底下、车棚雨棚边走路留神头顶——地面干透它才停。");
   }
 }
 
@@ -4205,6 +4777,7 @@ function updateLeafDevils(dt){
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   var people=faunaPeople();
   __leafDevils.centers.forEach(function(c,i){         /* 跟着风往东偏南挪, 飘远了绕回来 */
+    var prevX=c.x,prevZ=c.z;
     c.x+=wind*dt*1.5;c.z+=wind*dt*.55;
     c.x+=Math.sin(t*.5+i*2.4)*dt*.7;c.z+=Math.cos(t*.42+i*1.9)*dt*.7;
     var dx=c.x-c.ax,dz=c.z-c.az,d=Math.hypot(dx,dz);
@@ -4216,6 +4789,15 @@ function updateLeafDevils(dt){
       var pdx=c.x-pn.x,pdz=c.z-pn.z,pd=Math.hypot(pdx,pdz)||1;
       var push=(1.7-pn.d)*dt*3.2;
       c.x+=pdx/pd*push;c.z+=pdz/pd*push;
+    }
+    /* 旋风不钻楼 (A302): 风推+人推以前能把中心推进教学楼/雨棚
+       底下, 叶子在走廊里卷。进了高遮蔽就退回, 先试单轴滑行
+       贴墙走, 都不行停原地; 车棚底下照常卷 (leafDevilBlocked)。 */
+    if(typeof shelters!=="undefined"&&
+       leafDevilBlocked(shelterTopAt(c.x,c.z,shelters))){
+      if(!leafDevilBlocked(shelterTopAt(c.x,prevZ,shelters)))c.z=prevZ;
+      else if(!leafDevilBlocked(shelterTopAt(prevX,c.z,shelters)))c.x=prevX;
+      else{c.x=prevX;c.z=prevZ}
     }
   });
   __devilData.forEach(function(d,i){
@@ -7062,6 +7644,10 @@ function updateDandelions(dt){
          惊起、还在台面以下的绒毛照常往上飘, 不误杀 */
       var landed=s.y<.03||(s.y<1.85&&typeof surfaceTopAt==="function"&&
         particleCrossedSurface(oldY,s.y,surfaceTopAt(s.x,s.z).y,.03));
+      /* 绒毛撞楼停下 (A301): 同花瓣一把尺, 飘进楼/棚体积算粘在
+         墙上屋顶上, 不穿墙进走廊 */
+      if(!landed&&typeof shelters!=="undefined"&&
+         precipUnderShelter(s.y,shelterTopAt(s.x,s.z,shelters)))landed=true;
       if(landed||s.life<=0){s.life=0;s.y=-5;}
     }
     spos.array[i*3]=s.x;spos.array[i*3+1]=s.y;spos.array[i*3+2]=s.z;
@@ -7405,6 +7991,10 @@ function updatePetals(dt){
        不误收 (particleCrossedSurface 只认上方落下) */
     var landed=d.y<.05||(d.y<1.85&&typeof surfaceTopAt==="function"&&
       particleCrossedSurface(oldY,d.y,surfaceTopAt(d.x,d.z).y,.05));
+    /* 花瓣不穿屋顶 (A301): 同 A300 落叶一把尺——飘进楼/棚体积的
+       花瓣算落在屋顶上, 回树冠再来, 不在走廊和棚底下冒出来 */
+    if(!landed&&typeof shelters!=="undefined"&&
+       precipUnderShelter(d.y,shelterTopAt(d.x,d.z,shelters)))landed=true;
     if(landed||Math.hypot(d.x-d.ax,d.z-d.az)>16){
       d.x=d.ax+(Math.sin(d.ph*7+t)*.5)*7;
       d.z=d.az+(Math.cos(d.ph*5+t)*.5)*7;

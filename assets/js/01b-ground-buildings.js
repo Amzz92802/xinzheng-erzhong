@@ -220,9 +220,15 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
       box(1.15,.62+i*.58,19,conc,-i*1.12,(.62+i*.58)/2,cz,grp);       /* 混凝土阶梯 */
       box(.62,.34,18.4,i%2?cyan:cyan2,-i*1.12+.1,.82+i*.58,cz,grp).castShadow=false; /* 青蓝座席排 */
       box(.1,.42,18.4,cyan,-i*1.12-.28,1.05+i*.58,cz,grp).castShadow=false;
+      /* 露天座席雪盖 (A329): 雪夜屋顶绿篱都白了, 青蓝座席排
+         和椅背顶以前光秃秃, 像雪单单绕开看台下 */
+      addSnowSlab(-133-i*1.12+.1,.99+i*.58,-80+cz,.62,18.4);
+      addSnowSlab(-133-i*1.12-.28,1.26+i*.58,-80+cz,.14,18.4);
     }
     box(.35,5.4,19.4,conc,-8.6,2.7,cz,grp);                           /* 后墙 */
-    [-9.7,9.7].forEach(function(o){box(9.4,1.1,.35,conc,-4,.55,cz+o,grp)}); /* 侧挡墙 */
+    addSnowSlab(-141.6,5.4,-80+cz,.4,19.4);
+    [-9.7,9.7].forEach(function(o){box(9.4,1.1,.35,conc,-4,.55,cz+o,grp);
+      addSnowSlab(-137,1.1,-80+cz+o,9.4,.4)}); /* 侧挡墙 */
     var rail=box(.07,.07,19,mat(0xc8ccd2,.3),.75,1.25,cz,grp); rail.castShadow=false;
     for(var r2=0;r2<9;r2++)box(.05,1.1,.05,mat(0xb9bec6,.35),.75,.6,cz-8.8+r2*2.2,grp).castShadow=false;
   });
@@ -238,6 +244,15 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
   });
   box(1.0,.08,9.5,mat(0x6a4a34,.7),-4.6,3.72,0,grp);                  /* 主席桌 */
   box(.9,.74,9.3,mat(0x8e3a2c,.95),-4.6,3.3,0,grp);
+  /* 主席台雪盖 (A329): 台面/桌面/低后墙顶/台阶 tread 同座席一把尺 */
+  addSnowSlab(-136.4,2.93,-80,9.2,17.6);
+  addSnowSlab(-137.6,3.76,-80,1.0,9.5);
+  addSnowSlab(-140.6,4.96,-80,.95,17.4);
+  for(var st3=0;st3<6;st3++)
+    addSnowSlab(-133+1.4+st3*.8,2.67-st3*.43,-80,.85,6.4);
+  [-6.8,6.8].forEach(function(cz){
+    for(var s5=0;s5<5;s5++)
+      addSnowSlab(-133+.8+s5*.75,2.55-s5*.5,-80+cz,.8,2.6)});
   for(var ch=0;ch<7;ch++)box(.52,.92,.52,mat(0x3c4658,.8),-5.7,3.4,-4.2+ch*1.4,grp);
   [-8.2,8.2].forEach(function(cz){                                     /* 台侧不锈钢栏杆 */
     box(8.4,.07,.07,mat(0xc8ccd2,.3),-3.4,3.95,cz,grp).castShadow=false;
@@ -275,6 +290,7 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
     [[-.65,-1.2],[.65,-1.2],[-.65,1.2],[.65,1.2]].forEach(function(o){
       box(.07,.74,.07,mat(0x4a5058,.5),o[0],.37,o[1],tg)});
     colliders.push({x1:tx-.85,x2:tx+.85,z1:tz-1.45,z2:tz+1.45,h:.8});   /* 乒乓台跳得上去 */
+    addSnowSlab(tx,.8,tz,1.53,2.74);   /* 台面雪盖, 球网从雪里戳出来 (A329) */
   }
 })();
 /* goals */
@@ -297,6 +313,7 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
   /* 横梁实体 (A284): 梁在 2.44 米, 跳起来头顶 2.59 米正好穿梁;
      带底高登记, 地面钻球门不挡、跳起挡、球砸梁反弹。 */
   colliders.push({x1:-86.66,x2:-79.34,z1:gz-.09,z2:gz+.09,yb:2.38,h:2.5});
+  addSnowSlab(-83,2.5,gz,7.44,.16);   /* 横梁雪盖 (A329) */
 });
 /* 篮球场: 紧贴操场正南一排五块 (航拍: 蓝边 + 灰绿场面 + 蓝色限制区) */
 var courtTex=canvasTex(1400,500,function(g,W,H){
@@ -330,6 +347,7 @@ mapRects.push({x:-83,z:21,w:92,d:33,c:"#2a5d8f",name:"篮球场"});
        球落上去也弹 */
     var baseZ=cz+(idx?.5:-.5);
     colliders.push({x1:cx-.55,x2:cx+.55,z1:baseZ-.8,z2:baseZ+.8,h:.5});
+    addSnowSlab(cx,.5,baseZ,1.1,1.6);   /* 篮架底座雪盖 (A329) */
     /* 斜臂+篮板实体 (A285, A279 记的尾巴): 斜臂从底座斜升到
        3.65 米, 以前站底座边、跳起来都能从臂身里穿过去, 球滚
        过去也穿; 臂身整段挡 (同门柱一把尺)。篮板下沿 2.9 米,
@@ -338,6 +356,7 @@ mapRects.push({x:-83,z:21,w:92,d:33,c:"#2a5d8f",name:"篮球场"});
     var armZ=cz+(idx?.2:-.2), boardZ=cz+(idx?-1.05:1.05);
     colliders.push({x1:cx-.14,x2:cx+.14,z1:armZ-.34,z2:armZ+.34});
     colliders.push({x1:cx-.93,x2:cx+.93,z1:boardZ-.09,z2:boardZ+.09,yb:2.9,h:4.0});
+    addSnowSlab(cx,4.03,boardZ,1.86,.14);   /* 篮板顶梁雪盖 (A329) */
     var arm=box(.14,3.4,.14,mat(0x37424f,.45),0,1.95,-.2,g2); arm.rotation.x=.16;
     box(.12,.12,1.5,mat(0x37424f,.45),0,3.62,.35,g2);
     box(1.8,1.05,.07,__stdMat({color:0xdfe8ee,transparent:true,opacity:.82,roughness:.2}),0,3.45,1.05,g2);
@@ -365,16 +384,20 @@ var mainB=building({x:50,z:8,w:18,d:30,floors:9,h:35.1,style:"grey",face:"e",nam
   var wing=building({x:54,z:wz,w:24,d:15,floors:7,h:27.3,style:"grey",face:i?"n":"s",flat:true,mapC:"#c9ccc9"});
   box(11,2.4,7,0xb9beba,-2,29.0,0,wing);                                /* 屋顶退台 (局部7层) */
   box(12,.55,8,ROOF,-2,30.4,0,wing);
+  addShelter(54-2-6,54-2+6,wz-4,wz+4,30.7);                             /* 翼楼退台顶遮蔽 (A300) */
 });
 (function(){ /* 退台小屋顶 + 金字楼名 + 入口雨棚红 LED */
   box(10,3.2,16,0xb9beba,-1,37.3,0,mainB);
   box(11.4,.7,17.4,ROOF,-1,39.2,0,mainB);
   box(6,2.2,8,0xc4c8c4,-1,40.5,0,mainB);
+  addShelter(50-1-5.7,50-1+5.7,8-8.7,8+8.7,39.6);                       /* 行政楼退台顶遮蔽 (A300) */
+  addShelter(50-1-3.7,50-1+3.7,8-4.8,8+4.8,43.6);                       /* 行政楼小屋顶遮蔽 (A300) */
   var r=gableRoof(7.4,9.6,1.9,ROOF); r.position.set(-1,41.6,0); mainB.add(r);
   /* 航拍/正面照: 行政楼立面无大校名牌, 不加 */
   /* 大雨棚 + 红 LED 条 + 宽台阶, 在凹口正中 */
   /* 正面照片: 深棕雨棚 + 白柱门廊, 雨棚下红 LED */
   box(6.0,.45,15.5,0x3d2a20,11.6,5.6,0,mainB);
+  addShelter(50+8.6,50+14.6,8-7.75,8+7.75,5.85);                        /* 行政楼大雨棚遮蔽 (A300) */
   box(.55,1.25,15.5,0x4a3226,14.45,5.05,0,mainB);                      /* 深棕檐面 */
   box(.4,.62,11,0x1a1d22,13.9,4.05,0,mainB);
   var led=ledPlane(10.6,.52); led.rotation.y=Math.PI/2; led.position.set(14.13,4.05,0); mainB.add(led);
@@ -492,6 +515,7 @@ function blueHall(x,z,name,W2,D2,roofH){
   /* 灰石入口门廊 + 入口雨棚 */
   box(4.2,.4,13.5,0x6a6d72,-W2/2-1.9,5.2,0,g);
   box(4.6,.22,14.1,0x333f52,-W2/2-1.9,5.5,0,g);                         /* 雨棚深色顶 */
+  addShelter(x-W2/2-4.2,x-W2/2+.4,z-7.05,z+7.05,5.65);                  /* 两馆入口雨棚遮蔽 (A300) */
   [-5.8,5.8].forEach(function(cz){
     box(.95,5.2,.95,0x9a9c98,-W2/2-3.4,2.6,cz,g);
     box(1.25,.4,1.25,0x7a7c78,-W2/2-3.4,.2,cz,g);
@@ -587,6 +611,7 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
     var bar=box(.06,.06,1.05,col,bx,.78,0,g); bar.castShadow=false;
   }
   colliders.push({x1:p[0]-9.2,x2:p[0]+9.2,z1:p[1]-.75,z2:p[1]+.75});   /* 只挡自行车那一排, 车棚底下前后能走 */
+  addShelter(p[0]-15,p[0]+15,p[1]-2.7,p[1]+2.7,2.9);                   /* 车棚顶遮蔽 (A300): 棚下躲雨不再淋 */
   for(var pi=-4;pi<=4;pi++)[-2.2,2.2].forEach(function(z){            /* 棚柱实体 (A280): 以前只挡车排, 18 根柱子全能穿身 */
     colliders.push({x1:p[0]+pi*2.3-.14,x2:p[0]+pi*2.3+.14,z1:p[1]+z-.14,z2:p[1]+z+.14})});
 });
@@ -652,6 +677,7 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
   /* 视频帧: 双层浅灰石挑檐 (竖向拼缝) + 退台深蓝灰瓦四坡顶 + 瓦脊 */
   box(7.4,.5,24.6,stoneDarkM,0,8.42,0,g);                       /* 檐下阴影带 */
   box(9.6,.92,28.8,lightStoneM,0,9.08,0,g);                     /* 主挑檐板 */
+  addShelter(136-4.8,136+4.8,8-14.4,8+14.4,9.6);                /* 牌坊主顶遮蔽 (A300): 门洞底下不下雪 */
   box(10.0,.24,29.3,stoneM,0,9.66,0,g);                         /* 上层线脚 */
   box(8.2,.42,26.4,lightStoneM,-.3,9.98,0,g);                   /* 退台 */
   var gr=gableRoof(7.0,25.6,1.55,ROOF); gr.position.set(-.3,10.16,0); g.add(gr);
@@ -694,6 +720,7 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
     var led=ledPlane(8.8,.62); led.rotation.y=Math.PI/2; led.position.set(2.06,5.42,cz); g.add(led);
     box(5.2,.14,9.2,mat(0x1c1e24,.6),-.3,5.02,cz,g);
     box(7.6,.78,12.6,lightStoneM,0,6.42,cz,g);                  /* 翼挑檐 */
+    addShelter(136-3.95,136+3.95,8+cz-6.5,8+cz+6.5,7.0);        /* 牌坊翼顶遮蔽 (A300) */
     box(7.9,.2,13.0,stoneM,0,6.9,cz,g);
     var wr=gableRoof(5.6,11.4,1.15,ROOF); wr.position.set(-.3,6.98,cz); g.add(wr);
     box(.5,.3,7.6,0x2a4260,-.3,8.2,cz,g);
@@ -725,6 +752,7 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
     box(.16,1.5,1.15,__stdMat({color:0x22344e,roughness:.18,metalness:.3}),
       2.92,2.7,-sd*2.35,eb);                                    /* 朝门洞的窗 */
     box(7.4,.7,7.4,lightStoneM,0,4.95,0,eb);
+    addShelter(135.7-3.85,135.7+3.85,8+ez-3.85,8+ez+3.85,5.5);  /* 牌坊端头石房顶遮蔽 (A300) */
     box(7.7,.18,7.7,stoneM,0,5.38,0,eb);
     var er=gableRoof(5.6,6.2,1.25,ROOF); er.position.y=5.44; eb.add(er);
     box(.5,.3,2.6,0x2a4260,0,6.76,0,eb);
