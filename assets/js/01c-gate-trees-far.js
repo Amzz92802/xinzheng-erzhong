@@ -8519,3 +8519,199 @@ function __nwLit(x,y,z,rate){return __nwHash(x,y,z,3)<rate}
   scene.add(im);
   window.__nightWins=im; window.__nightWinBase=W;
 })();
+
+/* ============ 分层视差窗 (2026-12-24 a197) ============
+   Feed 条目 TSL 分层视差窗 + 独立样板三家员工交叉审后接入。
+   原理: 窗面是不透明 quad, 百叶/窗帘层在玻璃后约 0.08m, 室内层
+   约 2.2m; 镜头横移时远层滑得多, 差值就是进深。原方案只跑
+   WebGPU, 这里用游戏现有 WebGL ShaderMaterial 实现同一原理。
+   只盖进不去/假玻璃的窗: 教学楼北窗、实验楼、行政楼、宿舍。
+   不碰: 教学楼南窗 (真走廊+可进教室, 结构不动)、食堂大玻璃。
+   一份 InstancedMesh + 共享 ShaderMaterial, aSeed/aLit/aKind
+   实例属性; quad 在夜里亮窗盒外侧 0.02m、深框前缘内侧, 不
+   z-fighting。夜里亮灯率对夜景照片 (教学约38%/实验约30%/
+   宿舍约28%/行政约9%), uNight 跟 __lampF 走 (02c1 applySky)。
+   性能: fragment 只跑窗面像素; 60m 外简化、120m 外平色;
+   百叶 sinc(fwidth) 抗摩尔 + 20-50m 条纹渐隐, 无 fwidth
+   扩展时编译回退版 (条纹按距离渐隐, 不摩尔)。
+   证据档位: 窗位为既有确证参数表, 室内层为中性结构 (黑板/
+   门/顶灯的模糊剪影), 不编造具体教室布置。 */
+(function buildParallaxWindows(){
+  var W=[]; /* [x,y,z,rotY,w,h,kind,rate] kind 0教室 1实验 2宿舍 3行政 */
+  function add(x,y,z,rotY,w,h,kind,rate){W.push([x,y,z,rotY,w,h,kind,rate])}
+  /* 教学楼三栋北窗 (立德楼试点同参数推广; 北连廊口西开间跳过) */
+  [{dz:0,nBridge:true},{dz:-32,nBridge:true},{dz:-64,nBridge:false}]
+  .forEach(function(bd){
+    var nz=-78.82+bd.dz;
+    [4,13.6,23.2,32.8,42.4,52].forEach(function(ux){
+      if(bd.nBridge&&ux===4)return;
+      for(var fi=0;fi<5;fi++)add(ux,fi*3.7+1.88,nz-.05,Math.PI,4.5,1.85,0,.38);
+    });
+  });
+  /* 实验楼南北两栋 + 东翼 */
+  [-136,-104].forEach(function(cz){
+    [-14.4,-4.8,4.8,14.4].forEach(function(ru){
+      for(var fi=0;fi<5;fi++){
+        var Y=fi*3.7;
+        if(fi===0)[-1.7,1.7].forEach(function(off){
+          add(94+ru+off,Y+1.78,cz+6.58,0,1.0,1.2,1,.22)});
+        else add(94+ru,Y+1.88,cz+6.58,0,4.15,1.7,1,.30);
+        [-2.35,2.35].forEach(function(off){
+          add(94-(ru+off),Y+1.95,cz-6.58,Math.PI,3.3,1.8,1,.25)});
+      }
+    });
+  });
+  for(var fi2=0;fi2<5;fi2++){
+    var Y2=fi2*3.7;
+    [-18,-12,-6,0,6,12,18].forEach(function(u){
+      add(117.13,Y2+1.88,-120-u,Math.PI/2,3.15,1.7,1,.30)});
+    [-6,0,6].forEach(function(u){
+      add(103.87,Y2+1.88,-120+u,-Math.PI/2,3.15,1.7,1,.30)});
+  }
+  /* 宿舍五栋南北窗 (北阳台侧镜像同亮窗表) */
+  [[26,82,56],[26,118,56],[92,118,50],[92,152,56],[-36,118,52]]
+  .forEach(function(dm){
+    var cx=dm[0],cz=dm[1],w=dm[2],n=Math.round(w/3.73),bw=w/n;
+    for(var fi=0;fi<6;fi++)for(var c=0;c<n;c++){
+      var u=-w/2+c*bw+bw/2,Y=fi*3.3;
+      if(!(fi===0&&Math.abs(u)<2.6))
+        add(cx-(u+1.12),Y+1.67,cz-7.38,Math.PI,1.0,1.35,2,.28);
+      add(cx+u,Y+1.67,cz+7.38,0,1.0,1.35,2,.22);
+    }
+  });
+  /* 行政楼主楼+两翼 (主楼西面浅灰空墙板不挂) */
+  [[50,8,18,30,9,"e"],[54,-16,24,15,7,"s"],[54,32,24,15,7,"n"]]
+  .forEach(function(b){
+    var cx=b[0],cz=b[1],w=b[2],d=b[3],floors=b[4],main=b[5];
+    [["s",w],["n",w],["e",d],["w",d]].forEach(function(fd){
+      var face=fd[0],len=fd[1];
+      if(cx===50&&cz===8&&face==="w")return;
+      var n=Math.max(2,Math.round(len/3.85)),bw=len/n;
+      for(var fi=0;fi<floors;fi++)for(var c=0;c<n;c++){
+        var u=-len/2+c*bw+bw/2+.28,y=fi*3.9+1.89;
+        if(fi===0&&face===main&&Math.abs(u-.28)<4.4)continue;
+        var rate=face===main?.09:.06;
+        if(face==="s")add(cx+u,y,cz+d/2+.13,0,1.6,1.85,3,rate);
+        else if(face==="n")add(cx-u,y,cz-d/2-.13,Math.PI,1.6,1.85,3,rate);
+        else if(face==="e")add(cx+w/2+.13,y,cz-u,Math.PI/2,1.6,1.85,3,rate);
+        else add(cx-w/2-.13,y,cz+u,-Math.PI/2,1.6,1.85,3,rate);
+      }
+    });
+  });
+  var hasDeriv=false;
+  try{hasDeriv=!!renderer.getContext().getExtension("OES_standard_derivatives")}catch(e){}
+  var vert=[
+    "attribute float aSeed;attribute float aLit;attribute float aKind;attribute vec2 aSize;",
+    "varying vec2 vUv;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vTangent;",
+    "varying float vSeed;varying float vLit;varying float vKind;varying vec2 vSize;",
+    "void main(){vUv=uv;vSeed=aSeed;vLit=aLit;vKind=aKind;vSize=aSize;",
+    " vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.0);vWorld=wp.xyz;",
+    " vNormal=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*vec3(0.0,0.0,1.0));",
+    " vTangent=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*vec3(1.0,0.0,0.0));",
+    " gl_Position=projectionMatrix*viewMatrix*wp;}"
+  ].join("\n");
+  var frag=[
+    (hasDeriv?"#extension GL_OES_standard_derivatives : enable\n":""),
+    "precision highp float;",
+    "varying vec2 vUv;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vTangent;",
+    "varying float vSeed;varying float vLit;varying float vKind;varying vec2 vSize;",
+    "uniform float uNight;",
+    "float hash(float n){return fract(sin(n*127.1)*43758.5453);}",
+    "float sbox(vec2 p,vec2 a,vec2 b,float r){vec2 q=smoothstep(a-r,a+r,p)*smoothstep(b+r,b-r,p);return q.x*q.y;}",
+    /* 室内层: 中性模糊剪影, kind 区分黑板/实验台/宿舍门/办公室 */
+    "vec3 room(vec2 q){",
+    " vec3 col=mix(vec3(0.15,0.18,0.19),vec3(0.52,0.42,0.26),uNight*vLit);",
+    " col=mix(col,mix(vec3(0.09,0.12,0.11),vec3(0.40,0.32,0.20),uNight*vLit),smoothstep(0.64,0.96,q.y));",
+    " col=mix(col,mix(vec3(0.20,0.19,0.17),vec3(0.34,0.28,0.19),uNight*vLit),smoothstep(0.20,0.02,q.y));",
+    " if(vKind<0.5){", /* 教室: 黑板+课桌排 */
+    "  col=mix(col,mix(vec3(0.07,0.15,0.12),vec3(0.15,0.28,0.22),uNight*vLit),sbox(q,vec2(0.10,0.44),vec2(0.66,0.78),0.05)*0.9);",
+    "  for(int i=0;i<3;i++){float fi=float(i);float y0=0.05+fi*0.12;",
+    "   for(int j=0;j<3;j++){float x0=0.08+float(j)*0.30+fi*0.02;",
+    "    col=mix(col,mix(vec3(0.22,0.18,0.13),vec3(0.48,0.38,0.23),uNight*vLit),sbox(q,vec2(x0,y0),vec2(x0+0.20,y0+0.05),0.02)*0.85);}}}",
+    " else if(vKind<1.5){", /* 实验: 实验台+仪器柜 */
+    "  col=mix(col,mix(vec3(0.16,0.20,0.22),vec3(0.42,0.40,0.30),uNight*vLit),sbox(q,vec2(0.06,0.18),vec2(0.94,0.34),0.03)*0.9);",
+    "  col=mix(col,mix(vec3(0.12,0.16,0.18),vec3(0.36,0.34,0.26),uNight*vLit),sbox(q,vec2(0.72,0.40),vec2(0.94,0.80),0.03)*0.85);}",
+    " else if(vKind<2.5){", /* 宿舍: 门+床架剪影 */
+    "  col=mix(col,mix(vec3(0.28,0.21,0.14),vec3(0.42,0.32,0.19),uNight*vLit),sbox(q,vec2(0.08,0.08),vec2(0.34,0.74),0.02)*0.9);",
+    "  col=mix(col,mix(vec3(0.18,0.20,0.24),vec3(0.40,0.34,0.24),uNight*vLit),sbox(q,vec2(0.48,0.10),vec2(0.94,0.42),0.03)*0.85);}",
+    " else{", /* 行政: 文件柜+办公桌 */
+    "  col=mix(col,mix(vec3(0.20,0.21,0.22),vec3(0.44,0.38,0.27),uNight*vLit),sbox(q,vec2(0.06,0.16),vec2(0.40,0.78),0.03)*0.85);",
+    "  col=mix(col,mix(vec3(0.24,0.19,0.14),vec3(0.46,0.36,0.22),uNight*vLit),sbox(q,vec2(0.50,0.14),vec2(0.94,0.36),0.03)*0.85);}",
+    " float lamp=exp(-pow((q.x-0.5)*2.8,2.0)-pow((q.y-0.88)*6.0,2.0));",
+    " col+=vec3(1.0,0.80,0.48)*lamp*uNight*vLit*0.9;",
+    " col+=vec3(0.50,0.60,0.70)*(1.0-uNight)*0.09*smoothstep(0.4,1.0,q.y);",
+    " return col;}",
+    "void main(){",
+    " vec3 V=cameraPosition-vWorld;float dist=length(V);V/=dist;",
+    " vec3 N=normalize(vNormal);vec3 T=normalize(vTangent);vec3 B=cross(N,T);",
+    " float dn=max(dot(V,N),0.08);",
+    " vec2 slope=vec2(dot(V,T),dot(V,B))/dn;", /* 视线横移率 */
+    " float raw=0.18;vec2 off=slope*raw/(1.0+abs(slope.x)*0.55+abs(slope.y)*0.55);",
+    " /* 远距离降细节: 60m 简化室内, 120m 平色 (手机 fragment 成本) */",
+    " float detail=1.0-smoothstep(55.0,120.0,dist);",
+    " vec2 roomUv=vUv+off*(2.2/vSize.x)*detail;",
+    " vec2 blindUv=vUv+off*max(0.08/vSize.x,0.03)*detail;",
+    " vec3 col=room(roomUv);",
+    " float outR=1.0-step(0.0,roomUv.x)*step(roomUv.x,1.0)*step(0.0,roomUv.y)*step(roomUv.y,1.0);",
+    " col=mix(col,mix(vec3(0.28,0.25,0.20),vec3(0.22,0.18,0.12),uNight),outR*0.85);",
+    " if(uNight>0.03&&vLit<0.5)col*=mix(1.0,0.30,uNight)*vec3(0.75,0.85,1.15);", /* 灭窗压暗偏冷 */
+    " /* 百叶/窗帘近层 */",
+    " float kind=step(0.45,hash(vSeed+3.7));",
+    " float cover=mix(0.30+0.45*hash(vSeed+9.1),1.0,step(0.88,hash(vSeed+5.3)));",
+    " float slat=0.5;",
+    " if(detail>0.02){",
+    hasDeriv
+      ?"  float bw=fwidth(blindUv.y)*140.0;float sinc=bw<0.001?1.0:sin(bw*0.5)/max(bw*0.5,1e-4);"
+      :"  float sinc=1.0-smoothstep(18.0,45.0,dist);",
+    "  float distFade=1.0-smoothstep(20.0,50.0,dist);",
+    "  slat=0.5+0.5*sin(blindUv.y*140.0)*clamp(sinc,0.0,1.0)*distFade;}",
+    " float blindMask=kind*step(1.0-cover,blindUv.y);",
+    " vec3 blindCol=mix(vec3(0.80,0.78,0.70),vec3(0.92,0.76,0.47),uNight*vLit)*(0.72+0.28*slat);",
+    " blindCol=mix(blindCol,col,0.18*uNight*vLit);",
+    " col=mix(col,blindCol,blindMask*0.96);",
+    " float curt=(1.0-kind)*(step(blindUv.x,0.16+0.02*sin(blindUv.y*14.0))+step(0.84-0.02*sin(blindUv.y*14.0),blindUv.x));",
+    " vec3 curtCol=mix(vec3(0.53,0.60,0.64),vec3(0.68,0.55,0.37),uNight*vLit)*(0.8+0.2*sin(blindUv.x*80.0));",
+    " col=mix(col,curtCol,clamp(curt,0.0,1.0)*0.95);",
+    " /* 玻璃反射 Schlick F0=0.04 钳 0.6 + 环境梯度 */",
+    " float fres=min(0.04+0.96*pow(1.0-dn,5.0),0.6);",
+    " vec3 refl=mix(mix(vec3(0.28,0.30,0.28),vec3(0.60,0.70,0.80),vUv.y),mix(vec3(0.05,0.06,0.08),vec3(0.30,0.40,0.55),vUv.y),uNight);",
+    " col=mix(col,refl,clamp(fres,0.0,0.65));",
+    " /* 中梃: 大窗三等分, 小窗单中梃 */",
+    " float mull=0.0;",
+    " if(vSize.x>2.5)mull=step(abs(vUv.x-0.333),0.008)+step(abs(vUv.x-0.667),0.008);",
+    " else if(vSize.x>1.2)mull=step(abs(vUv.x-0.5),0.012);",
+    " mull+=step(abs(vUv.y-0.68),0.010);",
+    " col=mix(col,mix(vec3(0.85,0.82,0.73),vec3(0.28,0.28,0.30),uNight),clamp(mull,0.0,1.0));",
+    " gl_FragColor=vec4(col,1.0);",
+    " #include <tonemapping_fragment>",
+    " #include <colorspace_fragment>",
+    "}"
+  ].join("\n");
+  var geo=new THREE.PlaneGeometry(1,1);
+  var seed=new Float32Array(W.length),lit=new Float32Array(W.length),
+      kindA=new Float32Array(W.length),size=new Float32Array(W.length*2);
+  W.forEach(function(a,i){
+    seed[i]=__nwHash(a[0],a[1],a[2],21)*100;
+    lit[i]=__nwLit(a[0],a[1],a[2],a[7])?1:0;
+    kindA[i]=a[6];size[i*2]=a[4];size[i*2+1]=a[5];
+  });
+  geo.setAttribute("aSeed",new THREE.InstancedBufferAttribute(seed,1));
+  geo.setAttribute("aLit",new THREE.InstancedBufferAttribute(lit,1));
+  geo.setAttribute("aKind",new THREE.InstancedBufferAttribute(kindA,1));
+  geo.setAttribute("aSize",new THREE.InstancedBufferAttribute(size,2));
+  var mat=new THREE.ShaderMaterial({vertexShader:vert,fragmentShader:frag,
+    uniforms:{uNight:{value:0}},side:THREE.FrontSide});
+  var im=new THREE.InstancedMesh(geo,mat,W.length);
+  im.frustumCulled=false;im.castShadow=false;im.receiveShadow=false;
+  var M=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler(),
+      V=new THREE.Vector3(),S=new THREE.Vector3();
+  W.forEach(function(a,i){
+    Q.setFromEuler(E.set(0,a[3],0));
+    M.compose(V.set(a[0],a[1],a[2]),Q,S.set(a[4],a[5],1));
+    im.setMatrixAt(i,M);
+  });
+  im.instanceMatrix.needsUpdate=true;
+  scene.add(im);
+  window.__parallaxWins=im;window.__parallaxWinMat=mat;
+  window.__parallaxWinCount=W.length;
+})();

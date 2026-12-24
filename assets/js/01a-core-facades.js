@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a234";
+var GAME_VERSION="2026.12.24 · a235";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -1049,7 +1049,7 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
      各匀一点, 鞋带份额不动 */
   /* 踮脚张望+拍兜找东西+活动脖子 (A414/A415/A416): 等人
      抬腕看表都有了, 校门口人多时没人踮起脚越过人头找人;
-     揣兜站着的人从不拍兜确认饭卡钥匙还在不在; 站久了
+     揣兜站着的人从不拍兜确认钥匙纸巾还在不在; 站久了
      没人活动活动脖子。各套匀一点, 总量仍是 1 */
   /* 挠头+抱臂抖腿+低头踢石子 (A417/A418/A419): 站着等人的
      同学想事从不挠头, 不耐烦也没人抱着胳膊抖腿, 脚边有
@@ -1138,6 +1138,12 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
      头发/看鞋底/背手/戴耳机/转脚踝/转手腕/托下巴各
      匀 .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换
      逐值不变 */
+  /* 提裤腰+捏眉心+数手指 (A465/A466/A467): 整理拉链
+     拽袖口都有了, 裤腰松了没人双手拽着往上提; 揉太阳
+     穴托下巴都有了, 想事想得头疼没人捏捏眉心; 掰手指
+     抠指甲都有了, 算日子算分没人摊开手一根一根数。压
+     腿/推眼镜/自拍/扭头/拉链/拍灰/叹气/揉肩/小跳各匀
+     .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换不变 */
   return roll<.02?"phone":roll<.04?"chat":roll<.05?"stretch":
     roll<.06?"pocket":roll<.07?"watch":roll<.08?"strap":
     roll<.09?"tiptoe":roll<.10?"pat":roll<.11?"neck":
@@ -1147,18 +1153,19 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
     roll<.21?"swing":roll<.22?"squat":roll<.23?"hairtie":
     roll<.24?"sole":roll<.25?"behind":roll<.26?"earbud":
     roll<.27?"ankle":roll<.28?"wrist":roll<.29?"chin":
-    roll<.31?"calf":roll<.33?"push":roll<.35?"selfie":
-    roll<.37?"lookback":roll<.39?"zip":roll<.41?"dust":
-    roll<.43?"sigh":roll<.45?"shoulder":roll<.47?"hop":
-    roll<.49?"cuff":roll<.51?"facerub":roll<.53?"thigh":
-    roll<.55?"backbend":roll<.57?"palmstretch":
-    roll<.59?"toescuff":roll<.61?"heelrock":
-    roll<.63?"knuckle":roll<.65?"crossleg":roll<.67?"nailpick":
-    roll<.69?"balance":roll<.71?"noserub":roll<.73?"armstretch":
-    roll<.76?"backscratch":roll<.79?"handflick":
-    roll<.82?"blowfringe":roll<.85?"sidebend":
-    roll<.88?"legswing":roll<.91?"temple":
-    roll<.94?"quad":roll<.97?"belly":"fingertap";
+    roll<.30?"calf":roll<.31?"push":roll<.32?"selfie":
+    roll<.33?"lookback":roll<.34?"zip":roll<.35?"dust":
+    roll<.36?"sigh":roll<.37?"shoulder":roll<.38?"hop":
+    roll<.40?"cuff":roll<.42?"facerub":roll<.44?"thigh":
+    roll<.46?"backbend":roll<.48?"palmstretch":
+    roll<.50?"toescuff":roll<.52?"heelrock":
+    roll<.54?"knuckle":roll<.56?"crossleg":roll<.58?"nailpick":
+    roll<.60?"balance":roll<.62?"noserub":roll<.64?"armstretch":
+    roll<.67?"backscratch":roll<.70?"handflick":
+    roll<.73?"blowfringe":roll<.76?"sidebend":
+    roll<.79?"legswing":roll<.82?"temple":
+    roll<.85?"quad":roll<.88?"belly":roll<.91?"fingertap":
+    roll<.94?"waistband":roll<.97?"browpinch":"fingercount";
 }
 /* 打喷嚏姿势 (A408): 先慢慢仰头吸气 (酝酿), 猛地往前一
    栽打出来, 再缓过来, 一周期约 1.3 秒。返回 [头前倾,
@@ -1615,6 +1622,31 @@ function bellyRubPose(t){
 function fingerTapPose(t){
   var tt=t||0, tap=Math.pow(Math.max(0,Math.sin(tt*9.4)),1.5);
   return [tap,.4+.6*tap,.26*Math.sin(tt*.75)];
+}
+/* 提裤腰 (A465): 整理拉链 (A438)、拽袖口 (A443) 都有
+   了, 裤腰松了往下坠站着等人的同学没人双手拽着裤腰
+   两侧往上提。返回 [提的劲 0..1, 提的量 0..1, 低头
+   量], t=0 时还没提, 约 0.83 次/秒提一下、提完顿一顿 */
+function waistbandTugPose(t){
+  var tt=t||0, tug=Math.pow(Math.max(0,Math.sin(tt*5.2)),1.4);
+  return [tug,.35+.65*tug,.24+.05*tug];
+}
+/* 捏眉心 (A466): 揉太阳穴 (A461)、托下巴 (A433) 都
+   有了, 想事想得头疼站着等人的同学没人抬手捏捏眉心
+   鼻梁。返回 [捏动相位 -1..1, 捏的劲 0..1, 低头量],
+   t=0 时相位在正中, 一捏一松约 0.41 次/秒慢慢捏 */
+function browPinchPose(t){
+  var tt=t||0, s=Math.sin(tt*2.6);
+  return [s,.5+.5*Math.abs(s),.30+.04*Math.abs(s)];
+}
+/* 数手指 (A467): 掰手指 (A450)、抠指甲 (A452) 都有
+   了, 算还剩几天、算分够不够站着等人的同学没人摊开
+   左手一根一根数。返回 [数到哪边 -1..1, 点的劲
+   0..1, 低头量], t=0 时在正中还没点下去, 约 1.6
+   次/秒点一根、数过一遍再数回来 */
+function fingerCountPose(t){
+  var tt=t||0, tap=Math.pow(Math.max(0,Math.sin(tt*10.1)),1.5);
+  return [Math.sin(tt*3.2),tap,.30+.035*tap];
 }
 /* 衣服汗渍 (A407): 额头汗珠 (A404)、擦汗 (A394) 都有了,
    夏日正午/跑累的人腋下后背衣服却干干爽爽——真人这时候

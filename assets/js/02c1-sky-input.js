@@ -332,6 +332,7 @@ function applySky(){
   for(var _lgi=0;_lgi<lampGlows.length;_lgi++){var _lg=lampGlows[_lgi];
     _lg.material.opacity=Math.pow(lamp,.6)*.55*(_lg.userData.gain||1);
     _lg.visible=glowVisible(_lg.userData.__near,lamp)}   /* 白天光晕整层不画 (A155), 距离条件 zoneLOD 记 */
+  if(window.__parallaxWinMat)__parallaxWinMat.uniforms.uNight.value=lamp;   /* a197 视差窗夜里亮灯跟 lamp */
   if(window.__nightWins){__nightWins.visible=lamp>.05;__nightWins.material.color.setScalar(.3+lamp*1.35)}   /* Basic 亮窗: 标量乘 instanceColor 的冷白/暖光逐窗色 */
   if(window.__trackMat)__trackMat.emissiveIntensity=lamp*.30;   /* 夜景照片: 高杆灯把球场照成翠绿条纹 (光池再叠近灯亮区) */
   if(window.__nightPools)for(var _npi=0;_npi<window.__nightPools.length;_npi++){   /* 高杆灯光池: 雪夜压低防爆白 */

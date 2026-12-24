@@ -526,7 +526,8 @@ function buildCorridor(room){
 }
 
 function buildCanteen(room){
-  /* 用户确认: 食堂三层, 一二层学生食堂, 三层教师食堂; 打饭窗口十几个。
+  /* 用户确认: 食堂三层, 一二层学生食堂, 三层教师食堂; 打饭窗口十几个;
+     没有饭卡, 食堂扫脸支付 (2026-12-24 用户纠正)。
      大厅按室外 46x28m 体量留出后厨/楼梯间后取 34x16.5m; 学生层 14 个窗口,
      教师层窗口数未确证, 中性取 8 个。菜单牌只标窗口号, 不编菜名价格。 */
   var w=34,d=16.5,g=interiorG,teacher=room.n.indexOf("教师")>=0;
@@ -614,8 +615,10 @@ function buildCanteen(room){
       box(.58,.13,.46,steel,x-.62+q*.62,1.2,-d/2+1.5,g);
       box(.52,.09,.4,mat([0x8a4a26,0xc96a2e,0x5a7a3c,0xd8a83a,0xa03a2c][(i+q)%5],.55),x-.62+q*.62,1.3,-d/2+1.5,g);
     }
-    var reader=box(.3,.34,.12,mat(0x2a2e34,.4),x+winStep/2-.28,1.32,-d/2+1.95,g); /* 刷卡机 */
-    reader.rotation.x=-.35;
+    /* 扫脸支付设备 (2026-12-24 用户纠正: 没有饭卡, 食堂扫脸支付;
+       设备样子/具体位置未确证, 中性小屏带过, 不编品牌) */
+    var facePay=box(.3,.34,.12,mat(0x2a2e34,.4),x+winStep/2-.28,1.32,-d/2+1.95,g);
+    facePay.rotation.x=-.35;
     box(.24,.12,.03,__stdMat({color:0x9fd8c8,emissive:0x2a6a58,emissiveIntensity:.8}),
       x+winStep/2-.28,1.42,-d/2+2.0,g).rotation.x=-.35;
     if(i%2===0){ /* 窗口里的工作人员 */
@@ -707,7 +710,7 @@ function buildCanteen(room){
       }else toast("这一顿吃过了","阿姨认得你了：「刚吃完又来？下一顿再来，鸡腿给你留着。」");
       renderStats();
     }
-    showEvent("食堂窗口","阿姨的勺子在菜盆上方悬着：「同学，吃啥？米饭够不够？」<br><br>蒸汽扑在玻璃上，后面排队的人已经在探头了。",
+    showEvent("食堂窗口","阿姨的勺子在菜盆上方悬着：「同学，吃啥？米饭够不够？」<br><br>轮到你往窗口前一站，扫脸支付。蒸汽扑在玻璃上，后面排队的人已经在探头了。",
       [{label:"米饭套餐，一荤一素",sub:smallSub(mk,"饥饿 -52 · 心情 +9","这一顿已经吃过了 · 下一顿再来"),fn:function(){
           eat(52,9,0,"打到饭了","阿姨手没抖！今天这顿，值了。");}},
        {label:"面食窗口，大碗",sub:smallSub(mk,"饥饿 -46 · 心情 +7","这一顿已经吃过了 · 下一顿再来"),fn:function(){

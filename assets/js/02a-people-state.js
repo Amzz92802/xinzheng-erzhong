@@ -1359,7 +1359,9 @@ function animatePerson(g,speed,dt,airborne){
         ia.kind==="handflick"||ia.kind==="blowfringe"||
         ia.kind==="sidebend"||ia.kind==="legswing"||
         ia.kind==="temple"||ia.kind==="quad"||
-        ia.kind==="belly"||ia.kind==="fingertap")){
+        ia.kind==="belly"||ia.kind==="fingertap"||
+        ia.kind==="waistband"||ia.kind==="browpinch"||
+        ia.kind==="fingercount")){
       ia.kind=null;ia.next=Math.min(ia.next,.6+Math.random())}
     else if(ia.kind){
       ia.t+=dt;
@@ -1456,7 +1458,10 @@ function animatePerson(g,speed,dt,airborne){
           :ia.kind==="temple"?"quad"
           :ia.kind==="quad"?"belly"
           :ia.kind==="belly"?"fingertap"
-          :ia.kind==="fingertap"?"wrist"
+          :ia.kind==="fingertap"?"waistband"
+          :ia.kind==="waistband"?"browpinch"
+          :ia.kind==="browpinch"?"fingercount"
+          :ia.kind==="fingercount"?"wrist"
           :ia.kind==="lace"?"pocket"
           :(ia.kind==="phone"?"chat":"phone");   /* 不连着做同一套, 同族里换一套 (A405/A406/A408-A410) */
         if(ia.kind==="strap"&&!u.packG)ia.kind="pocket";   /* 没背书包不颠肩带 (A413) */
@@ -1529,6 +1534,9 @@ function animatePerson(g,speed,dt,airborne){
               :ia.kind==="quad"?3.4
               :ia.kind==="belly"?3.0
               :ia.kind==="fingertap"?3.2
+              :ia.kind==="waistband"?2.6
+              :ia.kind==="browpinch"?3.4
+              :ia.kind==="fingercount"?3.6
               :5+Math.random()*3;
       }
     }
@@ -1731,7 +1739,7 @@ function animatePerson(g,speed,dt,airborne){
         I.armLx+=(.16-I.armLx)*_amt; I.armRx+=(.16-I.armRx)*_amt;
         I.elbLx+=(-.30-I.elbLx)*_amt; I.elbRx+=(-.30-I.elbRx)*_amt;
         I.armLz+=(-.20-I.armLz)*_amt; I.armRz+=(.20-I.armRz)*_amt;
-      }else if(ia.kind==="pat"){              /* 拍兜找东西 (A415): 低头双手轮着拍前兜后兜, 确认饭卡钥匙还在 */        var _pp=Math.sin(_t*7);
+      }else if(ia.kind==="pat"){              /* 拍兜找东西 (A415): 低头双手轮着拍前兜后兜, 确认钥匙纸巾还在 */        var _pp=Math.sin(_t*7);
         I.headRx+=.40*_amt; I.headRy+=(Math.sin(_t*3.5)*.14-I.headRy)*_amt;
         I.torRx+=.10*_amt;
         I.armLx+=(-.16+_pp*.13-I.armLx)*_amt;
@@ -2284,6 +2292,40 @@ function animatePerson(g,speed,dt,airborne){
         I.headRy+=(_ft[2]-I.headRy)*_amt;         /* 敲着还左右看着等人 */
         I.headRx+=.04*_amt; I.torRz+=.02*_ft[0]*_amt;
         I.hipsX+=.025*Math.sin(_t*.75)*_amt;      /* 重心跟着扫视倒 */
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="waistband"){       /* 提裤腰 (A465): 双手拽着裤腰两侧往上提, 低着头, 提一下身子跟着踮一下 */
+        var _wb=typeof waistbandTugPose==="function"?waistbandTugPose(_t):[0,.35,.24];
+        I.armLx+=(.10-I.armLx)*_amt; I.armRx+=(.10-I.armRx)*_amt;
+        I.elbLx+=(-.72-.30*_wb[0]-I.elbLx)*_amt;   /* 往上提肘弯起来 */
+        I.elbRx+=(-.72-.30*_wb[0]-I.elbRx)*_amt;
+        I.armLz+=(.36-I.armLz)*_amt; I.armRz+=(-.36-I.armRz)*_amt;   /* 肘往外支 */
+        I.headRx+=_wb[2]*_amt; I.headRy*=(1-.8*_amt);
+        I.torRx+=.05*_amt; I.hipsY+=.010*_wb[0]*_amt;
+        I.hipsX+=.02*Math.sin(_t*1.3)*_amt;
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="browpinch"){       /* 捏眉心 (A466): 右手捏着眉心鼻梁慢慢捏, 左手抱肘, 低着头想事 */
+        var _bp=typeof browPinchPose==="function"?browPinchPose(_t):[0,.5,.30];
+        I.armRx+=(-.50-I.armRx)*_amt;
+        I.elbRx+=(-2.42+.08*_bp[0]-I.elbRx)*_amt;   /* 手够到眉心、一捏一松 */
+        I.armRz+=(-.10-I.armRz)*_amt;
+        I.armLx+=(-.40-I.armLx)*_amt;               /* 左手抱右肘 */
+        I.elbLx+=(-1.45-I.elbLx)*_amt;
+        I.armLz+=(-.26-I.armLz)*_amt;
+        I.headRx+=_bp[2]*_amt; I.headRy*=(1-.85*_amt);
+        I.headRz+=.04*_amt; I.torRx+=.07*_amt;
+        I.hipsY-=.005*_bp[1]*_amt;
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="fingercount"){     /* 数手指 (A467): 左手摊在身前, 右手一根一根点着数, 头跟着点 */
+        var _fc=typeof fingerCountPose==="function"?fingerCountPose(_t):[0,0,.30];
+        I.armLx+=(-.55-I.armLx)*_amt;               /* 左手摊开 */
+        I.elbLx+=(-1.15-I.elbLx)*_amt;
+        I.armLz+=(.18-I.armLz)*_amt;
+        I.armRx+=(-.58+.06*_fc[0]-I.armRx)*_amt;    /* 右手跟着数过去 */
+        I.elbRx+=(-1.28+.22*_fc[1]-I.elbRx)*_amt;   /* 点一根压一下 */
+        I.armRz+=(-.16+.10*_fc[0]-I.armRz)*_amt;
+        I.headRx+=_fc[2]*_amt;
+        I.headRy+=(.07*_fc[0]-I.headRy)*_amt;       /* 头跟着数到哪根 */
+        I.torRx+=.07*_amt; I.hipsY-=.004*_fc[1]*_amt;
         I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
       }else{                                  /* 揣兜: 重心压一条腿, 另一条腿虚点地 */
         I.armLx+=(.14-I.armLx)*_amt; I.armRx+=(.14-I.armRx)*_amt;

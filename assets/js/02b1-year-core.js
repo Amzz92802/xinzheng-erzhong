@@ -830,7 +830,8 @@ function setTarget(v){
   chime([659,880]); checkAch(true); openLife();
 }
 /* ---- 零花钱账本 + 食堂加餐 ----
-   校园没有超市 (用户确认), 花钱只在西南角学生食堂: 加餐买状态,
+   校园没有超市 (用户确认), 花钱只在西南角学生食堂, 扫脸支付
+   (没有饭卡, 2026-12-24 用户纠正): 加餐买状态,
    请同桌买人缘; 省下的钱高考后创业/打工都是本钱。价格是游戏里的,
    不是食堂真实价目。关键日之间家里给生活费, 按天数到账。 */
 var CANTEEN_DEFS=[
@@ -861,7 +862,7 @@ function canteenHtml(){
     (life.allowance?" · 家里累计给了 ¥"+life.allowance:"")+
     " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
     (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
-    "<br>加餐都在西南角学生食堂。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。</div>"+rows;
+    "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。</div>"+rows;
 }
 function buyCanteen(id){
   ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
@@ -891,7 +892,7 @@ function buyCanteen(id){
     var r=relFor("同桌"); r.pts=Math.min(100,r.pts+6);
   }
   recordLifeActivity("canteen");
-  lifeMsg=it.n+" · ¥"+it.price+"："+mins+fxText(it.fx)+"。手里还剩 ¥"+
+  lifeMsg=it.n+" · ¥"+it.price+"（扫脸支付）："+mins+fxText(it.fx)+"。手里还剩 ¥"+
     Math.round(stats.money||0)+(it.treat?"，同桌说下次他请。":"。");
   chime([659,880]); checkLifeGoals(); checkAch(true);
   openLife();
