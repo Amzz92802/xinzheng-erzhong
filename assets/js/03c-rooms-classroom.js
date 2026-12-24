@@ -970,12 +970,26 @@ function buildClassroom(room,empty){
     toast(room.n,"桌椅摞着，黑板上还有上一届擦剩的半行字。安静得能听见自己的脚步。");
   }else{
     /* 同学与老师 (上课时满座感, 课间三三两两) */
-    var n=!indoorAwake(timeMin)?0:(isClassTime()?11:(mode==="gao"?5:3)); /* A482 深夜教室没人 */
+    /* 女寝冒烟那一夜 (A491): 女生直接进教室趴桌睡, 不抱被子
+       不打地铺不挪桌椅, 老师巡查。深夜平时教室没人 (A482),
+       只有事件进行到进教室阶段才有人趴着。 */
+    var smokeNight=!!window.__smokeClassroom;
+    var n=smokeNight?8:(!indoorAwake(timeMin)?0:(isClassTime()?11:(mode==="gao"?5:3)));
     for(var i=0;i<n;i++){
       var st=seats[(i*7+3)%seats.length];
-      var p=inPerson(npcLooks[i%npcLooks.length],st[0]-.62,st[1],Math.PI/2);   /* 坐椅子上朝东看黑板 */
+      var p=inPerson(npcLooks[smokeNight?[1,4,6,10,1,4,6,10][i]:i%npcLooks.length],
+        st[0]-.62,st[1],Math.PI/2);   /* 坐椅子上朝东看黑板 */
       sitPose(p);
-      if(i%4===2)p.userData.hips.rotation.x=.55;               /* 低头写题 */
+      if(smokeNight){   /* 趴桌睡姿, 跟玩家趴桌同一套 (04b applyPose) */
+        p.userData.hips.rotation.x=.82; p.userData.hips.position.y=.56;
+        p.userData.armL.rotation.x=-1.25; p.userData.armR.rotation.x=-1.25;
+        p.userData.head.rotation.x=.4;
+      }
+      else if(i%4===2)p.userData.hips.rotation.x=.55;               /* 低头写题 */
+    }
+    if(smokeNight){
+      var pt=inPerson(teacherLooks[1],-.4,4.35,-Math.PI/2,"巡查老师");
+      pt.userData.armR.rotation.x=-.35;
     }
     if(indoorAwake(timeMin)&&!isClassTime()&&mode==="gao"&&!empty){
       /* 课间: 后排窗边三三两两站着说话, 不再全员坐着发呆 */
@@ -986,7 +1000,7 @@ function buildClassroom(room,empty){
           if(qi%2)sp2.userData.head.rotation.y=.35;
         });
     }
-    if(indoorAwake(timeMin)&&(isClassTime()||mode!=="gao")){ /* A482 深夜老师不在讲台 */
+    if(!smokeNight&&indoorAwake(timeMin)&&(isClassTime()||mode!=="gao")){ /* A482 深夜老师不在讲台 */
       var tc=inPerson(teacherLooks[room.n.length%4],w/2-1.75,.9,-Math.PI/2+.25,
         isMyClass(room.n)?"班主任":"任课老师");               /* 站讲台边面朝全班 (西) */
       tc.userData.armR.rotation.x=-1.15;                       /* 指着黑板 */

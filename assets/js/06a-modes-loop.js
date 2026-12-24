@@ -11,6 +11,10 @@ function enterGame(){
   document.body.classList.remove("photo");
   if(typeof clearToasts==="function")clearToasts();   /* 进场提示排第一, 上一局过期提示清掉 (A193) */
   if(typeof clearQueuedEvents==="function")clearQueuedEvents();   /* 上一局排队事件不串进新局 (A209) */
+  /* 深夜大事件不串局 (A489): 以前只有回主菜单清, 高三结算后
+     直接开下一天/读存档/重进漫游, 停电的灭灯、火警的烟和
+     集合的人会带进新局白天。进任何一局先清干净。 */
+  if(typeof window.__clearNightEvent==="function")window.__clearNightEvent();
   if(typeof resetTransientInput==="function")resetTransientInput();
   runToggle=false;
   if(typeof syncRunToggle==="function")syncRunToggle();
@@ -3578,6 +3582,14 @@ function __applyQuality(){
 function npcRenderVisible(present,dist,limit,wasVisible){
   return !!present&&dist<limit+(wasVisible?8:0);   /* 8m 迟滞, 临界不闪 */
 }
+/* 深夜有效在场 (A488): 分区 LOD 以前只认 present, 深夜被
+   updateNPCs 藏起来的同学每半秒又被 LOD 挂回场景亮一帧,
+   名牌也跟着闪。深夜非大事件集合的人一律不在场; 主菜单
+   背景保留人气不受影响。 */
+function npcPresentForRender(present,menu,deepNight,eventHold,eventHidden){
+  if(eventHidden)return false;   /* A491 进教室趴桌/回寝的人室外不画 */
+  return !!present&&!!(menu||!deepNight||eventHold);
+}
 function cameraFarFor(isPhone,isIndoor,isMassing){
   if(isMassing)return isPhone?1100:1600;
   if(isIndoor)return isPhone?220:240;   /* 室内在 z=430 独立搭, 校园在 258m 外整片裁掉 */
@@ -3615,12 +3627,16 @@ function __zoneLOD(force){
   if(!_menu&&typeof labelsOn!=="undefined")
     for(var _li=0;_li<labelSprites.length;_li++){var sp=labelSprites[_li];
       sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab}
+  var _deep=!_menu&&typeof deepNightEmpty==="function"&&deepNightEmpty(timeMin);
   for(var _ni=0;_ni<npcs.length;_ni++){var n=npcs[_ni];
     var _nd=Math.hypot(n.g.position.x-px,n.g.position.z-pz);
-    if(n.tag)n.tag.visible=npcRenderVisible(n.present!==false,_nd,_dTag,n.tag.visible);
+    var _present=npcPresentForRender(n.present!==false,_menu,_deep,
+      !!(window.__evHold&&window.__evHold[_ni]),
+      !!(window.__evHidden&&window.__evHidden[_ni]));
+    if(n.tag)n.tag.visible=npcRenderVisible(_present,_nd,_dTag,n.tag.visible);
     /* 远处同学整人剔除 (每人约60个mesh, 看不清先不画; present 管进楼);
        A156 再整组摘出场景, 每帧矩阵遍历也跳过 */
-    __setPersonAttached(n.g,npcRenderVisible(n.present!==false,_nd,_dNpc,n.g.visible));
+    __setPersonAttached(n.g,npcRenderVisible(_present,_nd,_dNpc,n.g.visible));
     /* 远处不投阴影: 阴影图只画近处人物 */
     if(!n._castMeshes){n._castMeshes=[];n.g.traverse(function(m){
       if(m.isMesh&&m.castShadow)n._castMeshes.push(m)})}

@@ -2410,10 +2410,12 @@ function setSnow(on,quiet,keepWeather){
 }
 $("btnSnow").onclick=function(){setSnow(!snow)};
 var __evTestKind="power";
-$("btnNightEv").onclick=function(){   /* A486 大事件测试入口 */
+$("btnNightEv").onclick=function(){   /* A486/A491 大事件测试入口, 三种轮换 */
   if(typeof window.__triggerNightEvent==="function"&&window.__triggerNightEvent(__evTestKind)){
-    toast("大事件触发",__evTestKind==="power"?"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。":"火警：男生宿舍楼下冒烟，操场疏散集合。");
-    __evTestKind=__evTestKind==="power"?"fire":"power";
+    toast("大事件触发",__evTestKind==="power"?"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。"
+      :__evTestKind==="smoke"?"女寝有烟：女生疏散去立德楼教室趴桌睡，男生楼下点名后回寝。"
+      :"火警：男生宿舍楼下冒烟，操场疏散集合。");
+    __evTestKind=__evTestKind==="power"?"smoke":__evTestKind==="smoke"?"fire":"power";
   }else toast("大事件","已经在进行中，或主菜单里不能触发——进漫游/高三再试。");
 };
 function goMenu(){

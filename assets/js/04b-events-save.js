@@ -834,6 +834,8 @@ function currentAct(){
   if(typeof sweeperAct==="function"){var sa=sweeperAct(); if(sa)return sa} /* 保洁大爷 (A48) */
   var bn=null,bdd=3.0;
   npcs.concat(patrol.visible?[{g:patrol,name:"夜巡老师",teacher:true}]:[])
+      .concat(typeof __checkTeachers!=="undefined"?__checkTeachers.filter(function(c){return c.g.visible})
+        .map(function(c){return {g:c.g,name:"查寝老师",teacher:true}}):[])
       .concat(yue.visible?[{g:yue,name:"岳主任",teacher:true,director:true}]:[]).concat(xiaoman.visible?[{g:xiaoman,name:"林小满",crush:true}]:[]).concat(typeof friends!=="undefined"?friends:[]).forEach(function(n){
     if(!n.g.visible)return;
     var d=Math.hypot(player.position.x-n.g.position.x,player.position.z-n.g.position.z);

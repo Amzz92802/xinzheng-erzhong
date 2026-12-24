@@ -309,6 +309,11 @@ function assignNPCPhases(force){
   if(!force&&key===__npcPhase)return;
   __npcPhase=key;
   npcs.forEach(function(n,i){
+    /* 大事件集合的人不被作息相位改派 (A488): 停电/火警期间
+       相位一变, 旧版会把集合点的人改成进楼 present=false,
+       操场点名点到一半人没了。事件结束释放时清 __npcPhase,
+       下一帧按当时作息重新派。 */
+    if(window.__evHold&&window.__evHold[i])return;
     var ph=phaseFor(n.teacher), dest=ph[0];
     if(dest==="home")dest=n.home;
     if(dest==="nap")dest=i%2?n.home:"lide";
@@ -409,11 +414,16 @@ function npcReact(g,dt,sp,noArms){
      岳主任+同学角色, 夜巡老师自己会躲人、别人却不躲他, 保洁大爷
      更不在名单里; 同学走路能从他俩身上穿过去。保洁大爷是清晨/
      傍晚才建出来的, 名单长度带上他, 建出来那一帧自动重建。 */
-  if(!__reactOthers||__reactOthers.length!==npcs.length+3+_sweepN+_friendN){
+  var _checkN=(typeof __checkTeachers!=="undefined"&&__checkTeachers)?__checkTeachers.length:0;
+  if(!__reactOthers||__reactOthers.length!==npcs.length+3+_sweepN+_friendN+_checkN){
     __reactOthers=npcs.map(function(n){return n.g});
     if(typeof xiaoman!=="undefined")__reactOthers.push(xiaoman);
     if(typeof yue!=="undefined")__reactOthers.push(yue);
     if(typeof patrol!=="undefined")__reactOthers.push(patrol);
+    /* 查寝老师也是实体 (A490): 以前不在分离名单, 同学和玩家
+       能从敲门站着的老师身上穿过去。 */
+    if(_checkN)for(var _chi=0;_chi<__checkTeachers.length;_chi++)
+      __reactOthers.push(__checkTeachers[_chi].g);
     if(_sweepN)__reactOthers.push(__sweeper.g);
     if(_friendN)for(var _fi=0;_fi<friends.length;_fi++)__reactOthers.push(friends[_fi].g);
   }
@@ -495,6 +505,35 @@ function updateNPCs(dt){
     var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
     var _div=_dist>(IS_PHONE?90:1e9)?4:(_dist>(IS_PHONE?46:82)?2:1);
     var _animDt=dt*_div;
+    /* 大事件集合原地待命 (A488): 以前集合的人还沿漫游路线/
+       高三作息往外走, 操场点名点着点着人就散了, updateNightEvent
+       还叠一遍待机动画。现在集合期间只站着动一动、躲人让路,
+       路线和作息都冻住, 结束恢复原位再接着走。 */
+    var _held=!!(window.__evHold&&window.__evHold[ni]);
+    /* 深夜校园没人 (A485/A488): 漫游和高三同一把尺。以前只藏
+       漫游分支, 高三熄灯后回寝路上的人还亮着; 分区 LOD 又不认
+       深夜, 每半秒把近处同学重新挂出一帧闪一下 (06a 同步改)。
+       高三路线照走回宿舍, 只是不画不算动画, 省手机。 */
+    var _deep=mode!=="menu"&&deepNightEmpty(timeMin);
+    if(_held){
+      /* 女寝冒烟: 女生进教室趴桌/男生点名回寝后室外藏起 (A491),
+         人还在事件名单里, 作息相位不改派, 事件结束统一释放。 */
+      if(window.__evHidden&&window.__evHidden[ni]){
+        n.present=false; n.g.visible=false; continue;
+      }
+      n.present=true;
+      if(n._nightHidden){n._nightHidden=false;n.g.visible=true}
+      if(n.g.visible&&!(_div>1&&((__npcFrame+ni)%_div))){
+        animatePerson(n.g,0,_animDt); npcReact(n.g,_animDt,0);
+      }
+      continue;
+    }
+    if(_deep){
+      if(!n._nightHidden){n._nightHidden=true;n.g.visible=false}
+      if(mode!=="gao")continue;
+    }else if(n._nightHidden){
+      n._nightHidden=false;n.g.visible=true;
+    }
     var _skipAnim=n.present===false||!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
     if(mode==="gao"){
       if(!n.path||!n.path.length){
@@ -522,16 +561,6 @@ function updateNPCs(dt){
         animatePerson(n.g,_asp,_animDt);npcReact(n.g,_animDt,_asp)}
       continue;
     }
-    /* 深夜校园没人 (A485, 用户拍板推翻 A480 留六分之一):
-       熄灯后 (22:20) 到清晨学生 NPC 全部回宿舍清空, 校园里
-       只剩查寝老师/夜巡/门卫这类值班角色; 大事件疏散/停电
-       集合时临时放出来的人 (A486) 不在此列。菜单背景保留人气 */
-    var _nightRoam=mode!=="menu"&&deepNightEmpty(timeMin);
-    if(_nightRoam&&!(window.__evHold&&window.__evHold[ni])){
-      if(!n._nightHidden){n._nightHidden=true;n.g.visible=false}
-      continue;
-    }
-    if(n._nightHidden){n._nightHidden=false;n.g.visible=true}
     /* visible 由分区LOD按距离管 (125m外剔除), 这里不再每帧强开 */
     var tt=n.route[n.idx], ddx=tt[0]-n.g.position.x, ddz=tt[1]-n.g.position.z, dd=Math.hypot(ddx,ddz);
     /* 下雨: 撑伞的照常走, 没带伞的小跑躲雨、也不在雨里久站;
@@ -887,7 +916,44 @@ function updatePatrol(dt){
 /*__nightPureStart*/
 function dormCheckWindow(t){return t>=1315&&t<1385}
 function deepNightEmpty(t){return t>=1340||t<350}
-function nightEventRoll(r){return r<.06?"fire":(r<.18?"power":null)}
+/* 概率按真实量级 (A491): 用户三年只碰到过一次晚上去教室
+   睡觉, 原因原话「好像是女寝有烟」(未完全确证)。停电/女寝
+   冒烟这类故障合计每晚约 0.2% (各约 0.1%), 火警约 0.05%,
+   基本一局高三碰上一两次; 旧版 12%/6% 是天天出事, 已废。 */
+function nightEventRoll(r){
+  return r<.0005?"fire":(r<.0015?"smoke":(r<.0025?"power":null));
+}
+/* 事件后冷却 (A491): 同一晚不重复由 __evRolledKey 管, 这里管
+   连续几晚不连着来——随机事件发生后 21 晚内不再 roll。
+   序号: 高三用倒计时推的学年天数+复读年, 漫游用日期天数。 */
+function nightEventCooldown(last,cur){
+  return last!=null&&cur!=null&&cur-last>=0&&cur-last<21;
+}
+/* 查寝老师路线停点认楼栋 (A490): 每位老师路线前三个停点是
+   第一栋、后三个停点是第二栋, 中间两个是两栋之间走动。
+   玩家在宿舍里听见敲门, 要等对应老师真走到这栋楼前停下,
+   不是一进宿舍就凭空敲, 更不是每 100 秒敲一遍。 */
+function dormCheckStopBuilding(teacher,idx){
+  if(idx>=0&&idx<=2)return teacher?"girl1":"boy1";
+  if(idx>=4&&idx<=6)return teacher?"girl2":"boy2";
+  return null;
+}
+/* 一晚的标识 (A489): 漫游凌晨算前一晚, 23:59 roll 的事件
+   延迟到 00:01 还是同一晚; 高三认关键日+复读年。 */
+function nightKeyFor(mode,day,repeat,today,yesterday,timeMin){
+  if(mode==="gao")return "g"+day+"-"+repeat;
+  return "r"+(timeMin<350?yesterday:today);
+}
+/* 随机大事件延迟触发复核 (A489): 以前 setTimeout 到点无条件
+   触发——拖时间到白天、回菜单再进、暂停/拍照/白模/结算面板
+   后面都会突然停电火警。现在到点先复核: 同一晚、还在游戏里、
+   还是深夜才触发; 暂停/拍照/白模先等一会儿, 其余直接取消
+   (这一晚已经 roll 过, 不重 roll)。 */
+function nightEventPendingAction(s){
+  if(!s.sameKey||!s.modeOk||!s.deepNight||s.dayOver)return "cancel";
+  if(s.paused||s.held)return "wait";
+  return "fire";
+}
 /*__nightPureEnd*/
 var __checkTeachers=[];
 (function(){
@@ -904,7 +970,7 @@ var __checkTeachers=[];
     __checkTeachers.push({g:g,route:d.route,idx:0,wait:0,knock:0,cool:0});
   });
 })();
-var __checkAnnounced=false,__checkKnockCool=0;
+var __checkAnnounced=false,__checkKnockKeys={};
 function updateDormCheck(dt){
   var active=(mode==="roam"||mode==="gao")&&!paused&&
     (dormCheckWindow(timeMin)||!!window.__evPatrol);
@@ -913,12 +979,12 @@ function updateDormCheck(dt){
     if(!dormCheckWindow(timeMin))__checkAnnounced=false;
     return;
   }
-  if(!__checkAnnounced){
+  if(!__checkAnnounced&&dormCheckWindow(timeMin)){
     __checkAnnounced=true;
     if(Math.hypot(player.position.x-60,player.position.z-100)<95)
       toast("查寝老师来了","22:00 下晚自习，查寝老师往宿舍楼去了——男寝女寝各一位，逐栋敲门记人数。");
   }
-  __checkTeachers.forEach(function(c){
+  __checkTeachers.forEach(function(c,ci){
     __setPersonAttached(c.g,personNear(c.g)||
       Math.hypot(c.g.position.x-player.position.x,c.g.position.z-player.position.z)<130);
     var t=c.route[c.idx],dx=t[0]-c.g.position.x,dz=t[1]-c.g.position.z,d=Math.hypot(dx,dz);
@@ -928,7 +994,7 @@ function updateDormCheck(dt){
       c.g.rotation.y=0;   /* 面朝宿舍楼敲门探头 */
       c.g.userData.armR.rotation.x=-1.5+Math.sin(c.knock*7)*.35;
       c.g.userData.head.rotation.x=.18+Math.sin(c.knock*2.2)*.08;
-      if(c.g.visible)animatePerson(c.g,0,dt);
+      if(c.g.visible){animatePerson(c.g,0,dt);npcReact(c.g,dt,0,true)}
       c.g.userData.armR.rotation.x=-1.5+Math.sin(c.knock*7)*.35;
       if(c.wait<=0)c.idx=(c.idx+1)%c.route.length;
     }else if(d<1.2){
@@ -939,32 +1005,85 @@ function updateDormCheck(dt){
       c.g.rotation.y=Math.atan2(dx,dz);
       if(c.g.visible){animatePerson(c.g,Math.min(6,sp),dt);npcReact(c.g,dt,sp,true)}
     }
-    /* 熄灯后在外头撞见查寝老师: 中性提醒, 不编处分 */
+    /* 玩家在宿舍里: 对应老师真走到这栋楼前停下敲门才触发,
+       每栋每晚一次 (A490)。以前一进宿舍就敲、每 100 秒一遍,
+       老师还在另一栋楼也敲到你门口。 */
+    if(c.wait>0&&dormCheckWindow(timeMin)&&indoor&&indoor.b&&
+       dormCheckStopBuilding(ci,c.idx)===indoor.b.id){
+      var _night=__nightEventKey(),_kk=_night+"|"+indoor.b.id;
+      if(!__checkKnockKeys[_kk]){
+        /* 每栋每晚一次要记集合: 只记最后一个键, 换栋再回来
+           第一栋会重复敲。顺手清掉往夜的键不攒垃圾。 */
+        Object.keys(__checkKnockKeys).forEach(function(k){
+          if(k.indexOf(_night+"|")!==0)delete __checkKnockKeys[k]});
+        __checkKnockKeys[_kk]=1;
+        showEvent("咚咚咚——查寝","走廊里脚步声停在你宿舍门口，敲了三下：「查寝——人都齐了没？」<br><br>手电光从门缝底下扫过去。",
+          [{label:"应一声：齐了齐了",sub:"正常流程",fn:function(){
+              toast("查寝老师","「行，早点睡。」脚步声往下一间去了，本子上划了一笔。");}},
+           {label:"装睡不出声",sub:"",fn:function(){
+              toast("查寝老师","门外停了两秒：「……睡得还挺快。」脚步声走远了。卧谈会可以开始了。");}}]);
+      }
+    }
+    /* 熄灯后在外头撞见查寝老师: 中性提醒, 不编处分。
+       楼顶/天上不隔空提醒 (同夜巡 A233 一把尺)。 */
     c.cool-=dt;
-    if(timeMin>=1340&&!indoor&&!onRoof&&c.cool<=0&&
+    if(dormCheckWindow(timeMin)&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&c.cool<=0&&
        Math.hypot(player.position.x-c.g.position.x,player.position.z-c.g.position.z)<7){
       c.cool=70;
       toast("查寝老师","「熄灯了，怎么还在外头？赶紧回宿舍，查到你那间没人不好交代。」");
       chime([392,330]);
     }
   });
-  /* 玩家在宿舍里: 敲门查到你这间 */
-  __checkKnockCool-=dt;
-  if(indoor&&indoor.b&&/boy|girl/.test(indoor.b.id)&&__checkKnockCool<=0&&mode!=="menu"){
-    __checkKnockCool=100;
-    showEvent("咚咚咚——查寝","走廊里脚步声停在你宿舍门口，敲了三下：「查寝——人都齐了没？」<br><br>手电光从门缝底下扫过去。",
-      [{label:"应一声：齐了齐了",sub:"正常流程",fn:function(){
-          toast("查寝老师","「行，早点睡。」脚步声往下一间去了，本子上划了一笔。");}},
-       {label:"装睡不出声",sub:"",fn:function(){
-          toast("查寝老师","门外停了两秒：「……睡得还挺快。」脚步声走远了。卧谈会可以开始了。");}}]);
-  }
 }
-/* ---- 深夜大事件: 停电 / 火警 ---- */
-var __nightEv=null,__evRolledKey="";
-window.__powerF=1; window.__evHold=null; window.__evPatrol=false;
+/* ---- 深夜大事件: 停电 / 女寝冒烟去教室趴桌 / 火警 ---- */
+var __nightEv=null,__evRolledKey="",__nightEvTimer=null,__nightEvPending=null;
+var __lastNightEvOrdinal=null;   /* A491 随机事件冷却, 手动测试不计 */
+function __nightEventKey(){
+  var now=new Date(), prev=new Date(now.getTime()-86400000);
+  return nightKeyFor(mode,campaign?campaign.day:0,campaign?campaign.repeat:0,
+    now.toDateString(),prev.toDateString(),timeMin);
+}
+function __nightOrdinal(){
+  if(mode==="gao"){
+    var left=(typeof campaignDay==="function")?campaignDay().left:280;
+    return (campaign?(campaign.repeat||0):0)*365+(280-left);
+  }
+  var d=new Date(); if(timeMin<350)d.setDate(d.getDate()-1);
+  return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);
+}
+function __clearPendingNightEvent(){
+  if(__nightEvTimer){clearTimeout(__nightEvTimer);__nightEvTimer=null}
+  __nightEvPending=null;
+}
+function __scheduleNightEvent(kind,key,delay){
+  __clearPendingNightEvent();
+  var pending={kind:kind,key:key,tries:0};
+  __nightEvPending=pending;
+  __nightEvTimer=setTimeout(function __firePending(){
+    if(__nightEvPending!==pending)return;
+    __nightEvTimer=null;
+    var action=nightEventPendingAction({
+      sameKey:pending.key===__nightEventKey(),
+      modeOk:mode==="roam"||mode==="gao",
+      deepNight:deepNightEmpty(timeMin),
+      dayOver:!!dayOver,paused:!!paused,
+      held:document.body.classList.contains("photo")||
+        (typeof massing!=="undefined"&&!!massing)});
+    if(action==="wait"&&++pending.tries<=40){
+      /* 暂停/拍照/白模里先等, 最多约 28 秒; 还没回来就取消,
+         不在面板后面偷偷开始, 也不无限期挂着串到下一晚。 */
+      __nightEvTimer=setTimeout(__firePending,700);
+      return;
+    }
+    __nightEvPending=null;
+    if(action==="fire")triggerNightEvent(pending.kind,false);
+  },delay);
+}
+window.__powerF=1; window.__evHold=null; window.__evHidden=null;
+window.__evPatrol=false; window.__smokeClassroom=false;
 var __fireFx=null;
 function __evHoldNpcs(list,spots){
-  window.__evHold={};
+  window.__evHold={}; window.__evHidden={};
   list.forEach(function(ni,i){
     var n=npcs[ni]; if(!n)return;
     n._evPrev={x:n.g.position.x,z:n.g.position.z,ry:n.g.rotation.y,vis:n.g.visible,present:n.present};
@@ -982,58 +1101,86 @@ function __evReleaseNpcs(){
     n.present=n._evPrev.present; __setPersonAttached(n.g,false);
     delete n._evPrev;
   });
-  window.__evHold=null;
+  window.__evHold=null; window.__evHidden=null;
+  __npcPhase="";   /* 集合期间作息相位没改派他们, 释放后按当时作息重派 (A488) */
 }
-function triggerNightEvent(kind){
-  if(__nightEv||mode==="menu")return false;
-  __nightEv={kind:kind,t:0,phase:0};
+function __ensureSmokeFx(x,z,withFire){
+  if(!__fireFx){
+    __fireFx=new THREE.Group();
+    for(var s=0;s<9;s++){
+      var sm=new THREE.Mesh(new THREE.SphereGeometry(.5+s*.16,9,7),
+        __stdMat({color:0x3a3a40,transparent:true,opacity:.42,roughness:1,depthWrite:false}));
+      sm.position.set(Math.sin(s*2.1)*.5,1+s*.85,Math.cos(s*1.7)*.5);
+      sm.userData.ph=s; __fireFx.add(sm);
+    }
+    var glow=new THREE.Mesh(new THREE.SphereGeometry(.85,12,9),
+      new THREE.MeshBasicMaterial({color:0xff7a26,transparent:true,opacity:.85}));
+    glow.position.y=.55; glow.userData.glow=1; __fireFx.add(glow);
+    var fl=new THREE.PointLight(0xff8a3a,60,26,1.6); fl.position.y=1.2;
+    fl.userData.glow=1; __fireFx.add(fl);
+    scene.add(__fireFx);
+  }
+  __fireFx.position.set(x,0,z);
+  __fireFx.children.forEach(function(m){
+    if(m.userData.glow)m.visible=!!withFire;   /* 女寝只是有烟, 没有明火 */
+  });
+  __fireFx.visible=true;
+}
+function triggerNightEvent(kind,manual){
+  __clearPendingNightEvent();   /* 手动触发后随机那件不再排队补发 */
+  if(__nightEv||mode==="menu"||dayOver)return false;
+  __nightEv={kind:kind,t:0,phase:0,manual:!!manual};
   window.__evPatrol=true;
+  if(!manual)__lastNightEvOrdinal=__nightOrdinal();   /* A491 冷却起算 */
   if(kind==="power"){
     window.__powerF=0;
     toast("停电了","啪——全校的灯一起灭了。宿舍楼里一阵骚动，查寝老师打着手电往楼里赶。",true);
     chime([330,262]);
     var spots=[]; for(var i=0;i<6;i++)spots.push([84+i*3.2,94+(i%2)*3]);
     __evHoldNpcs([12,13,14,15,16,17],spots);
+  }else if(kind==="smoke"){
+    /* 女寝有烟 (A491): 用户三年只碰到过一次, 原话「好像是女寝
+       有烟」「直接去教室趴桌子上睡了 哪有时间拿被子」。女生
+       疏散到立德楼直接进教室趴桌睡, 不抱被子不打地铺不挪
+       桌椅; 男生楼下集合点名确认安全后回寝; 老师巡查。 */
+    toast("女寝有烟","女生宿舍楼里有烟味，烟雾报警响了——老师组织女生先疏散出来，往立德楼教室走。男生宿舍楼下集合点名。",true);
+    chime([880,659,880]);
+    var spots3=[];
+    for(var a=0;a<8;a++)spots3.push([10+a*4.2,-50.5+(a%2)*2.2]);   /* 立德楼南侧 */
+    for(var b=0;b<6;b++)spots3.push([84+b*3.2,112.5+(b%2)*2.4]);   /* 男生宿舍楼下 */
+    __evHoldNpcs([1,3,6,8,11,13,16,18,0,2,4,5,7,9],spots3);
+    __ensureSmokeFx(26,76.5,false);   /* 女寝楼下南侧, 只有烟没有火 */
   }else{
     toast("火警！","男生宿舍楼下配电箱冒烟起火，警报响了——老师组织往操场疏散集合，别回头拿东西！",true);
     chime([880,880,880]);
     var spots2=[]; for(var j=0;j<12;j++)spots2.push([-95+(j%4)*7,-95+Math.floor(j/4)*8]);
     __evHoldNpcs([0,1,2,3,4,5,6,7,8,9,10,11],spots2);
-    if(!__fireFx){
-      __fireFx=new THREE.Group();
-      for(var s=0;s<9;s++){
-        var sm=new THREE.Mesh(new THREE.SphereGeometry(.5+s*.16,9,7),
-          __stdMat({color:0x3a3a40,transparent:true,opacity:.42,roughness:1,depthWrite:false}));
-        sm.position.set(Math.sin(s*2.1)*.5,1+s*.85,Math.cos(s*1.7)*.5);
-        sm.userData.ph=s; __fireFx.add(sm);
-      }
-      var glow=new THREE.Mesh(new THREE.SphereGeometry(.85,12,9),
-        new THREE.MeshBasicMaterial({color:0xff7a26,transparent:true,opacity:.85}));
-      glow.position.y=.55; glow.userData.glow=1; __fireFx.add(glow);
-      var fl=new THREE.PointLight(0xff8a3a,60,26,1.6); fl.position.y=1.2; __fireFx.add(fl);
-      __fireFx.position.set(92,0,94); scene.add(__fireFx);
-    }
-    __fireFx.visible=true;
+    __ensureSmokeFx(92,94,true);
   }
   return true;
 }
-window.__triggerNightEvent=triggerNightEvent;
+window.__triggerNightEvent=function(kind){return triggerNightEvent(kind,true)};
 /* 回主菜单清掉进行中的大事件 (A487): 以前停电时回菜单,
    __powerF 还压着 0, 下一局白天路灯窗灯也跟着灭。 */
 window.__clearNightEvent=function(){
+  __clearPendingNightEvent();
   __nightEv=null; window.__powerF=1; window.__evPatrol=false;
+  window.__smokeClassroom=false;
   __evReleaseNpcs();
   if(__fireFx)__fireFx.visible=false;
 };
 function updateNightEvent(dt){
   /* 每晚深夜 roll 一次, 概率低不天天发生 */
-  if(!__nightEv&&(mode==="roam"||mode==="gao")&&!paused&&deepNightEmpty(timeMin)){
-    var key=mode==="gao"?("g"+(campaign?campaign.day:0)+"-"+(campaign?campaign.repeat:0))
-      :("r"+new Date().toDateString());
+  if(!__nightEv&&!__nightEvPending&&(mode==="roam"||mode==="gao")&&
+     !paused&&!dayOver&&deepNightEmpty(timeMin)){
+    var key=__nightEventKey();
     if(key!==__evRolledKey){
       __evRolledKey=key;
-      var kind=nightEventRoll(Math.random());
-      if(kind)setTimeout(function(){triggerNightEvent(kind)},4000+Math.random()*20000);
+      /* A491 冷却期内整晚不 roll, 不连着几晚出事 */
+      if(!nightEventCooldown(__lastNightEvOrdinal,__nightOrdinal())){
+        var kind=nightEventRoll(Math.random());
+        if(kind)__scheduleNightEvent(kind,key,4000+Math.random()*20000);
+      }
     }
   }
   if(!__nightEv||paused)return;   /* A487 暂停面板后事件不偷偷走完, 测试触发关面板才开始 */
@@ -1042,6 +1189,33 @@ function updateNightEvent(dt){
     if(ev.t>42&&ev.phase===0){ev.phase=1;toast("来电了","灯闪了两下，亮了。楼下的人陆续回宿舍，查寝继续。");chime([523,659])}
     if(ev.phase===1)window.__powerF=Math.random()<.5?.25:1;   /* 恢复时闪两下 */
     if(ev.t>46){window.__powerF=1;__evReleaseNpcs();window.__evPatrol=false;__nightEv=null}
+  }else if(ev.kind==="smoke"){
+    if(__fireFx&&__fireFx.visible){
+      __fireFx.children.forEach(function(m){
+        if(m.userData.ph!=null){
+          m.position.y=1+((elapsed*.55+m.userData.ph*.85)%7.5);
+          m.material.opacity=.42*(1-(m.position.y-1)/8);
+        }
+      });
+    }
+    if(ev.t>12&&ev.phase===0){ev.phase=1;window.__smokeClassroom=true;
+      [1,3,6,8,11,13,16,18].forEach(function(ni){
+        if(window.__evHidden)window.__evHidden[ni]=1;   /* 进教室了 */
+      });
+      toast("去教室趴桌睡","女生直接进教室趴在桌子上睡了——哪有时间拿被子。老师在走廊和教室里巡查，烟味慢慢散了。进教室能看见她们趴着。");}
+    if(ev.t>28&&ev.phase===1){ev.phase=2;
+      [0,2,4,5,7,9].forEach(function(ni){
+        if(window.__evHidden)window.__evHidden[ni]=1;   /* 点名完回寝 */
+      });
+      toast("男生回寝","男生宿舍楼下点名确认都安全，老师让大家回宿舍睡觉，今晚查寝加查一轮。");}
+    if(ev.t>62&&ev.phase===2){ev.phase=3;
+      if(__fireFx)__fireFx.visible=false;
+      toast("天亮了就恢复","女寝的烟散干净了，女生在教室趴了一夜，第二天照常上课——这种事，三年也就碰上这么一次。");
+      chime([523,659,784])}
+    if(ev.t>68){
+      window.__smokeClassroom=false;
+      __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
+    }
   }else{
     if(__fireFx&&__fireFx.visible){
       __fireFx.children.forEach(function(m){
@@ -1062,10 +1236,8 @@ function updateNightEvent(dt){
       __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
     }
   }
-  /* 集合/楼下的人站着动一动, 不僵住 */
-  if(window.__evHold)Object.keys(window.__evHold).forEach(function(k){
-    var n=npcs[k]; if(n&&n.g.visible)animatePerson(n.g,0,dt);
-  });
+  /* 集合/楼下的人由 updateNPCs 原地待命动画 (A488), 这里不再
+     叠第二遍, 以前待机动作是双倍速的。 */
 }
 
 /* ============ 整队人群实体 (A239) ============
@@ -1089,11 +1261,14 @@ var __crowdPeopleCache=null;
 function __crowdPeople(){
   var _f=(typeof friends!=="undefined"&&friends)?friends.length:0;
   var _s=(typeof __sweeper!=="undefined"&&__sweeper)?1:0;
-  if(!__crowdPeopleCache||__crowdPeopleCache.length!==npcs.length+3+_s+_f){
+  var _c=(typeof __checkTeachers!=="undefined"&&__checkTeachers)?__checkTeachers.length:0;
+  if(!__crowdPeopleCache||__crowdPeopleCache.length!==npcs.length+3+_s+_f+_c){
     __crowdPeopleCache=npcs.map(function(n){return n.g});
     if(typeof xiaoman!=="undefined")__crowdPeopleCache.push(xiaoman);
     if(typeof yue!=="undefined")__crowdPeopleCache.push(yue);
     if(typeof patrol!=="undefined")__crowdPeopleCache.push(patrol);
+    if(_c)for(var _ci=0;_ci<__checkTeachers.length;_ci++)
+      __crowdPeopleCache.push(__checkTeachers[_ci].g);
     if(_s)__crowdPeopleCache.push(__sweeper.g);
     if(_f)for(var i=0;i<friends.length;i++)__crowdPeopleCache.push(friends[i].g);
   }

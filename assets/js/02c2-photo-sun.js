@@ -1002,7 +1002,7 @@ var snowPrints=(function(){
 function updateSnowPrints(dt){snowPrints.update(dt)}
 /* 同学踩雪: 按走过的距离落印 (步长跟速度), 只给玩家近处的人留, 池子不浪费在远处 */
 function snowStepNPC(n,sp,dt){
-  if(typeof snow==="undefined"||!snow||sp<.4)return;
+  if(typeof snow==="undefined"||!snow||sp<.4||!n.g.visible)return;   /* 深夜藏起来的人不留隐形脚印 (A488) */
   if(Math.hypot(n.g.position.x-player.position.x,
                 n.g.position.z-player.position.z)>55){n._pa=0;return}
   n._pa=(n._pa||0)+sp*dt;
@@ -1146,7 +1146,7 @@ function wetKindAt(x,z,y,indoorPerson){ /* 脚下这一步算哪种地面 (A336)
   return groundWetAt(x,z,y)||"dry";           /* wet/puddle 同 A308 一把尺 */
 }
 function wetStepNPC(g,sp,dt){ /* 同学鞋底带水 (A336), 步距同雪脚印 */
-  if(!g||sp<.4)return;
+  if(!g||sp<.4||!g.visible)return;   /* 深夜藏起来的人不留湿印不出声 (A488) */
   var u=g.userData;
   var _dist=Math.hypot(g.position.x-player.position.x,
                 g.position.z-player.position.z);
