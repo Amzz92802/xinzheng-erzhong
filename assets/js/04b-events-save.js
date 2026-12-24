@@ -94,6 +94,49 @@ function nearestHoop(x,z,hoops){
 function ballOutcome(r){
   return r<.34?"swish":r<.58?"rimIn":r<.82?"rimOut":r<.94?"boardOut":"airball";
 }
+/* 球物理段撞围网/墙/人 (A244): 以前 phys 段只有重力弹跳滚动,
+   砸筐弹飞的球能穿过篮球场绿色围网滚到场外、穿过体育馆墙、
+   从站着的人腿上穿过去。现在室外认围网四边 (北/南/东门洞
+   照常能滚出去, 围网高 3.1 米以上飞过去不拦), 室内认房间
+   四墙, 人按 .36 米圆推出并反弹。p/v 是普通对象, 可单测。 */
+function ballFenceBounce(p,v){
+  if(p.y>=3.1)return false;
+  var hit=false;
+  if(p.x<=-129.88&&p.x>-130.6&&v.vx<0){p.x=-129.88;v.vx=-v.vx*.55;hit=true}
+  else if(p.x>=-36.12&&p.x<-35.4&&v.vx>0&&!(p.z>16&&p.z<26)){
+    p.x=-36.12;v.vx=-v.vx*.55;hit=true}
+  if(p.z<=3.32&&p.z>2.6&&v.vz<0&&!(p.x>-90&&p.x<-76)){
+    p.z=3.32;v.vz=-v.vz*.55;hit=true}
+  else if(p.z>=38.68&&p.z<39.4&&v.vz>0&&!(p.x>-90&&p.x<-76)){
+    p.z=38.68;v.vz=-v.vz*.55;hit=true}
+  return hit;
+}
+function ballWallBounce(p,v,b){
+  if(!b)return false;
+  var hit=false;
+  if(p.x<b.x1&&v.vx<0){p.x=b.x1;v.vx=-v.vx*.55;hit=true}
+  else if(p.x>b.x2&&v.vx>0){p.x=b.x2;v.vx=-v.vx*.55;hit=true}
+  if(p.z<b.z1&&v.vz<0){p.z=b.z1;v.vz=-v.vz*.55;hit=true}
+  else if(p.z>b.z2&&v.vz>0){p.z=b.z2;v.vz=-v.vz*.55;hit=true}
+  return hit;
+}
+function ballPersonBounce(p,v,people){
+  if(p.y>=1.05||!people)return false;
+  var hit=false;
+  for(var i=0;i<people.length;i++){
+    var q=people[i]; if(!q)continue;
+    var dx=p.x-q.x,dz=p.z-q.z,d2=dx*dx+dz*dz;
+    if(d2>=.36*.36)continue;
+    var d=Math.sqrt(d2),nx,nz;
+    if(d>.001){nx=dx/d;nz=dz/d}
+    else{var sp=Math.hypot(v.vx,v.vz)||1;nx=-v.vx/sp;nz=-v.vz/sp}
+    p.x=q.x+nx*.36; p.z=q.z+nz*.36;
+    var vn=v.vx*nx+v.vz*nz;
+    if(vn<0){v.vx-=1.55*vn*nx;v.vz-=1.55*vn*nz}
+    hit=true;
+  }
+  return hit;
+}
 /*__ballPureEnd*/
 var ballMesh, ballAnim=null, ballStreak=0;
 (function(){
@@ -120,8 +163,20 @@ function ballClang(){   /* 砸筐的金属声, 不用旋律音糊弄 */
     });
   }catch(e){}
 }
+/* 球不跨场景结算 (A244, A215 只修了回菜单): 体育馆里投的球
+   暂停菜单「离开室内」出楼后还悬在室内坐标飞完结算, 室外
+   再投被静默吞掉好几秒; 室外投的球传送/进楼同理。换场景
+   就取消这一投、球回室外球场原位, 不结算不见的账。 */
+function cancelBall(){
+  if(!ballAnim)return;
+  ballAnim=null;
+  if(ballMesh){ballMesh.position.set(-83,.12,21);ballMesh.visible=true}
+}
 function shootBall(x,z,tx,ty,tz,cb,opt){
-  if(ballAnim)return;
+  if(ballAnim){   /* 以前静默 return, 连点互动像没反应 (A244) */
+    if(typeof toast==="function")toast("球还在飞","等它落地再投。");
+    return false;
+  }
   var outcome=ballOutcome(Math.random());
   var score=outcome==="swish"||outcome==="rimIn";
   var dx=tx-x,dz=tz-z,dist=Math.max(1,Math.hypot(dx,dz));
@@ -135,9 +190,14 @@ function shootBall(x,z,tx,ty,tz,cb,opt){
     x:x,z:z,y0:1.72,aimX:aimX,aimY:aimY,aimZ:aimZ,rimX:tx,rimZ:tz,
     apex:Math.max(3.65,ty+dist*.17),outcome:outcome,score:score,
     dx:dx,dz:dz,px:px,pz:pz,side:side,net:(opt&&opt.net)||null,
-    vx:0,vy:0,vz:0,physT:0,cb:cb||null};
+    vx:0,vy:0,vz:0,physT:0,cb:cb||null,
+    indoor:typeof indoor!=="undefined"&&!!indoor,
+    bounds:(typeof indoor!=="undefined"&&indoor&&indoor.w&&indoor.d)?
+      {x1:IN.x-indoor.w/2+.12,x2:IN.x+indoor.w/2-.12,
+       z1:IN.z-indoor.d/2+.12,z2:IN.z+indoor.d/2-.12}:null};
   ballMesh.visible=true;
   ballMesh.position.set(x,1.72,z);
+  return true;
 }
 function shootOutdoor(){
   if(!groundActOk(player.position.y)){   /* 天上不投篮 (A233): 球旧版从 1.72 米凭空出手 */
@@ -244,6 +304,20 @@ function updateBall(dt){
       var fr=Math.exp(-dt*1.7); a.vx*=fr; a.vz*=fr;
     }
   }
+  /* 撞围网/墙/人反弹 (A244): 室外围网+玩家同学, 室内四墙+玩家 */
+  var _bHit=a.indoor?ballWallBounce(p,a,a.bounds):ballFenceBounce(p,a);
+  if(typeof player!=="undefined"&&player.position.y<=1.1)
+    _bHit=ballPersonBounce(p,a,[player.position])||_bHit;
+  if(!a.indoor&&typeof __crowdPeople==="function"){
+    var _bp=__crowdPeople(),_bNear=[];
+    for(var _bi=0;_bi<_bp.length;_bi++)
+      if(_bp[_bi].visible&&_bp[_bi].position.y<=1.1&&
+         Math.abs(_bp[_bi].position.x-p.x)<2&&
+         Math.abs(_bp[_bi].position.z-p.z)<2)_bNear.push(_bp[_bi].position);
+    if(_bNear.length)_bHit=ballPersonBounce(p,a,_bNear)||_bHit;
+  }
+  if(_bHit&&Math.hypot(a.vx,a.vz)>.8&&typeof stepSound==="function")
+    stepSound("court",.35,0);
   ballMesh.rotation.x+=a.vz*dt/.12*.55;
   ballMesh.rotation.z-=a.vx*dt/.12*.55;
   if(a.physT>3.2||(p.y<=.121&&Math.hypot(a.vx,a.vz)<.22))ballAnim=null;
@@ -262,7 +336,21 @@ var RACE_PTS=[[-83,-152],[-122,-80],[-83,-8],[-44,-80]];
    不想跑了, 这圈取消, 不让计时 HUD 一直挂在屏幕上。 */
 function raceAbandoned(dist){return dist>140}
 /*__racePureEnd*/
+/* 计时跑不跨场景 (A245, A185 只靠距离放弃): 地图传送到下一
+   金圈附近旧版表照走、能传送刷圈; 进楼靠室内坐标离金圈
+   几百米误触发取消提示。现在传送/进楼/上楼顶直接取消,
+   跑远放弃的提示只留给真跑开的人。 */
+function cancelRace(){
+  if(!race)return;
+  race=null; raceRing.visible=false; $("raceHud").classList.add("hidden");
+}
 function startRace(){
+  if(race){toast("计时跑进行中","先跑完这一圈，或者跑远一点取消。");return}
+  if((typeof indoor!=="undefined"&&indoor)||
+     (typeof onRoof!=="undefined"&&onRoof)||
+     (typeof flying!=="undefined"&&flying)||
+     !groundActOk(player.position.y)){
+    toast("先落地再计时跑","人在天上或楼里，表没法算。落回红跑道再开始。");return}
   race={t:0,i:0}; raceRing.visible=true;
   raceRing.position.set(RACE_PTS[0][0],.3,RACE_PTS[0][1]);
   $("raceHud").classList.remove("hidden");
@@ -277,7 +365,7 @@ function updateRace(dt){
   /* 跑远/传送/进楼就取消 (A185): 旧版 race 永不结束, 计时 HUD
      一直挂着, 人在食堂里头顶还跑着操场的表。 */
   if(raceAbandoned(_rd)){
-    race=null; raceRing.visible=false; $("raceHud").classList.add("hidden");
+    cancelRace();
     toast("计时跑取消了","离金圈太远，这圈先不计了。回操场大课间再跑。");
     return;
   }
@@ -313,14 +401,52 @@ function fenceHit(x,z){
   return best;
 }
 /* 伸缩门开关 */
+/*__GATE_PURE__*/
+/* 门扇实际盖住的 z 段 (A242): 门组在 (136,8), 两扇各长
+   5.2*gateOpen, 南扇盖 z∈[0,5.2g]、北扇盖 [16-5.2g,16]。
+   旧版碰撞只在 gateOpen>1.25 时整段激活: 关门途中门头扫过
+   站在通道里的人, 判定一激活人被瞬移到门两边; 门开着时
+   缩在两头的门扇又能直接穿过去。现在碰撞认实际盖住的段,
+   关门时门头快碰到人就停住等人让开 (真伸缩门遇阻停机)。 */
+function gateSectionCovers(open,z){
+  return (z>=0&&z<=5.2*open)||(z>=16-5.2*open&&z<=16);
+}
+/*__GATE_PURE_END__*/
 var gateOpen=.42, gateTarget=.42;  /* 默认敞开, 通道一眼可见; .3=全开 1.55=关闭 */
-var __gateApplied=null;
+var __gateApplied=null,__gateWaitToast=false;
+function __gateBlocked(nextOpen){
+  /* 门平面 x=135.6; 人站在门平面上、且下一步门头要盖到他
+     身上 (留 .35 米身体余量) 就算遇阻。开门方向不查。 */
+  function hit(p){
+    if(!p||p.y>=2.2||Math.abs(p.x-135.6)>=.8)return false;
+    return gateSectionCovers(nextOpen,p.z-.35)||
+           gateSectionCovers(nextOpen,p.z+.35);
+  }
+  if(typeof player!=="undefined"&&
+     !(typeof flying!=="undefined"&&flying)&&hit(player.position))return true;
+  if(typeof __crowdPeople==="function"){
+    var people=__crowdPeople();
+    for(var i=0;i<people.length;i++)
+      if(people[i].visible&&hit(people[i].position))return true;
+  }
+  return false;
+}
 function updateGate(dt){
   /* 稳定后不再每帧写缩放 (A155); __gateApplied 记已写值, 开局
      gateOpen=gateTarget 时第一帧照样把 .42 写进去, 门不留全关 */
   if(Math.abs(gateTarget-gateOpen)<.0005&&__gateApplied===gateOpen)return;
-  gateOpen+=(gateTarget-gateOpen)*Math.min(1,dt*2.2);
-  if(Math.abs(gateTarget-gateOpen)<.0005)gateOpen=gateTarget;
+  var next=gateOpen+(gateTarget-gateOpen)*Math.min(1,dt*2.2);
+  if(Math.abs(gateTarget-next)<.0005)next=gateTarget;
+  if(next>gateOpen&&__gateBlocked(next)){   /* 关门遇阻停机 (A242) */
+    if(!__gateWaitToast){
+      __gateWaitToast=true;
+      if(typeof toast==="function")
+        toast("伸缩门停住了","门中间有人，它等让开再合拢。");
+    }
+    return;
+  }
+  __gateWaitToast=false;
+  gateOpen=next;
   __gateApplied=gateOpen;
   (window.__gateSecs||[]).forEach(function(g){g.scale.z=gateOpen});
 }
@@ -1262,6 +1388,7 @@ __resetFlyButtons=function(){
 
 /* 地图点选传送 */
 function teleportTo(x,z,label,yawVal,pitchVal,distVal){
+  cancelBall(); cancelRace();   /* 球/计时跑不跟着传送结算 (A244/A245) */
   indoor=null; onRoof=null; pose=null; interiorG.visible=false; clearInterior();
   clearLandingMotion();   /* 半空/冲刺中传送落地不砸不滑 (A207) */
   $("btnExitIndoor").classList.add("hidden");
@@ -1476,12 +1603,13 @@ function renderTeleports(){
 })();
 function effPos(){return indoor?indoor.anchor:player.position}
 function resetWorld(){
-  indoor=null; onRoof=null; pose=null; race=null;
+  indoor=null; onRoof=null; pose=null;
   /* 投出去的球不跨局结算 (A215): 以前计时跑清了、球没清,
      投篮后回主菜单球在菜单背景里照样飞完进筐, 心情 +6、
      投篮计数和自由活动都记上, 提示却在藏起的 HUD 里过期;
-     体育馆里投的球出楼后还悬在室内坐标。球回球场原位。 */
-  ballAnim=null;
+     体育馆里投的球出楼后还悬在室内坐标。球回球场原位。
+     A244/A245 起球与计时跑共用 cancel 入口, 换场景同规矩。 */
+  cancelBall(); cancelRace();
   if(ballMesh)ballMesh.position.set(-83,.12,21);
   if(typeof interiorG!=="undefined"){interiorG.visible=false; clearInterior();
     buildingG.visible=false; clearBuilding(); bState=null; bLight.intensity=0}

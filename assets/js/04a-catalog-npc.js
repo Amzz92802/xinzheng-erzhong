@@ -156,6 +156,8 @@ function clearInterior(){
   indoorActs=[]; indoorCols=[]; boardRedraw=null; window.__classClock=null;
 }
 function enterRoom(b,floor,room){
+  if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
+  if(typeof cancelRace==="function")cancelRace();
   clearInterior();
   if(typeof buildingG!=="undefined")buildingG.visible=false;   /* 房间与整栋楼室内互斥, 防叠场 */
   /* 室内锚点=楼栋真实坐标 (A225): 旧版自己班/食堂/实验楼写的是
@@ -207,6 +209,8 @@ function enterRoom(b,floor,room){
   chime([523,659]);
 }
 function exitIndoor(){
+  if(typeof cancelBall==="function")cancelBall();     /* 室内投的球出楼不结算 (A244) */
+  if(typeof cancelRace==="function")cancelRace();
   if(indoor&&indoor.mode==="building"){exitBuildingWalk();return}
   if(onRoof){var rb=onRoof; onRoof=null; clearLandingMotion();   /* A207 */
     player.position.set(rb.x,0,rb.z); $("btnExitIndoor").classList.add("hidden"); return}
@@ -219,6 +223,8 @@ function exitIndoor(){
   $("btnExitIndoor").classList.add("hidden");
 }
 function goRoof(b){
+  if(typeof cancelBall==="function")cancelBall();
+  if(typeof cancelRace==="function")cancelRace();
   indoor=null; interiorG.visible=false; clearInterior();
   onRoof=b; pose=null;
   if(typeof stopFlightState==="function")stopFlightState();   /* A144: 无人机上楼顶也要把人物露回来 */
@@ -384,9 +390,10 @@ function npcClampWalls(gp){
       gp.x=fh.px+fh.nx*side*.4; gp.z=fh.pz+fh.nz*side*.4;
     }
   }
-  if(typeof gateOpen!=="undefined"&&gateOpen>1.25&&
-     gp.x>134.4&&gp.x<137.6&&gp.z>-.5&&gp.z<16.5)
-    gp.x=gp.x<136?134.4:137.6;                        /* 伸缩门关着, 人挤不过去 */
+  if(typeof gateOpen!=="undefined"&&
+     typeof gateSectionCovers==="function"&&
+     gateSectionCovers(gateOpen,gp.z)&&gp.x>135.05&&gp.x<136.15)
+    gp.x=gp.x<135.6?135.05:136.15;   /* 伸缩门扇实际盖住的段, 人挤不过去 (A242) */
 }
 function npcReact(g,dt,sp,noArms){
   if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;

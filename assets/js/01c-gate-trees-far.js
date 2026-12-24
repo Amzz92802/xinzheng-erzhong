@@ -624,6 +624,23 @@ function butterflySeason(look){ /* 花开且落叶量低=春夏; 秋冬花坛收
   if(!look)return 0;
   return (look.flowers>.5&&look.fall<.3)?1:0;
 }
+/* 礼让行人 (A242): 校门正对斑马线、路面还刷着「礼让行人」,
+   车却不认人——站车道中间, 汽车电动车都从身上穿过去。礼让
+   上限按恒减速 2.6m/s² 开方: 车头离人 2.3 米停稳, 远处几乎
+   不减速、近处果断收油, 不是越近越爬的滚动停车。刹车步长
+   混合: 指数项管突然窜出/跟车急刹 (离目标越远刹得越狠),
+   3.6m/s² 减速下限管正常礼让跟踪上限曲线 (只用指数会滞后
+   冲过停车线约 0.8 米, 只用减速下限跟车会追尾)。人突然在
+   车头几米处窜进来物理上刹不住时, updateTraffic 里另有硬
+   底线把车头钳在离人 1.05 米, 宁可急停不穿人。 */
+function trafficYieldCap(gap){ /* gap=车头到人的距离(米); 返回速度上限 */
+  return gap<=2.3?0:Math.sqrt(5.2*(gap-2.3));
+}
+function trafficBrakeStep(cur,target,dt){
+  if(target>=cur)return cur+(target-cur)*Math.min(1,dt*1.6);
+  var drop=Math.max(3.6*dt,(cur-target)*Math.min(1,dt*2.6));
+  return Math.max(target,cur-drop);
+}
 /*__TRAFFIC_PURE_END__*/
 var __traffic=[],__trafParts=null,__trafKeys=null,__headMat=null,__tailMat=null,__poolMat=null;
 (function(){
@@ -658,17 +675,21 @@ var __traffic=[],__trafParts=null,__trafKeys=null,__headMat=null,__tailMat=null,
   for(var i=0;i<NC;i++){
     var ln=lanes[i%4], van=i%7===3;
     __traffic.push({kind:"car",i:i,lane:ln,z:-320+ (i*83)%640,
-      spd:9+((i*37)%50)/10,cur:0,active:false,van:van,
+      spd:9+((i*37)%50)/10,cur:0,active:false,van:van,sway:0,brake:false,
       len:van?5.6:4.5,hgt:van?1.5:1});
     __trafParts.body.setColorAt(i,_c.setHex(carCols[i%carCols.length]));
   }
   for(var j=0;j<NE;j++){
     __traffic.push({kind:"ebike",i:j,lane:elanes[j%2],z:-300+(j*97)%600,
-      spd:5+((j*29)%25)/10,cur:0,active:false,len:1.75,hgt:1});
+      spd:5+((j*29)%25)/10,cur:0,active:false,sway:0,brake:false,len:1.75,hgt:1});
     __trafParts.ebike.setColorAt(j,_c.setHex([0xb03a2c,0x2c4a72,0x22262c,0xd8d3c8][j%4]));
     __trafParts.rider.setColorAt(j,_c.setHex([0x37424e,0x8a5a3a,0x4a5a44,0x6a3a4a,0x2c3138][j%5]));
   }
   __trafKeys=Object.keys(__trafParts);   /* 部件表固定, 键缓存 (A155) */
+  /* 尾灯逐车实例色 (A242): 刹车时亮起, 礼让/跟车一眼看得出;
+     平时白色不改 __tailMat 本色, 刹车时乘出亮红 */
+  for(var ti=0;ti<NC*2;ti++)__trafParts.tail.setColorAt(ti,_c.setRGB(1,1,1));
+  if(__trafParts.tail.instanceColor)__trafParts.tail.instanceColor.needsUpdate=true;
   if(__trafParts.body.instanceColor)__trafParts.body.instanceColor.needsUpdate=true;
   if(__trafParts.ebike.instanceColor)__trafParts.ebike.instanceColor.needsUpdate=true;
   if(__trafParts.rider.instanceColor)__trafParts.rider.instanceColor.needsUpdate=true;
@@ -680,7 +701,26 @@ function __trafSet(mesh,idx,x,y,z,ry,sx,sy,sz){
   __trafV.set(x,y,z); __trafS.set(sx||1,sy||1,sz||1);
   __trafM4.compose(__trafV,__trafQ,__trafS); mesh.setMatrixAt(idx,__trafM4);
 }
-var __trafCars=null,__trafEbikes=null,__trafSkip=false;
+var __trafCars=null,__trafEbikes=null,__trafSkip=false,__trafPeople=[];
+/* 路上的人 (A242): 玩家+同学名单里真站在凤台路面上的人,
+   车流礼让和车身实体共用。人在天上/楼里/校内不算, 名单
+   数组复用不每帧分配。 */
+function __trafCollectPeople(){
+  __trafPeople.length=0;
+  if(typeof player!=="undefined"&&player.position.y<=1.1&&
+     player.position.x>140&&player.position.x<170)
+    __trafPeople.push(player.position);
+  if(typeof __crowdPeople==="function"){
+    var people=__crowdPeople();
+    for(var i=0;i<people.length;i++){
+      var g=people[i];
+      if(g.visible&&g.position.y<=1.1&&
+         g.position.x>140&&g.position.x<170)
+        __trafPeople.push(g.position);
+    }
+  }
+  return __trafPeople;
+}
 function updateTraffic(dt){
   if(!__trafParts)return;
   /* A152: 车流名单缓存 (以前每帧 filter 两遍喂 GC); 手机人在校西
@@ -706,29 +746,72 @@ function updateTraffic(dt){
   }
   var cars=__trafCars, ebikes=__trafEbikes;
   var wantC=Math.round(2+dens*14), wantE=Math.round(1+dens*7);
+  var roadPeople=__trafCollectPeople();   /* 礼让行人 (A242) */
   [ [cars,wantC],[ebikes,wantE] ].forEach(function(pair){
     var list=pair[0],want=pair[1],act=0;
     list.forEach(function(v){if(v.active)act++});   /* 不再每帧 filter 分配 (A155) */
     list.forEach(function(v){
       if(v.active){
-        /* 同车道跟车: 前车太近就收油, 不穿模不叠罗汉 */
+        /* 同车道跟车: 相对速度按恒减速尺收, 期望间距随前车
+           速度放宽 (停住排队 3.5 米、跑起来不贴尾); 前车礼让
+           停住时后车排队停住, 不追尾不叠罗汉 (A242) */
         var target=v.spd*slow;
         list.forEach(function(o){
           if(o===v||!o.active||o.lane!==v.lane)return;
           var gap=(o.z-v.z)*v.lane.d-(o.len+v.len)/2;
-          if(gap>0&&gap<11)target=Math.min(target,Math.max(0,o.cur*(gap-4.2)/6.8));
+          if(gap<=0||gap>=30)return;
+          var des=3.5+o.cur*.55;
+          target=Math.min(target,
+            o.cur+Math.sqrt(5.2*Math.max(0,gap-des)));
+          if(gap<des)target=Math.min(target,o.cur);
         });
-        v.cur+=(target-v.cur)*Math.min(1,dt*1.6);
+        /* 礼让行人 (A242): 人在自己车道前方就按上限收油停住,
+           人走开自动起步; 电动车窄, 先往空当里绕、绕不开再停。
+           汽车不绕——斑马线前停住就是礼让的样子。 */
+        var halfW=v.kind==="car"?.91:.30, swayTgt=0, yielding=false, preGap=99;
+        for(var pi=0;pi<roadPeople.length;pi++){
+          var pp=roadPeople[pi], lat=pp.x-(v.lane.x+v.sway);
+          var pgap=(pp.z-(v.z+v.lane.d*v.len/2))*v.lane.d;
+          if(Math.abs(lat)<=halfW+.30&&pgap<preGap)preGap=pgap;
+          if(pgap<-v.len||pgap>34)continue;
+          if(v.kind==="ebike"&&pgap>-1&&pgap<15&&Math.abs(lat)<1.15){
+            var away=lat>.04?-1:(lat<-.04?1:(v.lane.x<155?-1:1));
+            /* lat 是相对当前 sway 的距离, 目标偏移要加回当前
+               sway 才是绝对偏移, 不然只绕到一半就停住 (A242) */
+            var st=Math.max(-.85,Math.min(.85,v.sway+lat+away*.95));
+            if(Math.abs(st)>Math.abs(swayTgt))swayTgt=st;
+          }
+          if(Math.abs(lat)<=halfW+.34&&pgap>-1){
+            target=Math.min(target,trafficYieldCap(pgap));
+            yielding=true;
+          }
+        }
+        v.sway+=(swayTgt-v.sway)*Math.min(1,dt*2.2);
+        v.brake=target<v.cur-.35||(yielding&&target<.1);
+        v.cur=trafficBrakeStep(v.cur,target,dt);
         v.z+=v.lane.d*v.cur*dt;
+        /* 硬底线: 人突然窜到车头前物理刹不住时, 车头钳在离人
+           1.05 米急停, 宁可急停不穿人 (手机隔帧 dt 翻倍一帧
+           窜近 2 米也钳得住)。已经贴在车边的人不钳, 归车身
+           实体推出管。 */
+        if(preGap>.9&&v.cur>1.2)for(var pj=0;pj<roadPeople.length;pj++){
+          var pq=roadPeople[pj], lat2=pq.x-(v.lane.x+v.sway);
+          if(Math.abs(lat2)>halfW+.30)continue;
+          var gap2=(pq.z-(v.z+v.lane.d*v.len/2))*v.lane.d;
+          if(gap2<1.05&&gap2>-1.2){
+            v.z=pq.z-v.lane.d*(v.len/2+1.05);
+            v.cur=0; v.brake=true;
+          }
+        }
         if(Math.abs(v.z)>345){ /* 出画幅才回收/增减, 不在路中间凭空出现消失 */
           if(act>want){v.active=false;act--}
-          else{v.z=-v.lane.d*340;v.cur=v.spd*slow}
+          else{v.z=-v.lane.d*340;v.cur=v.spd*slow;v.sway=0}
         }
       }else if(act<want){
         var entry=-v.lane.d*340, clear=true;
         list.forEach(function(o){if(o.active&&o.lane===v.lane&&
           Math.abs(o.z-entry)<16)clear=false});
-        if(clear){v.z=entry;v.cur=v.spd*slow;v.active=true;act++}
+        if(clear){v.z=entry;v.cur=v.spd*slow;v.sway=0;v.active=true;act++}
       }
     });
   });
@@ -738,7 +821,7 @@ function updateTraffic(dt){
        上路时清标记照常写 (A155) */
     if(!v.active&&v._zeroed)return;
     v._zeroed=!v.active;
-    var ry=v.lane.d>0?0:Math.PI, x=v.lane.x, f=v.lane.d; /* f=车头朝向符号 */
+    var ry=v.lane.d>0?0:Math.PI, x=v.lane.x+(v.sway||0), f=v.lane.d; /* f=车头朝向符号; x 带电动车绕行偏移 (A242) */
     if(v.kind==="car"){
       if(!v.active){__trafSet(P.body,v.i,0,-10,0,0,zero,zero,zero);
         __trafSet(P.cabin,v.i,0,-10,0,0,zero,zero,zero);
@@ -756,6 +839,11 @@ function updateTraffic(dt){
       [-.6,.6].forEach(function(o,k){
         __trafSet(P.head,v.i*2+k,x+o,.68*v.hgt,v.z+f*(v.len/2+.02),ry);
         __trafSet(P.tail,v.i*2+k,x+o,.72*v.hgt,v.z-f*(v.len/2+.02),ry)});
+      /* 刹车灯 (A242): 礼让/跟车刹车时尾灯亮一截 */
+      if(P.tail.instanceColor){
+        var bc=v.brake?__trafBrakeCol:__trafTailCol;
+        P.tail.setColorAt(v.i*2,bc); P.tail.setColorAt(v.i*2+1,bc);
+      }
       __trafSet(P.pool,v.i,x,.09,v.z+f*v.len/2,ry);
     }else{
       var wi=64+v.i*2;
@@ -774,6 +862,49 @@ function updateTraffic(dt){
     }
   });
   __trafKeys.forEach(function(k){P[k].instanceMatrix.needsUpdate=true});
+  if(P.tail.instanceColor)P.tail.instanceColor.needsUpdate=true;
+}
+var __trafBrakeCol=null,__trafTailCol=null;
+(function(){ /* THREE 已加载 (01a 先行), 刹车灯实例色常量 */
+  __trafBrakeCol=new THREE.Color(2.6,.5,.42);
+  __trafTailCol=new THREE.Color(1,1,1);
+})();
+/* 车身实体 (A242): 车会礼让停住, 人却能从停着的车身上穿过
+   去、贴着车边走半个身子进车里。玩家和同学移动完按车身
+   footprint 推出 (胶囊半径 .24 同全校一把尺), 沿穿透最浅
+   的轴推, 贴车边滑过去、撞车头停住。tick 里跟整队人群
+   推出同一处调用。 */
+function trafficPushPeople(){
+  if(typeof mode!=="undefined"&&mode==="menu")return;
+  if(typeof paused!=="undefined"&&paused)return;
+  if(typeof indoor!=="undefined"&&indoor)return;
+  if(typeof massing!=="undefined"&&massing)return;
+  if(typeof player!=="undefined"&&
+     !(typeof flying!=="undefined"&&flying)&&
+     !(typeof noclip!=="undefined"&&noclip)&&
+     !(typeof onRoof!=="undefined"&&onRoof)&&
+     !(typeof pose!=="undefined"&&pose))
+    __trafPushOne(player.position);
+  if(typeof __crowdPeople==="function"){
+    var people=__crowdPeople();
+    for(var i=0;i<people.length;i++)
+      if(people[i].visible)__trafPushOne(people[i].position);
+  }
+}
+function __trafPushOne(p){
+  if(p.y>1.1||p.x<140||p.x>170)return;
+  var pushed=false;
+  for(var vi=0;vi<__traffic.length;vi++){
+    var v=__traffic[vi];
+    if(!v.active)continue;
+    var hx=(v.kind==="car"?.91:.30)+.24, hz=v.len/2+.24;
+    var dx=p.x-(v.lane.x+(v.sway||0)), dz=p.z-v.z;
+    if(Math.abs(dx)>=hx||Math.abs(dz)>=hz)continue;
+    if(hx-Math.abs(dx)<hz-Math.abs(dz))p.x=v.lane.x+(v.sway||0)+(dx>=0?hx:-hx);
+    else p.z=v.z+(dz>=0?hz:-hz);
+    pushed=true;
+  }
+  if(pushed&&typeof npcClampWalls==="function")npcClampWalls(p);
 }
 /* 蝴蝶: 花坛上空一份几何, CPU 扇翅 */
 var __bfly=null,__bflyData=[];
@@ -810,11 +941,14 @@ function updateButterflies(dt){
   __bfly.visible=m.opacity>.02;
   if(!__bfly.visible)return;
   var wind=window.__windNow||.3, pos=__bfly.geometry.attributes.position;
+  var people=faunaPeople();   /* 人走进花坛蝴蝶窜开, 不穿身 (A251) */
   __bflyData.forEach(function(b,i){
     var t=elapsed*b.sp+b.ph;
     var x=b.ax+Math.sin(t)*b.r+Math.sin(t*2.7)*.7+wind*Math.sin(elapsed*.5+b.ph)*1.2;
     var z=b.az+Math.cos(t*.83)*b.r*.8+Math.cos(t*2.3)*.6;
     var y=b.h+Math.sin(elapsed*2.1+b.ph*3)*.35+Math.sin(t*3.1)*.2;
+    fleeOffsetStep(b,x,z,people,1.7,2.2,.8,dt,__faunaNear);
+    x+=b.ox;z+=b.oz;y+=b.oy;
     var hd=Math.atan2(Math.cos(t)*b.r,-Math.sin(t*.83)*b.r*.8*.83); /* 朝向≈切线 */
     var glide=.35+.65*Math.abs(Math.sin(elapsed*.23+b.ph));          /* 扇一阵滑一阵 */
     var flap=Math.sin(elapsed*17+b.ph*7)*.95*glide;
@@ -1049,11 +1183,19 @@ function updatePigeons(dt){
       b.roll+=(b.flyDir*.38-b.roll)*Math.min(1,dt*2.4);   /* 盘旋压坡度 */
       if(b.t<=0){
         var other=__PIG_PATCHES[1-b.patch];
-        if(pigeonLandOk(Math.hypot(px-P.x,pz-P.z))||menuMode){
+        /* 落点也认同学 (A247): 以前只看玩家, 同学站在落点
+           中间鸽子照样落下来再被 2 米惊飞判定炸回去 */
+        var _npcD=function(qx,qz){var m=999;
+          for(var _ni=0;_ni<__pigNpcNear.length;_ni++)
+            m=Math.min(m,Math.hypot(__pigNpcNear[_ni].x-qx,__pigNpcNear[_ni].z-qz));
+          return m};
+        if((pigeonLandOk(Math.hypot(px-P.x,pz-P.z))&&
+            pigeonLandOk(_npcD(P.x,P.z)))||menuMode){
           b.state="land";
           var la=Math.random()*Math.PI*2, lr=Math.sqrt(Math.random());
           b.tx=P.x+Math.cos(la)*lr*8; b.tz=P.z+Math.sin(la)*lr*5;
-        }else if(pigeonLandOk(Math.hypot(px-other.x,pz-other.z))){
+        }else if(pigeonLandOk(Math.hypot(px-other.x,pz-other.z))&&
+                 pigeonLandOk(_npcD(other.x,other.z))){
           b.patch=1-b.patch; b.t=.1;               /* 这边有人站着, 落对面那片 */
         }else b.t=3.5;                             /* 人还在广场上, 再盘一圈 */
       }
@@ -1276,6 +1418,13 @@ function catSleepy(timeMin,wx,snowy){ /* 白天犯困指数: 午后最困, 夜�
   return .45;                        /* 清晨 */
 }
 function catFollowOk(pets,followLeft){return pets>=3&&followLeft>0}
+/* 猫侧身让脚 (A247): 以前只有玩家冲刺才惊猫, 同学按路线
+   走过来、玩家慢慢蹭过去都能从猫身上踩过去 (睡着的猫
+   也不醒)。人进 .62 米猫就小步挪开, 越近挪得越快;
+   跟人/翻肚皮时不让 (那是它自己选的位置)。 */
+function catSidestep(dist){
+  return dist>=.62?0:Math.min(1.6,(.62-dist)*3.2+.35);
+}
 /*__CAT_PURE_END__*/
 var __CAT_SPOTS=[
   {x:88,z:-16,r:8,n:"行政广场花坛边"},
@@ -1486,6 +1635,27 @@ function updateCat(dt){
     if(snowy&&moving<1&&Math.random()<dt*.25)c.shakeT=.5; /* 雪地甩爪子 */
   }
   if(c.shakeT>0)c.shakeT-=dt;
+  /* 侧身让脚 (A247): 同学/慢走玩家逼到 .62 米内小步挪开,
+     睡着被逼近就醒过来坐着看; 跟人翻肚皮时不让 */
+  if(!menuMode&&c.state!=="follow"&&c.state!=="roll"&&c.state!=="flee"){
+    var _nearX=null,_nearZ=0,_nearD=999;
+    if(py<3&&dPlayer<_nearD){_nearD=dPlayer;_nearX=px;_nearZ=pz}
+    if(typeof __crowdPeople==="function"){
+      var _cp=__crowdPeople();
+      for(var _ci=0;_ci<_cp.length;_ci++){
+        var _cg=_cp[_ci];
+        if(!_cg.visible||_cg.position.y>1.1)continue;
+        var _cd=Math.hypot(_cg.position.x-c.x,_cg.position.z-c.z);
+        if(_cd<_nearD){_nearD=_cd;_nearX=_cg.position.x;_nearZ=_cg.position.z}
+      }
+    }
+    var _side=catSidestep(_nearD);
+    if(_side>0&&_nearX!==null&&_nearD>.01){
+      c.x+=(c.x-_nearX)/_nearD*_side*dt;
+      c.z+=(c.z-_nearZ)/_nearD*_side*dt;
+      if(c.state==="sleep"){c.state="sit";c.t=4+Math.random()*3}
+    }
+  }
   /* 姿势混合 */
   var k=Math.min(1,dt*4.5);
   c.sit+=(wantSit-c.sit)*k; c.loaf+=(wantLoaf-c.loaf)*k;
@@ -1906,11 +2076,16 @@ function updateFireflies(dt){
   if(!f.pts.visible)return;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   var wind=window.__windNow||.3;
+  var people=faunaPeople();   /* 人走进绿篱边萤火虫散开, 不穿身 (A255) */
   f.flies.forEach(function(fl,i){
     var tt=t*fl.sp+fl.ph;
-    f.pos[i*3]=fl.ax+Math.sin(tt)*fl.r+Math.sin(tt*2.3+fl.ph2)*.5+wind*Math.sin(t*.4+fl.ph)*.8;
-    f.pos[i*3+1]=fl.h+Math.sin(t*.9+fl.ph2*3)*.28+Math.sin(tt*1.7)*.14;
-    f.pos[i*3+2]=fl.az+Math.cos(tt*.83)*fl.r*.85+Math.cos(tt*1.9)*.45;
+    var fx2=fl.ax+Math.sin(tt)*fl.r+Math.sin(tt*2.3+fl.ph2)*.5+wind*Math.sin(t*.4+fl.ph)*.8;
+    var fy2=fl.h+Math.sin(t*.9+fl.ph2*3)*.28+Math.sin(tt*1.7)*.14;
+    var fz2=fl.az+Math.cos(tt*.83)*fl.r*.85+Math.cos(tt*1.9)*.45;
+    fleeOffsetStep(fl,fx2,fz2,people,1.15,1.35,.5,dt,__faunaNear);
+    f.pos[i*3]=fx2+fl.ox;
+    f.pos[i*3+1]=fy2+fl.oy;
+    f.pos[i*3+2]=fz2+fl.oz;
     var bl=fireflyBlink(t,fl.ph*3.1);
     f.alpha[i]=f.level*bl*.95;
     f.size[i]=.34+.3*bl;
@@ -2218,10 +2393,12 @@ function updateDragonflies(dt){
   if(!__dfly.visible)return;
   var pos=__dfly.geometry.attributes.position,t=elapsed;
   var p0=[0,0,0],p1=[0,0,0];
+  var people=faunaPeople();   /* 人逼近蜻蜓窜飞让开 (A251) */
   __dflyData.forEach(function(b,i){
     __dflyPos(b,t,p0);__dflyPos(b,t+.06,p1);
-    var x=p0[0],y=p0[1],z=p0[2];
-    var hd=Math.atan2(p1[0]-x,p1[2]-z);
+    fleeOffsetStep(b,p0[0],p0[2],people,2.0,2.6,.5,dt,__faunaNear);
+    var x=p0[0]+b.ox,y=p0[1]+b.oy,z=p0[2]+b.oz;
+    var hd=Math.atan2(p1[0]-p0[0],p1[2]-p0[2]);
     var fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
     var base=i*30*3,verts=[];
     /* 身体: 头宽尾尖的长条 (夸张到 34cm, 不然真机看不见, 同蝴蝶比例) */
@@ -2243,6 +2420,124 @@ function updateDragonflies(dt){
     for(var k=0;k<90;k++)pos.array[base+k]=verts[k];
   });
   pos.needsUpdate=true;
+}
+
+/* ============ 地面小生物认人 (2026-12-24 A248–A250) ============
+   猫鸽补齐后续查: 麻雀/斑鸠/戴胜/白鹡鸰/蜗牛/蚱蜢/瓢虫/
+   蟋蟀/蚯蚓/刺猬/螳螂/蝈蝈/蒲公英仍只看玩家平面距离——
+   同学按路线走过去不惊飞、不停声、能踩过刺猬蜗牛, 玩家
+   飞在天上或站楼顶正下方反而隔空惊飞一片; 地面鸟受惊换
+   的落点、喜鹊/啄木鸟/猫头鹰换的树也只避玩家, 同学正站
+   在落点/树下照样落过去再被惊走。现在统一一份「地面上的
+   人」名单: 玩家只认不在菜单/不在楼里/离地≤1.1 米 (同整
+   队身体圈的尺, 看台高排与飞行不隔空惊), 同学认 __crowd
+   People 里可见且离地≤1.1 米者 (远处剔除的人不惊看不见
+   的鸟)。各生物原半径/原行为不变, 只把「玩家」换成「最近
+   的人」; 声音与发现提示仍按玩家距离, 不因同学路过乱报。
+   证据档位: 通用生活常识。 */
+/*__FAUNA_PEOPLE_PURE__*/
+function nearestPersonXZ(x,z,people,maxR,out){
+  /* 只在 maxR 内找最近的人 (平方距离+包围盒先筛, 手机每帧
+     几百只小生物×三十几人也不逐个开方); 没找到 out.d=maxR,
+     调用方原有 dist<半径 判定自然不触发。out 复用零分配。 */
+  var best=maxR*maxR; out.d=maxR; out.x=x; out.z=z; out.spd=0;
+  for(var i=0;i<people.length;i++){
+    var p=people[i],dx=p.x-x,dz=p.z-z;
+    if(dx>maxR||dx<-maxR||dz>maxR||dz<-maxR)continue;
+    var d2=dx*dx+dz*dz;
+    if(d2<best){best=d2;out.x=p.x;out.z=p.z;out.spd=p.spd||0}
+  }
+  if(best<maxR*maxR)out.d=Math.sqrt(best);
+  return out;
+}
+function personAnchorClear(x,z,people,r){
+  /* 落点/换树点 r 米内没人才算空 (原判定 >r, 恰好 r 不算空) */
+  for(var i=0;i<people.length;i++){
+    var dx=people[i].x-x,dz=people[i].z-z;
+    if(dx<=r&&dx>=-r&&dz<=r&&dz>=-r&&dx*dx+dz*dz<=r*r)return false;
+  }
+  return true;
+}
+function sparrowThreatXZ(x,z,people,out){
+  /* 麻雀惊飞半径跟来速走: 不能只看最近的人——冲刺的玩家
+     在 3.2 米外该惊, 慢走的同学在 2.5 米外不该惊, 最近者
+     是同学时只看他会漏掉玩家。按 dist/半径 取最逼近者。 */
+  var best=1; out.d=1e4; out.x=x; out.z=z; out.spd=0;
+  for(var i=0;i<people.length;i++){
+    var p=people[i],dx=p.x-x,dz=p.z-z,r=sparrowFleeR(p.spd||0);
+    if(dx>r||dx<-r||dz>r||dz<-r)continue;
+    var d=Math.hypot(dx,dz),ratio=d/r;
+    if(ratio<best){best=ratio;out.d=d;out.x=p.x;out.z=p.z;out.spd=p.spd||0}
+  }
+  return out;
+}
+function fleeOffsetStep(b,x,z,people,radius,reach,lift,dt,out){
+  /* 参数化小生物 (蝴蝶/蜻蜓/蚂蚁) 的受惊偏移: 位置是时间的
+     函数、没有自己的状态, 偏移量存在 b.ox/oz/oy 上平滑进出。
+     人逼进 radius 就往远离人的方向窜并抬升 lift, 人走远偏移
+     指数衰减回原轨迹, 不瞬移、不永久漂走。窜的方向带粘性
+     (b.fx/fz 慢慢转向) 并侧偏一个角度: 人径直走穿花坛时
+     蝴蝶斜着绕开, 不会方向一翻扫过人身。返回最近的人距
+     (没人在 radius 内返回 radius)。 */
+  if(b.ox==null){b.ox=0;b.oz=0;b.oy=0}
+  var n=nearestPersonXZ(x+b.ox,z+b.oz,people,radius,out);
+  if(n.d<radius){
+    var dx=(x+b.ox)-n.x,dz=(z+b.oz)-n.z,d=Math.hypot(dx,dz);
+    if(d<.001){dx=Math.sin(b.ph||0);dz=Math.cos(b.ph||0);d=1}
+    var side=((Math.sin((b.ph||0)*7)>0)?1:-1)*.6;
+    var cs=Math.cos(side),sn=Math.sin(side);
+    var ax=(dx/d)*cs-(dz/d)*sn,az=(dx/d)*sn+(dz/d)*cs;
+    if(b.fx==null||(b.ox===0&&b.oz===0)){b.fx=ax;b.fz=az}
+    else{
+      var k2=Math.min(1,dt*2.5);
+      var nx=b.fx+(ax-b.fx)*k2,nz=b.fz+(az-b.fz)*k2;
+      var nl=Math.hypot(nx,nz)||1; b.fx=nx/nl;b.fz=nz/nl;
+    }
+    var want=reach*(1-n.d/radius)+reach*.25;
+    var k=Math.min(1,dt*7);
+    b.ox+=(b.fx*want-b.ox)*k;
+    b.oz+=(b.fz*want-b.oz)*k;
+    b.oy+=(lift*(1-n.d/radius)+lift*.3-b.oy)*k;
+  }else{
+    var dec=Math.exp(-dt*1.4);
+    b.ox*=dec;b.oz*=dec;b.oy*=dec;
+    if(Math.abs(b.ox)<.002)b.ox=0;
+    if(Math.abs(b.oz)<.002)b.oz=0;
+    if(Math.abs(b.oy)<.002)b.oy=0;
+  }
+  return n.d;
+}
+function geckoFleeAng(ang,personAng){
+  /* 壁虎绕杆窜到人对面: 目标角取 personAng+PI, 折到离当前
+     朝向最近的等价角, 不绕杆转一整圈 */
+  var target=personAng+Math.PI;
+  while(target-ang>Math.PI)target-=Math.PI*2;
+  while(target-ang<-Math.PI)target+=Math.PI*2;
+  return target;
+}
+/*__FAUNA_PEOPLE_PURE_END__*/
+var __faunaPeople=[],__faunaNear={d:1e4,x:0,z:0,spd:0};
+function faunaPeople(){
+  var n=0;
+  function add(x,z,spd){
+    var o=__faunaPeople[n]||(__faunaPeople[n]={x:0,z:0,spd:0});
+    o.x=x; o.z=z; o.spd=spd; n++;
+  }
+  if(typeof mode!=="undefined"&&mode!=="menu"&&
+     !(typeof indoor!=="undefined"&&indoor)&&
+     typeof player!=="undefined"&&player&&player.position.y<=1.1)
+    add(player.position.x,player.position.z,
+        (typeof _pv!=="undefined")?Math.hypot(_pv.x,_pv.z):0);
+  if(typeof __crowdPeople==="function"){
+    var people=__crowdPeople();
+    for(var i=0;i<people.length;i++){
+      var g=people[i];
+      if(g.visible&&g.position.y<=1.1)
+        add(g.position.x,g.position.z,1.4);   /* 同学步行来速 */
+    }
+  }
+  __faunaPeople.length=n;
+  return __faunaPeople;
 }
 
 /* ============ 活校园: 麻雀/燕子/雪人 (2026-12-23 A59/A60/A61) ============
@@ -2277,6 +2572,11 @@ function swallowLevel(seasonKey,sunEl,wx,snowy){
   return day*duskBusy*(wx==="rain"?.72:1);    /* 雨里也飞, 只是压低 */
 }
 function swallowBaseH(wx){return wx==="rain"?2.3:6.8}  /* 燕子低飞要下雨 */
+function swallowFloorY(y){ /* 俯冲下限软钳 (A253): 原式最低算到地面下 1 米,
+  燕子穿地穿人; 软钳在头顶上方 1.85 米, 高处轨迹逐值不变 */
+  var k=.22,d=(y-1.85)/k;
+  return 1.85+k*Math.log(1+Math.exp(Math.min(40,d)));
+}
 function snowmanTarget(snowy,wx){return (snowy||wx==="snow")?1:0}
 function snowmanGrow(cur,target,dt,wx){
   /* 堆起来慢 (约 25 秒), 化掉快些 (约 14 秒), 下雨化得更快 */
@@ -2287,7 +2587,7 @@ function snowmanGrow(cur,target,dt,wx){
 
 /* ---- A59 冬日麻雀: 部件实例化 (身/头/尾/双翅), 同鸽群手法 ---- */
 var __sparrows=[],__sparParts=null,__sparMats=[],__sparOpacity=0,
-    __sparToasted=false,__sparLast=null,__sparChirpT=0;
+    __sparToasted=false,__sparChirpT=0;
 function __buildSparrows(){
   var anchors=[];
   (window.__hedges||[]).forEach(function(h){
@@ -2374,18 +2674,17 @@ function updateSparrows(dt){
   __sparMats.forEach(function(m){m.opacity=__sparOpacity});
   Object.keys(__sparParts).forEach(function(k){__sparParts[k].visible=vis});
   if(!vis)return;
-  var px=999,pz=999,pSpeed=0;
+  var px=999,pz=999;
   if(typeof player!=="undefined"&&player){
     px=player.position.x; pz=player.position.z;
-    if(__sparLast&&dt>0)pSpeed=Math.hypot(px-__sparLast[0],pz-__sparLast[1])/dt;
-    __sparLast=[px,pz];
   }
+  var people=faunaPeople();   /* 同学走近也惊飞, 天上/楼顶的玩家不惊 (A248) */
   __sparChirpT-=dt;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   __sparrows.forEach(function(b,i){
-    var dist=Math.hypot(px-b.x,pz-b.z);
+    var dist=nearestPersonXZ(b.x,b.z,people,7.5,__faunaNear).d;
     if(b.mode==="ground"){
-      if(dist<sparrowFleeR(pSpeed)){        /* 人逼近: 窜上绿篱顶 */
+      if(sparrowThreatXZ(b.x,b.z,people,__faunaNear).d<1e3){ /* 人逼近: 窜上绿篱顶 */
         b.mode="fly"; b.fx=b.x;b.fy=b.y;b.fz=b.z;
         b.tx=b.ax+(Math.random()-.5)*2.4; b.ty=1.02; b.tz=b.az+(Math.random()-.5)*1.6;
         b.flyT=0; b.flyDur=Math.max(.32,Math.hypot(b.tx-b.x,b.tz-b.z)/6.5);
@@ -2482,7 +2781,7 @@ function __swallowPos(b,t,baseH,out){
   out[0]=b.cx+Math.sin(a)*b.rx+Math.sin(a*2.7+b.ph)*3.2;
   out[2]=b.cz+Math.cos(a*.83+b.ph)*b.rz+Math.cos(a*2.3)*2.6;
   var dive=Math.pow(Math.max(0,Math.sin(t*.42+b.ph*1.9)),3);
-  out[1]=baseH+b.hOff+Math.sin(t*1.6+b.ph*3)*1.1-dive*Math.max(0,baseH-1.6);
+  out[1]=swallowFloorY(baseH+b.hOff+Math.sin(t*1.6+b.ph*3)*1.1-dive*Math.max(0,baseH-1.6));
   return out;
 }
 function updateSwallows(dt){
@@ -2499,11 +2798,19 @@ function updateSwallows(dt){
   var pos=__swallow.geometry.attributes.position;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   var baseH=swallowBaseH(wx);
+  var people=faunaPeople();   /* 低飞掠过头顶时斜着让开人 (A253) */
   var p0=[0,0,0],p1=[0,0,0],p2=[0,0,0];
   __swallowData.forEach(function(b,i){
     __swallowPos(b,t,baseH,p0);
     __swallowPos(b,t+.07,baseH,p1);
     __swallowPos(b,t+.14,baseH,p2);
+    if(p0[1]<3.4||b.ox||b.oz||b.oy)
+      fleeOffsetStep(b,p0[0],p0[2],p0[1]<3.4?people:[],2.2,2.6,1.1,dt,__faunaNear);
+    if(b.ox||b.oz||b.oy){   /* 三个采样点同移, 朝向/压坡度不变 */
+      p0[0]+=b.ox;p0[1]+=b.oy;p0[2]+=b.oz;
+      p1[0]+=b.ox;p1[1]+=b.oy;p1[2]+=b.oz;
+      p2[0]+=b.ox;p2[1]+=b.oy;p2[2]+=b.oz;
+    }
     var x=p0[0],y=p0[1],z=p0[2];
     var hd=Math.atan2(p1[0]-x,p1[2]-z);
     var hd2=Math.atan2(p2[0]-p1[0],p2[2]-p1[2]);
@@ -2826,9 +3133,10 @@ function updateSnails(dt){
   if(!vis)return;
   var px=999,pz=999;
   if(typeof player!=="undefined"&&player){px=player.position.x;pz=player.position.z}
+  var people=faunaPeople();   /* 同学脚边也缩壳, 天上的玩家不惊 (A249) */
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   __snails.forEach(function(s,i){
-    var dist=Math.hypot(px-s.x,pz-s.z);
+    var dist=nearestPersonXZ(s.x,s.z,people,.85,__faunaNear).d;
     var shy=dist<.85?1:0;                             /* 人贴太近缩回壳里 */
     s.retract+=(shy-s.retract)*Math.min(1,dt*3.2);
     if(s.retract<.6){
@@ -3479,7 +3787,18 @@ function updateBees(dt){
   if(!__bees.visible)return;
   __bees.material.opacity=.95*Math.min(1,__beeLevel*1.8);
   var pos=__bees.geometry.attributes.position,t=(typeof elapsed!=="undefined")?elapsed:0;
+  var people=faunaPeople();   /* 人站进花坛蜜蜂绕开, 不穿身 (A251) */
   __beeData.forEach(function(b,i){
+    var bn=nearestPersonXZ(b.x,b.z,people,1.3,__faunaNear);
+    if(bn.d<1.3){
+      var bdx=b.x-bn.x,bdz=b.z-bn.z,bd=Math.hypot(bdx,bdz);
+      if(bd<.001){bdx=Math.sin(b.ph);bdz=Math.cos(b.ph);bd=1}
+      b.tx=Math.max(b.ax-5.5,Math.min(b.ax+5.5,b.x+bdx/bd*2.4));
+      b.tz=Math.max(b.az-3.5,Math.min(b.az+3.5,b.z+bdz/bd*2.4));
+      b.timer=Math.max(b.timer,.7);
+      b.x+=bdx/bd*dt*2.4*(1-bn.d/1.3);
+      b.z+=bdz/bd*dt*2.4*(1-bn.d/1.3);
+    }
     b.timer-=dt;
     if(b.timer<=0){                                  /* 采一会儿, 窜到下一朵 */
       b.timer=.8+((i*37)%17)/9;
@@ -3626,9 +3945,10 @@ function updateMagpies(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __magpieData.forEach(function(b,i){
     var dP=Math.hypot(px-b.x,pz-b.z);
+    var dNear=nearestPersonXZ(b.x,b.z,people,5.5,__faunaNear).d;
     if(dP<nearest)nearest=dP;
     if(b.fly>0){                                     /* 换树: 抛物线扑过去 */
       b.fly+=dt/b.flyDur;
@@ -3639,9 +3959,9 @@ function updateMagpies(dt){
       if(u>=1){b.fly=0;b.timer=6+((i*29)%13)}
     }else{
       b.timer-=dt;
-      if(b.timer<=0||dP<5.5){                        /* 待够了/人到树下: 换一棵 */
+      if(b.timer<=0||dNear<5.5){                     /* 待够了/人到树下: 换一棵 (A250) */
         var cand=b.perches.filter(function(p){
-          return Math.hypot(px-p[0],pz-p[1])>14});
+          return personAnchorClear(p[0],p[1],people,14)});
         var p=cand.length?cand[(i*7+Math.floor(t))%cand.length]
                          :b.perches[(b.pi+3)%b.perches.length];
         b.pi=b.perches.indexOf(p);
@@ -3724,11 +4044,20 @@ function updateLeafDevils(dt){
     mesh.material.color.setRGB(look.litterRgb[0]*1.15,
       look.litterRgb[1]*1.1,look.litterRgb[2]);
   var t=(typeof elapsed!=="undefined")?elapsed:0;
+  var people=faunaPeople();
   __leafDevils.centers.forEach(function(c,i){         /* 跟着风往东偏南挪, 飘远了绕回来 */
     c.x+=wind*dt*1.5;c.z+=wind*dt*.55;
     c.x+=Math.sin(t*.5+i*2.4)*dt*.7;c.z+=Math.cos(t*.42+i*1.9)*dt*.7;
     var dx=c.x-c.ax,dz=c.z-c.az,d=Math.hypot(dx,dz);
     if(d>13){c.x-=dx/d*dt*2.2;c.z-=dz/d*dt*2.2}
+    /* 旋风中心不穿人 (A254): 人逼近就被人的尾流推着绕开,
+       越近推得越急, 人走开再慢慢飘回风里 */
+    var pn=nearestPersonXZ(c.x,c.z,people,1.7,__faunaNear);
+    if(pn.d<1.7){
+      var pdx=c.x-pn.x,pdz=c.z-pn.z,pd=Math.hypot(pdx,pdz)||1;
+      var push=(1.7-pn.d)*dt*3.2;
+      c.x+=pdx/pd*push;c.z+=pdz/pd*push;
+    }
   });
   __devilData.forEach(function(d,i){
     d.ang+=dt*d.spin*(0.6+__devilLevel);
@@ -3923,10 +4252,11 @@ function updateDoves(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __doveData.forEach(function(b,i){
-    var dP=Math.hypot(px-b.x,pz-b.z);
-    if(dP<nearest)nearest=dP;
+    var dPlayer=Math.hypot(px-b.x,pz-b.z);
+    var dP=nearestPersonXZ(b.x,b.z,people,3.2,__faunaNear).d;
+    if(dPlayer<nearest)nearest=dPlayer;
     var y=.16,flying=false;
     if(b.fly>0){                          /* 受惊飞到另一片绿篱边 */
       b.fly+=dt/b.flyDur;
@@ -3938,7 +4268,7 @@ function updateDoves(dt){
       if(u>=1){b.fly=0;b.timer=2.5+((i*23)%11)}
     }else if(dP<3.2){
       var cand=b.anchors.filter(function(a){
-        return Math.hypot(px-a[0],pz-a[1])>16});
+        return personAnchorClear(a[0],a[1],people,16)});
       var a=cand.length?cand[(i*3+Math.floor(t))%cand.length]
                        :b.anchors[(b.ai+2)%b.anchors.length];
       b.ai=b.anchors.indexOf(a);
@@ -3962,7 +4292,7 @@ function updateDoves(dt){
     b.coo-=dt;
     if(b.coo<=0){
       b.coo=8+((i*43)%19);
-      if(!flying&&dP<45&&__doveLevel>.4)__doveCoo(dP);
+      if(!flying&&dPlayer<45&&__doveLevel>.4)__doveCoo(dPlayer);
     }
     var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
     var peck=flying?0:Math.max(0,Math.sin(t*1.9+b.ph*3))*.09;
@@ -4225,9 +4555,12 @@ function __birdCall(distM,f0,f1,dur,gainMax,type){
     o.connect(g).connect(audioOut());o.start(t0);o.stop(t0+dur+.03);
   }catch(e){}
 }
-function __groundBirdStep(b,i,dt,t,px,pz,fleeR,speed,range){
-  /* 与斑鸠同套地面鸟步态: 受惊飞到另一片绿篱边, 平时踱着觅食 */
+function __groundBirdStep(b,i,dt,t,px,pz,fleeR,speed,range,people){
+  /* 与斑鸠同套地面鸟步态: 受惊飞到另一片绿篱边, 平时踱着觅食。
+     受惊认最近的人 (同学也惊、天上玩家不惊), 落点避全体;
+     dP 仍是玩家距离, 只给叫声/发现提示用 (A248)。 */
   var dP=Math.hypot(px-b.x,pz-b.z),y=.15,flying=false;
+  var dNear=nearestPersonXZ(b.x,b.z,people||[],fleeR,__faunaNear).d;
   if(b.fly>0){
     b.fly+=dt/b.flyDur;
     var u=Math.min(1,b.fly);
@@ -4235,9 +4568,9 @@ function __groundBirdStep(b,i,dt,t,px,pz,fleeR,speed,range){
     y=.15+Math.sin(u*Math.PI)*2.4;
     b.hd=Math.atan2(b.tx-b.fx,b.tz-b.fz);flying=true;
     if(u>=1){b.fly=0;b.timer=2+((i*17)%9)}
-  }else if(dP<fleeR){
+  }else if(dNear<fleeR){
     var cand=b.anchors.filter(function(a){
-      return Math.hypot(px-a[0],pz-a[1])>16});
+      return personAnchorClear(a[0],a[1],people||[],16)});
     var a=cand.length?cand[(i*5+Math.floor(t))%cand.length]
                      :b.anchors[(b.ai+3)%b.anchors.length];
     b.ai=b.anchors.indexOf(a);
@@ -4291,9 +4624,9 @@ function updateHoopoes(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __hoopoeData.forEach(function(b,i){
-    var st=__groundBirdStep(b,i,dt,t,px,pz,4.2,.5,3.8);
+    var st=__groundBirdStep(b,i,dt,t,px,pz,4.2,.5,3.8,people);
     var y=st.y,flying=st.flying;
     if(st.dP<nearest)nearest=st.dP;
     b.call-=dt;
@@ -4378,9 +4711,9 @@ function updateWagtails(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __wagtailData.forEach(function(b,i){
-    var st=__groundBirdStep(b,i,dt,t,px,pz,3.4,.95,4.4); /* 小跑比斑鸠快 */
+    var st=__groundBirdStep(b,i,dt,t,px,pz,3.4,.95,4.4,people); /* 小跑比斑鸠快 */
     var y=st.y,flying=st.flying;
     if(st.dP<nearest)nearest=st.dP;
     b.call-=dt;
@@ -4480,7 +4813,7 @@ function updatePeckers(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __peckerData.forEach(function(b,i){
     var flying=false,x,z,y,hd;
     if(b.fly>0){                          /* 波浪式飞到另一棵树 */
@@ -4494,7 +4827,7 @@ function updatePeckers(dt){
       b.timer-=dt;
       if(b.timer<=0){                     /* 敲够了换一棵 */
         var cand=b.trees.filter(function(tr){
-          return Math.hypot(px-tr[0],pz-tr[1])>14});
+          return personAnchorClear(tr[0],tr[1],people,14)});
         var tr=cand.length?cand[(i*3+Math.floor(t*.1))%cand.length]
                           :b.trees[(b.ti+2)%b.trees.length];
         b.ti=b.trees.indexOf(tr);
@@ -4623,18 +4956,20 @@ function updateHoppers(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __hopperData.forEach(function(b,i){
     var y=.1,jumping=false;
     var dP=Math.hypot(px-b.x,pz-b.z);
+    var near=nearestPersonXZ(b.x,b.z,people,1.6,__faunaNear),
+        dNear=near.d,nx=near.x,nz=near.z;
     if(b.jump>0){                          /* 惊跳: 抛物线窜开两三米 */
       b.jump+=dt/b.jumpDur;
       var u=Math.min(1,b.jump);
       b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
       y=.1+Math.sin(u*Math.PI)*.85;jumping=true;
       if(u>=1){b.jump=0;b.rest=1.5+((i*13)%7)}
-    }else if(dP<1.6&&__hopperLevel>.3){
-      var away=Math.atan2(b.x-px,b.z-pz)+Math.sin(i*7.3+t)*.7;
+    }else if(dNear<1.6&&__hopperLevel>.3){
+      var away=Math.atan2(b.x-nx,b.z-nz)+Math.sin(i*7.3+t)*.7;
       b.hd=away;b.fx=b.x;b.fz=b.z;
       var dist=2.2+((i*17)%10)/7;
       b.tx=b.x+Math.sin(away)*dist;b.tz=b.z+Math.cos(away)*dist;
@@ -4812,7 +5147,7 @@ function updateOwls(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __owlData.forEach(function(b,i){
     var flying=false,x,z,y;
     if(b.fly>0){                          /* 无声滑翔换一棵树 */
@@ -4827,7 +5162,7 @@ function updateOwls(dt){
       b.timer-=dt;
       if(b.timer<=0){
         var cand=b.trees.filter(function(tr){
-          return Math.hypot(px-tr[0],pz-tr[1])>18});
+          return personAnchorClear(tr[0],tr[1],people,18)});
         var tr=cand.length?cand[(i*2+Math.floor(t*.07))%cand.length]
                           :b.trees[(b.ti+1)%b.trees.length];
         b.ti=b.trees.indexOf(tr);
@@ -4949,18 +5284,20 @@ function updateLadybugs(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __ladyData.forEach(function(b,i){
     var y=.93,flying=false;               /* 绿篱顶约 .9m */
     var dP=Math.hypot(px-b.x,pz-b.z);
+    var near=nearestPersonXZ(b.x,b.z,people,.8,__faunaNear),
+        dNear=near.d,nx=near.x,nz=near.z;
     if(b.fly>0){                          /* 张翅飞一小段换个位置 */
       b.fly+=dt/b.flyDur;
       var u=Math.min(1,b.fly);
       b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
       y=.93+Math.sin(u*Math.PI)*.55;flying=true;
       if(u>=1){b.fly=0;b.timer=3+((i*13)%9)}
-    }else if(dP<.8&&__ladyLevel>.3){      /* 贴太近, 飞走 */
-      b.hd=Math.atan2(b.x-px,b.z-pz);
+    }else if(dNear<.8&&__ladyLevel>.3){   /* 贴太近, 飞走 */
+      b.hd=Math.atan2(b.x-nx,b.z-nz);
       b.fx=b.x;b.fz=b.z;
       b.tx=b.ax+Math.sin(b.hd+1.2)*1.1;b.tz=b.az+Math.cos(b.hd+1.2)*1.1;
       b.fly=.0001;b.flyDur=.7;flying=true;
@@ -5061,18 +5398,20 @@ function updateCrickets(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __cricketData.forEach(function(b,i){
     var y=.07;
     var dP=Math.hypot(px-b.x,pz-b.z);
+    var near=nearestPersonXZ(b.x,b.z,people,2.6,__faunaNear),
+        dNear=near.d,nx=near.x,nz=near.z;
     if(b.hop>0){                          /* 受惊小跳一截 */
       b.hop+=dt/.4;
       var u=Math.min(1,b.hop);
       b.x=b.fx+(b.tx-b.fx)*u;b.z=b.fz+(b.tz-b.fz)*u;
       y=.07+Math.sin(u*Math.PI)*.3;
       if(u>=1)b.hop=0;
-    }else if(dP<1.1&&__cricketLevel>.3){
-      b.hd=Math.atan2(b.x-px,b.z-pz)+Math.sin(i*5.1+t)*.6;
+    }else if(dNear<1.1&&__cricketLevel>.3){
+      b.hd=Math.atan2(b.x-nx,b.z-nz)+Math.sin(i*5.1+t)*.6;
       b.fx=b.x;b.fz=b.z;
       b.tx=b.x+Math.sin(b.hd)*1.4;b.tz=b.z+Math.cos(b.hd)*1.4;
       b.hop=.0001;
@@ -5081,12 +5420,12 @@ function updateCrickets(dt){
     b.chirp-=dt;
     if(b.chirp<=0){
       b.chirp=1.6+((i*23)%13)/6;
-      /* 人贴近 2.5m 内立刻停声, 走远才接上 */
-      if(dP>2.5&&dP<42&&__cricketLevel>.35)__cricketChirp(dP,b.ph);
+      /* 人贴近 2.5m 内立刻停声 (同学也算), 走远才接上 */
+      if(dNear>2.5&&dP<42&&__cricketLevel>.35)__cricketChirp(dP,b.ph);
     }
     var fx=Math.sin(b.hd),fz=Math.cos(b.hd),rx=fz,rz=-fx;
     var x=b.x,z=b.z;
-    var rub=dP>2.5?Math.sin(t*26+b.ph)*.006:0;  /* 叫时翅膀在抖 */
+    var rub=dNear>2.5?Math.sin(t*26+b.ph)*.006:0;  /* 叫时翅膀在抖 */
     var verts=[
       x+fx*.07,y+.03,z+fz*.07, x-rx*.022,y,z-rz*.022, x+rx*.022,y,z+rz*.022,
       x-rx*.022,y,z-rz*.022, x+rx*.022,y,z+rz*.022, x-fx*.085,y+.012,z-fz*.085,
@@ -5235,11 +5574,11 @@ function updateAnts(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();   /* 脚踩近蚁队散开 (A252) */
   __antData.forEach(function(b,i){
     var tr=__antTrails[b.trail];
     var len=Math.hypot(tr.bx-tr.ax,tr.bz-tr.az)+1.2;
-    b.u+=b.dir*b.sp*dt/len;
+    b.u+=b.dir*b.sp*dt/len*(b.boost?2.2:1);
     if(b.u>1){b.u=1;b.dir=-1;b.carry=(i%3!==0)}   /* 到头叼上屑往回 */
     if(b.u<0){b.u=0;b.dir=1;b.carry=false}        /* 回巢放下再空手去 */
     var u=b.u,w=1-u;
@@ -5251,6 +5590,8 @@ function updateAnts(dt){
     var fx=dx/dl*b.dir,fz=dz/dl*b.dir,rx=fz,rz=-fx;
     var wig=Math.sin(t*9+b.ph)*.035;        /* 队伍不是一条死直线 */
     x+=rx*wig;z+=rz*wig;
+    b.boost=fleeOffsetStep(b,x,z,people,.6,.45,0,dt,__faunaNear)<.6;
+    x+=b.ox;z+=b.oz;
     var dP=Math.hypot(px-x,pz-z);
     if(dP<nearest)nearest=dP;
     var y=.035,cs=b.carry?.032:0;           /* 举着的食物屑 */
@@ -5308,11 +5649,11 @@ function updateWorms(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __wormData.forEach(function(b,i){
     var dP=Math.hypot(px-b.x,pz-b.z);
     if(dP<nearest)nearest=dP;
-    var scared=dP<.75?1:0;                  /* 贴太近缩成一团不动 */
+    var scared=nearestPersonXZ(b.x,b.z,people,.75,__faunaNear).d<.75?1:0; /* 贴太近缩成一团 */
     b.contract+=(scared-b.contract)*Math.min(1,dt*5);
     if(!scared){
       /* 一伸一缩往前拱, 方向慢慢拐, 不离开绿篱边太远 */
@@ -5671,10 +6012,19 @@ function updateGeckos(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();   /* 人到杆下壁虎窜走 (A252) */
   __geckoData.forEach(function(g,i){
     var dP=Math.hypot(px-g.lx,pz-g.lz);
     if(dP<nearest)nearest=dP;
+    g.cool=Math.max(0,(g.cool||0)-dt);
+    if(g.dart<=0&&g.cool<=0&&g.y<3.6){
+      var gn=nearestPersonXZ(g.lx,g.lz,people,2.4,__faunaNear);
+      if(gn.d<2.4){
+        g.tang=geckoFleeAng(g.ang,Math.atan2(gn.x-g.lx,gn.z-g.lz));
+        g.ty=Math.min(4.6,g.y+1.1);
+        g.dart=1;g.cool=4;g.timer=5+((i*13)%7);
+      }
+    }
     /* 平时一动不动等虫, 隔一阵猛地窜一截换个位置 */
     if(g.dart>0){
       g.dart=Math.max(0,g.dart-dt*3.2);
@@ -5861,13 +6211,14 @@ function updateMantises(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __mantisData.forEach(function(m,i){
     var dP=Math.hypot(px-m.x,pz-m.z);
     if(dP<nearest)nearest=dP;
-    /* 人凑近了三角头转过来看你, 平时慢慢晃着装叶子 */
+    /* 人凑近了三角头转过来看他 (同学也看), 平时晃着装叶子 */
     var hd=m.hd;
-    if(dP<1.6)hd=Math.atan2(px-m.x,pz-m.z);
+    var near=nearestPersonXZ(m.x,m.z,people,1.6,__faunaNear);
+    if(near.d<1.6)hd=Math.atan2(near.x-m.x,near.z-m.z);
     var sway=Math.sin(t*1.15+m.ph)*.012;
     var fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
     var x=m.x+rx*sway,z=m.z+rz*sway,y=m.y;
@@ -6049,12 +6400,12 @@ function updateHedgehogs(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __hedgeData.forEach(function(h,i){
     var dP=Math.hypot(px-h.x,pz-h.z);
     if(dP<nearest)nearest=dP;
-    /* 人贴近 1.8m 团成刺球不动, 走远慢慢舒展开接着拱 */
-    var want=(dP<1.8&&__hedgeLevel>.3)?1:0;
+    /* 人贴近 1.8m 团成刺球不动 (同学也算), 走远舒展开接着拱 */
+    var want=(nearestPersonXZ(h.x,h.z,people,1.8,__faunaNear).d<1.8&&__hedgeLevel>.3)?1:0;
     h.curl+=(want-h.curl)*Math.min(1,dt*(want?3.2:.55));
     if(h.curl<.4){
       h.sniff-=dt;
@@ -6240,12 +6591,12 @@ function updateKatydids(dt){
       t=(typeof elapsed!=="undefined")?elapsed:0;
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   __katyData.forEach(function(b,i){
     var dP=Math.hypot(px-b.x,pz-b.z);
     if(dP<nearest)nearest=dP;
     b.chirp-=dt;
-    var singing=dP>2&&__katyLevel>.35;        /* 人凑近立刻停声装叶子 */
+    var singing=nearestPersonXZ(b.x,b.z,people,2.1,__faunaNear).d>2&&__katyLevel>.35; /* 人凑近停声 */
     if(b.chirp<=0){
       b.chirp=2.2+((i*19)%11)/4;
       if(singing&&dP<40)__katyChirp(dP,b.ph);
@@ -6414,7 +6765,7 @@ function updateDandelions(dt){
       pz=(typeof player!=="undefined")?player.position.z:1e4;
   var outdoors=typeof mode!=="undefined"&&mode!=="menu"&&
     !(typeof indoor!=="undefined"&&indoor);
-  var nearest=1e4;
+  var nearest=1e4,people=faunaPeople();
   if(__dandes.visible){
     __dandes.material.opacity=.97*Math.min(1,__dandeLevel*1.8);
     var pos=__dandes.geometry.attributes.position;
@@ -6423,7 +6774,9 @@ function updateDandelions(dt){
       var dP=Math.hypot(px-d.x,pz-d.z);
       if(dP<nearest)nearest=dP;
       if(d.regrow>0)d.regrow-=dt;
-      if(d.puff&&outdoors&&dandelionBurst(dP,d.regrow))__burstDandelion(d);
+      if(d.puff&&outdoors&&dandelionBurst(
+           nearestPersonXZ(d.x,d.z,people,1.15,__faunaNear).d,d.regrow))
+        __burstDandelion(d);   /* 同学蹭过去也惊起一蓬 (A249) */
       var sway=Math.sin(t*1.4+d.ph)*(.012+wind*.03);
       var hx=d.x+sway,hz=d.z+Math.cos(t*1.1+d.ph)*(.01+wind*.02);
       var grow=d.puff&&d.regrow>0?Math.max(.12,1-d.regrow/38):1;
@@ -6472,7 +6825,7 @@ function updateDandelions(dt){
 
 /* ---- A99 夏夜蚊群: 站着不动绕头顶嗡嗡, 跑起来甩掉 ---- */
 var __mozzies=null,__mozData=[],__mozLevel=0,__mozVis=0,__mozToasted=false;
-var __mozPrev=null,__mozSpeed=0,__mozBuzz=2;
+var __mozPrev=null,__mozSpeed=0,__mozBuzz=2,__mozAnchor=null;
 function __mozBuzzSound(){
   if(typeof AC==="undefined"||!AC||AC.state!=="running")return;
   try{                                       /* 耳边嗡嗡: 锯齿波带颤 */
@@ -6504,7 +6857,8 @@ function updateMosquitoes(dt){
   var snowy=(typeof snow!=="undefined"&&snow);
   var el=(window.__sunEl==null?20:window.__sunEl);
   var outdoors=typeof mode!=="undefined"&&mode!=="menu"&&
-    !(typeof indoor!=="undefined"&&indoor)&&typeof player!=="undefined";
+    !(typeof indoor!=="undefined"&&indoor)&&typeof player!=="undefined"&&
+    player.position.y<=2.6;   /* 飞上天/站楼顶蚊子不跟 (A254) */
   var target=outdoors?mosquitoLevel(window.__clothSeason||"mild",el,wx,snowy):0;
   if(target>.01&&!__mozzies)__buildMosquitoes();
   if(!__mozzies)return;
@@ -6516,6 +6870,7 @@ function updateMosquitoes(dt){
       __mozSpeed+=(Math.min(inst,12)-__mozSpeed)*Math.min(1,dt*3);
     }
     __mozPrev=[pp.x,pp.z];
+    __mozAnchor=[pp.x,pp.y+1.58,pp.z];
   }
   var shaken=__ffRamp((__mozSpeed-2.2)/2.4); /* 跑起来蚊子跟不上 */
   __mozVis+=(__mozLevel*(1-shaken*.85)-__mozVis)*Math.min(1,dt*1.6);
@@ -6524,8 +6879,10 @@ function updateMosquitoes(dt){
   __mozzies.material.opacity=.92*Math.min(1,__mozVis*1.9);
   var pos=__mozzies.geometry.attributes.position,
       t=(typeof elapsed!=="undefined")?elapsed:0;
-  var px=player.position.x,pz=player.position.z,
-      py=player.position.y+1.58;
+  /* 离场淡出期间锚在原地散掉, 不跟着人升空 (A254) */
+  var px=__mozAnchor?__mozAnchor[0]:player.position.x,
+      pz=__mozAnchor?__mozAnchor[2]:player.position.z,
+      py=__mozAnchor?__mozAnchor[1]:player.position.y+1.58;
   var orbit=mosquitoOrbitR(__mozSpeed);
   __mozData.forEach(function(m,i){
     var a=m.ph+t*m.sp*m.dir;
@@ -6550,7 +6907,7 @@ function updateMosquitoes(dt){
   __mozBuzz-=dt;
   if(__mozBuzz<=0){
     __mozBuzz=2.6+((Math.floor(t)*7)%5)*.5;
-    if(__mozLevel>.4&&__mozSpeed<1.2)__mozBuzzSound();
+    if(outdoors&&__mozLevel>.4&&__mozSpeed<1.2)__mozBuzzSound();
   }
   if(!__mozToasted&&__mozLevel>.5&&__mozSpeed<1.2&&outdoors){
     __mozToasted=true;

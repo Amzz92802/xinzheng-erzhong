@@ -467,6 +467,8 @@ function stopNavPilot(){
   if(navPilotNPC)navPilotNPC.visible=false;
 }
 function enterBuildingWalk(b,opt){
+  if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
+  if(typeof cancelRace==="function")cancelRace();
   if(b.id==="guard"){
     bState=null; enterRoom(b,b.floors[0],b.floors[0].rooms[0]);
     indoor.mode="room"; indoor.direct=true; return;
@@ -494,6 +496,8 @@ function enterBuildingWalk(b,opt){
   chime([523,659]);
 }
 function exitBuildingWalk(spawn){
+  if(typeof cancelBall==="function")cancelBall();
+  if(typeof cancelRace==="function")cancelRace();
   clearLandingMotion();   /* 暂停菜单「离开室内」传送式出楼, 落地不带旧动量 (A207) */
   var b=indoor.b;
   indoor=null; bState=null; buildingG.visible=false; interiorG.visible=false;
@@ -513,6 +517,7 @@ function exitBuildingWalk(spawn){
   window.__enterCool=2.2;      /* 刚出来别立刻又触发进门 */
 }
 function backToCorridor(){
+  if(typeof cancelBall==="function")cancelBall();     /* 体育馆投的球回走廊不结算 (A244) */
   var b=indoor.b, ret=indoor.ret;
   interiorG.visible=false; clearInterior();
   if(indoor.direct||!ret){exitBuildingWalk();return}
@@ -783,14 +788,57 @@ BUILDINGS.forEach(function(b){
     b.leaves.push({g:leaf,sd:sd});
   });
 });
+/*__doorPureStart*/
+/* 楼门门扇遇阻 (A246): 双开门往外开, 以前只认玩家距离——
+   站在门前正中, 门扇直接扫过身上; 同学走到门前门不开、
+   人站在门口玩家走远门照样关到同学身上。现在同伸缩门
+   (A242) 一把尺: 门扇下一步要扫到的扇形里有人就停住,
+   人让开续开/续关。lx/lz 是门组本地坐标 (z 向外),
+   sd=±1 左右扇, cur/next 是门扇 rotation.y。 */
+function doorSweepBlocked(lx,lz,sd,cur,next){
+  if(Math.abs(next-cur)<1e-6)return false;
+  var vx=lx-sd*1.22, vz=lz+.18, r=Math.hypot(vx,vz);
+  if(r<.3||r>1.5)return false;
+  function leafAng(phi){return Math.atan2(sd*Math.sin(phi),-sd*Math.cos(phi))}
+  var a0=leafAng(cur), a1=leafAng(next), beta=Math.atan2(vz,vx);
+  while(beta-a0>Math.PI)beta-=Math.PI*2;
+  while(beta-a0<-Math.PI)beta+=Math.PI*2;
+  var lo=Math.min(a0,a1)-.38, hi=Math.max(a0,a1)+.38;
+  return beta>=lo&&beta<=hi;
+}
+/*__doorPureEnd*/
 function updateOutdoorDoors(dt){
+  var _people=(typeof __crowdPeople==="function")?__crowdPeople():[];
   BUILDINGS.forEach(function(b){
     var dist=Math.hypot(player.position.x-b.x,player.position.z-b.z);
-    var near=!indoor&&dist<5.2;
+    var near=!indoor&&dist<5.2&&player.position.y<2.2;
+    /* 同学走到门前门也开 (A246): 只查玩家 80 米内的楼,
+       远处门开不开没人看见, 不白算 */
+    var _locals=null;
+    if(b.leaves&&b.leaves.length&&dist<80){
+      var dir=b.dir||[0,-1], ox=-dir[0], oz=-dir[1];
+      _locals=[];
+      if(!indoor&&player.position.y<2.2){
+        var _dx=player.position.x-b.x,_dz=player.position.z-b.z;
+        _locals.push([_dx*oz-_dz*ox,_dx*ox+_dz*oz]);
+      }
+      if(!indoor)for(var _pi=0;_pi<_people.length;_pi++){
+        var _pg=_people[_pi];
+        if(!_pg.visible||_pg.position.y>1.1)continue;
+        var _px=_pg.position.x-b.x,_pz=_pg.position.z-b.z;
+        if(_px*_px+_pz*_pz<27.04){   /* 5.2 米内 */
+          near=true; _locals.push([_px*oz-_pz*ox,_px*ox+_pz*oz]);
+        }
+      }
+    }
     (b.leaves||[]).forEach(function(L){
-      var target=near?L.sd*1.75:0;
-      if(Math.abs(target-L.g.rotation.y)>.0005)   /* 关稳/开稳后不再每帧写旋转 (A155) */
-        L.g.rotation.y+=(target-L.g.rotation.y)*Math.min(1,dt*4.5);
+      var target=near?L.sd*1.75:0, cur=L.g.rotation.y;
+      if(Math.abs(target-cur)<=.0005)return;   /* 关稳/开稳后不再每帧写旋转 (A155) */
+      var next=cur+(target-cur)*Math.min(1,dt*4.5);
+      if(_locals)for(var _li=0;_li<_locals.length;_li++)
+        if(doorSweepBlocked(_locals[_li][0],_locals[_li][1],L.sd,cur,next))
+          return;   /* 门扇前有人, 停住等人让开 (A246) */
+      L.g.rotation.y=next;
     });
     if(b.ring){
       /* 入口金圈: 以前 16 个圆环全校都画、透明度每帧重写。远处
