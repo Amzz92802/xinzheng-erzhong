@@ -388,20 +388,69 @@ function roomAt(lx,lz,lv){
   for(var i=0;i<lay.length;i++)if(lx>=lay[i].x1&&lx<lay[i].x2)return lay[i];
   return null;
 }
+/*__roomTopPureStart*/
+/* 走进式楼家具顶高 (A296): 室外与单间室内早有 h/yb 一把尺
+   (capsulePushOut: 脚离顶 .66 米内让进、头够不着悬空件下沿
+   从底下过), 走进式楼的 roomCollide 却只有一道 1.15 米闸门——
+   课桌 .78/垃圾桶 .86/桶装水 .6 跳到最高点也过不去、站不上去,
+   地面高度 buildingSurfaceY 只认楼板楼梯, 人就算窜到桌面上方
+   也沉回地板再被推出。现在家具带相对本层地面的真顶高 h、
+   墙上薄牌带底高 yb, 判定与室外同一把尺。 */
+function roomColBlocks(c,feetRel){
+  if(c.yb!=null&&feetRel+1.74<=c.yb)return false;
+  if(c.h!=null&&feetRel>=c.h-.66)return false;
+  return true;
+}
+function roomTopRel(cols,x,z,curRel){
+  var best=null;
+  for(var i=0;i<cols.length;i++){var c=cols[i];
+    if(c.h!=null&&c.yb==null&&c.h<=curRel+.72&&
+       x>c.x1&&x<c.x2&&z>c.z1&&z<c.z2&&(best==null||c.h>best))best=c.h;}
+  return best;
+}
+/* 家具所在层按脚下取整不按四舍五入: 宿舍层高 3.3, 站储物柜
+   (.92) 上再跳 (.85) 脚高相对本层 1.77, round 会把层号进到
+   上一层, 拿上一层家具推半空中的人。 */
+function buildingColLevel(y,fh,n){
+  return Math.max(0,Math.min(n-1,Math.floor(y/fh+.001)));
+}
+/* 从家具上走空 (A296): 楼里地面跟随原本按楼梯斜面速率滑降,
+   从课桌 (.78) 边走出去会贴着桌边滑到地板; 高差过 .72 米同
+   室外看台/舞台一把尺改真掉落。楼梯面连续变化不触发。 */
+function buildingStepFall(dy){return dy<-.72}
+/*__roomTopPureEnd*/
 function roomCollide(lx,lz,lv,y){
-  var D=bState.D, RD=bState.roomDepth;
+  var D=bState.D, RD=bState.roomDepth, _cols=null;
+  var colLv=y==null?lv:buildingColLevel(y,FLOOR_H,bState.b.floors.length);
   if(lz<-D/2-.02){
     var bay=roomAt(lx,lz,lv);
     if(bay)lx=Math.max(bay.x1+.3,Math.min(bay.x2-.3,lx));
     lz=Math.max(lz,-D/2-RD+.34);
-    if(y==null||y<lv*FLOOR_H+1.15){
+    _cols=bState.roomCols[colLv]||[];
+  }else if(bState.corrCols){
+    /* 走廊道具实体 (A292): 每层走廊的饮水机/分类垃圾桶/消火栓箱
+       以前只有模型——北墙钳制只把中心挡在墙前 .26 米, 饮水机
+       机身却伸到墙前 .62 米, 贴北墙走整个人从机身里趟过去;
+       垃圾桶没空垛时靠南栏板放, 中心线正落在桶身上。现在同
+       房间家具一把尺胶囊推出, 贴边滑过去, 门洞照常进出
+       (wallSpot 本就避开门洞落位)。 */
+    _cols=bState.corrCols[colLv]||[];
+  }
+  if(_cols){
+    /* 闸门抬到 2.2 米 (A296): 旧 1.15 米闸门在站上课桌再跳时
+       整组家具失效, 人能从隔断/站着的老师上半身穿过去; 现在
+       带顶高的家具由 roomColBlocks 放行, 无顶高的高件挡到脚
+       高 2.2 米为止。 */
+    if(y==null||y<colLv*FLOOR_H+2.2){
       /* 家具胶囊横向推出 (A234, 同 01a capsulePushOut): 贴课桌边
          滑过去、桌角圆滑不卡; 课桌间过道 .5 米 > 直径 .48 照常过。
-         两遍迭代收稳凹角。 */
-      var _cols=bState.roomCols[lv]||[];
+         两遍迭代收稳凹角。带顶高/底高的按 roomColBlocks 放行
+         (A296): 跳上课桌垃圾桶、贴墙薄牌挡肩。 */
+      var _feetRel=y==null?0:y-colLv*FLOOR_H;
       for(var _pass=0;_pass<2;_pass++)
       for(var _ci=0;_ci<_cols.length;_ci++){
         var c=_cols[_ci];
+        if(!roomColBlocks(c,_feetRel))continue;
         var qx=lx<c.x1?c.x1:(lx>c.x2?c.x2:lx);
         var qz=lz<c.z1?c.z1:(lz>c.z2?c.z2:lz);
         var dx=lx-qx,dz=lz-qz,d2=dx*dx+dz*dz;
@@ -433,7 +482,11 @@ function buildDoorRooms(b,RB,heads){
   var books=[0x33424e,0x7a3a30,0x2e5a44,0xc8b490,0x8a5a8a,0xd8d4ca].map(function(c){return mat(c,.85)});
   var blankets=[0xd8c8dc,0xa8c4d8,0xe8d4da,0xb8d0b8,0xf0e0c0].map(function(c){return mat(c,.95)});
   function rnd(n){var x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-  function colA(fi,x1,x2,zz1,zz2){bState.roomCols[fi].push({x1:x1,x2:x2,z1:zz1,z2:zz2})}
+  /* h 是相对本层地面的真顶高 (A296): 带 h 的家具跳得上去站,
+     不带的是隔断/柜子/人这类挡死的。导航网格只看平面范围,
+     带不带 h 路线照旧绕开家具。 */
+  function colA(fi,x1,x2,zz1,zz2,h){var c={x1:x1,x2:x2,z1:zz1,z2:zz2};
+    if(h!=null)c.h=h; bState.roomCols[fi].push(c)}
   function figure(x,Y,z,seed,shirt){
     /* 坐着的学生: 躯干+头+头发+大腿小腿, 面朝东 (黑板方向) */
     RB.box(shirt||shirts[Math.floor(rnd(seed)*shirts.length)],.27,.54,.41,x,Y+.79,z);
@@ -468,7 +521,11 @@ function buildDoorRooms(b,RB,heads){
     if(rnd(seed+6)<.4)RB.box(whiteM,.26,.015,.36,dx+.05,Y+.775,dz);
     if(rnd(seed+7)<.3)RB.box(books[Math.floor(rnd(seed+8)*books.length)],.16,.42,.34,chx-.3,Y+.62,dz);
     if(occ)figure(chx,Y,dz,seed);
-    colA(fi,dx-.8,dx+.26,dz-.35,dz+.35);
+    /* 桌椅拆开登记 (A296): 桌面 .78 跳得上去站, 椅背 1.0 加
+       坐着的人挡死; 合成一只盒子要么站桌面浮在椅背高、要么
+       跳桌面被椅子那半截空气墙挡住。 */
+    colA(fi,dx-.26,dx+.26,dz-.35,dz+.35,.78);
+    colA(fi,dx-.8,dx-.26,dz-.24,dz+.24);
   }
   function blackboard(fi,x2,Y,seed){
     RB.box(boardM,.06,1.38,4.7,x2-.15,Y+1.98,zC+.25);
@@ -478,7 +535,7 @@ function buildDoorRooms(b,RB,heads){
     RB.tube(whiteM,.17,x2-.22,Y+3.02,zC+2.15,x2-.13,Y+3.02,zC+2.15);
     RB.box(mat(0x8a6a4a,.7),.62,.78,1.5,x2-.72,Y+.39,zC+.25);
     RB.box(deskTop,.72,.05,1.62,x2-.72,Y+.8,zC+.25);
-    colA(fi,x2-1.1,x2-.1,zC-.65,zC+1.15);
+    colA(fi,x2-1.1,x2-.1,zC-.65,zC+1.15,.83);   /* 讲台桌顶高 (A296) */
   }
   b.floors.forEach(function(fl,fi){
     var Y=fi*FH, layout=bState.roomsByFloor[fi];
@@ -559,10 +616,11 @@ function buildDoorRooms(b,RB,heads){
             for(var lv2=0;lv2<3;lv2++)
               RB.box(deskTop,.62,.06,.5,sx,Y+.5+lv2*.34,zN+1.0,(rnd(seed+st*3+lv2)-.5)*.14);
             RB.box(deskBody,.5,.5,.44,sx,Y+.25,zN+1.0);
-            colA(fi,sx-.4,sx+.4,zN+.65,zN+1.35);
+            colA(fi,sx-.4,sx+.4,zN+.65,zN+1.35,1.21);   /* 叠起的课桌顶 (A296) */
           }
           RB.tube(mat(0x8a6a4a,.8),.025,x2-.5,Y,zS-.6,x2-.72,Y+1.45,zS-.42);
           RB.box(mat(0xc8b490,.95),.3,.34,.08,x2-.5,Y+.17,zS-.58);
+          colA(fi,x2-.7,x2-.3,zS-.8,zS-.4,.34);   /* 墙角扫帚簸箕实体 (A296, 同 A282) */
         }else{
           var occP=rm.mine?.86:rm.type==="lab"?.42:.55;
           var ci=0;
@@ -576,7 +634,7 @@ function buildDoorRooms(b,RB,heads){
           RB.box(cabM,bw-1.6,.92,.42,cx,Y+.46,zN+.38);
           for(var cv=x1+.9;cv<x2-.8;cv+=.78)RB.box(redM,.05,.8,.03,cv,Y+.46,zN+.6);
           RB.box(redM,bw-1.6,.05,.03,cx,Y+.46,zN+.6);
-          colA(fi,x1+.7,x2-.7,zN+.12,zN+.64);
+          colA(fi,x1+.7,x2-.7,zN+.12,zN+.64,.92);   /* 窗下储物柜顶 (A296) */
           var potX=cx+bw/4;
           RB.tube(mat(0xa85a3c,.85),.13,potX,Y+.92,zN+.38,potX,Y+1.12,zN+.38);
           RB.box(mat(0x3f6a38,1),.42,.4,.42,potX,Y+1.32,zN+.38,0,.6);
@@ -608,7 +666,10 @@ function buildDoorRooms(b,RB,heads){
             heads.push([ox,Y+1.24,ocz]);
             RB.box(hairM,.25,.13,.25,ox,Y+1.36,ocz+(od<2?-.02:.02));
           }
-          colA(fi,ox-.8,ox+.8,Math.min(oz,ocz)-.35,Math.max(oz,ocz)+.35);
+          /* 工位拆开 (A296): 桌面 .77 能站, 显示器和椅子/坐着的人挡死 */
+          colA(fi,ox-.8,ox+.8,oz-.38,oz+.38,.77);
+          colA(fi,ox-.5,ox+.1,oz+(od<2?.12:-.24),oz+(od<2?.24:-.12));
+          colA(fi,ox-.28,ox+.28,Math.min(ocz,ocz+(od<2?-.24:.24))-.15,Math.max(ocz,ocz+(od<2?-.24:.24))+.15);
         }
         RB.box(mat(0x8a94a0,.5),bw-1.8,1.9,.42,cx,Y+.95,zN+.36);
         for(var cv2=x1+1.0;cv2<x2-.9;cv2+=.92)RB.box(steelM,.04,1.7,.03,cv2,Y+.95,zN+.58);
@@ -630,7 +691,7 @@ function buildDoorRooms(b,RB,heads){
             RB.box(steelM,.05,.34,1.9,bx+(bx<cx?.47:-.47),Y+by+.32,bz);
           });
           for(var rg=0;rg<4;rg++)RB.box(steelM,.5,.04,.05,bx,Y+.3+rg*.34,bz+1.02);
-          colA(fi,bx-.52,bx+.52,bz-1.02,bz+1.02);
+          colA(fi,bx-.52,bx+.52,bz-1.02,bz+1.02,1.6);   /* 上铺床面 (A296): 地面跳够不着, 不许穿床 */
         };
         bedAt(x1+.66,zN+1.35,seed+1); bedAt(x2-.66,zN+1.35,seed+5);
         bedAt(x1+.66,zS-1.75,seed+9);
@@ -645,7 +706,8 @@ function buildDoorRooms(b,RB,heads){
           heads.push([cx-.45,Y+1.24,zN+1.32]);
           RB.box(hairM,.25,.13,.25,cx-.45,Y+1.36,zN+1.34);
         }
-        colA(fi,cx-.9,cx+.9,zN+.25,zN+1.6);
+        colA(fi,cx-.9,cx+.9,zN+.25,zN+1.0,.77);   /* 宿舍书桌顶 (A296), 椅子另登记挡死 */
+        colA(fi,cx-.75,cx+.75,zN+1.05,zN+1.6);
         RB.box(mat(0x9aa4ae,.55),1.15,2.05,.55,x2-.72,Y+1.03,zS-.55);
         RB.box(steelM,.04,1.8,.03,x2-.72,Y+1.03,zS-.26);
         colA(fi,x2-1.35,x2-.1,zS-.88,zS-.22);
@@ -664,7 +726,7 @@ function buildDoorRooms(b,RB,heads){
         RB.box(mat(0xdde2e4,.3),2.6,.86,.6,x2-1.7,Y+.43,zS-.55);
         for(var bs=0;bs<3;bs++)RB.tube(whiteM,.24,x2-2.55+bs*.85,Y+.84,zS-.55,x2-2.55+bs*.85,Y+.94,zS-.55);
         RB.box(mat(0xbdd0de,.15),2.5,1.0,.04,x2-1.7,Y+1.9,zS-.17);
-        colA(fi,x2-3.05,x2-.35,zS-.9,zS-.2);
+        colA(fi,x2-3.05,x2-.35,zS-.9,zS-.2,.86);   /* 洗手台面 (A296) */
       }else if(rm.type==="storage"){
         [-1,1].forEach(function(sd3){
           var shx=sd3<0?x1+.55:x2-.55;
@@ -680,7 +742,7 @@ function buildDoorRooms(b,RB,heads){
         });
         for(var mt=0;mt<4;mt++)RB.box(mat([0x3a6a8a,0x8a4a52,0x4a7a52,0xc8b490][mt],.9),
           1.7,.16,1.0,cx,Y+.1+mt*.17,zN+1.2);
-        colA(fi,cx-.9,cx+.9,zN+.65,zN+1.75);
+        colA(fi,cx-.9,cx+.9,zN+.65,zN+1.75,.69);   /* 垫子摞顶 (A296) */
       }else if(rm.type==="canteen"){
         RB.box(steelM,bw*.72,1.06,.85,cx,Y+.53,zN+1.15);
         RB.box(glassM,bw*.72,.62,.05,cx,Y+1.42,zN+1.5);
@@ -690,17 +752,24 @@ function buildDoorRooms(b,RB,heads){
           RB.box(whiteM,1.9,.06,.95,tx,Y+.74,tz);
           RB.box(steelM,1.6,.62,.7,tx,Y+.38,tz);
           [-.72,.72].forEach(function(o){RB.box(mat(0x8a6a4a,.7),1.9,.06,.32,tx,Y+.46,tz+o)});
-          if(rnd(seed+tx*3+tz)<.4){
+          var _occT=rnd(seed+tx*3+tz)<.4;
+          if(_occT){
             RB.box(shirts[Math.floor(rnd(seed+tx+tz)*shirts.length)],.42,.52,.28,tx-.4,Y+.78,tz-.72);
             heads.push([tx-.4,Y+1.22,tz-.72]);
             RB.box(hairM,.25,.13,.25,tx-.4,Y+1.34,tz-.7);
           }
-          colA(fi,tx-1.0,tx+1.0,tz-1.0,tz+1.0);
+          /* 餐桌长凳拆开 (A296): 凳面 .49 踩上去再上桌面 .77;
+             北凳坐着人时那条凳挡死, 不许站到人身上 */
+          colA(fi,tx-1.0,tx+1.0,tz-.5,tz+.5,.77);
+          if(_occT)colA(fi,tx-1.0,tx+1.0,tz-1.0,tz-.5);
+          else colA(fi,tx-1.0,tx+1.0,tz-1.0,tz-.5,.49);
+          colA(fi,tx-1.0,tx+1.0,tz+.5,tz+1.0,.49);
         }
       }else if(rm.type==="art"){
         RB.box(mat(0x6a4a34,.7),2.6,.55,RD-2.2,x2-1.5,Y+.28,zC);
         RB.box(mat(0x7a2430,.9),.14,2.9,RD-2.2,x2-.35,Y+1.95,zC);
-        colA(fi,x2-2.9,x2-.1,zC-RD/2+1.0,zC+RD/2-1.0);
+        colA(fi,x2-2.9,x2-.55,zC-RD/2+1.0,zC+RD/2-1.0,.56);   /* 舞台面 (A296) */
+        colA(fi,x2-.55,x2-.1,zC-RD/2+1.0,zC+RD/2-1.0);   /* 幕布挡死 */
         for(var sx2=x1+1.6;sx2<x2-3.4;sx2+=1.05)for(var sz2=zS-1.5;sz2>zN+1.1;sz2-=.92){
           RB.box(redM,.52,.1,.52,sx2,Y+.48,sz2);
           RB.box(redM,.1,.62,.52,sx2-.28,Y+.82,sz2);
@@ -719,6 +788,7 @@ function buildDoorRooms(b,RB,heads){
         RB.tube(redM,.24,x2-1.75,Y+3.02,zC,x2-1.75,Y+3.08,zC);
         colA(fi,x2-1.35,x2-.85,zC-.25,zC+.25);
         for(var bl=0;bl<5;bl++)RB.box(books[bl%books.length],.46,.46,.46,x1+.8,Y+.24,zS-1.2-bl*.85,0,bl*.4);
+        colA(fi,x1+.55,x1+1.05,zC-4.85,zC-.95,.47);   /* 墙边球堆实体 (A296) */
       }else if(rm.type==="bath"){
         /* 更衣柜只占西段: 门在房间正中 (cx), 柜排东端离门洞留 1.6m,
            不然柜子整排堵在门后, 玩家推门就撞柜、导航网格也断
@@ -736,15 +806,19 @@ function buildDoorRooms(b,RB,heads){
         }
         RB.box(mat(0xdde2e4,.3),2.8,.86,.6,x2-1.8,Y+.43,zS-.55);
         RB.box(mat(0xbdd0de,.15),2.6,1.0,.04,x2-1.8,Y+1.9,zS-.17);
+        colA(fi,x2-3.25,x2-.35,zS-.9,zS-.2,.86);   /* 浴室洗手台此前漏登记实体 (A296) */
       }else{ /* lobby 等 */
         RB.box(mat(0x6a4a34,.6),3.6,1.06,.85,cx,Y+.53,zC+.6);
         RB.box(deskTop,3.8,.06,1.0,cx,Y+1.09,zC+.6);
         RB.box(redM,4.6,1.5,.08,cx,Y+2.35,zN+.2);
-        colA(fi,cx-1.95,cx+1.95,zC+.05,zC+1.15);
+        colA(fi,cx-1.95,cx+1.95,zC+.05,zC+1.15,1.12);   /* 前台台面 (A296) */
         [-3.4,3.4].forEach(function(o){
           RB.box(mat(0x4a5a6a,.9),2.2,.5,.85,cx+o,Y+.42,zS-1.3);
           RB.box(mat(0x4a5a6a,.9),2.2,.75,.22,cx+o,Y+.85,zS-.95);
-          colA(fi,cx+o-1.15,cx+o+1.15,zS-1.8,zS-.8);
+          /* 沙发拆开 (A296): 座面 .67 能站, 靠背挡死; 盆栽此前无实体 */
+          colA(fi,cx+o-1.15,cx+o+1.15,zS-1.8,zS-1.06,.67);
+          colA(fi,cx+o-1.15,cx+o+1.15,zS-1.06,zS-.8);
+          colA(fi,cx+o*1.45-.35,cx+o*1.45+.35,zS-1.55,zS-.85);
           RB.tube(mat(0xa85a3c,.85),.3,cx+o*1.45,Y,zS-1.2,cx+o*1.45,Y+.55,zS-1.2);
           RB.box(mat(0x3f6a38,1),.85,.95,.85,cx+o*1.45,Y+1.1,zS-1.2,0,.5);
         });
@@ -770,6 +844,7 @@ function buildBuildingInterior(b){
     b.id==="bath"?8.5:(b.id==="admin"||b.id==="annexA")?7.8:7.6;
   bState={b:b,W:W,D:D,stairW:stairW,stair:S,entranceX:entranceX,doors:[],stairs:[],
     roomDepth:RD,roomsByFloor:[],roomCols:b.floors.map(function(){return []}),
+    corrCols:b.floors.map(function(){return []}),   /* 走廊道具实体 (A292) */
     flights:b.floors.length-1+(b.roof?1:0),
     xMin:(_teach?-W/2-4.6:-W/2)-S.len, xMax:W/2+S.len};
   var wallM=mat(0xf1ebdc,.96), lowM=mat(0xb7c0b2,.55), colM=mat(0xf6f0de,.88);
@@ -1074,6 +1149,11 @@ function buildBuildingInterior(b){
         [0,.44].forEach(function(off,oi){
           if(oi&&bi%3===2)return;                       /* 不是每处都成对, 有疏有密 */
           var bg=new THREE.Group(); bg.position.set(bx+off,Y,D/2-.62-(oi?.1:0)); g.add(bg);
+          /* 桶装水逐只登记实体带顶高 (A297): 旧版靠 teachCollide
+             一条 lz 钳制线整段挡人, 跳起来也过不去、站不上去,
+             钳制线还比桶身宽一截。改同走廊道具一把尺胶囊推出。 */
+          bState.corrCols[fi].push({x1:bx+off-.19,x2:bx+off+.19,
+            z1:D/2-.62-(oi?.1:0)-.19,z2:D/2-.62-(oi?.1:0)+.19,h:.6});
           var body=new THREE.Mesh(new THREE.CylinderGeometry(.165,.18,.44,14),_barrelM);
           body.position.y=.23; body.castShadow=true; bg.add(body);
           var rib=new THREE.Mesh(new THREE.TorusGeometry(.172,.014,6,20),_barrelM);
@@ -1109,8 +1189,17 @@ function buildBuildingInterior(b){
         map:classBoardTex(),roughness:.8}));
       board.position.set(_boardX,Y+2.02,-D/2+.17); g.add(board);
       box(2.1,1.27,.06,mat(0x6a4a34,.7),_boardX,Y+2.02,-D/2+.12,g).castShadow=false;
+      /* 班级风采薄牌带底高登记 (A297, A292 记的未做): 牌面下沿
+         1.43 米、伸出墙面 .15 米, 北墙钳制只挡中心到墙前 .26 米,
+         贴墙走肩膀正好擦进牌面。现在牌前中心退到 .39 米滑过去。 */
+      bState.corrCols[fi].push({x1:_boardX-1.05,x2:_boardX+1.05,
+        z1:-D/2-.3,z2:-D/2+.15,yb:1.43});
     }
     if(_fountX!=null){
+      /* 盒子北边伸进墙里 (A292): 只登记机身时贴北墙走中心在盒内
+         离北面最近, 胶囊把人往北推出盒子、正好推进北墙里;
+         伸进墙后最近面变南面/西面, 贴墙走被机身挡住、绕南边过。 */
+      bState.corrCols[fi].push({x1:_fountX-.2,x2:_fountX+.2,z1:-D/2-.3,z2:-D/2+.62});   /* 饮水机实体 (A292) */
       box(.4,1.0,.4,mat(0xe8eaec,.35),_fountX,Y+.5,-D/2+.42,g);
       box(.3,.22,.06,mat(0x33424e,.4),_fountX,Y+.78,-D/2+.64,g).castShadow=false;
       var bt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.44,12),
@@ -1120,6 +1209,9 @@ function buildBuildingInterior(b){
     /* 分类垃圾桶: 北墙没空垛就靠南栏板放 (柱边), 总之有墙靠、不挡门 */
     var _trashZ=_trashX!=null?-D/2+.45:D/2-.48;
     if(_trashX==null)_trashX=_colXs[Math.min(2,_colXs.length-1)]+1.1;
+    /* 靠墙那侧同样伸进墙/栏板里, 免得胶囊把人推进墙 (A292) */
+    bState.corrCols[fi].push({x1:_trashX-.51,x2:_trashX+.51,
+      z1:_trashZ<0?-D/2-.3:_trashZ-.21,z2:_trashZ<0?_trashZ+.21:D/2+.3,h:.86});   /* 分类垃圾桶实体带盖高 (A292/A296) */
     [[0x1e6a44,-.28],[0x33424e,.28]].forEach(function(q){
       box(.46,.78,.38,mat(q[0],.6),_trashX+q[1],Y+.39,_trashZ,g);
       box(.5,.08,.42,mat(0x2c3036,.6),_trashX+q[1],Y+.82,_trashZ,g);
@@ -1140,6 +1232,8 @@ function buildBuildingInterior(b){
           }),roughness:.35}));
         wb.position.set(bx2,Y+1.95,-D/2+.17); g.add(wb);   /* 钉在两间教室之间的墙垛上 */
         box(1.38,1.08,.05,mat(0x8a8e94,.5),bx2,Y+1.95,-D/2+.12,g).castShadow=false;
+        bState.corrCols[fi].push({x1:bx2-.69,x2:bx2+.69,
+          z1:-D/2-.3,z2:-D/2+.15,yb:1.45});   /* 白板薄牌同班级风采一把尺 (A297) */
       });
     }
     /* 消火栓箱 (走廊照: 黄红标识 + 灭火器下层) */
@@ -1168,6 +1262,7 @@ function buildBuildingInterior(b){
         });
       }),roughness:.5}));
     if(_fhX!=null){
+      bState.corrCols[fi].push({x1:_fhX-.675,x2:_fhX+.675,z1:-D/2-.3,z2:-D/2+.15});   /* 消火栓箱实体 (A292) */
       fh.position.set(_fhX,Y+1.42,-D/2+.17); g.add(fh);
       box(1.35,2.45,.1,mat(0x8d9299,.45),_fhX,Y+1.42,-D/2+.1,g).castShadow=false;
     }
@@ -1233,7 +1328,17 @@ function buildingSurfaceY(x,z,curY){
   }else{
     var inStair=false;
     (st.stairs||[]).forEach(function(q){ if(stairCandidates(q,x,z,cands))inStair=true; });
-    if(!inStair)st.b.floors.forEach(function(f,i){cands.push(i*FLOOR_H)});
+    if(!inStair){
+      st.b.floors.forEach(function(f,i){cands.push(i*FLOOR_H)});
+      /* 家具顶面也是落点 (A296): 跳上课桌/储物柜/垃圾桶/桶装水
+         站得住, 不再沉回地板被胶囊推出。只查脚下这一层
+         (buildingColLevel 取整, 站柜上跳不串到上一层家具)。 */
+      var _lv=buildingColLevel(curY,FLOOR_H,st.b.floors.length);
+      var _top=roomTopRel(st.roomCols[_lv]||[],x,z,curY-_lv*FLOOR_H);
+      var _top2=roomTopRel(st.corrCols[_lv]||[],x,z,curY-_lv*FLOOR_H);
+      if(_top2!=null&&(_top==null||_top2>_top))_top=_top2;
+      if(_top!=null)cands.push(_lv*FLOOR_H+_top);
+    }
   }
   if(!cands.length)return curY;
   /* 连续性选面: 只在脚下合理高差内选最近的面 (上一步台阶/下一级踏步),

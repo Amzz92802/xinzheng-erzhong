@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a179";
+var GAME_VERSION="2026.12.24 · a184";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -38,6 +38,9 @@ function capsulePushOut(c,p){
      底下照常走过 (同学/猫同理), 跳起来头进牌面高度才横向推出。 */
   if(c.yb!=null&&p.y+1.74<=c.yb)return;
   if(c.h!=null&&p.y>=c.h-.66)return;
+  __capsulePushBody(c,p);
+}
+function __capsulePushBody(c,p){
   var qx=p.x<c.x1?c.x1:(p.x>c.x2?c.x2:p.x);
   var qz=p.z<c.z1?c.z1:(p.z>c.z2?c.z2:p.z);
   var dx=p.x-qx,dz=p.z-qz,d2=dx*dx+dz*dz;
@@ -49,6 +52,58 @@ function capsulePushOut(c,p){
       m=Math.min(dl,dr,dn,ds);
   if(m===dl)p.x=c.x1-CAPSULE_R; else if(m===dr)p.x=c.x2+CAPSULE_R;
   else if(m===dn)p.z=c.z1-CAPSULE_R; else p.z=c.z2+CAPSULE_R;
+}
+/* 同学走路认实体 (A298): 路线是 2026-12-22 按当时的碰撞采样
+   的, 之后 A278-A297 新登记的路灯杆/垃圾桶/绿篱/花箱正压在
+   路线上——林小满 [20,-52]->[44,-52] 正穿路灯杆 (28,-52),
+   同学路线 x=57 正穿灯杆 (57,90), 同学角色路线点 [28,-52]
+   干脆就是灯杆本身; 高三模式每人还带 ±1.65 米偏移, 路边
+   道具更躲不开。走路线以前只躲人 (npcReact) 不查实体, 被挤
+   时钳墙 (npcClampWalls) 又沿用玩家跨步尺: 脚离顶 .66 内
+   不推, 绿篱 .62/花箱 .92 对地面的人全是虚的, 同学趟篱而过
+   (A280 记的尾巴)。同学不会跳: 路缘台阶 h<=.34 照常跨,
+   再高的台面/绿篱/桶都挡; 头顶牌面 yb>=1.74 照常从底下过。
+   硬推会把人卡死在绿篱正中走原地, 所以走路先转向避让
+   (同方阵让缝一把尺): 前方 .55/1.05 米两探针, 探进实体
+   净空圈就侧向让, 正对长绿篱沿篱面滑到端头/缺口再过;
+   钳墙只做兜底不留穿身帧。证据档位: 通用生活常识。 */
+function npcBlocks(c){
+  if(c.yb!=null&&1.74<=c.yb)return false;
+  if(c.h!=null&&c.h<=.34)return false;
+  return true;
+}
+function npcCapsulePushOut(c,p){
+  if(npcBlocks(c))__capsulePushBody(c,p);
+}
+function npcAvoidSteer(x,z,ux,uz,cols,out){
+  out.x=0; out.z=0;
+  var R=.46;
+  for(var i=0;i<cols.length;i++){
+    var c=cols[i];
+    if(!npcBlocks(c))continue;
+    for(var pi=0;pi<2;pi++){
+      var t=pi?.55:1.05, w=pi?1:.62;
+      var px=x+ux*t, pz=z+uz*t;
+      var qx=px<c.x1?c.x1:(px>c.x2?c.x2:px);
+      var qz=pz<c.z1?c.z1:(pz>c.z2?c.z2:pz);
+      var vx=px-qx, vz=pz-qz, d=Math.hypot(vx,vz);
+      if(d>=R)continue;
+      if(d>1e-4){
+        var s=(R-d)/R*w;
+        out.x+=vx/d*s; out.z+=vz/d*s;
+      }else{
+        /* 探针已进盒内 (正对长绿篱/墙面): 沿行进方向的垂直
+           方向让, 往离盒中心更远的一侧滑; 正对中心时取定侧,
+           不逐帧翻面抖动。 */
+        var cx=(c.x1+c.x2)/2-x, cz=(c.z1+c.z2)/2-z;
+        var cross=ux*cz-uz*cx, side=cross>0?1:-1;
+        out.x+=uz*side*w; out.z+=-ux*side*w;
+      }
+    }
+  }
+  var m=Math.hypot(out.x,out.z);
+  if(m>1.15){out.x*=1.15/m; out.z*=1.15/m}
+  return out;
 }
 /* 起身落点 (A281): 坐/趴/躺是传送进家具里的姿势 (课桌椅/沙发/
    床铺), 家具补上实体后, 起身第一帧胶囊在盒内被最小穿透轴推出,

@@ -89,8 +89,17 @@
       m.scale.set(1.25,.85,.7); m.castShadow=true; g.add(m);
       if(window.__hedges)__hedges.push(m);
     }
-    colliders.push({x1:Math.min(x1,x2)-.6,x2:Math.max(x1,x2)+.6,
-      z1:Math.min(z1,z2)-.6,z2:Math.max(z1,z2)+.6});
+    /* 斜字墙实体 (A286): 以前整段斜墙登记一整块轴对齐大盒子,
+       墙是斜的、盒子是正的, 盒子盖住的直角三角形全是看不见
+       的墙——出大门往南北沿广场走, 字墙明明斜着让开了三角地,
+       人却在空地上被挡住 (宣传栏 A279 同类)。改沿墙轴线每
+       0.9 米排一只小盒贴住墙身 (基座深 1.0, 半宽 .55 盖住),
+       三角地照常走, 贴墙仍挡人挡球。 */
+    var _wn=Math.max(1,Math.round(len/.9));
+    for(var _wi=0;_wi<=_wn;_wi++){
+      var _wx=x1+(x2-x1)*_wi/_wn, _wz=z1+(z2-z1)*_wi/_wn;
+      colliders.push({x1:_wx-.55,x2:_wx+.55,z1:_wz-.55,z2:_wz+.55});
+    }
     return g;
   }
   /* 斜墙: 从翼房往路边斜出去 (航拍帧的梯形广场边) */
@@ -311,7 +320,11 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
       var h=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.24,10),hub);
       h.rotation.x=Math.PI/2; h.position.set(w[0],.34,w[1]); g.add(h);
     });
-    colliders.push({x1:x-1.2,x2:x+1.2,z1:z-2.3,z2:z+2.3});
+    /* 停着的车带顶高 (A293): 以前碰撞体没 h, 是堵到 3.6 米的
+       隐形墙——跳不上车顶, 球从车顶上飞过去也被空气弹回来。
+       车顶 1.45 米同路上车流一把尺 (surfaceTopY 车顶 1.40),
+       跳得上去站, 球落车顶弹滚, 地面贴车照旧挡。 */
+    colliders.push({x1:x-1.2,x2:x+1.2,z1:z-2.3,z2:z+2.3,h:1.45});
   }
   [[23,0xf0f0ee],[26.3,0xe6e6e2],[29.6,0x22262e],[34.5,0x8a7a3a],[37.8,0x1d2026]].forEach(function(c){
     car(c[0],27.8,Math.PI/2,c[1])});
@@ -345,7 +358,10 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
       var post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.2,7),mat(0x1e5c48,.5));
       post.position.set(x1+(x2-x1)*j/n,1.6,z1+(z2-z1)*j/n); scene.add(post);
     }
-    colliders.push({x1:Math.min(x1,x2)-.3,x2:Math.max(x1,x2)+.3,z1:Math.min(z1,z2)-.3,z2:Math.max(z1,z2)+.3});
+    /* 围网带顶高 (A294): 网高 3.1 米+上横杆 3.16, 以前没 h,
+       投篮投高了球在网顶上空被看不见的墙弹回来; 现在高过
+       横杆照常飞出场外, 网面照旧挡人挡球。 */
+    colliders.push({x1:Math.min(x1,x2)-.3,x2:Math.max(x1,x2)+.3,z1:Math.min(z1,z2)-.3,z2:Math.max(z1,z2)+.3,h:3.16});
   }
   fenceRun(-130,3.2,-90,3.2); fenceRun(-76,3.2,-36,3.2);                  /* 北门 */
   fenceRun(-130,38.8,-90,38.8); fenceRun(-76,38.8,-36,38.8);              /* 南门 */
@@ -2062,6 +2078,12 @@ function updateSweeper(dt){
   s.g.position.set(s.x,0,s.z);
   s.g.rotation.y=s.hd;
   if(!s.g.visible)return;   /* 远处连姿势都不算 (A156), 路线状态照走 */
+  /* 换道横移可能蹭上广场灯杆/垃圾桶 (A298): 钳墙兜底滑过去,
+     位置同步回 s.x/s.z 不弹回; 车道本身离道具 2 米开外。 */
+  if(typeof npcClampWalls==="function"){
+    npcClampWalls(s.g.position,true);
+    s.x=s.g.position.x; s.z=s.g.position.z;
+  }
   /* 姿势: 扫时弯腰摆帚, 歇时直腰扶帚看天 */
   var u=s.u, sway=resting?0:Math.sin(s.phase);
   var bend=resting?.06:.40+Math.sin(s.phase*2)*.03;

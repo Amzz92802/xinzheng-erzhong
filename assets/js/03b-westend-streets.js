@@ -326,10 +326,9 @@ function teachCollide(p){
     /* 栏杆柱内侧面在 D/2-.26 (教学楼柱宽.52), 人体+书包半径约.30:
        中心离 D/2 至少 .56 才不卡进柱子/栏板 (旧值.26 实测穿模) */
     if(lz>D/2-.56&&!inEntry&&!openS)lz=D/2-.56;
-    /* 立德楼一楼栏杆下桶装水: 贴栏板走会撞桶, 中心线退到桶前 (不穿桶) */
-    if(bState.b.id==="lide"&&lv===0&&lz>D/2-1.18&&
-       [-10.5,-6.2,-1.8,2.6,7.1,11.6,16.2,20.4].some(function(bx){return lx>bx-.55&&lx<bx+1.0}))
-      lz=D/2-1.18;
+    /* 立德楼一楼栏杆下桶装水已逐只登记 corrCols 带顶高 (A297),
+       roomCollide 胶囊推出贴桶滑过去、跳得上去站; 旧版一条
+       lz 钳制线整段挡人且比桶身宽, 已删。 */
     var _rc=roomCollide(lx,lz,lv,p.y); lx=_rc[0]; lz=_rc[1];
     lz=Math.max(openN?-T.end:-D/2-bState.roomDepth-.2,Math.min(openS?T.end:D/2+1.4,lz));
   }

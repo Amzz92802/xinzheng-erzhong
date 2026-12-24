@@ -380,11 +380,15 @@ var __reactOthers=null;
    坐标不查碰撞, 把同学顶到墙边能一路推进墙里、树干里、围栏
    外。现在挪完过一遍胶囊推出 (同玩家 collide 的室外层, 矮台阶
    路缘照旧能跨) + 围栏/伸缩门钳制, 人退到墙面就停。 */
-function npcClampWalls(gp){
+function npcClampWalls(gp,lowBlock){
+  /* lowBlock (A298): 同学不会跳, 绿篱/花箱这类矮台面也挡
+     (npcCapsulePushOut); 玩家被车推/猫沿用旧跨步尺不传。 */
   if(typeof colliderCandidates==="function"&&typeof capsulePushOut==="function"){
     var cols=colliderCandidates(gp.x-1.2,gp.z-1.2,gp.x+1.2,gp.z+1.2);
+    var push=(lowBlock&&typeof npcCapsulePushOut==="function")?
+      npcCapsulePushOut:capsulePushOut;
     for(var pass=0;pass<2;pass++)
-      for(var i=0;i<cols.length;i++)capsulePushOut(cols[i],gp);
+      for(var i=0;i<cols.length;i++)push(cols[i],gp);
   }
   if(typeof fenceHit==="function"){
     var fh=fenceHit(gp.x,gp.z);
@@ -397,6 +401,27 @@ function npcClampWalls(gp){
      typeof gateSectionCovers==="function"&&
      gateSectionCovers(gateOpen,gp.z)&&gp.x>135.05&&gp.x<136.15)
     gp.x=gp.x<135.6?135.05:136.15;   /* 伸缩门扇实际盖住的段, 人挤不过去 (A242) */
+}
+/* 走路线一步 (A298): 朝目标走, 可见时先转向避让路边实体
+   (路灯杆/垃圾桶/绿篱/花箱, npcAvoidSteer) 再钳墙兜底;
+   远处不可见的人照旧直线走路线不白算 (125 米外剔除, 没人
+   看见穿杆), 凑近显形时钳墙当帧把人推出实体。侧移速度
+   封顶 6 米/秒: 高三快进赶课不横移瞬移。朝向仍由调用方
+   朝目标转, 避让是侧步绕开不拧身。 */
+var _steerOut={x:0,z:0};
+function npcWalkStep(g,dx,dz,sp,dt){
+  var d=Math.hypot(dx,dz);
+  if(d<1e-6||!(sp>0))return;
+  var ux=dx/d, uz=dz/d, vx=ux*sp, vz=uz*sp, p=g.position;
+  if(g.visible&&typeof colliderCandidates==="function"&&
+     typeof npcAvoidSteer==="function"){
+    var cols=colliderCandidates(p.x-1.7,p.z-1.7,p.x+1.7,p.z+1.7);
+    npcAvoidSteer(p.x,p.z,ux,uz,cols,_steerOut);
+    var lat=Math.min(sp,6)*.95;
+    vx+=_steerOut.x*lat; vz+=_steerOut.z*lat;
+  }
+  p.x+=vx*dt; p.z+=vz*dt;
+  if(g.visible)npcClampWalls(p,true);
 }
 function npcReact(g,dt,sp,noArms){
   if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;
@@ -439,7 +464,7 @@ function npcReact(g,dt,sp,noArms){
   }
   st.look+=(wantLook-st.look)*(1-Math.exp(-dt*6));
   if(u.head)u.head.rotation.y+=(st.look-u.head.rotation.y)*Math.min(1,dt*9);
-  if(d<.01){npcClampWalls(gp); return}
+  if(d<.01){npcClampWalls(gp,true); return}
   var ux=dx/d, uz=dz/d;                              /* NPC -> 玩家 */
   var closing=-(_pv.x*ux+_pv.z*uz);                  /* 玩家朝 NPC 冲的速度 */
   var pSpeed=Math.hypot(_pv.x,_pv.z);
@@ -469,7 +494,7 @@ function npcReact(g,dt,sp,noArms){
   }
   /* 这一帧被挤/躲闪挪过位置且在玩家附近: 钳回墙外, 不进墙不穿围栏。
      远处同学互相分离挪的小步不查 (路线本身离墙, 省每帧查询)。 */
-  if(d<4&&Math.hypot(gp.x-_sx,gp.z-_sz)>.002)npcClampWalls(gp);
+  if(d<4&&Math.hypot(gp.x-_sx,gp.z-_sz)>.002)npcClampWalls(gp,true);
   if(_sameLevel){                                    /* 退无可退 (背靠墙): 把玩家顶回 0.42 米外 */
     var _dx2=player.position.x-gp.x, _dz2=player.position.z-gp.z,
         _d2=Math.hypot(_dx2,_dz2), _push=npcCorneredPush(_d2);
@@ -514,7 +539,7 @@ function updateNPCs(dt){
         if(!n.path.length&&n.inside){n.present=false;n.g.visible=false}   /* 进楼了 */
         continue;
       }
-      n.g.position.x+=dx/d*Math.min(d,sp*dt); n.g.position.z+=dz/d*Math.min(d,sp*dt);
+      npcWalkStep(n.g,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
       var target=Math.atan2(dx,dz), diff=((target-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.g.rotation.y+=diff*Math.min(1,dt*8);
       snowStepNPC(n,sp,dt);                    /* 雪天赶课路上也留脚印 */
@@ -533,7 +558,7 @@ function updateNPCs(dt){
     if(dd<1.4){n.idx=(n.idx+1)%n.route.length;
       if(Math.random()<.45)n.wait=2.5+Math.random()*4;   /* 漫游多停一会儿: 待机动作演得完, 校园有人气 */
       continue}
-    n.g.position.x+=ddx/dd*_spd*dt; n.g.position.z+=ddz/dd*_spd*dt;
+    npcWalkStep(n.g,ddx,ddz,_spd,dt);   /* 绕路边实体 (A298) */
     var tg=Math.atan2(ddx,ddz), df=((tg-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     n.g.rotation.y+=df*Math.min(1,dt*7);
     snowStepNPC(n,_spd,dt);                    /* 雪天漫游也留脚印 */
@@ -719,7 +744,7 @@ function updateXiaoman(dt){
   var pt=XM_ROUTE[xmIdx], dx=pt[0]-xiaoman.position.x, dz=pt[1]-xiaoman.position.z, d=Math.hypot(dx,dz);
   if(d<1.3){xmIdx=(xmIdx+1)%XM_ROUTE.length; if(pt[2])xmWait=pt[2]; return}
   var sp=2.2;
-  xiaoman.position.x+=dx/d*sp*dt; xiaoman.position.z+=dz/d*sp*dt;
+  npcWalkStep(xiaoman,dx,dz,sp,dt);   /* 不再正穿路灯杆 (28,-52) (A298) */
   var tg=Math.atan2(dx,dz), df=((tg-xiaoman.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   xiaoman.rotation.y+=df*Math.min(1,dt*7);
   if(xiaoman.visible){animatePerson(xiaoman,sp,dt); npcReact(xiaoman,dt,sp)}
@@ -778,7 +803,7 @@ function updateYue(dt){
     return;
   }
   var sp=mode==="gao"?Math.min(14,3+speeds[speedIdx]*1.2):2.9;   /* 步子比谁都快 */
-  yue.position.x+=dx/d*Math.min(d,sp*dt); yue.position.z+=dz/d*Math.min(d,sp*dt);
+  npcWalkStep(yue,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
   var tg=Math.atan2(dx,dz), df=((tg-yue.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
   yue.rotation.y+=df*Math.min(1,dt*7);
   if(yue.visible){animatePerson(yue,Math.min(6,sp),dt); npcReact(yue,dt,sp)}
@@ -815,7 +840,7 @@ function updatePatrol(dt){
   if(d<1.6)patrolIdx=(patrolIdx+1)%PATROL_ROUTE.length;
   else{
     var sp=mode==="gao"?Math.min(16,3+speeds[speedIdx]*1.4):2.6;
-    patrol.position.x+=dx/d*sp*dt; patrol.position.z+=dz/d*sp*dt;
+    npcWalkStep(patrol,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
     patrol.rotation.y=Math.atan2(dx,dz);
     if(patrol.visible){animatePerson(patrol,Math.min(6,sp),dt); npcReact(patrol,dt,sp,true)}   /* 手电手不抬 */
     patrol.userData.armR.rotation.x=-1.2;
@@ -910,7 +935,7 @@ function crowdPushNPCs(){
   for(var i=0;i<people.length;i++){
     var g=people[i];
     if(!g.visible||g.position.y>1.1)continue;
-    if(__crowdPushPos(g.position))npcClampWalls(g.position);
+    if(__crowdPushPos(g.position))npcClampWalls(g.position,true);
   }
 }
 /* 大课间跑操方阵: 四个班沿跑道真跑 (班旗领队 + 橙马甲教师跟跑)

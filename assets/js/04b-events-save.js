@@ -223,9 +223,13 @@ function ballSurfaceStep(p,v,cols,cars,out){
       continue;
     }
     if(c.h<.45)continue;
+    /* 球底已高过顶面就照常飞过去 (A295): 以前侧面推出只看
+       水平 footprint, 球从绿篱/花坛/隔离栏/围网上空飞过、
+       球心离边缘不到一球半径时被看不见的墙侧推反弹。 */
+    if(bottom>=c.h)continue;
     /* 悬空件 (A283): 球整颗在下沿以下照常从底下滚过, 球顶
        够到牌面/横梁/篮板才侧面反弹; 球已在顶上也不侧推。 */
-    if(c.yb!=null&&(p.y+r<=c.yb||bottom>=c.h))continue;
+    if(c.yb!=null&&p.y+r<=c.yb)continue;
     /* 高台侧面: 球心进扩一球半径的盒子就沿最浅轴推出反弹 */
     if(p.x>c.x1-r&&p.x<c.x2+r&&p.z>c.z1-r&&p.z<c.z2+r){
       var dl=p.x-(c.x1-r),dr=(c.x2+r)-p.x,dn=p.z-(c.z1-r),ds=(c.z2+r)-p.z;
@@ -1422,7 +1426,7 @@ $("btnFriendCode").onclick=function(){
   g.position.set(124-friends.length*2.2,0,12+friends.length*1.4);
   var tag=nameSprite(d.cls?name+" · "+d.cls+"班":name,1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
   friends.push({g:g,tag:tag,name:name,cls:d.cls,idx:friends.length%6,wait:0,
-    route:[[124,12],[84,12],[66,-20],[66,-44],[28,-52],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]});
+    route:[[124,12],[84,12],[66,-20],[66,-44],[30,-49.5],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]   /* [28,-52] 是路灯杆本身, 路线点挪到杆边 (A298) */});
   $("saveNote").textContent=name+(d.cls?"（高三"+d.cls+"班）":"")+"到大门口了，会在校园里逛，凑近能跟 TA 说话。";
   chime([659,880]);
   if(mode==="menu")$("btnRoam").onclick();
@@ -1440,7 +1444,8 @@ function updateFriends(dt){
     var t=f.route[f.idx%f.route.length], dx=t[0]-f.g.position.x, dz=t[1]-f.g.position.z, dd=Math.hypot(dx,dz);
     if(dd<1.6){f.idx++; if(Math.random()<.35)f.wait=2+Math.random()*4; return}
     var sp=2.3;
-    f.g.position.x+=dx/dd*sp*dt; f.g.position.z+=dz/dd*sp*dt;
+    if(typeof npcWalkStep==="function")npcWalkStep(f.g,dx,dz,sp,dt);   /* 绕路边实体 (A298) */
+    else{f.g.position.x+=dx/dd*sp*dt; f.g.position.z+=dz/dd*sp*dt}
     var tg=Math.atan2(dx,dz), df=((tg-f.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     f.g.rotation.y+=df*Math.min(1,dt*7); if(f.g.visible){animatePerson(f.g,sp,dt); npcReact(f.g,dt,sp)}
   });

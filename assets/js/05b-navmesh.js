@@ -589,8 +589,17 @@ function checkThresholds(dt,probe){
        不再每帧硬吸附到斜面/台阶面, 脚不陷踏步也不瞬移 */
     if(!probe&&!airborne&&!flying){
       var _ty=buildingSurfaceY(lx,lz,player.position.y), _dy=_ty-player.position.y;
-      var _rate=(_dy>0?6.2:7.5)*dt;
-      player.position.y+=Math.abs(_dy)<=Math.max(_rate,.02)?_dy:Math.sign(_dy)*_rate;
+      if(typeof buildingStepFall==="function"&&buildingStepFall(_dy)){
+        /* 从课桌/储物柜/前台上走空 (A296): 高差过 .72 米同室外
+           一把尺改真掉落, 不贴着家具边滑到地板; 楼梯面连续
+           变化 _dy 逐帧小, 不触发。 */
+        airborne=true; velY=0; jumpAnim.kind="fall"; jumpAnim.variant=0;
+        jumpAnim.airT=0; jumpAnim.coyote=.12; jumpAnim.mirror=false;
+        jumpAnim.held=false;
+      }else{
+        var _rate=(_dy>0?6.2:7.5)*dt;
+        player.position.y+=Math.abs(_dy)<=Math.max(_rate,.02)?_dy:Math.sign(_dy)*_rate;
+      }
     }
     var lv=currentLevel();
     indoor.floor=bState.b.floors[lv];

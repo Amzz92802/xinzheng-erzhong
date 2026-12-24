@@ -83,7 +83,12 @@
       var cap=new THREE.Mesh(new THREE.CylinderGeometry(.16,.19,.07,14),mat(0xf2f4f8,1));
       cap.position.y=.5; cap.visible=false; g.add(cap);
       (window.__barrelSnow=window.__barrelSnow||[]).push(cap);
-      if(bi%2){var b2=body.clone(); b2.position.set(.42,.24,.08); g.add(b2)}
+      /* 桶装水实体 (A291, A278 静态道具同类漏网): 立德楼走廊
+         栏杆下一排桶装水只有模型没碰撞, 人能从桶身上趟过去。
+         带真高 .52 登记, 贴桶挡人、跳得上去站、球滚过来反弹。 */
+      colliders.push({x1:bx-.19,x2:bx+.19,z1:rz-.74,z2:rz-.36,h:.52});
+      if(bi%2){var b2=body.clone(); b2.position.set(.42,.24,.08); g.add(b2);
+        colliders.push({x1:bx+.23,x2:bx+.61,z1:rz-.66,z2:rz-.28,h:.52}) }
     });
     /* 柱上牌: 白底 + 绿边 + 红字行 (视频字小读不清, 只画字行不编内容) */
     var signTex=canvasTex(160,256,function(c,W,H){
@@ -225,7 +230,12 @@
          __stdMat({map:p[1]==posterGreen?posterPink:posterGreen,roughness:.55})]);
       b.position.set(p[0],1.58,0); b.castShadow=true; g.add(b);
     });
-    colliders.push({x1:bx-2.6,x2:bx+2.6,z1:bz-.35,z2:bz+.35});
+    /* 宣传栏分段带高 (A294, 同 A283 牌面一把尺): 以前整块没 h,
+       球从顶梁上空飞过去被空气弹回来。下横档顶 .69 米一段,
+       海报面下沿 .72/上沿 2.44 带底高一段——地面照旧挡人,
+       球砸海报反弹, 高过顶梁照常飞过去。 */
+    colliders.push({x1:bx-2.6,x2:bx+2.6,z1:bz-.35,z2:bz+.35,h:.69},
+      {x1:bx-2.6,x2:bx+2.6,z1:bz-.35,z2:bz+.35,yb:.72,h:2.44});
   }
   [4,18,32,46].forEach(function(bx){noticeBoard(bx,-61.2,0)});          /* 立德楼前一排 */
   [-88,-120].forEach(function(cz){                                       /* 楼间院落各两块 */
@@ -252,6 +262,15 @@
     /* 红旗杆实体 (A279): 十六根旗杆连底座以前全能穿身;
        无 h 挡杆身, 盒宽盖住底座半径脚不踩进座里 */
     colliders.push({x1:x-.28,x2:x+.28,z1:z-.28,z2:z+.28});
+    /* 旗面实体 (A290, A284 牌面同类漏网): 红旗面 1.15×2.5、下沿
+       2.0 米, 以前只登记了旗杆——地面从旗面底下走过没事, 跳起来
+       头顶约 2.59 米正好从旗面里穿过去, 球也能穿旗。旗面转了
+       ry 弧度, 沿旗面轴线排三只带底高 yb 的小盒贴住旗面,
+       地面不挡、跳起挡头、球砸旗面反弹。 */
+    [-.38,0,.38].forEach(function(o){
+      var _fx=x+(.6+o)*Math.cos(ry||0), _fz=z-(.6+o)*Math.sin(ry||0);
+      colliders.push({x1:_fx-.28,x2:_fx+.28,z1:_fz-.28,z2:_fz+.28,yb:2.0,h:4.5});
+    });
   }
   for(var i=0;i<10;i++)redFlag(0+i*6.4,-58.6,(i%3-1)*.25);
   for(i=0;i<6;i++)redFlag(72+i*10,-4.5,.4);
@@ -287,7 +306,16 @@
         /* 照片只确证红旗造型+金色党徽, 雕塑文字看不清, 不编字 */
       })}));
     tx.position.set(0,2.55,.24); g.add(tx);
-    colliders.push({x1:68.4,x2:73.6,z1:-18.9,z2:-17.1});
+    /* 雕塑实体 (A287): 整组转了 .5 弧度, 以前一只轴对齐盒子
+       (5.2×1.8) 盖不住斜着的 5.6 米长底座, 两头各有一米多
+       露在盒外能穿身, 盒子四角又是空气。改沿雕塑轴线分段:
+       底座段带真高 .8 跳得上去站, 红旗段带底高 .8 (A283)
+       站上底座贴旗挡人、地面跳起头进旗面也挡, 球砸旗反弹。 */
+    for(var _si=-3;_si<=3;_si++){
+      var _sx=71+_si*.8*Math.cos(.5), _sz=-18-_si*.8*Math.sin(.5);
+      colliders.push({x1:_sx-.62,x2:_sx+.62,z1:_sz-.62,z2:_sz+.62,h:.8});
+      colliders.push({x1:_sx-.34,x2:_sx+.34,z1:_sz-.34,z2:_sz+.34,h:4.5,yb:.8});
+    }
   })();
   /* 立德楼: 东端山墙竖排三字 + 刻字景观石 + 花箱 + 绿桶 + 红色灯杆标语 */
   (function(){
@@ -317,7 +345,14 @@
         c.fillText("求",W/2,72); c.fillText("真",W/2,196);
       })}));
     carve.position.set(62.2,1.2,-54.05); carve.rotation.y=.25; scene.add(carve);
-    colliders.push({x1:60.2,x2:63.4,z1:-55.9,z2:-54.1});
+    /* 求真石实体 (A288): 石头转了 -.4 弧度、长轴 3.75 米,
+       以前一只 3.2×1.8 的正盒子盖不住斜长轴, 两头和南北
+       两侧各有半米多石头露在盒外, 贴边走半个身子进石头。
+       改沿长轴排五只盒子贴住石身 (宣传栏 A279 同一把尺)。 */
+    for(var _qi=-2;_qi<=2;_qi++){
+      var _qx=61.8+_qi*.6*Math.cos(.4), _qz=-55+_qi*.6*Math.sin(.4);
+      colliders.push({x1:_qx-.6,x2:_qx+.6,z1:_qz-.8,z2:_qz+.8});
+    }
     /* 木花箱 + 绿色垃圾桶 */
     box(1.9,.9,1.15,0x7a3a26,59.5,.45,-57.5);
     colliders.push({x1:58.55,x2:60.45,z1:-58.08,z2:-56.92,h:.92}); /* 花箱实体, 同艺术馆门前花箱一把尺 (A279) */
