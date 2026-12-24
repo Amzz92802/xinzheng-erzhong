@@ -1361,7 +1361,10 @@ function animatePerson(g,speed,dt,airborne){
         ia.kind==="temple"||ia.kind==="quad"||
         ia.kind==="belly"||ia.kind==="fingertap"||
         ia.kind==="waistband"||ia.kind==="browpinch"||
-        ia.kind==="fingercount")){
+        ia.kind==="fingercount"||ia.kind==="earpick"||
+        ia.kind==="neckrub"||ia.kind==="shoeshake"||
+        ia.kind==="rollsleeve"||ia.kind==="lunge"||
+        ia.kind==="kneehug")){
       ia.kind=null;ia.next=Math.min(ia.next,.6+Math.random())}
     else if(ia.kind){
       ia.t+=dt;
@@ -1461,7 +1464,13 @@ function animatePerson(g,speed,dt,airborne){
           :ia.kind==="fingertap"?"waistband"
           :ia.kind==="waistband"?"browpinch"
           :ia.kind==="browpinch"?"fingercount"
-          :ia.kind==="fingercount"?"wrist"
+          :ia.kind==="fingercount"?"earpick"
+          :ia.kind==="earpick"?"neckrub"
+          :ia.kind==="neckrub"?"shoeshake"
+          :ia.kind==="shoeshake"?"rollsleeve"
+          :ia.kind==="rollsleeve"?"lunge"
+          :ia.kind==="lunge"?"kneehug"
+          :ia.kind==="kneehug"?"wrist"
           :ia.kind==="lace"?"pocket"
           :(ia.kind==="phone"?"chat":"phone");   /* 不连着做同一套, 同族里换一套 (A405/A406/A408-A410) */
         if(ia.kind==="strap"&&!u.packG)ia.kind="pocket";   /* 没背书包不颠肩带 (A413) */
@@ -1537,6 +1546,12 @@ function animatePerson(g,speed,dt,airborne){
               :ia.kind==="waistband"?2.6
               :ia.kind==="browpinch"?3.4
               :ia.kind==="fingercount"?3.6
+              :ia.kind==="earpick"?2.8
+              :ia.kind==="neckrub"?3.2
+              :ia.kind==="shoeshake"?3.0
+              :ia.kind==="rollsleeve"?3.4
+              :ia.kind==="lunge"?3.8
+              :ia.kind==="kneehug"?3.6
               :5+Math.random()*3;
       }
     }
@@ -2327,6 +2342,83 @@ function animatePerson(g,speed,dt,airborne){
         I.headRy+=(.07*_fc[0]-I.headRy)*_amt;       /* 头跟着数到哪根 */
         I.torRx+=.07*_amt; I.hipsY-=.004*_fc[1]*_amt;
         I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="earpick"){         /* 掏耳朵 (A468): 头往右歪, 右手抬到耳边转着掏, 左手叉腰 */
+        var _ep=typeof earPickPose==="function"?earPickPose(_t):[0,.5,.20];
+        I.armRx+=(-.30-I.armRx)*_amt;
+        I.elbRx+=(-2.55+.14*_ep[0]-I.elbRx)*_amt;   /* 手够到耳朵、一转一转 */
+        I.armRz+=(-.72-I.armRz)*_amt;               /* 肘往外支开 */
+        I.armLx+=(.06-I.armLx)*_amt;                /* 左手叉腰 */
+        I.elbLx+=(-.95-I.elbLx)*_amt;
+        I.armLz+=(.62-I.armLz)*_amt;
+        I.headRz-=_ep[2]*_amt;                      /* 头往掏的那边歪 */
+        I.headRx+=.06*_amt; I.headRy*=(1-.8*_amt);
+        I.torRz-=.04*_amt; I.hipsX+=.03*_amt; I.hipsRz+=.04*_amt;
+        I.kneeLx+=.06*_amt; I.kneeRx+=.04*_amt;
+      }else if(ia.kind==="neckrub"){         /* 揉后颈 (A469): 右手绕到脑后捏揉后颈, 低着头, 左手揣兜 */
+        var _nr=typeof neckRubPose==="function"?neckRubPose(_t):[0,.5,.26];
+        I.armRx+=(-.95-I.armRx)*_amt;               /* 右臂抬起来往脑后绕 */
+        I.elbRx+=(-2.35+.18*_nr[0]-I.elbRx)*_amt;   /* 手在后颈一捏一松 */
+        I.armRz+=(-.85-I.armRz)*_amt;               /* 肘支在头侧 */
+        I.armLx+=(.14-I.armLx)*_amt; I.elbLx+=(-.58-I.elbLx)*_amt;
+        I.armLz+=(.05-I.armLz)*_amt;
+        I.headRx+=_nr[2]*_amt;                      /* 低着头把后颈露出来 */
+        I.headRy+=(.05*_nr[0]-I.headRy)*_amt;       /* 头跟着揉的劲轻晃 */
+        I.torRx+=.06*_amt; I.hipsY-=.005*_nr[1]*_amt;
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="shoeshake"){       /* 抖鞋 (A470): 右脚抬起来连抖几下抖沙子, 低头看着, 双臂微张找平衡 */
+        var _ss=typeof shoeShakePose==="function"?shoeShakePose(_t):[0,.55,0];
+        I.legRx+=(-.42-.10*_ss[0]-I.legRx)*_amt;    /* 右腿抬起来 */
+        I.kneeRx+=(.85+.35*_ss[0])*_amt;            /* 膝盖跟着抖 */
+        I.ankRx+=(.30-.55*_ss[0])*_amt;             /* 脚尖一抖一抖甩沙子 */
+        I.kneeLx+=.08*_amt; I.legLz+=.02*_amt;
+        I.hipsX+=(-.035+_ss[2])*_amt;               /* 重心压左腿上晃 */
+        I.hipsRz+=.05*_amt; I.hipsY-=.006*_ss[1]*_amt;
+        I.armLz+=(.42-I.armLz)*_amt; I.armRz+=(-.42-I.armRz)*_amt;
+        I.armLx+=(-.08-I.armLx)*_amt; I.armRx+=(-.08-I.armRx)*_amt;
+        I.elbLx+=(-.35-I.elbLx)*_amt; I.elbRx+=(-.35-I.elbRx)*_amt;
+        I.torRx+=.09*_amt;
+        I.headRx+=.34*_amt; I.headRy*=(1-.8*_amt);  /* 低头看着鞋 */
+      }else if(ia.kind==="rollsleeve"){      /* 挽袖子 (A472): 一只胳膊伸出来, 另一只手捏着袖口往上挽, 挽完换边 */ 
+        var _sr=typeof sleeveRollPose==="function"?sleeveRollPose(_t):[0,0,.28];
+        var _sl=Math.max(0,_sr[0]), _srr=Math.max(0,-_sr[0]);
+        I.armLx+=(-.50-.10*_sl+.06*_srr-I.armLx)*_amt;   /* 挽的那边胳膊伸直些 */
+        I.armRx+=(-.50-.10*_srr+.06*_sl-I.armRx)*_amt;
+        I.elbLx+=(-.38-.20*_sr[1]*_sl+(-1.35+.25*_sr[1])*_srr-I.elbLx)*_amt;
+        I.elbRx+=(-.38-.20*_sr[1]*_srr+(-1.35+.25*_sr[1])*_sl-I.elbRx)*_amt;
+        I.armLz+=(.30-.18*_srr-I.armLz)*_amt;   /* 挽的手往中间够 */
+        I.armRz+=(-.30+.18*_sl-I.armRz)*_amt;
+        I.headRx+=_sr[2]*_amt;
+        I.headRy+=(_sr[0]*.14-I.headRy)*_amt;   /* 头跟着看挽哪边 */
+        I.torRx+=.07*_amt; I.hipsX+=_sr[0]*.012*_amt;
+        I.kneeLx+=.05*_amt; I.kneeRx+=.05*_amt;
+      }else if(ia.kind==="lunge"){           /* 弓步压腿 (A473): 左腿往前弓步, 右腿后蹬脚跟抬起, 双手撑左大腿轻轻弹压 */
+        var _lg=typeof lungeStretchPose==="function"?lungeStretchPose(_t):[0,.105,.14];
+        I.legLx+=(-.70-.06*_lg[0]-I.legLx)*_amt;   /* 前腿往前迈 */
+        I.kneeLx+=(.90+.16*_lg[0])*_amt;           /* 膝盖压下去 */
+        I.ankLx-=.20*_amt;
+        I.legRx+=(.72-I.legRx)*_amt;               /* 后腿蹬直 */
+        I.kneeRx+=(.32-I.kneeRx)*_amt; I.ankRx+=(.48-I.ankRx)*_amt;   /* 脚跟抬起脚尖点地, 双脚同高 (大腿小腿各 .42 米算) */
+        I.hipsY-=_lg[1]*_amt; I.hipsX-=.015*_amt;
+        I.torRx+=_lg[2]*_amt;
+        I.armLx+=(-.58-I.armLx)*_amt; I.armRx+=(-.58-I.armRx)*_amt;   /* 双手撑前腿 */
+        I.elbLx+=(-.42-I.elbLx)*_amt; I.elbRx+=(-.42-I.elbRx)*_amt;
+        I.armLz+=(.14-I.armLz)*_amt; I.armRz+=(-.14-I.armRz)*_amt;
+        I.headRx+=.10*_amt; I.headRy*=(1-.8*_amt);
+      }else if(ia.kind==="kneehug"){         /* 抱膝抬腿 (A474): 右腿抱到胸前双手抱小腿, 左腿站着晃, 头还左右看着等人 */
+        var _kh=typeof kneeHugPose==="function"?kneeHugPose(_t):[0,.5,0];
+        I.legRx+=(-1.12-.10*_kh[1]-I.legRx)*_amt;   /* 大腿抱起来 */
+        I.kneeRx+=(1.85+.15*_kh[1])*_amt;           /* 小腿折回来贴大腿 */
+        I.ankRx-=.35*_amt;                          /* 脚尖绷着 */
+        I.kneeLx+=.08*_amt; I.legLz+=.02*_amt;
+        I.hipsX+=(-.035+_kh[0]*.016)*_amt;          /* 重心压左腿上晃 */
+        I.hipsRz+=.05*_amt; I.hipsY-=.006*_kh[1]*_amt;
+        I.armLx+=(-.78-I.armLx)*_amt; I.armRx+=(-.78-I.armRx)*_amt;   /* 双手抱小腿 */
+        I.elbLx+=(-.55-.18*_kh[1]-I.elbLx)*_amt;
+        I.elbRx+=(-.55-.18*_kh[1]-I.elbRx)*_amt;
+        I.armLz+=(.20-I.armLz)*_amt; I.armRz+=(-.20-I.armRz)*_amt;
+        I.torRx+=(.10+.05*_kh[1])*_amt; I.torRz+=.05*_kh[0]*_amt;
+        I.headRx+=.16*_amt;
+        I.headRy+=(_kh[2]-I.headRy)*_amt;           /* 抱着还不忘看人来没来 */
       }else{                                  /* 揣兜: 重心压一条腿, 另一条腿虚点地 */
         I.armLx+=(.14-I.armLx)*_amt; I.armRx+=(.14-I.armRx)*_amt;
         I.elbLx+=(-.58-I.elbLx)*_amt; I.elbRx+=(-.58-I.elbRx)*_amt;

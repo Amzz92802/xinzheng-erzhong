@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a235";
+var GAME_VERSION="2026.12.24 · a238";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -1144,6 +1144,19 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
      抠指甲都有了, 算日子算分没人摊开手一根一根数。压
      腿/推眼镜/自拍/扭头/拉链/拍灰/叹气/揉肩/小跳各匀
      .01, 总量仍是 1; 冷/热/淋雨/犯困/花粉旧轮换不变 */
+  /* 掏耳朵+揉后颈+抖鞋 (A468/A469/A470): 揉鼻子抠指
+     甲都有了, 耳朵痒没人歪着头掏一掏; 活动脖子揉肩膀
+     都有了, 低头久了后颈发僵没人抬手揉一揉; 看鞋底踢
+     石子都有了, 鞋里进了沙子没人抬脚抖一抖。挠背/甩
+     手/吹刘海/侧弯腰/摆腿/揉太阳穴/拉大腿/摸肚子/抱
+     臂敲手指各匀 .01, 总量仍是 1; 冷/热/淋雨/犯困/花
+     粉旧轮换逐值不变 */
+  /* 挽袖子+弓步压腿+抱膝抬腿 (A472/A473/A474): 拽袖口
+     都有了, 热了想干活没人轮着把袖子往上挽; 压小腿拉
+     大腿都有了, 没人弓步往前压一压; 单脚站都有了, 没
+     人抱着一条腿的膝盖站着晃。提裤腰/捏眉心/数手指/
+     掏耳朵/揉后颈/抖鞋各匀 .01, 新三套各 .02, 总量仍
+     是 1; 冷/热/淋雨/犯困/花粉旧轮换逐值不变 */
   return roll<.02?"phone":roll<.04?"chat":roll<.05?"stretch":
     roll<.06?"pocket":roll<.07?"watch":roll<.08?"strap":
     roll<.09?"tiptoe":roll<.10?"pat":roll<.11?"neck":
@@ -1161,11 +1174,14 @@ function idleKindPick(roll,cold,hot,rainExposed,sleepy,pollen){
     roll<.50?"toescuff":roll<.52?"heelrock":
     roll<.54?"knuckle":roll<.56?"crossleg":roll<.58?"nailpick":
     roll<.60?"balance":roll<.62?"noserub":roll<.64?"armstretch":
-    roll<.67?"backscratch":roll<.70?"handflick":
-    roll<.73?"blowfringe":roll<.76?"sidebend":
-    roll<.79?"legswing":roll<.82?"temple":
-    roll<.85?"quad":roll<.88?"belly":roll<.91?"fingertap":
-    roll<.94?"waistband":roll<.97?"browpinch":"fingercount";
+    roll<.66?"backscratch":roll<.68?"handflick":
+    roll<.70?"blowfringe":roll<.72?"sidebend":
+    roll<.74?"legswing":roll<.76?"temple":
+    roll<.78?"quad":roll<.80?"belly":roll<.82?"fingertap":
+    roll<.84?"waistband":roll<.86?"browpinch":
+    roll<.88?"fingercount":roll<.90?"earpick":
+    roll<.92?"neckrub":roll<.94?"shoeshake":
+    roll<.96?"rollsleeve":roll<.98?"lunge":"kneehug";
 }
 /* 打喷嚏姿势 (A408): 先慢慢仰头吸气 (酝酿), 猛地往前一
    栽打出来, 再缓过来, 一周期约 1.3 秒。返回 [头前倾,
@@ -1648,6 +1664,163 @@ function fingerCountPose(t){
   var tt=t||0, tap=Math.pow(Math.max(0,Math.sin(tt*10.1)),1.5);
   return [Math.sin(tt*3.2),tap,.30+.035*tap];
 }
+/* 掏耳朵 (A468): 揉鼻子 (A454)、抠指甲都有了, 耳朵
+   痒站着等人的同学没人歪着头抬手掏一掏。返回 [掏动
+   相位 -1..1, 掏的劲 0..1, 头往手那边歪的量], t=0
+   时相位在正中, 约 1.2 次/秒转着掏 */
+function earPickPose(t){
+  var tt=t||0, s=Math.sin(tt*7.5);
+  return [s,.5+.5*Math.abs(s),.20+.04*Math.abs(s)];
+}
+/* 揉后颈 (A469): 活动脖子 (A416)、揉肩膀都有了, 低
+   头久了后颈发僵站着等人的同学没人抬手捏揉后颈。返
+   回 [揉动相位 -1..1, 揉的劲 0..1, 低头量], t=0 时
+   相位在正中, 约 0.73 次/秒一捏一松慢慢揉 */
+function neckRubPose(t){
+  var tt=t||0, s=Math.sin(tt*4.6);
+  return [s,.5+.5*Math.abs(s),.26+.05*Math.abs(s)];
+}
+/* 抖鞋里的沙子 (A470): 看鞋底 (A428)、踢石子都有
+   了, 鞋里进了沙子站着等人的同学没人抬起脚抖一抖把
+   沙子抖出来。返回 [抖动 0..1, 抬脚量 0..1, 重心
+   晃], t=0 时还没抖下去, 约 1.75 次/秒连抖几下 */
+function shoeShakePose(t){
+  var tt=t||0, sh=Math.pow(Math.max(0,Math.sin(tt*11.0)),1.3);
+  return [sh,.55+.45*sh,.02*Math.sin(tt*2.2)];
+}
+/* 挽袖子 (A472): 拽袖口 (A443) 是往下拽, 天热了/要干
+   活前站着等人的同学还会轮着把袖子往上挽。返回 [哪
+   边袖子 -1..1, 挽的劲 0..1, 低头量], t=0 时相位在
+   正中, 一边挽两下换另一边 */
+function sleeveRollPose(t){
+  var tt=t||0, s=Math.sin(tt*1.7);
+  var roll=Math.pow(Math.abs(Math.sin(tt*3.4)),1.4);
+  return [s,roll,.28+.04*roll];
+}
+/* 弓步压腿 (A473): 压小腿 (A434)、拉大腿都有了, 跑
+   前站着等人的同学没人弓步往前、双手撑着前腿压一
+   压。返回 [下压的劲 0..1, 胯下沉量, 躯干前倾],
+   t=0 时还没压下去, 约 0.57 次/秒轻轻弹压 */
+function lungeStretchPose(t){
+  var tt=t||0, b=Math.pow(Math.max(0,Math.sin(tt*3.6)),1.6);
+  return [b,.105+.028*b,.14+.05*b];
+}
+/* 抱膝抬腿 (A474): 单脚站 (A453)、拉大腿都有了, 等
+   人无聊的同学没人把一条腿抱到胸前、双手抱着小腿站
+   着晃。返回 [晃动 -1..1, 往怀里抱的劲 0..1, 头扫
+   视], t=0 时晃动在正中, 抱着还左右看着等人 */
+function kneeHugPose(t){
+  var tt=t||0, w=(Math.sin(tt*2.4)+.5*Math.sin(tt*4.1))/1.5;
+  var pull=.5+.5*Math.sin(tt*2.2);
+  return [w,pull,.24*Math.sin(tt*.7)];
+}
+/* ============ 程序化行走对照样板 (A471, 2026-12-24) ============
+   参考 three-procedural-locomotion 的方法 (MIT, 只学思路不拷代码):
+   步态节奏 + 落脚规划 + 双骨 IK + 脚贴地面, 楼梯一级一踏面。
+   本实现自研: 脚在世界坐标钉住 (支撑脚零滑步), 摆动脚按预测落点
+   迈出; 上下楼落点吸附到踏面中心、脚高等于踏面高, 步长正好一级
+   踏面深, 且楼梯上速度钳到步行 (只能走不能跑)。默认关, 暂停菜单
+   「程序化行走对照」开关打开才接管绑骨主角的腿和髋, 上身仍 Mixamo
+   动作, 跳跃空中仍原动作——对照样板, 不整套替换。纯逻辑可单测。 */
+/*__procLocoPureStart*/
+function procStairSpeedCap(){return .84}   /* 踏面 .28m × 3 步/秒,  brisk 步行上楼 */
+function procStepLength(spd,stair){
+  if(stair)return stair.tread;
+  return Math.min(1.35,.30+.22*Math.max(0,spd));
+}
+function procStairHeight(st,u){
+  if(u<st.entry)return st.baseY+(st.side>0?0:st.fh);
+  if(u>st.entry+st.run)return st.baseY+st.fh/2;
+  var k=Math.max(0,Math.min(st.risers-2,Math.floor((u-st.entry)/st.tread)));
+  return st.baseY+(st.side>0?(k+1)*st.riser:st.fh-(k+1)*st.riser);
+}
+function procStairK(st,u){
+  if(u<st.entry||u>st.entry+st.run)return null;
+  return Math.max(0,Math.min(st.risers-2,Math.floor((u-st.entry)/st.tread)));
+}
+function procFootInit(x,y,z,heading){
+  var rx=-Math.cos(heading),rz=Math.sin(heading);
+  function foot(side){return {side:side,x:x+rx*side*.11+Math.sin(heading)*side*-.18,
+    y:y,z:z+rz*side*.11+Math.cos(heading)*side*-.18,
+    swing:false,t:0,dur:.25,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,k:null,lift:.08}}
+  return {feet:[foot(-1),foot(1)],steps:0,moveT:0,lastStepLen:0,
+    lastLandErr:null,lastK:null,cadence:0};
+}
+function procFootUpdate(st,dt,body,vel,heading,stair){
+  var fx=Math.sin(heading),fz=Math.cos(heading);
+  var rx=-Math.cos(heading),rz=Math.sin(heading);
+  var spd=Math.hypot(vel.x,vel.z);
+  var stepLen=procStepLength(spd,stair);
+  if(spd>.15){st.moveT+=dt; if(st.moveT>.5)st.cadence=st.steps/st.moveT}
+  else if(st.moveT>0&&spd<.05){st.moveT=0;st.steps=0}
+  function homeY(hx,hz){
+    if(!stair)return body.y;
+    var u=(hx-stair.ox)*stair.ux+(hz-stair.oz)*stair.uz;
+    return procStairHeight(stair,u);
+  }
+  st.feet.forEach(function(f,i){
+    if(!f.swing)return;
+    f.t+=dt;
+    var q=Math.min(1,f.t/f.dur), e=q*q*(3-2*q);
+    f.x=f.fx+(f.tx-f.fx)*e; f.z=f.fz+(f.tz-f.fz)*e;
+    f.y=f.fy+(f.ty-f.fy)*e+Math.sin(q*Math.PI)*f.lift;
+    if(q>=1){f.swing=false;f.x=f.tx;f.y=f.ty;f.z=f.tz;
+      st.steps++; st.lastK=f.k;
+      if(stair&&f.k!=null){
+        var u=(f.x-stair.ox)*stair.ux+(f.z-stair.oz)*stair.uz;
+        st.lastLandErr=Math.abs(u-(stair.entry+(f.k+.5)*stair.tread));
+      }else st.lastLandErr=null;
+    }
+  });
+  var otherSwing=st.feet.some(function(f){return f.swing});
+  for(var i=0;i<2;i++){
+    var f=st.feet[i], o=st.feet[1-i];
+    if(f.swing||otherSwing)continue;
+    var relx=f.x-body.x, relz=f.z-body.z;
+    var behind=-(relx*fx+relz*fz);
+    var homeX=body.x+rx*f.side*.11+fx*.02, homeZ=body.z+rz*f.side*.11+fz*.02;
+    var homeD=Math.hypot(f.x-homeX,f.z-homeZ);
+    var want=false, idleStep=false;
+    if(spd>.15&&behind>stepLen*.46)want=true;
+    else if(spd<=.15&&homeD>.20){want=true;idleStep=true}
+    if(!want)continue;
+    var cadence=spd>.15?spd/stepLen:2;
+    var dur=idleStep?.30:Math.max(.16,Math.min(.34,.78/cadence));
+    var tx,tz,ty,k=null;
+    if(idleStep){tx=homeX;tz=homeZ;ty=homeY(tx,tz);
+      if(stair)k=procStairK(stair,(tx-stair.ox)*stair.ux+(tz-stair.oz)*stair.uz);
+    }else{
+      tx=body.x+vel.x*dur+fx*stepLen*.46+rx*f.side*.11;
+      tz=body.z+vel.z*dur+fz*stepLen*.46+rz*f.side*.11;
+      ty=body.y;
+      if(stair){
+        var u=(tx-stair.ox)*stair.ux+(tz-stair.oz)*stair.uz;
+        var lz=(tx-stair.ox)*stair.lx+(tz-stair.oz)*stair.lz;
+        var velU=vel.x*stair.ux+vel.z*stair.uz;
+        k=procStairK(stair,u);
+        var ok=o.swing?null:o.k;
+        if(ok==null&&!o.swing)
+          ok=procStairK(stair,(o.x-stair.ox)*stair.ux+(o.z-stair.oz)*stair.uz);
+        if(ok!=null&&Math.abs(velU)>.04)
+          k=Math.max(0,Math.min(stair.risers-2,ok+(velU>0?1:-1)));
+        if(k!=null){
+          u=stair.entry+(k+.5)*stair.tread;
+          ty=procStairHeight(stair,u);
+        }else ty=procStairHeight(stair,u);
+        lz=Math.max(stair.lzMin,Math.min(stair.lzMax,lz));
+        tx=stair.ox+stair.ux*u+stair.lx*lz;
+        tz=stair.oz+stair.uz*u+stair.lz*lz;
+      }
+    }
+    f.swing=true;f.t=0;f.dur=dur;
+    f.fx=f.x;f.fy=f.y;f.fz=f.z;f.tx=tx;f.ty=ty;f.tz=tz;f.k=k;
+    f.lift=stair?stair.riser+.055:Math.min(.16,.055+spd*.014);
+    st.lastStepLen=Math.hypot(tx-o.x,tz-o.z);
+    otherSwing=true;
+  }
+  return st;
+}
+/*__procLocoPureEnd*/
 /* 衣服汗渍 (A407): 额头汗珠 (A404)、擦汗 (A394) 都有了,
    夏日正午/跑累的人腋下后背衣服却干干爽爽——真人这时候
    腋下后背早洇出一片深色。active=热天在外头或体力账过
@@ -3686,7 +3859,7 @@ function __treeMaterials(){
       g.beginPath(); g.ellipse(R()*W,R()*H,3+R()*7,2+R()*5,R()*3,0,7); g.fill()}
   });
   barkTex.wrapS=barkTex.wrapT=THREE.RepeatWrapping;
-  function leafMat(tex){return __stdMat({map:tex,alphaTest:.38,
+  function leafMat(tex){return __stdMat({map:tex,alphaTest:.35,
     side:THREE.DoubleSide,roughness:1,metalness:0,vertexColors:true})}
   __treeMats={
     leaf:leafMat(leafTex), needle:leafMat(needleTex),
@@ -3940,9 +4113,9 @@ function makeTree(kind,seed,bare){
   g.userData.kind=kind;   /* 落叶积层分松树/落叶乔木 (A38) */
   var greens=kind==="pine"?[0x2f4d33,0x38583a,0x426344]:[0x3f6134,0x4a6e3a,0x577a41,0x64864a];
   window.__treeSnow=window.__treeSnow||[];
-  var trunkGeos=[], crownGeos=[], snowGeos=[], _c=new THREE.Color();
+  var trunkGeos=[], crownGeos=[], snowGeos=[], blobSpecs=[], _c=new THREE.Color();
   function paint(geo,hex){
-    _c.setHex(hex); var n=geo.attributes.position.count, arr=new Float32Array(n*3);
+    _c.setHex(hex).multiplyScalar(.68); var n=geo.attributes.position.count, arr=new Float32Array(n*3);
     for(var i=0;i<n;i++){arr[i*3]=_c.r;arr[i*3+1]=_c.g;arr[i*3+2]=_c.b}
     geo.setAttribute("color",new THREE.Float32BufferAttribute(arr,3)); return geo;
   }
@@ -3957,7 +4130,11 @@ function makeTree(kind,seed,bare){
   }
   function blob(x,y,z,r,sy,mi){
     var rx=R()*3, ry=R()*3, rz=R()*3;
-    crownGeos.push(paint(xform(new THREE.IcosahedronGeometry(r,1),x,y,z,rx,ry,rz,1,sy||.86,1),
+    blobSpecs.push({x:x,y:y,z:z,r:r,sy:sy||.86});
+    /* 叶卡镂空 (A472): 团块只当暗色内芯 (缩到 .74), 外层叶卡壳
+       alphaTest .35 镂空, 天空从枝叶缝透出; 内芯压暗衬进深,
+       不再是整团实心绿球。雪盖仍按原冠面走。 */
+    crownGeos.push(paint(xform(new THREE.IcosahedronGeometry(r*.74,1),x,y,z,rx,ry,rz,1,sy||.86,1),
       greens[mi%greens.length]));
     snowGeos.push(xform(new THREE.IcosahedronGeometry(r*.92,1),x,y+r*(sy||.86)*.42,z,rx,ry,rz,1,.34,1));
   }
@@ -3996,6 +4173,42 @@ function makeTree(kind,seed,bare){
   var trunk=new THREE.Mesh(merge(trunkGeos),mat(kind==="pine"?0x5a4636:0x6a5644,.95));
   trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
   var crownMat=windify(__stdMat({vertexColors:true,roughness:1,flatShading:true}));
+  /* 叶卡壳 (A472): 现有叶簇/松针图集 (自绘), alphaTest .35 镂空透光;
+     每簇 2 卡交叉, 簇数按档位降 (桌面4/手机3/低配2 每团), 卡面
+     约团半径 .78 倍, 重叠层数压在约 3 层内防像素开销爆。阴影深度
+     材质同贴图同 alphaTest, 地上是斑驳叶影不是方卡影。 */
+  var leafMat2=null, leafMesh=null;
+  if(blobSpecs.length){
+    var _tm=__treeMaterials(), _tex=kind==="pine"?_tm.needle.map:_tm.leaf.map;
+    var F=__geoBuf();
+    var perBlob=LOWGPU?2:(IS_PHONE?3:4);
+    if(kind==="pine")perBlob=LOWGPU?2:3;
+    if(kind==="poplar"&&!LOWGPU&&!IS_PHONE)perBlob=5;
+    blobSpecs.forEach(function(bs){
+      for(var ci=0;ci<perBlob;ci++){
+        var th=R()*6.283, ph=Math.acos(2*R()-1);
+        if(kind==="pine")ph*=.55;   /* 松云片叶卡铺在垫面朝上 */
+        var dx=Math.sin(ph)*Math.cos(th), dy=Math.cos(ph), dz=Math.sin(ph)*Math.sin(th);
+        __cluster(F,R,new THREE.Vector3(bs.x+dx*bs.r*.9,bs.y+dy*bs.r*bs.sy*.9,bs.z+dz*bs.r*.9),
+          Math.max(.85,bs.r*.78),{cards:2,flat:kind==="pine",
+            pitch:kind==="pine"?-.75+R()*.5:undefined,tint:1.02});
+      }
+    });
+    leafMat2=windify(__stdMat({map:_tex,alphaTest:.35,side:THREE.DoubleSide,
+      vertexColors:true,roughness:1,metalness:0}));
+    leafMesh=new THREE.Mesh(F.build(),leafMat2);
+    leafMesh.castShadow=true; leafMesh.receiveShadow=true;
+    window.__leafDepthMats=window.__leafDepthMats||{};
+    var _dk=kind==="pine"?"needle":"leaf";
+    if(!window.__leafDepthMats[_dk])
+      window.__leafDepthMats[_dk]=new THREE.MeshDepthMaterial({
+        depthPacking:THREE.RGBADepthPacking,map:_tex,alphaTest:.35});
+    leafMesh.customDepthMaterial=window.__leafDepthMats[_dk];
+    g.add(leafMesh);
+    window.__foliageStats=window.__foliageStats||{trees:0,cards:0};
+    window.__foliageStats.trees++;
+    window.__foliageStats.cards+=blobSpecs.length*perBlob*2;
+  }
   if(crownGeos.length){
     var crown=new THREE.Mesh(merge(crownGeos),crownMat);
     crown.castShadow=true; crown.receiveShadow=true; g.add(crown);
@@ -4005,7 +4218,8 @@ function makeTree(kind,seed,bare){
     g.userData.crown=crown;
     /* 四季树冠注册 (A37): 材质色乘顶点色换季, 冠团绕冠心缩放显疏密,
        雪盖同变换跟着冠走; 迟建的树 (窗外景) 立刻按当前季节上色 */
-    var _se={mat:crownMat,crown:crown,cap:cap,kind:kind,
+    var _se={mat:crownMat,mats:leafMat2?[crownMat,leafMat2]:[crownMat],
+      crown:crown,leaf:leafMesh,cap:cap,kind:kind,
       cy:kind==="poplar"?5.4:kind==="pine"?4.0:4.6,   /* 收冠枢轴压到枝顶附近, 冠底不抬离干顶 (A55) */
       jr:.92+((seed*7919)%1)*.16, jg:.94+((seed*104729)%1)*.12};
     window.__seasonTrees=window.__seasonTrees||[];
@@ -4013,7 +4227,7 @@ function makeTree(kind,seed,bare){
     if(window.__treeLookCur)__styleTree(_se,window.__treeLookCur);
   }
   g.rotation.y=R()*6.28;
-  g.userData.crownMats=[crownMat];
+  g.userData.crownMats=leafMat2?[crownMat,leafMat2]:[crownMat];
   g.userData.crownR=kind==="poplar"?1.7:kind==="pine"?2.4:3.9;   /* 按冠团最远点算, 淡出/净距都用真半径 */
   g.userData.crownY=kind==="poplar"?6.8:kind==="pine"?4.0:5.6;
   var _ts=kind==="broad"?.84:kind==="poplar"?.92:1;
@@ -4077,14 +4291,14 @@ function lerpTreeLook(a,b,t){
 /*__SEASON_TREE_PURE_END__*/
 function __styleTree(e,look){
   var t=e.kind==="pine"?look.pine:look.tint;
-  e.mat.color.setRGB(t[0]*e.jr,t[1]*e.jg,t[2]);
+  (e.mats||[e.mat]).forEach(function(m){m.color.setRGB(t[0]*e.jr,t[1]*e.jg,t[2])});
   var s=e.kind==="pine"?1:look.scale;      /* 松树常青不收冠 */
-  e.crown.scale.set(s,s,s); e.crown.position.y=e.cy*(1-s);
-  e.cap.scale.set(s,s,s); e.cap.position.y=e.cy*(1-s);
-  if(!e.crown.matrixAutoUpdate){e.crown.updateMatrix();   /* A152/A154 冻结后换季手动刷本地+世界矩阵 */
-    if(e.crown.parent)e.crown.matrixWorld.multiplyMatrices(e.crown.parent.matrixWorld,e.crown.matrix)}
-  if(!e.cap.matrixAutoUpdate){e.cap.updateMatrix();
-    if(e.cap.parent)e.cap.matrixWorld.multiplyMatrices(e.cap.parent.matrixWorld,e.cap.matrix)}
+  [e.crown,e.leaf,e.cap].forEach(function(o){
+    if(!o)return;
+    o.scale.set(s,s,s); o.position.y=e.cy*(1-s);
+    if(!o.matrixAutoUpdate){o.updateMatrix();   /* A152/A154 冻结后换季手动刷本地+世界矩阵 */
+      if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix)}
+  });
 }
 function __applyTreeLook(look){
   (window.__seasonTrees||[]).forEach(function(e){__styleTree(e,look)});

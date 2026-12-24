@@ -2316,6 +2316,7 @@ function setRigTrial(on,quiet){
   var st=$("rigSt");
   if(!quiet)rigTrial.userOff=!on;
   if(!on){
+    if(typeof procLoco!=="undefined"&&procLoco.on)setProcLoco(false);
     rigTrial.on=false; rigTrial._posed=false;
     if(rigTrial.group)rigTrial.group.visible=false;
     __rigShowProcedural(true);
@@ -2454,8 +2455,177 @@ function updateRigTrial(dt,spd,air){
   rigTrial.group.position.y=-.13*_sq;
   rigTrial.group.scale.y=1-.07*_sq;
   rigTrial.mixer.update(dtA);   /* 每帧只调一次 */
+  if(typeof updateProcLoco==="function")updateProcLoco(dt,spd,air);   /* A471 对照样板: 规划+IK 覆写腿髋 */
 }
 if($("btnRig"))$("btnRig").onclick=function(){setRigTrial(!rigTrial.on)};
+/* ============ 程序化行走对照样板 (A471): 骨骼驱动 ============
+   规划器在 01a (procFootUpdate); 这里把落脚点用双骨 IK 写到 Mixamo
+   骨骼上: 大腿/小腿解析解 (余弦定理), 膝盖朝前, 脚掌保持水平
+   (踏面是平的), 髋部随支撑脚左右倒 + 按速度下沉。默认关。 */
+var procLoco={on:false,bones:null,plan:null,lastPos:null,vel:{x:0,z:0},
+  ms:0,subAt:0,wasAir:false,footQ:null,captureYaw:0};
+window.__procLocoOn=false;
+function procFindBones(){
+  if(!_pq1){_pq1=new THREE.Quaternion();_pq2=new THREE.Quaternion();
+    _pv1=new THREE.Vector3();_pv2=new THREE.Vector3()}
+  if(procLoco.bones||!rigTrial.model)return procLoco.bones;
+  var want={hips:/Hips$/,spine:/Spine$/,lUp:/LeftUpLeg$/,lLeg:/LeftLeg$/,
+    lFoot:/LeftFoot$/,rUp:/RightUpLeg$/,rLeg:/RightLeg$/,rFoot:/RightFoot$/};
+  var found={};
+  rigTrial.model.traverse(function(o){
+    for(var k in want)if(want[k].test(o.name||""))found[k]=o;
+  });
+  if(!found.lUp||!found.rUp||!found.lLeg||!found.rLeg)return null;
+  rigTrial.model.updateMatrixWorld(true);
+  function wp(o){return o.getWorldPosition(new THREE.Vector3())}
+  found.thighL=wp(found.lUp).distanceTo(wp(found.lLeg));
+  found.shinL=wp(found.lLeg).distanceTo(wp(found.lFoot));
+  found.thighR=wp(found.rUp).distanceTo(wp(found.rLeg));
+  found.shinR=wp(found.rLeg).distanceTo(wp(found.rFoot));
+  procLoco.footQ={l:found.lFoot.getWorldQuaternion(new THREE.Quaternion()),
+                  r:found.rFoot.getWorldQuaternion(new THREE.Quaternion())};
+  procLoco.captureYaw=player.rotation.y;
+  procLoco.bones=found;
+  return found;
+}
+function procStairInfo(){
+  if(!indoor||indoor.mode!=="building"||!bState||!bState.stairs)return null;
+  var lx=player.position.x-IN.x, lz=player.position.z-IN.z;
+  var S=bState.stair, FH=FLOOR_H;
+  for(var i=0;i<bState.stairs.length;i++){
+    var st=bState.stairs[i], u=(lx-st.x0)*st.dir;
+    if(u<S.entry-.05||u>S.entry+S.run+.05)continue;
+    if(Math.abs(lz)<.30)continue;
+    var side=lz>0?1:-1;
+    var q=side>0?player.position.y:player.position.y-FH/2;
+    var baseY=Math.max(0,Math.min((bState.flights-1)*FH,Math.floor(q/FH+.001)*FH));
+    return {ox:IN.x+st.x0,oz:IN.z,ux:st.dir,uz:0,lx:0,lz:1,
+      entry:S.entry,tread:S.tread,riser:S.riser,run:S.run,risers:S.risers,
+      fh:FH,baseY:baseY,side:side,
+      lzMin:side>0?.42:-(Math.min(bState.D/2-.35,1.85)),
+      lzMax:side>0?Math.min(bState.D/2-.35,1.85):-.42};
+  }
+  return null;
+}
+var _pq1=null,_pq2=null,_pv1=null,_pv2=null,_pv3=null,_pv4=null;
+function procRotateBoneWorld(bone,qWorld){
+  /* 把骨骼世界朝向左乘 qWorld, 再换回父级本地朝向 */
+  var parentQ=bone.parent.getWorldQuaternion(_pq1);
+  var boneQ=bone.getWorldQuaternion(_pq2);
+  bone.quaternion.copy(parentQ.invert().multiply(qWorld).multiply(boneQ));
+  bone.updateMatrixWorld(true);
+}
+function procAimBone(bone,fromPos,toPos,curChildPos){
+  var cur=_pv1.subVectors(curChildPos,fromPos).normalize();
+  var des=_pv2.subVectors(toPos,fromPos).normalize();
+  var q=new THREE.Quaternion().setFromUnitVectors(cur,des);
+  procRotateBoneWorld(bone,q);
+}
+function procSolveLeg(up,leg,foot,thigh,shin,target,pole){
+  rigTrial.model.updateMatrixWorld(true);
+  var H=up.getWorldPosition(new THREE.Vector3());
+  var A=target.clone();
+  var d=H.distanceTo(A), maxD=(thigh+shin)*.995;
+  if(d>maxD)A.sub(H).multiplyScalar(maxD/d).add(H);
+  if(d<.05)return;
+  /* 膝盖位置: 余弦定理 + 朝 pole (身体前方) 弯 */
+  var a=(thigh*thigh-shin*shin+d*d)/(2*d);
+  var h=Math.sqrt(Math.max(0,thigh*thigh-a*a));
+  var dir=A.clone().sub(H).normalize();
+  var poleDir=pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
+  if(poleDir.lengthSq()<.001)poleDir.set(0,0,1); else poleDir.normalize();
+  var K=H.clone().addScaledVector(dir,a).addScaledVector(poleDir,h);
+  procAimBone(up,H,K,leg.getWorldPosition(new THREE.Vector3()));
+  var K2=leg.getWorldPosition(new THREE.Vector3());
+  procAimBone(leg,K2,A,foot.getWorldPosition(new THREE.Vector3()));
+}
+function procSetFootFlat(foot,side,swingQ){
+  var yawQ=new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0,1,0),player.rotation.y-procLoco.captureYaw);
+  var desired=yawQ.multiply(procLoco.footQ[side].clone());
+  if(swingQ!=null){ /* 摆动中脚尖微垂、落地前勾起, 不是整块砖平移 */
+    var pitch=Math.sin(swingQ*Math.PI)*-.28;
+    var right=new THREE.Vector3(-Math.cos(player.rotation.y),0,
+      Math.sin(player.rotation.y));
+    desired=new THREE.Quaternion().setFromAxisAngle(right,pitch).multiply(desired);
+  }
+  var parentQ=foot.parent.getWorldQuaternion(new THREE.Quaternion());
+  foot.quaternion.copy(parentQ.invert().multiply(desired));
+  foot.updateMatrixWorld(true);
+}
+function updateProcLoco(dt,spd,air){
+  if(!procLoco.on||!rigTrial.on||!rigTrial.mixer)return;
+  var bones=procFindBones(); if(!bones)return;
+  var t0=performance.now();
+  var p=player.position;
+  if(!procLoco.plan||!procLoco.lastPos||
+     Math.hypot(p.x-procLoco.lastPos.x,p.z-procLoco.lastPos.z)>3){
+    procLoco.plan=procFootInit(p.x,groundY(),p.z,player.rotation.y);
+    procLoco.vel={x:0,z:0};
+  }
+  if(dt>.001&&procLoco.lastPos){
+    var vx=(p.x-procLoco.lastPos.x)/dt, vz=(p.z-procLoco.lastPos.z)/dt;
+    var k=1-Math.exp(-dt*14);
+    procLoco.vel.x+=(vx-procLoco.vel.x)*k;
+    procLoco.vel.z+=(vz-procLoco.vel.z)*k;
+  }
+  procLoco.lastPos={x:p.x,z:p.z};
+  if(air){procLoco.wasAir=true;return}   /* 空中仍 Mixamo 跑姿拖腿, 落地重钉脚 */
+  if(procLoco.wasAir){
+    procLoco.wasAir=false;
+    procLoco.plan=procFootInit(p.x,groundY(),p.z,player.rotation.y);
+  }
+  var stair=procStairInfo();
+  var body={x:p.x,y:groundY(),z:p.z};
+  procFootUpdate(procLoco.plan,Math.min(dt,.05),body,procLoco.vel,
+    player.rotation.y,stair);
+  /* 髋部: 按速度下沉 (腿够得着落脚点) + 重心倒向支撑脚 */
+  var drop=stair?.035:Math.min(.09,.03+spd*.009);
+  var stance=procLoco.plan.feet.filter(function(f){return !f.swing});
+  var sway=stance.length===1?stance[0].side*.022:0;
+  rigTrial.group.position.y+=-drop;
+  rigTrial.group.position.x=sway;
+  player.updateMatrixWorld(true);   /* IK 用本帧世界坐标, 不用上一帧渲染矩阵 */
+  var fwd=new THREE.Vector3(Math.sin(player.rotation.y),0,
+    Math.cos(player.rotation.y));
+  var feet=procLoco.plan.feet;
+  /* 脚踝在脚掌上方约 .16m (Mixamo 骨骼实测), 落脚点是鞋底 */
+  procSolveLeg(bones.lUp,bones.lLeg,bones.lFoot,bones.thighL,bones.shinL,
+    new THREE.Vector3(feet[0].x,feet[0].y+.16,feet[0].z),fwd);
+  procSolveLeg(bones.rUp,bones.rLeg,bones.rFoot,bones.thighR,bones.shinR,
+    new THREE.Vector3(feet[1].x,feet[1].y+.16,feet[1].z),fwd);
+  procSetFootFlat(bones.lFoot,"l",feet[0].swing?feet[0].t/feet[0].dur:null);
+  procSetFootFlat(bones.rFoot,"r",feet[1].swing?feet[1].t/feet[1].dur:null);
+  procLoco.ms+=(performance.now()-t0-procLoco.ms)*.05;
+  procLoco.subAt-=dt;
+  if(procLoco.subAt<=0){
+    procLoco.subAt=.5;
+    var sub=$("procSub"), plan=procLoco.plan;
+    if(sub)sub.textContent=(stair?"楼梯上：限速 "+procStairSpeedCap().toFixed(2)+
+        "m/s 只能走 · 一级一踏面":"平地：落脚规划+双骨 IK")+
+      " · 步频 "+(plan.cadence?plan.cadence.toFixed(1):"--")+"步/秒"+
+      " · 步长 "+(plan.lastStepLen?plan.lastStepLen.toFixed(2):"--")+"m"+
+      (plan.lastLandErr!=null?" · 踏面中心误差 "+(plan.lastLandErr*100).toFixed(1)+"cm":"")+
+      " · 计算 "+procLoco.ms.toFixed(2)+"ms/帧。关掉回 Mixamo 动作对照";
+  }
+}
+function setProcLoco(on){
+  procLoco.on=!!on; window.__procLocoOn=procLoco.on;
+  var st=$("procSt");
+  if(st)st.textContent=on?"开":"关";
+  if(on){
+    if(!rigTrial.on)setRigTrial(true);
+    procLoco.plan=null; procLoco.lastPos=null; procLoco.bones=null;
+    toast("程序化行走对照（测试）",
+      "腿和髋改程序化落脚+IK，上身仍 Mixamo 动作。去教学楼楼梯上下走：楼梯上只能走不能跑（限速0.84m/s），一级一踏面踩。暂停菜单这行有步频/步长/踏面误差/耗时，关掉即回原动作对照。");
+  }else{
+    if(rigTrial.group){rigTrial.group.position.x=0}
+    var sub=$("procSub");
+    if(sub)sub.textContent="默认关。打开后腿部改落脚规划+双骨 IK，楼梯一级一踏面、只能走不能跑；上身和跳跃仍 Mixamo 动作，关掉同机位对照";
+  }
+}
+if($("btnProc"))$("btnProc").onclick=function(){setProcLoco(!procLoco.on)};
+
 
 /* ============ 教学楼深度层 (2026-12-23 立德楼样板→三栋推广, 默认开) ============
    GLB 教学楼已有三层深度(内墙 z≈-65.1 / 走廊凹进 2.35m / 柱列栏板
