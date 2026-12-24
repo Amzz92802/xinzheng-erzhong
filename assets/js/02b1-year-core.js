@@ -333,7 +333,7 @@ function maybeDayEvent(node){
   if(mode!=="gao"||dayEventCount>=2)return false;
   if(!/早饭间|午饭间|午休|晚饭/.test(node.n))return false;
   if(Math.random()>.55)return false;
-  dayEventCount++;
+  dayEventCount++; syncDayState();   /* 重过同一天不重刷随机事件 (A232) */
   var se=currentSeason();
   var pool=DAY_EVENTS.filter(function(e){return !e.season||(se&&e.season===se.g)})
     .concat(se?SEASON_EVENTS.filter(function(e){return e.g===se.g}):[]);
@@ -352,7 +352,7 @@ function stateWarn(){
   else if(stats.mood<20&&!dayWarned.mood){dayWarned.mood=1;w=["心情沉到谷底","心情只剩 "+Math.round(stats.mood)+"。去操场走走、找同学聊聊，比多刷一套卷管用。"]}
   /* 暂停/面板开着时排队等关面板 (A194/A195), 回菜单攒着进高三补播 (A196);
      旧版 !paused 守卫在暂停时把警告吞掉, dayWarned 已记当天不再提醒。 */
-  if(w)delayedToast(w[0],w[1],3600,"gao");
+  if(w){syncDayState(); delayedToast(w[0],w[1],3600,"gao")}
 }
 /* ---- 校园生活: 每日小目标 + 同学熟悉度 + 自由活动 ----
    作息之外怎么过日子也算数: 和人说话、去操场/球场/院落活动、
@@ -361,7 +361,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,small:{},wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0}}
+  baseStudy:38,baseSocial:50,subj:null,small:{},wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0,taskDone:{},dayState:null}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -381,6 +381,7 @@ function ensureLife(){
   if(life.allowance==null)life.allowance=0;
   if(life.daySpent==null)life.daySpent=0;
   life.buyDay=life.buyDay||{};
+  life.taskDone=life.taskDone||{};   /* 作息数值锁 (A231), 旧存档没有就空表 */
   if(!life.subj)life.subj={};
   SUBJ_DEFS.forEach(function(d){
     if(life.subj[d.n]==null)life.subj[d.n]=d.base;
@@ -590,7 +591,45 @@ function pruneStampMap(map,stamps){
   }
   return map;
 }
+/* 作息节点数值同一天只结算一次 (A231): A223 修了重过同一关键日
+   考试/总账重复记账, 可每节课的学力、科目掌握度、人缘照样叠——
+   回菜单再进高三把一天的课重上几遍, 学力科目人缘一路刷到顶,
+   考试分跟着涨。现在每个作息节点同一天 (含复读年份戳) 只结算
+   一次数值, 重过照常赶上、照常出提示, 只说清数值不重复算;
+   旧日期的锁顺手清掉, 存档码不越滚越长。 */
+function taskGainOnce(map,stamp,idx){
+  if(!map||typeof map!=="object")return true;
+  pruneStampMap(map,[stamp]);
+  var k=stamp+"|"+idx;
+  if(map[k])return false;
+  map[k]=1;
+  return true;
+}
+/* 当日状态重过同一天不重置 (A232): 随机事件计数、状态警告、
+   请假条时限以前只活在全局变量里, startGao 一律清零——重过
+   同一天随机事件能再刷两轮数值; 反过来请了假重过, 假条时限
+   没了、小互动锁却记着「今天请过了」不能重开, 错过作息照样
+   扣心情。现在跟生活数据一起按日期戳存, 同一天回来原样接上,
+   换一天 (或复读换一年) 才清零。 */
+function dayStateFor(saved,stamp){
+  var fresh={stamp:stamp,ev:0,warn:{},leave:0};
+  if(!saved||typeof saved!=="object"||saved.stamp!==stamp)return fresh;
+  var warn={}, src=saved.warn&&typeof saved.warn==="object"?saved.warn:{};
+  ["sleep","fatigue","hunger","mood"].forEach(function(k){
+    if(src[k])warn[k]=1; });
+  var ev=typeof saved.ev==="number"&&isFinite(saved.ev)?Math.round(saved.ev):0;
+  var leave=typeof saved.leave==="number"&&isFinite(saved.leave)?Math.round(saved.leave):0;
+  return {stamp:stamp,ev:Math.max(0,Math.min(2,ev)),warn:warn,
+    leave:Math.max(0,Math.min(1800,leave))};
+}
 /*__stampPureEnd*/
+function syncDayState(){
+  if(!campaign)return;
+  ensureLife();
+  life.dayState={stamp:gaoStamp(campaign.repeat,campaign.day),
+    ev:dayEventCount||0,warn:Object.assign({},dayWarned||{}),
+    leave:typeof leaveUntil!=="undefined"?(leaveUntil||0):0};
+}
 function lifeStamp(){return campaign&&mode==="gao"?gaoStamp(campaign.repeat,campaign.day):
   "r"+__lifeSession+"-"+Math.floor(elapsed/240)}
 function pruneLifeStampMaps(){

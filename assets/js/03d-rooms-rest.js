@@ -76,7 +76,7 @@ function buildOffice(room){
                        "今天已经请过假了 · 明天再来"),
           fn:function(){
             if(smallGain("leave")){
-              leaveUntil=timeMin+105;
+              leaveUntil=timeMin+105; if(typeof syncDayState==="function")syncDayState();   /* 假条时限跟当日状态走 (A232) */
               if(smallGain("leaveGain"))stats.mood=Math.min(100,stats.mood+6);
               toast("假条到手","红章一盖，名正言顺。两节课内自由活动，不算旷课。");
             }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},
@@ -85,7 +85,7 @@ function buildOffice(room){
                        "今天已经请过假了 · 明天再来"),
           fn:function(){
             if(smallGain("leave")){
-              leaveUntil=timeMin+300;
+              leaveUntil=timeMin+300; if(typeof syncDayState==="function")syncDayState();
               if(smallGain("leaveGain"))stats.sleep=Math.min(100,stats.sleep+6);
               toast("半天假","「回来把卷子补上。」校门外凤台路的风都是自由的。");
             }else toast("今天请过了","老师把假条本合上：「今天已经请过一次了。真不舒服就去医务室躺着，别在这儿续假。」"+smallNote());}},

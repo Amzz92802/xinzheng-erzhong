@@ -189,6 +189,17 @@ function toggleMassing(on){
       "<b>本轮待机生活动作</b> 同学停下时不再干站着：低头看手机（右手真有一部手机）、比划着聊天、双臂举过头伸懒腰、揣兜压一条腿，四套轮换不连做同一套，平滑进出、一走动就收；漫游时同学停留更久，校园有人气。岳主任查岗与夜巡老师不做，主角不做，路线作息不变。<br>"+
       "<b>本轮导航网格试点</b> 立德楼一栋先行：每层走廊+教室/办公室由真实布局生成凸多边形 navmesh（走廊分段、门洞 portal、房间减课桌障碍），A* 跨多边形寻路+漏斗拉直、逐段采样校验可走；暂停菜单「导航网格试点」点开进一楼看绿/蓝/橙网格与黄线，试点 NPC 实走走廊→教室→特快办公室一圈验收。楼梯/连廊/其他楼未纳入，试点通过再推广。<br>"+
       "<b>本轮导航跨层</b> navmesh 从一层平面推广到整栋跨层：东西楼梯双跑梯段（斜面多边形带高度）、休息平台、西小厅全部进网格（紫色），邻接按共享边口高度匹配跨层连通、叠层同位不乱连；寻路三维采样校验，漏斗过不了就退回 portal 中点路线不穿梯井。暂停菜单「导航网格」NPC 实走一楼进一间教室→东楼梯上三楼进中间教室→西楼梯下楼进特快办公室一圈验收，上下楼放慢步速；寻路自检扩到 6 条含两条跨层。连廊跨栋（换栋重建室内）暂未纳入，试点其他楼未推广。<br>"+
+      "<b>本轮走廊里的人也让路了（a161）</b>楼里走廊来回走的同学、老师和巡楼的岳主任，以前是固定车道直线走：站走廊中间，他直接从你身上穿过去；两人同层同车道迎面也互穿。现在见你在前方就侧身让出一条缝（贴栏板站就贴着你过去、贴北墙站往南让，让完回车道），同层同伴迎面各往一侧让；真迎面冲刺撞上，中心距半米硬底线把你推出、钳在走廊里不进墙不穿栏。顺带修了走廊尽头转身瞬间拧 180°、课间腿比人走得慢一截。真机手感等你复测。<br>"+
+      "<b>本轮方阵球场也躲同学了（a160）</b>上一轮整队人群只认玩家：同学站跑道上，四个班照样从他身上穿过去；午饭间同学横穿篮球场，运球的人也从他身上穿。现在方阵学生和跟跑教师见同学在前方同样侧身让缝（玩家和同学谁挡路让谁、让完回队），球场六个人见同学走近同样软退让；真挤上了，同学也被整队硬推出半米底线，跟玩家同一把尺，挤到墙边围栏边不进墙。顺带堵了个影子问题：你进楼或手机离操场球场太远时整队停算，以前身体圈还冻在原地，现在一并撤掉，不留看不见的人推同学。真机手感等你复测。<br>"+
+      "<b>本轮方阵和球场的人也挡得住你了（a159）</b>上一轮记下的漏网：跑操方阵 96 人和球场 3v3 六人是整队实例化的人群，没接碰撞——大课间站跑道中间，四个班从你身上穿过去；午饭间冲进半场，运球的人也从你身上穿。现在方阵学生老远看见你在前方就侧身让出一条缝（正对着往队边让、让完回队，队形不散），跟跑的橙马甲教师同样让、班旗杆也挡人；真站着不动，队会把你挤到一边而不是穿过去，列与列之间的缝照样能钻。球场六个人被挤到会软退让，持球突破不再穿身。身体底线跟同学同一把尺：中心距半米。同学 NPC 穿方阵/球场还没接。真机手感等你复测。<br>"+
+      "<b>本轮站岗扫地、屋里的人也不能穿（a158）</b>上一轮把同学、林小满、岳主任、同学角色的躲闪让路补齐了，这轮查漏网：夜巡老师自己会躲人、别人却不躲他，同学走路能从他身上穿过去；清晨傍晚扫广场的保洁大爷完全不躲，冲过去也不侧身；校门口站岗的门卫没碰撞，能直接穿过去；屋里的人更干脆——教室里站着的老师、食堂排队的同学、走廊站着聊天的、厕所里逮人的岳主任，以前只有家具挡人、人本身不挡。现在夜巡和保洁都进互相分离名单，保洁大爷接同一套侧身躲闪和退让（躲完位置记回扫地路线，不弹回原地），门卫和每位室内人物都登记一个肩宽的碰撞体，教学楼里站着的老师同样。球场 3v3 和跑操方阵是整队实例化的人群，还没接，冲进方阵仍能穿过去。真机手感等你复测。<br>"+
+      "<b>本轮同学挤不进墙里了（a157）</b>同学给玩家让路以前只改坐标不查碰撞：把人顶到教学楼墙边、树干边、围栏边，能一路把人推进墙里、围栏外，侧身躲冲刺时同样能躲进墙里；请进校园的同学角色更干脆，完全不躲，玩家能直接从他们身上穿过去，他们走路也从玩家身上穿。现在退让和躲闪挪完位置都过一遍跟玩家同一套胶囊碰撞钳回墙外（矮台阶路缘照旧能跨），围栏和关着的伸缩门也钳；人背靠墙退无可退时改把玩家顶回一步外，不硬挤。分离再加一条 0.5 米硬底线，高刷屏或慢速顶人时也不穿身体。站看台、台地上时不再隔空把下面的人挤开。同学角色跟普通同学同一套躲闪让路。真机手感等你复测。<br>"+
+      "<b>本轮背贴墙镜头不钻墙（a156）</b>第三人称镜头避障留了个尾巴：以前不管墙离人多近，镜头至少退到 1.5 米外——背贴着教学楼墙站，墙面离人只有 0.24 米，镜头就退到墙后一米多，整面墙糊脸、还能看进楼里；绕墙角转镜头时目标点在墙外、镜头平滑跟随的直线却切进建筑，在墙里停半秒。现在拉近只认墙面，停在墙面前 0.18 米，墙贴得再近也不越过；跟随完再对实际镜头查一遍，切进建筑当场钳回墙外。镜头被墙逼到贴脸时人物自动退场（跟举望远镜到眼前一样），不再后脑勺糊满屏，离开墙镜头拉开人就回来。近景过肩同规矩。真机手感等你复测。<br>"+
+      "<b>本轮跑再快也不穿墙（a155）</b>上一轮胶囊碰撞留了个尾巴：碰撞只看落点，一帧步子比墙还厚就整个人跳过去——开放世界开 ×5 变速冲刺，一帧窜 0.6 米、手机卡一下一帧窜 2.6 米，薄墙、围栏、伸缩门、楼梯梯井栏杆全能穿；教室北墙和进食堂/体育馆那道门判定只有约 1 米深，一步跨过去就卡在墙后假室内。现在一帧位移切成每步不超过 0.2 米逐段过碰撞，进门判定也逐段探、真进了门就停下剩下的步子不往新空间里窜。正常速度一帧还是一步、手感和以前逐值一样，只有 ×5 变速和卡顿时才分步；课桌间 0.5 米过道、跳绿篱、贴墙滑过去都不受影响。真机手感等你复测。<br>"+
+      "<b>本轮贴墙走滑过去、不卡角（a154）</b>借鉴 BVH 胶囊控制器的横向推出：以前人物碰撞是个点，中心能贴到墙面、肩膀书包陷进墙里，第一人称脸贴墙镜头穿墙，斜撞墙角、课桌角时推出方向逐帧翻面、抖着卡住。现在人是半径 0.24 米的胶囊横截面，撞上墙、树、楼、课桌只沿法向横向推开，贴边走滑过去、拐角圆滑绕过去，凹角两遍收稳不抖。半径没照搬条目的 0.34 米——咱楼梯踏面深 0.28 米是真实尺寸，半径比踏面还大上楼会别住，也不为迁就控制器改建筑；楼梯、走廊、连廊、门洞本来就是带人体余量的解析层，不动。教室课桌间 0.5 米过道照常过，矮台阶绿篱看台跨步跳上规则不变。真机手感等你复测。<br>"+
+      "<b>本轮人在天上/楼顶不算到场（a153）</b>以前室外判定只看平面距离、不看高度：爬上立德楼楼顶，正下方就是教室点位，课照样「上完」，食堂楼顶吃完饭、实验楼楼顶考完试、宿舍楼顶熄灯都算赶上；开飞行或无人机悬在半空，照样弹「和同学说话」「收纪念章」「校园生活」「开关伸缩门」，按一下隔空全办了，飞过校门被保安摸兜、熄灯后夜巡手电逮天上的人、计时跑飞过金圈也冲线、投篮的球从半空凭空出手。现在统一一把尺（跟摸橘猫、保洁大爷、翻围栏同一条线）：离地 3 米内才算在场，楼里的人照常按楼层算、主席台和看台低排站着不受影响；悬在作息点上空引导牌如实写「天上不算到 · 先落地」，楼顶写「先下楼」，没赶上照常记错过。落地一切照旧。真机手感等你复测。<br>"+
+      "<b>本轮重过同一天不再刷数值（a152）</b>以前回主菜单再进高三，同一关键日可以重过：考试和总账上一轮已经改成只记最新一遍，可每节课的学力、科目掌握度、人缘照样一遍遍往上叠，把一天的课刷几遍学力科目就能刷到顶，考试分跟着涨；当天随机事件也跟着重置，能再刷两轮。反过来请了假重过更亏：假条时限没了、又记着今天请过了不能重开，错过作息照样扣心情。现在每个作息节点同一天只结算一次数值（重过照常赶上、照常考试，提示里会说清数值不重复算，小目标进度也不重复记），随机事件次数、状态警告、请假条时限都按日期存好，同一天回来原样接上，换一天才清零；存档码带上这把锁，旧码照常能读。真机手感等你复测。<br>"+
+      "<b>本轮面板连点不重复结算（a151）</b>几处连点会把账算两遍的地方：事件选择以前点完按钮不失效，按住回车连发或连点能把同一选择结算两遍——「这几天怎么过」生活费领两份、关键日直接跳过一天，打工创业的钱也翻倍；点完立刻弹下一层（查分→填志愿→冲稳保）时，手机双击的第二下还会落在新面板同一位置，还没看清就替你选了。现在每个事件只结算一次，面板刚弹出 300 毫秒内的手指点击不算数（键盘照常），回菜单后藏起来的旧按钮也不再结算。保安摸兜和熄灯结算面板是自己弹出来的，正点着互动的手指以前可能误触「交零食/下一站/回主菜单」，点完按住回车还能反复交零食赌一把、把下一站开两遍；现在同规矩守卫。开局、读存档码、请同学、黑板写字也一样：面板关掉后藏起来的按钮连发不再重开一局、重读一遍档。真机手感等你复测。<br>"+
       "<b>本轮存档码带上天空和当日状态（a150）</b>以前存档码里记了时间却不读：雪夜 20:25 存的档，读回来是现实时间的晴天，手动黄昏、晨雾、下雨全丢；高三里手动改过的天气读档也被季节天气盖回去。请假条也一样——请了半天假存档，读回来假条时限没了，错过作息照样记迟到；当天随机事件次数、状态警告记录、时间倍速全被开局重置。现在游戏里存的码带上当时的天气和手动/现实时间、请假时限、事件与警告记录、倍速，读回来原样接上（人还是站在大门口）；主菜单复制的码只带角色和进度，天空按漫游入口走，旧码照常能读。真机手感等你复测。<br>"+
       "<b>本轮在楼里上课吃饭考试都算赶上（a149）</b>一处藏得很深的旧坐标：人在楼里时，作息判定拿的是这栋楼的「锚点」坐标，立德楼、食堂、实验楼、宿舍的锚点还是早期布局的位置，离作息点 25 到 64 米——坐在自己教室里上课算没赶上、食堂里吃饭算错过、考场里坐着算缺考、宿舍里熄灯也记错过，只有站在楼外点位附近才算完成，地图上的红点在楼里也落在几十米外。现在锚点全部改回楼栋真实坐标；另外人在对的楼里直接算赶上：选了西头/东头班坐在自己教室、进实验楼北栋考场、住男生宿舍二栋或女生宿舍二栋回寝，引导也不再提示「先出实验楼 · 32 米」。真机手感等你复测。<br>"+
       "<b>本轮绑骨不丢、进出房间不攒显存（a148）</b>几处越玩越不对劲的地方：绑骨主角以前回主菜单再进高三（或读存档码）就静默消失——换新主角时绑骨组跟着旧人一起被摘掉，暂停菜单里还写着「开」，关掉再打开也找不回来，只能刷新；现在绑骨组跟人走、身高改了也重新适配，旧主角的部件真释放。进出房间也一样：每间教室的黑板、挂钟、班牌、海报都是现建的材质贴图，以前出房只释放几何、贴图显存一直占着，进出几十间房手机越占越多；反过来全校共享的盒子几何又被误释放、出房下一帧整片重传。现在新建的真释放、共享缓存不误伤，换班旧名牌也一并释放。漫游手动时间以前只往前加不回绕，雪夜逛十来分钟越过午夜后，夜巡老师第二天上午还举着手电满校园巡、跑操方阵时段也卡住；现在时间回绕，时钟和判定看的是同一个时间。教室黑板以前每游戏分钟整板重画上传，极速档在教室里每零点几秒一次；现在内容没变不重画，挂钟照常走字。重过同一关键日也不再重复记账：同一场考试考两遍成绩单只留最新一条，缺考一场只扣一次、上一遍缺考这一遍考了计数退回来，熄灯结算总账只记一次。声音关档以前只是音量归零，风声蝉鸣虫鸣人声的振荡器照常跑；现在关档真停整个音频图、取消静音再恢复，静音期间开始下的雨取消静音时雨声补上。真机手感与发热等你复测。<br>"+
@@ -709,6 +720,7 @@ function tick(dt){
     __secondaryFx("updateButterflies",dt,1);    /* 春夏花坛蝴蝶 (A42) */
     if(typeof updatePigeons==="function"&&!__fxFar(100,8,170))updatePigeons(dt);   /* 行政广场鸽群 (A43) */
     if(typeof updatePickup==="function"&&!__fxFar(-83,13,170))updatePickup(dt);   /* 篮球场半场3v3 (A44) */
+    else if(typeof __crowdPick!=="undefined")__crowdPick.length=0;   /* 远距停算撤身体圈, 不留冻结的影子推同学 (A240) */
     __secondaryFx("updateLaundry",dt,0);        /* 宿舍阳台晾衣 (A45) */
     if(typeof updateCat==="function"&&
        !(typeof __cat!=="undefined"&&__cat&&__fxFar(__cat.x,__cat.z,170)))
@@ -733,7 +745,7 @@ function tick(dt){
     window.__ambDiv=__ambDiv;
     __ambFrame=(__ambFrame+1)%__ambDiv;
     for(var __ai=__ambFrame;__ai<__ambList.length;__ai+=__ambDiv)__ambList[__ai](dt*__ambDiv);
-  }
+  }else if(typeof __crowdPick!=="undefined")__crowdPick.length=0;   /* 进楼整组停算, 3v3 身体圈一并撤 (A240) */
   labLights.visible=mode==="gao"&&timeMin>=900&&timeMin<978;
   bLight.visible=!!(indoor&&indoor.mode==="building");   /* 室外不带这盏点光源进着色器 */
   if(window.__classClock&&Math.floor(timeMin)!==window.__clkMin){
@@ -745,7 +757,10 @@ function tick(dt){
   if(outdoorFxActive(_inFx)&&
      !farFxSkip(IS_PHONE,mode,Math.hypot(player.position.x+83,player.position.z+80),215))
     updateRunGroup(dt);
-  else if(typeof runGroup!=="undefined"&&runGroup)runGroup.visible=false;
+  else if(typeof runGroup!=="undefined"&&runGroup){
+    runGroup.visible=false;
+    if(typeof __crowdRun!=="undefined")__crowdRun.length=0;   /* 停算撤身体圈, 不留冻结方阵推同学 (A240) */
+  }
   if(_inFx&&typeof __sweeper!=="undefined"&&__sweeper&&
      typeof __setPersonAttached==="function"){
     __setPersonAttached(__sweeper.g,false);
@@ -798,13 +813,11 @@ function tick(dt){
       var _a=1-Math.exp(-dt*_k), _ovx=moveVel.x, _ovz=moveVel.z;
       moveVel.x+=(_dvx-moveVel.x)*_a; moveVel.z+=(_dvz-moveVel.z)*_a;
       accelLeanS=__leanFromAccel(_ovx,_ovz,dt,accelLeanS);
-      player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
+      moveCollide(player.position,moveVel.x*dt,moveVel.z*dt);   /* 分步碰撞 (A235): 高速不穿墙 */
     }else{
       moveVel.x=0; moveVel.z=0; accelLeanS=0;
-      player.position.x+=mx*speed*dt;
-      player.position.z+=mz*speed*dt;
+      moveCollide(player.position,mx*speed*dt,mz*speed*dt);
     }
-    collide(player.position);
     if(!(camMode===0&&observing))   /* 举镜时人不转向移动方向, 始终面朝看的方向挪步 */
       player.rotation.y+=diff*Math.min(1,dt*(camMode===0?(running?5.2:7.5)*(Math.abs(diff)>2.4?1.7:1):11));  /* 第三人称转身带弧线; 掉头时转快些不拖 */
     if(mode==="gao"&&running)stats.fatigue=Math.min(100,stats.fatigue+dt*.55);
@@ -814,8 +827,7 @@ function tick(dt){
     var _a2=1-Math.exp(-dt*_k2), _ovx2=moveVel.x, _ovz2=moveVel.z;
     moveVel.x+=(0-moveVel.x)*_a2; moveVel.z+=(0-moveVel.z)*_a2;
     accelLeanS=__leanFromAccel(_ovx2,_ovz2,dt,accelLeanS);
-    player.position.x+=moveVel.x*dt; player.position.z+=moveVel.z*dt;
-    collide(player.position);
+    moveCollide(player.position,moveVel.x*dt,moveVel.z*dt);   /* 滑步停同样分步 (A235) */
     if(Math.hypot(moveVel.x,moveVel.z)<.05){moveVel.x=0;moveVel.z=0}
   }else{
     if(!_gta){moveVel.x=0;moveVel.z=0}
@@ -859,6 +871,8 @@ function tick(dt){
       jumpAnim.airT=0; jumpAnim.coyote=.12; jumpAnim.mirror=false; jumpAnim.held=false}   /* 从看台/舞台/阶梯台边走空, 落下去 */
     else player.position.y+=Math.max(-dt*9,Math.min(dt*9,_d));  /* 台阶路缘逐级跟脚 (室内外同一套) */
   }
+  if(typeof crowdPushPlayer==="function")crowdPushPlayer();   /* 整队人群实体 (A239): 移动完再推, 方阵/3v3 的人不留一帧穿身 */
+  if(typeof crowdPushNPCs==="function")crowdPushNPCs();       /* 同学同样不穿整队 (A240) */
   /* 方向步态输入: 实际速度相对朝向分解 (举镜横移/倒退、转身弧线里侧步) */
   var _vx=_gta?moveVel.x:(len>.08?mx*speed:0), _vz=_gta?moveVel.z:(len>.08?mz*speed:0);
   var _vm=Math.hypot(_vx,_vz);
@@ -998,8 +1012,9 @@ function tick(dt){
       player.position.z+Math.cos(camYaw)*cp*_effDist-Math.sin(camYaw)*_shoulder);
     want.y=Math.max(1.1,want.y);
     if(!indoor&&typeof colliders!=="undefined"){
-      /* 室外镜头避障: 人到镜头之间有楼/墙/树干就把镜头拉到障碍前面,
-         不再整面墙糊脸。低台阶/花坛(h 小)镜头在上方越过, 不拉近。 */
+      /* 室外镜头避障 (A236): 人到镜头之间有楼/墙/树干就把镜头拉到
+         障碍前面。拉近只认墙面 (camPullT), 不再有 1.5 米最小退距
+         把镜头推穿墙; 低台阶/花坛 (h 小) 镜头在上方越过, 不拉近。 */
       var _ox=player.position.x, _oz=player.position.z, _oy=player.position.y+1.55;
       var _dx=want.x-_ox, _dz=want.z-_oz, _dy=want.y-_oy, _best=1;
       var _camCols=colliderCandidates(Math.min(_ox,want.x),Math.min(_oz,want.z),
@@ -1007,22 +1022,14 @@ function tick(dt){
       for(var _ci=0;_ci<_camCols.length;_ci++){
         var _c=_camCols[_ci];
         if(_ox>_c.x1-.2&&_ox<_c.x2+.2&&_oz>_c.z1-.2&&_oz<_c.z2+.2)continue; /* 人站在其上/其内 */
-        var _t0=0,_t1=1,_ok=true;
-        if(Math.abs(_dx)<1e-6){ if(_ox<_c.x1||_ox>_c.x2)_ok=false; }
-        else{ var _ta=(_c.x1-_ox)/_dx,_tb=(_c.x2-_ox)/_dx;
-          if(_ta>_tb){var _tt=_ta;_ta=_tb;_tb=_tt;} _t0=Math.max(_t0,_ta);_t1=Math.min(_t1,_tb); }
-        if(_ok){
-          if(Math.abs(_dz)<1e-6){ if(_oz<_c.z1||_oz>_c.z2)_ok=false; }
-          else{ var _tc=(_c.z1-_oz)/_dz,_td=(_c.z2-_oz)/_dz;
-            if(_tc>_td){var _tu=_tc;_tc=_td;_td=_tu;} _t0=Math.max(_t0,_tc);_t1=Math.min(_t1,_td); }
-        }
-        if(!_ok||_t0>_t1||_t0>=_best||_t0<.03)continue;
+        var _t0=camRayBoxT(_ox,_oz,_dx,_dz,_c);
+        if(_t0<0||_t0>=_best)continue;
         var _top=(_c.h!=null?_c.h+.25:40);
         if(_oy+_dy*_t0>_top)continue;              /* 镜头从障碍上方越过 */
         _best=_t0;
       }
       if(_best<1){
-        var _pull=Math.max(_best*.9,Math.min(1,1.5/Math.max(_effDist,1)));
+        var _pull=camPullT(_best,Math.hypot(_dx,_dz));
         want.x=_ox+_dx*_pull; want.z=_oz+_dz*_pull;
         want.y=Math.max(_oy+_dy*_pull,player.position.y+1.15);
       }
@@ -1096,13 +1103,38 @@ function tick(dt){
       camera.position.z=Math.max(IN.z-indoor.d/2+.3,Math.min(IN.z+indoor.d/2-.3,camera.position.z));
       camera.position.y=Math.max(.55,Math.min(indoor.d>12?6.4:3.2,camera.position.y));
     }
-    if(camMode===0)player.visible=binoAmt<.82;   /* 镜头到眼前时人物退场, 放下望远镜再回来 */
     binoFxUpdate();
     /* 奔跑摆动: 上下颠 + 左右晃, 幅度随速度平滑进出 */
     camera.position.y+=Math.sin(bobPhase*2)*swayAmt-landDip;
     if(camMode===0&&actSpdS<.45&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016;  /* 站着时镜头极轻的呼吸感 */
     camera.position.x+=Math.cos(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     camera.position.z+=-Math.sin(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
+    if(!indoor&&typeof colliders!=="undefined"){
+      /* 跟随直线切墙钳制 (A236): 绕墙角转镜头时目标点在墙外, 平滑
+         跟随的直线却切进建筑——对实际镜头位置再查一遍人到镜头线段,
+         切进去就当场钳回墙外, 不在墙里停半秒。 */
+      var _fx=player.position.x, _fz=player.position.z, _fy=player.position.y+1.55;
+      var _gx=camera.position.x-_fx, _gz=camera.position.z-_fz, _gy=camera.position.y-_fy, _gbest=1;
+      var _gCols=colliderCandidates(Math.min(_fx,camera.position.x),Math.min(_fz,camera.position.z),
+        Math.max(_fx,camera.position.x),Math.max(_fz,camera.position.z));
+      for(var _gi=0;_gi<_gCols.length;_gi++){
+        var _gc=_gCols[_gi];
+        if(_fx>_gc.x1-.2&&_fx<_gc.x2+.2&&_fz>_gc.z1-.2&&_fz<_gc.z2+.2)continue;
+        var _gt0=camRayBoxT(_fx,_fz,_gx,_gz,_gc);
+        if(_gt0<0||_gt0>=_gbest)continue;
+        var _gtop=(_gc.h!=null?_gc.h+.25:40);
+        if(_fy+_gy*_gt0>_gtop)continue;
+        _gbest=_gt0;
+      }
+      if(_gbest<1){
+        var _gpull=camPullT(_gbest,Math.hypot(_gx,_gz));
+        camera.position.x=_fx+_gx*_gpull; camera.position.z=_fz+_gz*_gpull;
+        camera.position.y=Math.max(_fy+_gy*_gpull,player.position.y+1.15);
+      }
+    }
+    if(camMode===0||camMode===1)   /* 镜头到眼前/被墙逼到贴脸时人物退场, 拉开自动回来 (A236) */
+      player.visible=!camPlayerHidden(Math.hypot(camera.position.x-player.position.x,camera.position.z-player.position.z),camMode===0?binoAmt:0)   /* 水平距: 镜头高出脚下 1.15 米+, 三维距永远 >.95 判不出贴脸 */
+        &&(typeof drone==="undefined"||!drone);
     /* 注视点在人物前方: 人物落在画面左下, 路和建筑在右边展开 (越肩构图);
        注视点本身平滑, 转身不甩头。俯瞰仍看人。 */
     var _ahead=camMode===0?1.9+binoAmt*28:0;   /* 举镜时视线落到远处风景上, 不再盯着人物前方 */
@@ -1182,7 +1214,7 @@ function tick(dt){
     }
     if(mode==="roam")setTextIf("phase",(manualTime?"手动时间":"新郑时间")+" · 漫游"+(freeMode?" · 开放":""));
     snackEvent();
-    if(!indoor&&!window.__lab && Math.hypot(player.position.x-94,player.position.z+96)<18){window.__lab=1;toast("实验楼","平时没人，安安静静的——只有考试时才会来这儿。门口金圈能进楼。")}
+    if(!indoor&&!window.__lab && groundActOk(player.position.y) && Math.hypot(player.position.x-94,player.position.z+96)<18){window.__lab=1;toast("实验楼","平时没人，安安静静的——只有考试时才会来这儿。门口金圈能进楼。")}   /* 飞过实验楼不触发门口提示 (A233) */
     if(mode==="gao"){
       renderStats();
       setTextIf("phase",campaignDay().label+" · "+seasonForDay(campaign.day).name+" · "+
@@ -1196,7 +1228,10 @@ function tick(dt){
         marker.visible=!indoor; marker.position.set(_gt.x,0,_gt.z);
         var d=Math.round(_gt.d), _ar=navArrow(_ep.x,_ep.z,_gt.x,_gt.z,yaw);
         setTextIf("taskTitle",fmt(s.t)+"–"+fmt(s.e)+"  "+s.n+(s.subj?" · "+s.subj:"")+(timeMin<s.t-20?"（还没到）":timeMin>s.t+10?"（不急，慢慢来）":""));
-        setHtmlIf("taskSub",(_gt.d<=8.5?"● 已在附近 · "+escHtml(_gt.p):
+        /* 楼顶/天上悬在点位上空不算到 (A233), 引导如实说先落地 */
+        var _skyGuide=!indoor&&(onRoof||!groundActOk(player.position.y));
+        setHtmlIf("taskSub",(_gt.d<=8.5&&_skyGuide?(onRoof?"楼顶不算到 · 先下楼去 ":"天上不算到 · 先落地去 ")+escHtml(_gt.p):
+          _gt.d<=8.5?"● 已在附近 · "+escHtml(_gt.p):
           (indoor&&_gt.d>12?"先出"+escHtml(indoor.b.n)+" · ":"")+_ar+" 去 "+escHtml(_gt.p)+
           " · <span class=\"dist\">"+d+" 米</span>")+
           " · 已完成 "+doneCount+"/"+schedule.length);
@@ -1302,6 +1337,7 @@ layoutViewport();
   box(.2,.03,.13,mat(0x141518,.7),0,1.72,.16,guard);
   box(.09,.035,.02,mat(0xc9a45c,.4),-.09,1.36,.115,guard);            /* 胸牌 */
   var tag=nameSprite("门卫",1.25,"#e8e2d2"); tag.position.y=2.02; guard.add(tag);
+  colliders.push({x1:131.28,x2:131.72,z1:14.28,z2:14.72});   /* 门卫也是实体 (A238): 以前站岗的人没碰撞, 能从他身上穿过去 */
   __freezeTree(guard);   /* A152: 门卫站岗不动, 换季只切显隐/材质 */
 })();
 /* 面板无障碍 (A136/A146): 每个 overlay 标 dialog 并指向自己的标题,

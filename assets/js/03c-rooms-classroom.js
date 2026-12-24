@@ -91,6 +91,9 @@ function sitPose(g){var u=g.userData;u.hips.position.y=.52;
 function inPerson(look,x,z,ry,tag){
   var g=person(look); interiorG.add(g); g.position.set(x,0,z); g.rotation.y=ry||0;
   g.userData.indoorPerson=true;   /* 室内人不哈气/不搓手 (A39) */
+  col(x,z,.44,.44);   /* 室内站着坐着的人也是实体 (A238): 以前只有家具
+    有碰撞, 教室老师、食堂排队、走廊站着聊天的同学、厕所里岳主任
+    都能直接穿过去; .44 米见方约一个肩宽, 胶囊推出停在身前 .46 米 */
   if(tag){var t=nameSprite(tag,1.2,"#e8e2d2");t.position.y=1.97;g.add(t)}
   return g;
 }

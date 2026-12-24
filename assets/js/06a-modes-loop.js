@@ -64,6 +64,11 @@ function startGao(){
   if(campaign&&campaign.finished&&campaign.postStage!=="choose")life=newLife();
   if(!campaign||(campaign.finished&&campaign.postStage!=="choose"))campaign=newCampaign();
   ensureCampaign();
+  /* 当日状态按日期戳接上 (A232): 重过同一天随机事件计数、状态
+     警告、请假条时限原样回来, 不再清零重刷/假条作废; 换一天
+     或复读换一年才清零。旧存档没有 dayState 就从清零开始。 */
+  var _ds=dayStateFor(ensureLife().dayState,gaoStamp(campaign.repeat,campaign.day));
+  life.dayState=_ds; dayEventCount=_ds.ev; dayWarned=_ds.warn; leaveUntil=_ds.leave;
   var carry=campaign.carry;
   stats={mood:carry?Math.round(carry.mood*.5+34):68,
          sleep:carry?Math.min(92,Math.round(carry.sleep+30)):72,
@@ -7229,13 +7234,7 @@ function colliderCandidates(x1,z1,x2,z2){
    带 h 的是台阶/路缘/绿篱/花坛这类真高度障碍 (2026-12-21 同学反馈:
    矮台阶要能跳上去走过去, 别一直绕路)。高差 0.66m 内直接跨步上;
    再高就得跳, 脚离顶 0.66m 内才让进 (攀上去); 墙和楼没有 h, 照旧挡死。 */
-function __pushOut(c,p){
-  if(c.h!=null&&p.y>=c.h-.66)return;
-  if(p.x>c.x1&&p.x<c.x2&&p.z>c.z1&&p.z<c.z2){
-    var dl=p.x-c.x1,dr=c.x2-p.x,dn=p.z-c.z1,ds=c.z2-p.z,m=Math.min(dl,dr,dn,ds);
-    if(m===dl)p.x=c.x1; else if(m===dr)p.x=c.x2; else if(m===dn)p.z=c.z1; else p.z=c.z2;
-  }
-}
+function __pushOut(c,p){capsulePushOut(c,p)}   /* 胶囊横向推出 (A234), 见 01a */
 function collide(p){
   if(indoor&&indoor.mode==="building"&&bState){
     if(bState.teach){teachCollide(p); return}
@@ -7259,7 +7258,9 @@ function collide(p){
     return;
   }
   if(indoor){
-    if(!noclip)for(var _ii=0;_ii<indoorCols.length;_ii++)__pushOut(indoorCols[_ii],p);
+    /* 两遍迭代 (A234): 凹角里推出一面墙又进另一面, 第二遍收稳不抖 */
+    if(!noclip)for(var _pass=0;_pass<2;_pass++)
+      for(var _ii=0;_ii<indoorCols.length;_ii++)__pushOut(indoorCols[_ii],p);
     p.x=Math.max(IN.x-indoor.w/2+.3,Math.min(IN.x+indoor.w/2-.3,p.x));
     var _rds=window.__roomDoors&&window.__roomDoors.length?window.__roomDoors:[{x:-indoor.w/2+1.5}];
     var doorGap=false;
@@ -7282,7 +7283,8 @@ function collide(p){
   }
   if(!noclip&&!(flying&&p.y>3)){
     if(!inStrip){var _cc=colliderCandidates(p.x-3,p.z-3,p.x+3,p.z+3);
-      for(var _ci2=0;_ci2<_cc.length;_ci2++)__pushOut(_cc[_ci2],p)}
+      for(var _pass2=0;_pass2<2;_pass2++)   /* 凹角两遍收稳 (A234) */
+        for(var _ci2=0;_ci2<_cc.length;_ci2++)__pushOut(_cc[_ci2],p)}
     if(p.y<2.2){                                   /* 围墙围栏 (翻越走互动) */
       var fh=fenceHit(p.x,p.z);
       if(fh&&fh.d<.55){
@@ -7295,6 +7297,28 @@ function collide(p){
   }
   p.x=Math.max(-330,Math.min(330,p.x)); p.z=Math.max(-300,Math.min(300,p.z));
 }
+/*__movePureStart*/
+/* 分步移动 (A235): 位移切成 ≤.2 米一段, 逐段 collide, 高速/
+   低帧不再一帧跳过薄墙围栏梯井栏杆 (步数判定见 01a
+   moveStepCount)。分多步时每段再探一次进门判定
+   (checkThresholds probe 档: 只判进出楼/进房间/过连廊/上楼顶,
+   不推进门动画与 NPC), 北墙/房间门/连廊门那约 1 米判定带
+   一步跨不过去; 真进了门就停下这一帧剩下的步子, 不带着旧
+   方向在新空间里继续窜。1 步时与旧版完全一样 (判定仍由
+   tick 后段统一跑)。 */
+function moveCollide(p,dx,dz){
+  var n=moveStepCount(dx,dz),sx=dx/n,sz=dz/n;
+  var ind0=indoor,mode0=indoor?indoor.mode:null,roof0=onRoof;
+  for(var i=0;i<n;i++){
+    var bx=p.x,bz=p.z;
+    p.x+=sx; p.z+=sz;
+    collide(p);
+    if(n>1)checkThresholds(0,true);
+    if(indoor!==ind0||(indoor?indoor.mode:null)!==mode0||onRoof!==roof0||
+       Math.hypot(p.x-bx,p.z-bz)>2)break;   /* 进了门/换了空间: 余步作废 */
+  }
+}
+/*__movePureEnd*/
 function groundY(){
   if(indoor&&indoor.mode==="building"&&bState)
     return buildingSurfaceY(player.position.x-IN.x,player.position.z-IN.z,player.position.y);

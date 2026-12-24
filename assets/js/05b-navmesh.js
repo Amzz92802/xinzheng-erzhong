@@ -524,9 +524,14 @@ function backToCorridor(){
   player.rotation.y=ret.bridge?Math.PI/2:0; yaw=ret.bridge?-Math.PI/2:Math.PI; pitch=.14; camDist=5.4;
   camera.position.set(player.position.x,player.position.y+3.4,player.position.z-4);
 }
-function checkThresholds(dt){
-  window.__enterCool=Math.max(0,(window.__enterCool||0)-dt);
-  if(indoor&&typeof updateFans==="function")updateFans(dt);   /* 教室吊扇转动 */
+function checkThresholds(dt,probe){
+  /* probe 档 (A235): 高速分步移动时逐段探进出判定, 只判进出楼/
+     进房间/过连廊/上楼顶, 不推进冷却/吊扇/门动画/NPC/贴地高度
+     (那些仍由 tick 每帧统一跑一次), 免得一步跨过约 1 米判定带 */
+  if(!probe){
+    window.__enterCool=Math.max(0,(window.__enterCool||0)-dt);
+    if(indoor&&typeof updateFans==="function")updateFans(dt);   /* 教室吊扇转动 */
+  }
   /* 室外: 走进门洞 */
   if(!indoor&&!onRoof&&!flying&&window.__enterCool<=0&&mode!=="menu"){
     if(player.position.y<2){
@@ -577,13 +582,14 @@ function checkThresholds(dt){
   if(indoor.mode==="building"&&bState){
     /* 地面/楼梯高度: 一级一级跟脚 (上行跟得上跑速的爬升率, 下行稍快),
        不再每帧硬吸附到斜面/台阶面, 脚不陷踏步也不瞬移 */
-    if(!airborne&&!flying){
+    if(!probe&&!airborne&&!flying){
       var _ty=buildingSurfaceY(lx,lz,player.position.y), _dy=_ty-player.position.y;
       var _rate=(_dy>0?6.2:7.5)*dt;
       player.position.y+=Math.abs(_dy)<=Math.max(_rate,.02)?_dy:Math.sign(_dy)*_rate;
     }
     var lv=currentLevel();
     indoor.floor=bState.b.floors[lv];
+    if(!probe){
     /* 房间带按层剔除 (A160): 只在层带变化时切显隐, 平时零成本 */
     if(bState.__roomBands&&bState.__roomBands.length){
       var _bk=Math.floor(player.position.y/FLOOR_H)+"/"+Math.ceil(player.position.y/FLOOR_H);
@@ -607,6 +613,7 @@ function checkThresholds(dt){
       var en=Math.hypot(lx-bState.entranceX,lz-bState.D/2)<4;
       bState.entryLeaves.forEach(function(L){
         L.g.rotation.y+=(((en?1:0)*L.sd*1.7)-L.g.rotation.y)*Math.min(1,dt*5)});
+    }
     }
     if(bState.teach&&teachThreshold(lx,lz,lv))return;
     /* (旧版"走到楼梯间尽头出楼"已删: 地面层尽头在休息平台正下方,
@@ -635,25 +642,74 @@ function checkThresholds(dt){
        (bState.stairs||[]).some(function(q){var u=(lx-q.x0)*q.dir; return u>-.2&&u<.5})){
       var rb=bState.b; buildingG.visible=false; goRoof(rb); return;
     }
+    if(probe)return;   /* A235: 探判定到此为止, 走廊 NPC/试点/灯光 tick 统一跑 */
     /* 走廊 NPC */
     var _inClass=(typeof isClassTime==="function")&&isClassTime();
-    bWalkers.forEach(function(w){
+    /* 先把每个人的车道位置算出来存 w._x/_dirn, 让路判定要看同层
+       同伴在哪; 位置写回在第二遍 (A241) */
+    for(var _wi=0;_wi<bWalkers.length;_wi++){
+      var w=bWalkers[_wi];
       /* 上课时走廊没人 (都在教室里), 只剩岳主任巡楼; 课间全涌出来接水上厕所。
          隔两层以上的走廊人隔着楼板看不见, 不画也不算关节 (A160),
          路线照走, 爬到相邻层自动回来 */
       w.g.visible=(!_inClass||w.yue)&&Math.abs(w.lv-lv)<=1;
       w.t+=dt*w.speed*(_inClass?1:1.35);   /* 路线推进与显隐无关, 先走再判画不画 */
-      if(!w.g.visible)return;
       var W2=bState.W, span=W2-4;
       var ph=((w.t%(span*2))+span*2)%(span*2);
-      var x=ph<span?-W2/2+2+ph:W2/2-2-(ph-span);
-      var dirn=ph<span?1:-1;
-      w.g.position.x=x;
-      w.g.position.z=(w.lv%2)?.95:-.95;
-      w.g.position.y=w.lv*FLOOR_H;
-      w.g.rotation.y=dirn>0?Math.PI/2:-Math.PI/2;
-      animatePerson(w.g,w.speed,dt);
-    });
+      w._x=ph<span?-W2/2+2+ph:W2/2-2-(ph-span);
+      w._dirn=ph<span?1:-1;
+      w._base=(w.lv%2)?.95:-.95;
+      if(!w.g.visible)w.off=0;   /* 藏起来时回车道, 再露面不带旧偏移 */
+    }
+    for(var _wj=0;_wj<bWalkers.length;_wj++){
+      var w2=bWalkers[_wj];
+      if(!w2.g.visible)continue;
+      /* 让路 (A241): 以前固定车道直线走, 站走廊中间他从你身上
+         穿过去, 同层同车道的两人也互穿。现在见玩家/同层同伴在
+         前方侧身让到净空 .62 米 (corridorDodgeZ), 让完平滑回
+         车道; 玩家只认同层且人在走廊带内 (在教室里/连廊上/
+         楼梯半层不隔空让)。 */
+      var _tz=null;
+      if(Math.abs(player.position.y-w2.lv*FLOOR_H)<1.2&&
+         lz>-2.2&&lz<2.2&&!flying&&!noclip){
+        var _pz=corridorDodgeZ(w2._base,(lx-w2._x)*w2._dirn,
+          lz-w2._base,w2._base>=0?-1:1);
+        if(_pz!=null)_tz=_pz;
+      }
+      for(var _wk=0;_wk<bWalkers.length;_wk++){
+        if(_wk===_wj)continue;
+        var _o=bWalkers[_wk];
+        if(!_o.g.visible||_o.lv!==w2.lv)continue;
+        var _oz=corridorDodgeZ(w2._base,(_o._x-w2._x)*w2._dirn,
+          (_o._base+(_o.off||0))-w2._base,_wj<_wk?-1:1);
+        if(_oz!=null&&(_tz==null||
+           Math.abs(_oz-w2._base)>Math.abs(_tz-w2._base)))_tz=_oz;
+      }
+      var _tOff=_tz==null?0:_tz-w2._base;
+      w2.off=(w2.off||0)+(_tOff-(w2.off||0))*Math.min(1,dt*4.5);
+      w2.g.position.x=w2._x;
+      w2.g.position.z=w2._base+w2.off;
+      w2.g.position.y=w2.lv*FLOOR_H;
+      /* 尽头转身平滑 (A241): 旧版 dirn 一翻朝向瞬间 180°, 人像
+         被拧过去; 同室外同学的转身平滑。步态速度给实际速度
+         (课间 ×1.35), 旧版腿比人走得慢一截。 */
+      var _wantRy=w2._dirn>0?Math.PI/2:-Math.PI/2;
+      var _dRy=((_wantRy-w2.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+      w2.g.rotation.y+=_dRy*Math.min(1,dt*6);
+      animatePerson(w2.g,w2.speed*(_inClass?1:1.35),dt);
+      /* 硬底线 (A241): 让路是平滑的, 玩家冲刺迎面撞/追着顶仍能
+         挤进身体半径——同室外同学一把尺, 中心距 .5 米内把玩家
+         推出, 钳回走廊带不进北墙不穿栏板。 */
+      if(Math.abs(player.position.y-w2.lv*FLOOR_H)<1.2&&
+         lz>-2.2&&lz<2.2&&!flying&&!noclip){
+        var _po=crowdPushOut(lx,lz,w2._x,w2.g.position.z,.5,w2._dirn,0);
+        if(_po){
+          lx=Math.max(bState.xMin+.26,Math.min(bState.xMax-.26,_po[0]));
+          lz=Math.max(-bState.D/2+.26,Math.min(bState.D/2-.56,_po[1]));
+          player.position.x=IN.x+lx; player.position.z=IN.z+lz;
+        }
+      }
+    }
     navPilotUpdate(dt);
     bLight.intensity=42;
     bLight.position.set(player.position.x,player.position.y+3.1,player.position.z+1);
@@ -662,9 +718,11 @@ function checkThresholds(dt){
     var rds=window.__roomDoors||(window.__roomDoor?[window.__roomDoor]:[]);
     for(var _di=0;_di<rds.length;_di++){
       var rd=rds[_di];
-      var near2=Math.hypot(lx-rd.x,lz-rd.z)<3.4;
-      rd.open+=((near2?1:0)-rd.open)*Math.min(1,dt*5);
-      rd.g.rotation.y=-rd.open*1.85;
+      if(!probe){
+        var near2=Math.hypot(lx-rd.x,lz-rd.z)<3.4;
+        rd.open+=((near2?1:0)-rd.open)*Math.min(1,dt*5);
+        rd.g.rotation.y=-rd.open*1.85;
+      }
       if(lz>indoor.d/2+.45&&Math.abs(lx-rd.x)<.95){
         /* 前门出回前门口, 后门出回后门口 (走廊坐标跟着门走) */
         if(indoor.ret&&indoor.ret.xs&&rd.which&&indoor.ret.xs[rd.which]!=null)

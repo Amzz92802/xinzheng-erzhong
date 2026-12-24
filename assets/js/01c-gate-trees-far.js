@@ -1815,6 +1815,16 @@ function updateSweeper(dt){
   s.broom.rotation.z=sway*.34;
   s.broom.rotation.x=resting?.18:.62+Math.sin(s.phase)*.07;
   s.broom.position.x=.05+sway*.13;
+  /* 保洁大爷也躲人让路 (A238): 以前他完全不接 npcReact, 玩家和
+     同学都能从他身上穿过去, 冲过去他也不侧身。接同一套躲闪/
+     退让/钳墙; 躲完把位置同步回路线状态 s.x/s.z, 不然下一帧
+     position.set(s.x,s.z) 把躲开的那步抹掉、人弹回原地。侧身
+     倾斜 npcReact 是 += 的, 扫地姿势每帧先归零防越倾越歪。 */
+  u.torso.rotation.z=0;
+  if(typeof npcReact==="function"){
+    npcReact(s.g,dt,resting?0:.34);
+    s.x=s.g.position.x; s.z=s.g.position.z;
+  }
 }
 
 /* ============ 活校园: 夏夜萤火虫 (2026-12-23 A51) ============

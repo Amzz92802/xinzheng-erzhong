@@ -367,17 +367,47 @@ function _playerVel(dt){
   _pv.px=p.x; _pv.pz=p.z;
 }
 var __reactOthers=null;
+/* 被挤/躲闪挪了位置后钳回墙外 (A237): 以前退让和侧身躲只改
+   坐标不查碰撞, 把同学顶到墙边能一路推进墙里、树干里、围栏
+   外。现在挪完过一遍胶囊推出 (同玩家 collide 的室外层, 矮台阶
+   路缘照旧能跨) + 围栏/伸缩门钳制, 人退到墙面就停。 */
+function npcClampWalls(gp){
+  if(typeof colliderCandidates==="function"&&typeof capsulePushOut==="function"){
+    var cols=colliderCandidates(gp.x-1.2,gp.z-1.2,gp.x+1.2,gp.z+1.2);
+    for(var pass=0;pass<2;pass++)
+      for(var i=0;i<cols.length;i++)capsulePushOut(cols[i],gp);
+  }
+  if(typeof fenceHit==="function"){
+    var fh=fenceHit(gp.x,gp.z);
+    if(fh&&fh.d<.4){
+      var side=((gp.x-fh.px)*fh.nx+(gp.z-fh.pz)*fh.nz)>=0?1:-1;
+      gp.x=fh.px+fh.nx*side*.4; gp.z=fh.pz+fh.nz*side*.4;
+    }
+  }
+  if(typeof gateOpen!=="undefined"&&gateOpen>1.25&&
+     gp.x>134.4&&gp.x<137.6&&gp.z>-.5&&gp.z<16.5)
+    gp.x=gp.x<136?134.4:137.6;                        /* 伸缩门关着, 人挤不过去 */
+}
 function npcReact(g,dt,sp,noArms){
   if(mode==="menu"||paused||indoor||onRoof||flying||!g.visible||sp>9)return;
   var u=g.userData, st=u._react||(u._react={look:0,dodge:0,side:1,cool:0});
   st.cool-=dt;
-  var gp=g.position;
+  var gp=g.position, _sx=gp.x, _sz=gp.z;
   /* 与其他同学/巡逻的人分离, 不重叠穿模。名单缓存 (A150): 以前每个
      同学每帧 map 一份新数组, 24 人就是每帧几百次分配喂 GC。 */
-  if(!__reactOthers||__reactOthers.length!==npcs.length+2){
+  var _friendN=(typeof friends!=="undefined"&&friends)?friends.length:0;
+  var _sweepN=(typeof __sweeper!=="undefined"&&__sweeper)?1:0;
+  /* 夜巡/保洁也进互相分离名单 (A238): 以前名单只有同学+林小满+
+     岳主任+同学角色, 夜巡老师自己会躲人、别人却不躲他, 保洁大爷
+     更不在名单里; 同学走路能从他俩身上穿过去。保洁大爷是清晨/
+     傍晚才建出来的, 名单长度带上他, 建出来那一帧自动重建。 */
+  if(!__reactOthers||__reactOthers.length!==npcs.length+3+_sweepN+_friendN){
     __reactOthers=npcs.map(function(n){return n.g});
     if(typeof xiaoman!=="undefined")__reactOthers.push(xiaoman);
     if(typeof yue!=="undefined")__reactOthers.push(yue);
+    if(typeof patrol!=="undefined")__reactOthers.push(patrol);
+    if(_sweepN)__reactOthers.push(__sweeper.g);
+    if(_friendN)for(var _fi=0;_fi<friends.length;_fi++)__reactOthers.push(friends[_fi].g);
   }
   var others=__reactOthers;
   for(var i=0;i<others.length;i++){
@@ -399,11 +429,12 @@ function npcReact(g,dt,sp,noArms){
   }
   st.look+=(wantLook-st.look)*(1-Math.exp(-dt*6));
   if(u.head)u.head.rotation.y+=(st.look-u.head.rotation.y)*Math.min(1,dt*9);
-  if(d<.01)return;
+  if(d<.01){npcClampWalls(gp); return}
   var ux=dx/d, uz=dz/d;                              /* NPC -> 玩家 */
   var closing=-(_pv.x*ux+_pv.z*uz);                  /* 玩家朝 NPC 冲的速度 */
   var pSpeed=Math.hypot(_pv.x,_pv.z);
-  if(st.cool<=0&&d<3.6&&closing>3.2){                /* 冲过来了: 侧身让开 */
+  var _sameLevel=player.position.y<=1.1;             /* 玩家站看台/台地上, 不隔空挤人 (跳跃弧线内照常) */
+  if(_sameLevel&&st.cool<=0&&d<3.6&&closing>3.2){    /* 冲过来了: 侧身让开 */
     st.dodge=.55; st.cool=1.6;
     st.side=(_pv.x*uz-_pv.z*ux)>=0?-1:1;             /* 往离玩家冲刺线更远的那侧躲 */
   }
@@ -422,9 +453,20 @@ function npcReact(g,dt,sp,noArms){
       u.elbowR.rotation.x+=(-1.15-u.elbowR.rotation.x)*amt*.8;
     }
   }
-  if(d<.95){                                          /* 让出一步: 被挤到就退开, 不穿人 */
-    var back=(.95-d)*Math.min(1,dt*(closing>2?14:8));
+  if(_sameLevel&&d<.95){                             /* 让出一步: 被挤到就退开, 0.5 米硬底线不穿人 (A237) */
+    var back=npcSepPush(d,closing,dt);
     gp.x-=ux*back; gp.z-=uz*back;
+  }
+  /* 这一帧被挤/躲闪挪过位置且在玩家附近: 钳回墙外, 不进墙不穿围栏。
+     远处同学互相分离挪的小步不查 (路线本身离墙, 省每帧查询)。 */
+  if(d<4&&Math.hypot(gp.x-_sx,gp.z-_sz)>.002)npcClampWalls(gp);
+  if(_sameLevel){                                    /* 退无可退 (背靠墙): 把玩家顶回 0.42 米外 */
+    var _dx2=player.position.x-gp.x, _dz2=player.position.z-gp.z,
+        _d2=Math.hypot(_dx2,_dz2), _push=npcCorneredPush(_d2);
+    if(_push>0&&_d2>.01){
+      player.position.x+=_dx2/_d2*_push;
+      player.position.z+=_dz2/_d2*_push;
+    }
   }
 }
 var __npcFrame=0;
@@ -716,7 +758,7 @@ function updateYue(dt){
     yueIdx=(yueIdx+1)%YUE_ROUTE.length;
     if(pt[2]){
       yueWait=pt[2]; yueFace=pt[4]!=null?pt[4]:yue.rotation.y;
-      if(pt[3]&&yueCool<=0&&!indoor&&!onRoof&&
+      if(pt[3]&&yueCool<=0&&!indoor&&!onRoof&&groundActOk(player.position.y)&&   /* 天上听不见查岗 (A233) */
          Math.hypot(player.position.x-yue.position.x,player.position.z-yue.position.z)<17){
         var ls=YUE_SPOTS[pt[3]];
         toast("岳主任 · 查岗",ls[Math.floor(Math.random()*ls.length)]);
@@ -778,7 +820,7 @@ function updatePatrol(dt){
   patrolCone.rotateX(-Math.PI/2+.12);
   /* 22:20 后在宿舍外被手电照到 */
   patrolCool-=dt;
-  if(mode==="gao"&&timeMin>=1340&&!indoor&&!onRoof&&patrolCool<=0&&!dayOver){
+  if(mode==="gao"&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&patrolCool<=0&&!dayOver){   /* 手电逮不着天上的人 (A233) */
     var pd=Math.hypot(player.position.x-patrol.position.x,player.position.z-patrol.position.z);
     if(pd<13){
       patrolCool=25; stats.mood=Math.max(0,stats.mood-9); renderStats(); chime([392,330]);
@@ -791,6 +833,74 @@ function updatePatrol(dt){
             else toast("没蒙过去","「空着手接热水？名字写上。」");
             renderStats();}}]);
     }
+  }
+}
+/* ============ 整队人群实体 (A239) ============
+   跑操方阵 96 人 + 跟跑教师/班旗、球场 3v3 六人以前是实例化
+   整队, 没接单人碰撞, 玩家能从人身上穿过去 (A238 记的漏网)。
+   现在两套整队每帧把当帧位置登记成身体圈 (对象复用不分配),
+   玩家移动完在 tick 里统一推出 0.5 米硬底线 (同 npcReact 的
+   尺, 不留一帧穿身); 方阵学生/教师见人在前方先侧身让缝
+   (crowdDodgeTarget, 偏移平滑进出、过后回队), 3v3 的人被挤
+   到软退让。室内/屋顶/飞行/穿墙/菜单/暂停/坐姿不触发, 站
+   看台台地 (y>1.1) 不隔空推。证据档位: 通用生活常识。 */
+var __crowdRun=[],__crowdPick=[];
+function __crowdSet(list,i,x,z,r,hx,hz){
+  var b=list[i]||(list[i]={x:0,z:0,r:.5,hx:0,hz:1});
+  b.x=x; b.z=z; b.r=r; b.hx=hx; b.hz=hz;
+}
+/* 整队眼里的「人」名单 (A240): 同学+林小满+岳主任+夜巡+保洁+
+   同学角色, 跟 npcReact 互相分离同一份构成, 长度变了自动重建。
+   方阵让缝、3v3 退让、同学硬推出都查这份。 */
+var __crowdPeopleCache=null;
+function __crowdPeople(){
+  var _f=(typeof friends!=="undefined"&&friends)?friends.length:0;
+  var _s=(typeof __sweeper!=="undefined"&&__sweeper)?1:0;
+  if(!__crowdPeopleCache||__crowdPeopleCache.length!==npcs.length+3+_s+_f){
+    __crowdPeopleCache=npcs.map(function(n){return n.g});
+    if(typeof xiaoman!=="undefined")__crowdPeopleCache.push(xiaoman);
+    if(typeof yue!=="undefined")__crowdPeopleCache.push(yue);
+    if(typeof patrol!=="undefined")__crowdPeopleCache.push(patrol);
+    if(_s)__crowdPeopleCache.push(__sweeper.g);
+    if(_f)for(var i=0;i<friends.length;i++)__crowdPeopleCache.push(friends[i].g);
+  }
+  return __crowdPeopleCache;
+}
+function __crowdPushPos(p){               /* 两遍推出全部身体圈, 返回挤没挤到 */
+  var pushed=false;
+  for(var pass=0;pass<2;pass++)          /* 夹在两列之间两遍收稳 */
+    for(var li=0;li<2;li++){
+      var list=li?__crowdPick:__crowdRun;
+      for(var i=0;i<list.length;i++){
+        var b=list[i],out=crowdPushOut(p.x,p.z,b.x,b.z,b.r,b.hx,b.hz);
+        if(out){p.x=out[0]; p.z=out[1]; pushed=true}
+      }
+    }
+  return pushed;
+}
+function crowdPushPlayer(){
+  if(mode==="menu"||paused||indoor||onRoof||flying||noclip||
+     (typeof pose!=="undefined"&&pose)||
+     (typeof massing!=="undefined"&&massing))return;   /* 白模校准时不推人 */
+  var p=player.position;
+  if(p.y>1.1)return;
+  if(__crowdPushPos(p))npcClampWalls(p); /* 被人群挤到墙边/围栏边不进墙 (同 A237) */
+}
+/* 同学被整队挤到同样硬推出 (A240): 以前只有玩家接身体圈,
+   同学站跑道上四个班穿身而过、走过球场跟运球人穿身。tick 里
+   整队位置更新完统一推 (不在 npcReact 里推: 那时身体圈还是
+   上一帧的, 且远处同学隔帧动画会漏推)。玩家飞/穿墙/坐姿是
+   玩家自己的状态, 同学照常不许穿队; 室内/菜单/暂停/白模时
+   整队停算、身体圈已撤, 这里自然空转。 */
+function crowdPushNPCs(){
+  if(mode==="menu"||paused||indoor||
+     (typeof massing!=="undefined"&&massing))return;
+  if(!__crowdRun.length&&!__crowdPick.length)return;
+  var people=__crowdPeople();
+  for(var i=0;i<people.length;i++){
+    var g=people[i];
+    if(!g.visible||g.position.y>1.1)continue;
+    if(__crowdPushPos(g.position))npcClampWalls(g.position);
   }
 }
 /* 大课间跑操方阵: 四个班沿跑道真跑 (班旗领队 + 橙马甲教师跟跑)
@@ -873,12 +983,32 @@ var runParts=null, runFlags=[], runTeachers=[], runDist=0;
   runGroup.visible=false;
 })();
 var __runDummy=new THREE.Object3D();
+var __runDodge=new Float32Array(96),__runTeachDodge=[0,0,0,0];   /* 侧身让缝偏移 (A239) */
+function __runDodgeStep(cur,baseX,baseZ,hx,hz,rx,rz,edge,dt){
+  var tgt=null;
+  if(!indoor&&!flying&&player.position.y<=1.1){
+    var ex=player.position.x-baseX,ez=player.position.z-baseZ;
+    if(ex<=4&&ex>=-4&&ez<=4&&ez>=-4)
+      tgt=crowdDodgePick(tgt,ex*hx+ez*hz,ex*rx+ez*rz,edge);
+  }
+  /* 同学站跑道上同样让缝 (A240), 不只认玩家 */
+  var people=__crowdPeople();
+  for(var i=0;i<people.length;i++){
+    var g=people[i];
+    if(!g.visible||g.position.y>1.1)continue;
+    var gx=g.position.x-baseX,gz=g.position.z-baseZ;
+    if(gx>4||gx<-4||gz>4||gz<-4)continue;
+    tgt=crowdDodgePick(tgt,gx*hx+gz*hz,gx*rx+gz*rz,edge);
+  }
+  return cur+((tgt==null?0:tgt)-cur)*Math.min(1,dt*(tgt==null?2.6:7));
+}
 function updateRunGroup(dt){
   var show=(mode==="gao"||mode==="roam")&&timeMin>=552&&timeMin<588&&
     !(typeof weather!=="undefined"&&weather==="rain")&&
     !(typeof snow!=="undefined"&&snow);   /* 雨雪大课间不跑操 (雾天照常, A50) */
   runGroup.visible=show;
-  if(!show)return;
+  if(!show){__crowdRun.length=0; return}   /* 方阵不在场, 身体圈一并撤 (A239) */
+  __crowdRun.length=104;                   /* 96 学生 + 4 班旗 + 4 教师 */
   var spd=timePaused?0:Math.min(14,3.1+speeds[speedIdx]*2.4);
   runDist+=spd*dt;
   var COLS=6, ROWS=4, idx=0, d=__runDummy;
@@ -889,6 +1019,10 @@ function updateRunGroup(dt){
       var pt=runPathPoint(s0-back);
       var rx=-pt.hz, rz=pt.hx;                  /* 右手边方向 */
       var px=pt.x+rx*side, pz=pt.z+rz*side;
+      /* 见人侧身让缝 + 登记身体圈 (A239): 正对着往队边让, 过后回队 */
+      __runDodge[idx]=__runDodgeStep(__runDodge[idx],px,pz,pt.hx,pt.hz,rx,rz,q<3?-1:1,dt);
+      px+=rx*__runDodge[idx]; pz+=rz*__runDodge[idx];
+      __crowdSet(__crowdRun,idx,px,pz,.5,pt.hx,pt.hz);
       var phase=(runDist-back)*Math.PI*2/2.4+((r*7+q*3+ci)%5)*.05;  /* 同班齐步, 个体微差 */
       var sw=Math.sin(phase), bob=Math.abs(Math.cos(phase))*.055;
       var yaw=Math.atan2(pt.hx,pt.hz);
@@ -915,6 +1049,7 @@ function updateRunGroup(dt){
     /* 班旗在队前 2.4m, 旗面迎风抖 */
     var fp=runPathPoint(s0+2.4), fl=runFlags[ci];
     fl.g.position.set(fp.x-fp.hz*2.2,0,fp.z+fp.hx*2.2);
+    __crowdSet(__crowdRun,96+ci*2,fl.g.position.x,fl.g.position.z,.34,fp.hx,fp.hz);   /* 旗杆也挡人 (A239) */
     fl.g.rotation.y=Math.atan2(fp.hx,fp.hz)-Math.PI/2;
     var pos=fl.mesh.geometry.attributes.position;
     for(var vi=0;vi<pos.count;vi++){
@@ -922,9 +1057,12 @@ function updateRunGroup(dt){
       pos.setZ(vi,Math.sin(elapsed*7+vx*2.6+ci)*.13*((vx+1.1)/2.2));
     }
     pos.needsUpdate=true;
-    /* 教师在方阵右侧跟跑 */
+    /* 教师在方阵右侧跟跑 (见人同样侧身让, 往外侧让不挤进方阵, A239) */
     var tp=runPathPoint(s0-2.2), t=runTeachers[ci];
-    t.position.set(tp.x-tp.hz*4.9,0,tp.z+tp.hx*4.9);
+    var _tx=tp.x-tp.hz*4.9, _tz=tp.z+tp.hx*4.9;
+    __runTeachDodge[ci]=__runDodgeStep(__runTeachDodge[ci],_tx,_tz,tp.hx,tp.hz,-tp.hz,tp.hx,1,dt);
+    t.position.set(_tx-tp.hz*__runTeachDodge[ci],0,_tz+tp.hx*__runTeachDodge[ci]);
+    __crowdSet(__crowdRun,96+ci*2+1,t.position.x,t.position.z,.5,tp.hx,tp.hz);
     t.rotation.y=Math.atan2(tp.hx,tp.hz);
     animatePerson(t,spd,dt);
   }
@@ -1092,7 +1230,7 @@ function updatePickup(dt){
   __pickMats.forEach(function(m){m.opacity=__pick.opacity});
   __pickKeys.forEach(function(k){__pickParts[k].visible=vis});
   __pickBall.visible=vis;
-  if(!vis)return;
+  if(!vis){__crowdPick.length=0; return}   /* 收场淡完身体圈一并撤 (A239) */
   var H=__PICK_HOOP, P=__pick, ps=__pickPlayers;
   var season=window.__clothSeason||"mild";
   if(season!==P.season){P.season=season;__pickSeasonLegs(season)}
@@ -1315,6 +1453,39 @@ function updatePickup(dt){
   }
   __pickBall.position.set(P.bx,P.by,P.bz);
   __pickBall.rotation.x+=dt*3;
+  /* 整队实体 (A239): 六个人被玩家挤到软退让 (同 npcReact 的
+     0.95 米舒适圈, 步速封顶不瞬移, 退让不退出半场), 再登记
+     身体圈由 tick 在玩家移动完硬推出。收场淡出中 (on=0) 人
+     已经是影子, 撤圈不推人。 */
+  if(on){
+    __crowdPick.length=6;
+    var _pNear=!paused&&!indoor&&!flying&&player.position.y<=1.1;
+    var _people=__crowdPeople();   /* 同学走过球场同样退让 (A240), 不只认玩家 */
+    for(var _ci=0;_ci<ps.length;_ci++){
+      var _cp=ps[_ci];
+      if(_pNear){
+        var _cdx=_cp.x-px,_cdz=_cp.z-pz,_cd=Math.hypot(_cdx,_cdz);
+        if(_cd>.01&&_cd<.95){
+          var _back=Math.min(npcSepPush(_cd,0,dt),dt*2.4);
+          _cp.x+=_cdx/_cd*_back; _cp.z+=_cdz/_cd*_back;
+          var _cc2=clampCourt(_cp.x,_cp.z); _cp.x=_cc2[0]; _cp.z=_cc2[1];
+        }
+      }
+      for(var _pi=0;_pi<_people.length;_pi++){
+        var _g=_people[_pi];
+        if(!_g.visible||_g.position.y>1.1)continue;
+        var _gdx=_cp.x-_g.position.x,_gdz=_cp.z-_g.position.z;
+        if(_gdx>.95||_gdx<-.95||_gdz>.95||_gdz<-.95)continue;
+        var _gd=Math.hypot(_gdx,_gdz);
+        if(_gd>.01&&_gd<.95){
+          var _gback=Math.min(npcSepPush(_gd,0,dt),dt*2.4);
+          _cp.x+=_gdx/_gd*_gback; _cp.z+=_gdz/_gd*_gback;
+          var _cc3=clampCourt(_cp.x,_cp.z); _cp.x=_cc3[0]; _cp.z=_cc3[1];
+        }
+      }
+      __crowdSet(__crowdPick,_ci,_cp.x,_cp.z,.5,Math.sin(_cp.hd),Math.cos(_cp.hd));
+    }
+  }else __crowdPick.length=0;
   /* 写实例矩阵 (照跑操方阵: 部件偏移 + 步态摆动) */
   var d=__pickDummy;
   var bulk=season==="winter"?[1.16,1.02,1.30]:season==="cold"?[1.08,1,1.15]:[1,1,1];

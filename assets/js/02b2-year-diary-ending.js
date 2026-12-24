@@ -252,7 +252,7 @@ var LIFE_ACTS=[
    {label:"楼下散步醒醒脑",fx:{mood:5,fatigue:2,sleep:2},mins:10,msg:"走一圈回来，脑子清醒了，腿也松快了。"}]}
 ];
 function lifeActAt(){
-  if(mode==="menu"||indoor||onRoof)return null;
+  if(mode==="menu"||indoor||onRoof||!groundActOk(player.position.y))return null;   /* 天上不活动 (A233) */
   var best=null,bd=1e9;
   LIFE_ACTS.forEach(function(a){
     var d=Math.hypot(player.position.x-a.x,player.position.z-a.z);
@@ -454,6 +454,7 @@ function showFinalEnding(title,html){
   $("endTitle").textContent=title;
   $("endTx").innerHTML=html;
   $("btnAgain").textContent="重新开始 · 高三开学";
+  __endShownAt=performance.now();   /* 连点守卫 (A230) */
   $("endOverlay").classList.remove("hidden"); paused=true;
   chime([659,880,1175]);
 }

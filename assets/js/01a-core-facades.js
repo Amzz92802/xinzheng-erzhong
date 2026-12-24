@@ -4,7 +4,155 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a150";
+var GAME_VERSION="2026.12.24 · a161";
+/*__groundPureStart*/
+/* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
+   y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
+   「上完」、开无人机隔空收纪念章跟同学说话做活动、飞过校门
+   被保安摸兜、夜巡手电逮天上的人、计时跑飞过金圈也冲线。
+   统一一把尺: 离地 3 米内才算在场 (主席台 2.93 米照常、
+   跳跃/花坛绿篱/看台低排不受影响); 楼里的人由 indoor 状态
+   另行放行, 不看这个高度。 */
+function groundActOk(y){return !(y>3)}
+/*__groundPureEnd*/
+/*__capsulePureStart*/
+/* 胶囊横向推出 (A234, 借鉴 three-mesh-bvh 胶囊控制器): 旧版
+   人物碰撞是点 vs AABB——中心贴到墙面、肩膀书包陷进墙里, 第一
+   人称脸贴墙镜头穿墙, 斜撞凸角时最小轴推出逐帧翻轴抖动卡住。
+   现在人是半径 CAPSULE_R 的圆 (胶囊横截面): 找盒上最近点, 沿
+   法向横向推出到半径处, 贴边走切向分量保留、滑过去不卡死,
+   拐角自动圆滑。半径核对: 条目里 0.34 米不能照搬——本校楼梯
+   踏面深 0.28 米是真实尺寸 (03a tread=.28), 半径大于踏面深
+   上楼会别住, 也不为迁就控制器改建筑; 楼梯/走廊/连廊/门洞
+   本就是解析钳制层 (stairCollide/teachCollide, 余量 .26/.56/
+   1.68/梯井.34 已含人体), 不走这层。教室课桌间过道 0.5 米
+   (05a 桌距 1.2-碰撞宽.7), 半径须 ≤.25 才不堵过道; 躯干半宽
+   约 .22, 取 .24。带 h 的台阶/绿篱跨步规则不变: 脚离顶 .66
+   内不推 (能跨上/跳上), 太高才横向推出。 */
+var CAPSULE_R=.24;
+function capsulePushOut(c,p){
+  if(c.h!=null&&p.y>=c.h-.66)return;
+  var qx=p.x<c.x1?c.x1:(p.x>c.x2?c.x2:p.x);
+  var qz=p.z<c.z1?c.z1:(p.z>c.z2?c.z2:p.z);
+  var dx=p.x-qx,dz=p.z-qz,d2=dx*dx+dz*dz;
+  if(d2>=CAPSULE_R*CAPSULE_R)return;
+  if(d2>1e-9){var d=Math.sqrt(d2);
+    p.x=qx+dx/d*CAPSULE_R; p.z=qz+dz/d*CAPSULE_R; return}
+  /* 中心已在盒内 (传送落点/高速穿入): 沿最小穿透轴推出盒外+R */
+  var dl=p.x-c.x1,dr=c.x2-p.x,dn=p.z-c.z1,ds=c.z2-p.z,
+      m=Math.min(dl,dr,dn,ds);
+  if(m===dl)p.x=c.x1-CAPSULE_R; else if(m===dr)p.x=c.x2+CAPSULE_R;
+  else if(m===dn)p.z=c.z1-CAPSULE_R; else p.z=c.z2+CAPSULE_R;
+}
+/* 高速分步 (A235, A234 留的尾巴): 胶囊推出只看落点, 一帧步子
+   比墙厚+直径还大就整个人跳过墙去——开放世界 ×5 变速跑一帧
+   0.62 米 (60 帧)、卡顿 dt 钳 .07 时 2.6 米, 薄墙/围栏/伸缩门/
+   梯井栏杆全能穿; 北墙与进房间的判定带只有约 1 米深, 一步
+   跨过去判定以为人已经在房间里、不再拦, 人就卡在墙后假室内。
+   修法是 BVH 控制器同款分步: 一帧位移切成每步 ≤.2 米 (小于
+   胶囊半径 .24, 相邻两步的胶囊重叠, 墙再薄也必被某一步碰上),
+   逐段走逐段 collide。正常跑速 60 帧一帧 .12 米=1 步, 行为与
+   旧版逐值一致; 30 帧 2 步、×5 卡顿 13 步, 上限 64 步盖住
+   飞行 ×5 的最大一帧 (约 10.9 米)。 */
+function moveStepCount(dx,dz){
+  var d=Math.hypot(dx,dz);
+  if(!(d>.2))return 1;
+  var n=Math.ceil(d/.2);
+  return n>64?64:n;
+}
+/*__capsulePureEnd*/
+/*__camPureStart*/
+/* 镜头避障 (A236): 旧版室外镜头拉近有个最小值——不管墙离人多近,
+   镜头至少退到 1.5 米外。背贴教学楼墙站 (胶囊半径 .24, 墙面离
+   人中心约 .24 米), 镜头目标点算出在墙后 1.2 米多, 整面墙糊脸
+   还能看进楼里假室内; 绕墙角转镜头时目标点在墙外、平滑跟随的
+   直线却切进建筑, 镜头在墙里停半秒。现在拉近只认墙面: 停在
+   入墙点前 .18 米, 墙贴得再近也不越过入墙点一半; 跟随完再对
+   实际镜头位置查一遍人到镜头线段, 切进建筑就当场钳回墙外。
+   镜头被墙逼到 .95 米内时人物退场 (同望远镜到眼前), 不再后脑
+   勺糊满屏; 离开墙镜头拉开人物自动回来。 */
+function camRayBoxT(ox,oz,dx,dz,c){
+  var t0=0,t1=1;
+  if(Math.abs(dx)<1e-6){ if(ox<c.x1||ox>c.x2)return -1; }
+  else{ var ta=(c.x1-ox)/dx,tb=(c.x2-ox)/dx;
+    if(ta>tb){var tt=ta;ta=tb;tb=tt;} t0=Math.max(t0,ta); t1=Math.min(t1,tb); }
+  if(Math.abs(dz)<1e-6){ if(oz<c.z1||oz>c.z2)return -1; }
+  else{ var tc=(c.z1-oz)/dz,td=(c.z2-oz)/dz;
+    if(tc>td){var tu=tc;tc=td;td=tu;} t0=Math.max(t0,tc); t1=Math.min(t1,td); }
+  if(t0>t1||t1<0)return -1;
+  return t0;
+}
+function camPullT(best,rayLen){
+  if(!(best<1))return 1;
+  var len=Math.max(rayLen,.001);
+  var t=best-.18/len;                       /* 停在墙面前 .18 米 */
+  var floor=Math.min(best*.5,.34/len);      /* 墙再近也不进墙 */
+  return Math.max(t,floor);
+}
+function camPlayerHidden(dist,binoAmt){return binoAmt>=.82||dist<.95}
+/*__camPureEnd*/
+/*__personPureStart*/
+/* 人与人分离 (A237): 同学给玩家让 0.95 米以前是纯渐进退让,
+   退让只改坐标不查碰撞——把人顶到墙边能一路推进墙里、树干
+   里、围栏外 (npcReact 现在挪完钳墙, 见 04a npcClampWalls)。
+   分离本身再加一条 0.5 米硬底线兜底: 高刷屏 dt 小、或慢速
+   顶人时渐进退让一帧补不回身体半径和 (约 0.46 米), 挤进
+   0.5 米内当帧补足; 0.95 米舒适圈的渐进退让不变。同学背靠
+   墙退无可退时 (钳完墙再量), 玩家被顶回 0.42 米外。 */
+function npcSepPush(d,closing,dt){
+  if(!(d<.95))return 0;
+  var soft=(.95-d)*Math.min(1,Math.max(0,dt)*(closing>2?14:8));
+  var hard=d<.5?.5-d:0;
+  return Math.max(soft,hard);
+}
+function npcCorneredPush(d){return d<.42?.42-d:0}
+/* 整队人群实体 (A239): 跑操方阵/球场 3v3 是实例化整队, 以前
+   没接单人碰撞, 冲进去能从人身上穿过去。身体圈硬底线跟同学
+   同一把尺 (中心距 0.5 米); 方阵学生见玩家在前方 3.4 米内、
+   横向差 0.8 米内先侧身让缝: 目标横向偏移让出 0.64 米净空,
+   封顶 0.55 米不撞进邻列 (列距 1.25 米); 正对着时往队边让
+   (edge 由列号定), 人过去 (along<-1.3) 返回 null 平滑回队。 */
+function crowdBodyPush(d,r){return d<r?r-d:0}
+function crowdDodgeTarget(along,lat,edge){
+  if(along>3.4||along<-1.3||Math.abs(lat)>.8)return null;
+  var away=lat>.04?-1:(lat<-.04?1:edge);
+  var t=lat+away*.64;
+  return Math.max(-.55,Math.min(.55,t));
+}
+/* 同学也进整队实体 (A240): 方阵让缝以前只认玩家, 同学 NPC
+   站跑道上四个班照样穿身、走过球场运球人也穿。让缝目标改
+   对玩家+全体同学逐个算、取偏移最大那个 (crowdDodgePick);
+   身体圈硬推出抽成 crowdPushOut, 玩家和同学共用同一把尺,
+   正中心重合退回人群来向。没挤到返回 null 不分配。 */
+function crowdDodgePick(cur,along,lat,edge){
+  var t=crowdDodgeTarget(along,lat,edge);
+  return t!=null&&(cur==null||Math.abs(t)>Math.abs(cur))?t:cur;
+}
+function crowdPushOut(px,pz,bx,bz,r,hx,hz){
+  var dx=px-bx,dz=pz-bz;
+  if(dx>r||dx<-r||dz>r||dz<-r)return null;
+  var d=Math.hypot(dx,dz),push=crowdBodyPush(d,r);
+  if(push<=0)return null;
+  if(d>.01)return [px+dx/d*push,pz+dz/d*push];
+  return [px-hx*push,pz-hz*push];
+}
+/* 走廊散步的人也让路 (A241): 楼里走廊来回走的同学/老师/巡楼
+   的岳主任以前是参数化直线——固定车道 z=±.95 从一头走到另一
+   头, 不躲玩家也不躲同层同伴, 站走廊中间他直接从你身上穿过
+   去, 两人同层同车道也互穿 (室外同学 A237、整队 A239/A240、
+   屋里站着的人 A238 都接了实体, 就剩这批走动的人)。让法同
+   方阵: 前方 3.4 米内、横向差 .85 米内侧身让到净空 .62 米,
+   目标 z 钳在走廊内 [-1.55,1.42] (北墙 -2.2、栏板内侧约
+   1.94, 身体半径 .24 不蹭墙不蹭栏); 正对着时往 edge 指定的
+   那侧让 (玩家挡路往走廊中线让, 同伴挡路按序号分两侧, 不
+   往同一边挤)。人过去 (along<-1.2) 返回 null 平滑回车道。 */
+function corridorDodgeZ(baseZ,along,lat,edge){
+  if(along>3.4||along<-1.2||Math.abs(lat)>.85)return null;
+  var away=lat>.04?-1:(lat<-.04?1:edge);
+  var t=baseZ+lat+away*.62;
+  return Math.max(-1.55,Math.min(1.42,t));
+}
+/*__personPureEnd*/
 window.addEventListener("error",function(e){if(window.__loadFailed)return;var l=$("loadTx");if(l&&$("loading")&&!$("loading").classList.contains("hidden"))l.textContent="校园没打开，点下面重新加载试试";if(typeof __loadRetry==="function")__loadRetry()});
 if(matchMedia("(pointer:coarse)").matches||"ontouchstart" in window)document.body.classList.add("touch");
 

@@ -379,11 +379,26 @@ function roomCollide(lx,lz,lv,y){
     var bay=roomAt(lx,lz,lv);
     if(bay)lx=Math.max(bay.x1+.3,Math.min(bay.x2-.3,lx));
     lz=Math.max(lz,-D/2-RD+.34);
-    if(y==null||y<lv*FLOOR_H+1.15)(bState.roomCols[lv]||[]).forEach(function(c){
-      if(lx>c.x1&&lx<c.x2&&lz>c.z1&&lz<c.z2){
-        var dl=lx-c.x1,dr=c.x2-lx,dn=lz-c.z1,ds=c.z2-lz,m=Math.min(dl,dr,dn,ds);
-        if(m===dl)lx=c.x1;else if(m===dr)lx=c.x2;else if(m===dn)lz=c.z1;else lz=c.z2;
-      }});
+    if(y==null||y<lv*FLOOR_H+1.15){
+      /* 家具胶囊横向推出 (A234, 同 01a capsulePushOut): 贴课桌边
+         滑过去、桌角圆滑不卡; 课桌间过道 .5 米 > 直径 .48 照常过。
+         两遍迭代收稳凹角。 */
+      var _cols=bState.roomCols[lv]||[];
+      for(var _pass=0;_pass<2;_pass++)
+      for(var _ci=0;_ci<_cols.length;_ci++){
+        var c=_cols[_ci];
+        var qx=lx<c.x1?c.x1:(lx>c.x2?c.x2:lx);
+        var qz=lz<c.z1?c.z1:(lz>c.z2?c.z2:lz);
+        var dx=lx-qx,dz=lz-qz,d2=dx*dx+dz*dz;
+        if(d2>=CAPSULE_R*CAPSULE_R)continue;
+        if(d2>1e-9){var d=Math.sqrt(d2);
+          lx=qx+dx/d*CAPSULE_R; lz=qz+dz/d*CAPSULE_R; continue}
+        var dl=lx-c.x1,dr=c.x2-lx,dn=lz-c.z1,ds=c.z2-lz,
+            m=Math.min(dl,dr,dn,ds);
+        if(m===dl)lx=c.x1-CAPSULE_R;else if(m===dr)lx=c.x2+CAPSULE_R;
+        else if(m===dn)lz=c.z1-CAPSULE_R;else lz=c.z2+CAPSULE_R;
+      }
+    }
   }
   return [lx,lz];
 }
@@ -417,12 +432,13 @@ function buildDoorRooms(b,RB,heads){
     RB.box(shirt||shirts[Math.floor(rnd(seed+9)*shirts.length)],.34,.1,.11,x+.14,Y+.72,z-.27,0,0);
     RB.box(shirt||shirts[Math.floor(rnd(seed+9)*shirts.length)],.34,.1,.11,x+.14,Y+.72,z+.27,0,0);
   }
-  function standing(x,Y,z,seed){
+  function standing(x,Y,z,seed,fi){
     var sm=shirts[Math.floor(rnd(seed)*shirts.length)];
     [-.1,.1].forEach(function(o){RB.box(mat(0x2c2c30,.9),.15,.82,.16,x,Y+.41,z+o)});
     RB.box(sm,.3,.62,.44,x,Y+1.13,z);
     heads.push([x,Y+1.62,z]); RB.box(hairM,.26,.14,.26,x-.02,Y+1.74,z);
     [-.28,.28].forEach(function(o){RB.box(sm,.11,.58,.12,x,Y+1.08,z+o)});
+    if(fi!=null)colA(fi,x-.22,x+.22,z-.22,z+.22);   /* 站着的老师也是实体 (A238), 坐着的已被课桌碰撞盖住 */
   }
   function deskSet(fi,dx,Y,dz,seed,occ){
     RB.box(deskTop,.46,.05,.66,dx,Y+.74,dz);
@@ -540,7 +556,7 @@ function buildDoorRooms(b,RB,heads){
             for(var dz=zS-1.6;dz>zN+1.05;dz-=1.2,rj++)
               deskSet(fi,dx,Y,dz,seed+ci*17+rj*5,rnd(seed+ci*31+rj*7)<occP);
           }
-          if(rm.mine||rnd(seed+21)<.5)standing(x2-1.55,Y,zC+.25,seed+23);
+          if(rm.mine||rnd(seed+21)<.5)standing(x2-1.55,Y,zC+.25,seed+23,fi);
           /* 窗下整排储物柜 (红框白门) + 柜顶盆栽 */
           RB.box(cabM,bw-1.6,.92,.42,cx,Y+.46,zN+.38);
           for(var cv=x1+.9;cv<x2-.8;cv+=.78)RB.box(redM,.05,.8,.03,cv,Y+.46,zN+.6);

@@ -747,6 +747,14 @@ function movementKeysAllowed(modeName,pausedNow,overlayOpen,massingNow){
 function clampLookDelta(d,max){
   d=typeof d==="number"&&isFinite(d)?d:0;
   return Math.max(-max,Math.min(max,d))}
+/* 面板刚弹出时的连点误触 (A229): 事件选择点完立刻又弹下一层
+   (查分→填志愿→冲稳保、结算→这几天怎么过), 手机双击的第二下
+   正好落在新面板同一位置的选项上, 还没看清就替你选了; 摸兜/
+   结算面板是自己弹出来的, 正点着互动/跳跃的手指也可能落在
+   按钮上。面板出现后 300ms 内的指针点击不算数 (键盘 detail=0
+   是有意操作, 不拦), 看清了再点照常。 */
+function panelClickTooSoon(shownAt,now,detail){
+  return detail>0&&now-(shownAt||0)<300}
 /*__inputPureEnd*/
 function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
 function __activeHiddenFocusable(){
@@ -2026,6 +2034,7 @@ syncRunToggle();
 
 /* ============ actions ============ */
 function nearMedal(){
+  if(!groundActOk(player.position.y))return null;   /* 天上不收章 (A233) */
   var best=null,bd=4.2;
   medals.forEach(function(m){if(m.got)return;
     var d=Math.hypot(player.position.x-m.def.x,player.position.z-m.def.z);
@@ -2074,6 +2083,11 @@ function taskBuildingMatch(s,bid){
 /*__taskIndoorPureEnd*/
 function tryTask(manual){
   if(dayOver||taskIdx>=schedule.length)return;
+  /* 楼顶/天上不算赶上 (A233): 作息点是平面坐标, 站立德楼楼顶
+     正下方就是教室点位, 旧版在楼顶把课「上完」、食堂楼顶吃
+     完饭、实验楼楼顶考完试。楼里的人 indoor 放行 (楼层高度
+     不看), 室外离地 3 米内才算到; 没赶上照常走错过判定。 */
+  if(onRoof||(!indoor&&!groundActOk(player.position.y)))return;
   var s=schedule[taskIdx], ep=effPos();
   var d=Math.hypot(ep.x-s.x,ep.z-s.z);
   if(s.alt)d=Math.min(d,Math.hypot(ep.x-s.alt.x,ep.z-s.alt.z));
@@ -2082,13 +2096,22 @@ function tryTask(manual){
   if(timeMin<s.t-20){ if(manual)toast("还没到时间",fmt(s.t)+" 才"+s.n+"，可以先逛逛、进楼看看，或把时间调快。"); return; }
   var late=taskIdx>0&&timeMin>s.t+12&&/节|早读|周测/.test(s.n)&&timeMin>leaveUntil;   /* 第一天早读不记迟到, 新手先认路 */
   var wasBreak=s.n==="大课间";
-  ensureStats();
+  ensureStats(); ensureLife();
+  /* 作息数值同一天只结算一次 (A231): 重过同一关键日照常赶上
+     每一节, 但学力/科目/人缘/状态数值不再叠第二遍——以前回
+     菜单重进把一天的课刷几遍就能把学力科目刷到顶。考试照常
+     考、成绩以最新一遍为准 (A223), 小目标进度也不重复记。 */
+  var firstGain=typeof taskGainOnce==="function"
+    ?taskGainOnce(life.taskDone,gaoStamp(campaign.repeat,campaign.day),taskIdx)
+    :true;
+  if(firstGain){
   Object.keys(s.fx).forEach(function(k){
     stats[k]=k==="money"?Math.max(0,(stats[k]||0)+s.fx[k]):Math.max(0,Math.min(100,(stats[k]||0)+s.fx[k]))});
   if(campaign){campaign.social=stats.social;campaign.money=stats.money}
   stats.mood=Math.min(100,stats.mood+3);
-  var wrongNote="";
-  if(!s.exam&&/节|早读/.test(s.n)){
+  }
+  var wrongNote=firstGain?"":"（这一项今天已经赶上过一遍了，数值不重复算。）";
+  if(firstGain&&!s.exam&&/节|早读/.test(s.n)){
     /* 上课涨学力, 效率看状态: 睡饱吃饱心情好才学得进去, 疲劳饥饿打折 */
     var eff=Math.max(.25,Math.min(1.25,.55+stats.sleep/220+stats.mood/330-stats.fatigue/260-stats.hunger/420));
     stats.study=Math.min(100,(stats.study||0)+.16*eff*(s.subjK||1));
@@ -2102,7 +2125,7 @@ function tryTask(manual){
     }
   }
   doneCount++; taskIdx++; chime([659,880]);
-  recordLifeTask(s);
+  if(firstGain)recordLifeTask(s);   /* 小目标进度不重复记 (A231) */
   toast(s.n+(s.subj?" · "+s.subj:"")+" · 完成",s.say+wrongNote); stateWarn();
   renderStats();
   if(s.exam)onExamDone(s);
@@ -2134,6 +2157,7 @@ function tryTask(manual){
   }
 }
 
+var __endShownAt=0;   /* 结算面板弹出时刻, 连点守卫用 (A230) */
 function finishDay(){
   dayOver=true; marker.visible=false;
   ensureCampaign(); ensureStats(); ensureLife();
@@ -2222,6 +2246,7 @@ function finishDay(){
         (typeof __eventQueue!=="undefined"&&__eventQueue.length>0));
       if(act==="drop")return;
       if(act==="wait"){_endTries++;_showEnd();return}
+      __endShownAt=performance.now();
       $("endOverlay").classList.remove("hidden");paused=true;
     },_endTries?700:900);
   })();
@@ -2411,8 +2436,17 @@ function goMenu(){
     if(typeof applyTreeSeason==="function")applyTreeSeason(treeLookForMonth(shanghaiNow().m));}
   applySky(); /* 菜单黄昏定格, 进漫游再回现实时间 */
 }
-$("btnHome").onclick=goMenu; $("btnEndHome").onclick=goMenu;
-$("btnAgain").onclick=function(){
+$("btnHome").onclick=goMenu;
+/* 结算面板连点守卫 (A230): 面板自己弹出来时正点的手指可能误触
+   「下一站/回主菜单」; 点完面板藏起来, 按住回车连发也不许把
+   「这几天怎么过」开两遍、关键日多跳一天。 */
+function endChoiceBlocked(e){
+  return $("endOverlay").classList.contains("hidden")||
+    panelClickTooSoon(__endShownAt,performance.now(),e&&e.detail);
+}
+$("btnEndHome").onclick=function(e){if(!endChoiceBlocked(e))goMenu()};
+$("btnAgain").onclick=function(e){
+  if(endChoiceBlocked(e))return;
   if(campaign&&campaign.postStage==="choose"){postGaokao();return}
   $("endOverlay").classList.add("hidden");
   if(campaign&&campaign.postStage==="done"){campaign=newCampaign();life=newLife();startGao();return}
@@ -2548,11 +2582,12 @@ function addSnack(x,y,z,i){
   colliders.push({x1:123.7,x2:127.3,z1:-3.3,z2:-1.1});
   var s=nameSprite("保安亭 · 零食小山",7.5,"#f2c94c"); s.position.set(125.5,4.4,-2.2); scene.add(s); labelSprites.push(s);
 })();
-var snackDone=false, snackArmed=true;
+var snackDone=false, snackArmed=true, __snackShownAt=0;
 function snackEvent(){
   /* 拍照取景时摸兜面板不许弹出来盖画面 (A206); armed 不动,
      退出拍照还站在大门边照常触发, 走远了照常重新武装。 */
   if(mode==="menu"||paused||indoor||onRoof||
+     !groundActOk(player.position.y)||   /* 飞过校门不摸兜, 落地再查 (A233) */
      document.body.classList.contains("photo"))return;
   if(mode==="gao"&&identity!=="commuter")return;      /* 住校生不查, 走读生/漫游随机 */
   var d=Math.hypot(player.position.x-130,player.position.z-8);
@@ -2562,7 +2597,8 @@ function snackEvent(){
      来回走赌零食能把心情和饱腹刷满。查过一次, 今天大叔就认你了。 */
   if(!smallGain("snack"))return;
   snackArmed=false;
-  if(Math.random()<.5){paused=true; $("snackOverlay").classList.remove("hidden"); chime([392,392]);}
+  if(Math.random()<.5){paused=true; __snackShownAt=performance.now();
+    $("snackOverlay").classList.remove("hidden"); chime([392,392]);}
   else{
     stats.mood=Math.min(100,stats.mood+4); renderStats();
     toast("今天运气好，保安没查你","大叔正低头登记，你揣着零食大摇大摆进了门。零食小山今天没长高。");
@@ -2570,12 +2606,21 @@ function snackEvent(){
 }
 
 function snackClose(){ $("snackOverlay").classList.add("hidden"); syncPausedAfterClose(); renderStats(); }
-$("btnSnackGive").onclick=function(){
+/* 摸兜只结算一次 (A230): 面板是走着走着自己弹的, 正点互动的手指
+   可能误触; 点完按钮还留着焦点, 按住回车能反复交零食/赌一把,
+   心情和饥饿刷来刷去。藏起来或刚弹出 300ms 内的指针点击不算。 */
+function snackChoiceBlocked(e){
+  return $("snackOverlay").classList.contains("hidden")||
+    panelClickTooSoon(__snackShownAt,performance.now(),e&&e.detail);
+}
+$("btnSnackGive").onclick=function(e){
+  if(snackChoiceBlocked(e))return;
   stats.mood=Math.max(0,stats.mood-5);
   for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,90+i);
   snackClose(); toast("零食归小山了","保安大叔点点头：「这就对了。放学再来拿。」小山又高了一点。");
 };
-$("btnSnackHide").onclick=function(){
+$("btnSnackHide").onclick=function(e){
+  if(snackChoiceBlocked(e))return;
   if(Math.random()<.5){
     stats.mood=Math.min(100,stats.mood+7); stats.hunger=Math.max(0,stats.hunger-8);
     snackClose(); chime([784,988]); toast("蒙混过关！","兜摸了个寂寞。零食贴身藏着，心跳得比早读还响。");
