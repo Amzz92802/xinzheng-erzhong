@@ -120,11 +120,27 @@ function ballWallBounce(p,v,b){
   else if(p.z>b.z2&&v.vz>0){p.z=b.z2;v.vz=-v.vz*.55;hit=true}
   return hit;
 }
+/* 球认上半身 (A261): 以前只认 1.05 米以下的腿, 从筐上
+   掉下来、砸筐弹飞的球在胸口/头顶高度直接穿人, 落到腿
+   边才弹开。现在整个人都挡: 头顶 1.92 米以下进 .36 米圆
+   就推出反弹, 砸头/肩 (y>1.05 且在下落) 竖直速度反弹衰
+   减像真砸到人身上弹起一点。坐着/趴着/躺着的玩家头低,
+   调用方带 headY; 3v3 防守压低重心 crouch 折头高。 */
 function ballPersonBounce(p,v,people){
-  if(p.y>=1.05||!people)return false;
+  if(!people)return false;
   var hit=false;
   for(var i=0;i<people.length;i++){
     var q=people[i]; if(!q)continue;
+    /* 头高跟脚走 (A270): 以前写死 1.92 且 p.y>=1.92 整段
+       放行——站乒乓台/花坛上 (脚 .8) 球在胸口高度照穿,
+       跳起来抢板的人 (jumpY .42) 头顶以上也穿; 球滚到台子
+       底下还隔空撞台上人的腿。feetY 缺省取 q.y (同学位置
+       对象), 整队身体圈/3v3 球员没 y 就是地面, jumpY 是
+       抢板起跳高度 (A261 记的尾巴) */
+    var feetY=q.feetY!=null?q.feetY:(typeof q.y==="number"?q.y:0);
+    var headY=q.headY!=null?q.headY:
+      feetY+1.92-(q.crouch?q.crouch*.55:0)+(q.jumpY||0);
+    if(p.y>=headY||p.y<feetY)continue;
     var dx=p.x-q.x,dz=p.z-q.z,d2=dx*dx+dz*dz;
     if(d2>=.36*.36)continue;
     var d=Math.sqrt(d2),nx,nz;
@@ -133,9 +149,137 @@ function ballPersonBounce(p,v,people){
     p.x=q.x+nx*.36; p.z=q.z+nz*.36;
     var vn=v.vx*nx+v.vz*nz;
     if(vn<0){v.vx-=1.55*vn*nx;v.vz-=1.55*vn*nz}
+    if(p.y>feetY+1.05&&v.vy<0)v.vy=-v.vy*.32+.35;   /* 砸头肩弹起 */
     hit=true;
   }
   return hit;
+}
+/* 穿网球砸篮下的人 (A262): 进球后球从筐口直直掉下来是
+   脚本段, 以前整段不认人, 站篮下球从头顶穿到脚边。现在
+   球心进身体 .36 米就弹开转物理段: 沿人到球的法向推出
+   去, 正中头顶没法向就沿投篮方向滑下。返回 [vx,vz] 或
+   null。玩家球与 3v3 进球共用。 */
+function dropDeflect(bx,by,bz,people,fx,fz){
+  if(!people)return null;
+  for(var i=0;i<people.length;i++){
+    var q=people[i]; if(!q)continue;
+    /* 头高同 ballPersonBounce 一把尺 (A270): 篮下跳起抢板
+       的人头到 2.34, 球落到他头顶就该弹开, 不等落到 1.92 */
+    var feetY=q.feetY!=null?q.feetY:(typeof q.y==="number"?q.y:0);
+    var headY=q.headY!=null?q.headY:
+      feetY+1.92-(q.crouch?q.crouch*.55:0)+(q.jumpY||0);
+    if(by>=headY||by<feetY)continue;
+    var dx=bx-q.x,dz=bz-q.z,d2=dx*dx+dz*dz;
+    if(d2>=.36*.36)continue;
+    var d=Math.sqrt(d2),nx,nz;
+    if(d>.05){nx=dx/d;nz=dz/d}
+    else{nx=fx||0;nz=fz||1}
+    return [nx*1.35+(fx||0)*.3,nz*1.35+(fz||0)*.3];
+  }
+  return null;
+}
+/* 球认台面 (A271): 以前物理段地板写死 .12——砸筐弹飞的球
+   滚进绿篱/花坛/乒乓台/主席台整段穿过去, 落到台面上也
+   沉进台子里弹。现在查落点高度表 (A269 surfaceTopY):
+   球底在台面以上就落在台面上弹/滚, 滚向高台 (.45 以上
+   绿篱花坛台面) 侧面推出反弹, 矮路缘/台阶 (.45 以下)
+   滚上去不挡。车同理: 落车顶/车头盖在上面弹, 滚撞车身
+   侧面弹开, 车开过来撞上静止的球也把球推开; 电动车和
+   骑手整段挡 (A276)。cols 是碰撞体候选, cars 是
+   __traffic。返回 {floorY,hit} 写进 out 复用。
+   楼体/树干等无 h 实体 (A274, A271 记的尾巴): 以前不在
+   表里, 球滚出围网门洞能整段穿楼穿树。现在同高台侧面
+   一把尺推出反弹 (碰撞体同玩家胶囊那份, 楼体外扩 .4 米
+   照旧); 球心高过 3.6 米不查, 免得飞过车棚/雪人这类
+   低物时撞上看不见的盒子 (物理段球高到不了 3.6 米,
+   这条只管纯函数语义)。 */
+function ballSurfaceStep(p,v,cols,cars,out){
+  out=out||{}; out.floorY=.12; out.hit=false;
+  var r=.12, bottom=p.y-r;
+  if(p.x>136.4&&p.x<144.6&&Math.abs(p.z-8)<40)  /* 门前台地同 surfaceTopY */
+    out.floorY=(p.x<142.5?.36:Math.max(0,.36-(p.x-142.5)*.2))+r;
+  if(cols)for(var i=0;i<cols.length;i++){
+    var c=cols[i];
+    if(c.h==null){                    /* 楼体/树干/车棚等实体 (A274) */
+      if(p.y<3.6&&p.x>c.x1-r&&p.x<c.x2+r&&p.z>c.z1-r&&p.z<c.z2+r){
+        var dl2=p.x-(c.x1-r),dr2=(c.x2+r)-p.x,
+            dn2=p.z-(c.z1-r),ds2=(c.z2+r)-p.z;
+        var m2=Math.min(dl2,dr2,dn2,ds2);
+        if(m2===dl2){p.x=c.x1-r;if(v.vx>0)v.vx=-v.vx*.55}
+        else if(m2===dr2){p.x=c.x2+r;if(v.vx<0)v.vx=-v.vx*.55}
+        else if(m2===dn2){p.z=c.z1-r;if(v.vz>0)v.vz=-v.vz*.55}
+        else{p.z=c.z2+r;if(v.vz<0)v.vz=-v.vz*.55}
+        out.hit=true;
+      }
+      continue;
+    }
+    var inside=p.x>c.x1&&p.x<c.x2&&p.z>c.z1&&p.z<c.z2;
+    /* 落台面: 球底在台面以上, 或正下落一帧跨过台面判定带
+       (球速 7m/s 一帧沉 .12, 只认 bottom>=h 会把砸在绿篱
+       顶上的球当侧面推出去); 矮台阶路缘滚上去同理 */
+    if(c.yb==null&&inside&&(bottom>=c.h-.02||c.h<.45||
+       (v.vy<-1&&bottom>c.h-.4))){   /* 悬空件顶不接球落点 (A283) */
+      if(c.h+r>out.floorY)out.floorY=c.h+r;
+      continue;
+    }
+    if(c.h<.45)continue;
+    /* 悬空件 (A283): 球整颗在下沿以下照常从底下滚过, 球顶
+       够到牌面/横梁/篮板才侧面反弹; 球已在顶上也不侧推。 */
+    if(c.yb!=null&&(p.y+r<=c.yb||bottom>=c.h))continue;
+    /* 高台侧面: 球心进扩一球半径的盒子就沿最浅轴推出反弹 */
+    if(p.x>c.x1-r&&p.x<c.x2+r&&p.z>c.z1-r&&p.z<c.z2+r){
+      var dl=p.x-(c.x1-r),dr=(c.x2+r)-p.x,dn=p.z-(c.z1-r),ds=(c.z2+r)-p.z;
+      var m=Math.min(dl,dr,dn,ds);
+      if(m===dl){p.x=c.x1-r;if(v.vx>0)v.vx=-v.vx*.55}
+      else if(m===dr){p.x=c.x2+r;if(v.vx<0)v.vx=-v.vx*.55}
+      else if(m===dn){p.z=c.z1-r;if(v.vz>0)v.vz=-v.vz*.55}
+      else{p.z=c.z2+r;if(v.vz<0)v.vz=-v.vz*.55}
+      out.hit=true;
+    }
+  }
+  if(cars)for(var j=0;j<cars.length;j++){
+    var car=cars[j];
+    if(!car.active)continue;
+    var cx=car.lane.x+(car.sway||0),dx=p.x-cx,dz=p.z-car.z,f=car.lane.d;
+    if(car.kind==="ebike"){
+      /* 电动车+骑手实体 (A276): 以前只认汽车, 球滚出校门到
+         非机动车道能从电动车和骑手身上整段穿过去。车身宽
+         .42、骑手躯干 .44、头顶约 1.82 米, 按 .30 米半宽
+         (同 trafficPushPeople) 整段挡; 砸到骑手上半身竖直
+         反弹同砸人 (A261), 车开过来把静止的球往前推。 */
+      if(p.y<1.82&&Math.abs(dx)<.30+r&&Math.abs(dz)<car.len/2+r){
+        var eex=.30+r-Math.abs(dx),eez=car.len/2+r-Math.abs(dz);
+        if(eex<eez){p.x=cx+(dx>=0?.30+r:-.30-r);
+          if((dx>=0&&v.vx<0)||(dx<0&&v.vx>0))v.vx=-v.vx*.55}
+        else{p.z=car.z+(dz>=0?car.len/2+r:-car.len/2-r);
+          if((dz>=0&&v.vz<0)||(dz<0&&v.vz>0))v.vz=-v.vz*.55;
+          if(dz*f>0)v.vz=f*Math.max(Math.abs(v.vz),(car.cur||0)*.55)}
+        if(p.y>1.05&&v.vy<0)v.vy=-v.vy*.32+.35;
+        out.hit=true;
+      }
+      continue;
+    }
+    if(car.kind!=="car")continue;
+    var roof=car.van?1.67:1.40, bodyTop=.89*car.hgt, top=0;
+    if(Math.abs(dx)<.83&&Math.abs(dz+f*(car.van?.9:.25))<1.15*car.len/4.5)
+      top=roof;
+    else if(Math.abs(dx)<.91&&Math.abs(dz)<car.len/2)top=bodyTop;
+    if(top&&(bottom>=top-.02||(v.vy<-1&&bottom>top-.4))){
+      /* 落车顶/车头盖 (下落跨判定带同台面一把尺) */
+      if(top+r>out.floorY)out.floorY=top+r;
+      continue;
+    }
+    if(bottom<bodyTop-.02&&Math.abs(dx)<.91+r&&
+       Math.abs(dz)<car.len/2+r){           /* 滚撞车身侧面 */
+      var ex=.91+r-Math.abs(dx),ez=car.len/2+r-Math.abs(dz);
+      if(ex<ez){p.x=cx+(dx>=0?.91+r:-.91-r);
+        if((dx>=0&&v.vx<0)||(dx<0&&v.vx>0))v.vx=-v.vx*.55}
+      else{p.z=car.z+(dz>=0?car.len/2+r:-car.len/2-r);
+        if((dz>=0&&v.vz<0)||(dz<0&&v.vz>0))v.vz=-v.vz*.55}
+      out.hit=true;
+    }
+  }
+  return out;
 }
 /*__ballPureEnd*/
 var ballMesh, ballAnim=null, ballStreak=0;
@@ -230,7 +374,42 @@ function ballResult(a){
   var cb=a.cb; a.cb=null;
   if(cb)cb(a.score);
 }
+/* 球边的人名单 (A259/A262 共用): 玩家 (坐/趴/躺头高
+   不同) + 同学 + 整队身体圈, 只收球 2 米内的。物理段与
+   穿网段同一份, 不再各拼各的。 */
+var __ballPlayerTmp={x:0,z:0,headY:1.92,feetY:0};
+function __ballPeopleNear(p,indoorBall){
+  var list=[];
+  if(typeof player!=="undefined"&&player.position.y<=1.1){
+    __ballPlayerTmp.x=player.position.x;
+    __ballPlayerTmp.z=player.position.z;
+    /* 头高跟脚走 (A270): 站台子上/跳起来头跟着抬; 躺姿
+       player.y=.62 是躺椅高、头高 .45 已是绝对值不叠加 */
+    __ballPlayerTmp.feetY=pose?0:player.position.y;
+    __ballPlayerTmp.headY=pose==="lie"?.45:
+      (pose==="nap"?1.05:pose==="sit"?1.25:1.92)+
+      (pose?0:player.position.y);
+    list.push(__ballPlayerTmp);
+  }
+  if(!indoorBall&&typeof __crowdPeople==="function"){
+    var bp=__crowdPeople();
+    for(var i=0;i<bp.length;i++)
+      if(bp[i].visible&&bp[i].position.y<=1.1&&
+         Math.abs(bp[i].position.x-p.x)<2&&
+         Math.abs(bp[i].position.z-p.z)<2)list.push(bp[i].position);
+  }
+  if(!indoorBall&&typeof __crowdPick!=="undefined"){
+    [__crowdPick,__crowdRun].forEach(function(crowd){
+      for(var j=0;j<crowd.length;j++){
+        var c=crowd[j];
+        if(Math.abs(c.x-p.x)<2&&Math.abs(c.z-p.z)<2)list.push(c);
+      }
+    });
+  }
+  return list;
+}
 var __ballNets=null,__ballNetsKey="";
+var __ballSurfTmp={floorY:.12,hit:false};   /* A271 台面查询复用 */
 function updateBall(dt){
   /* 篮网甩动衰减 (没球在飞也要收尾); 名单缓存, 篮筐数变了才重建,
      不再每帧拼新数组 (A155) */
@@ -284,6 +463,17 @@ function updateBall(dt){
     ballMesh.position.set(a.rimX+a.dx*.07*du,
       3.05-(3.05-.42)*du*du,
       a.rimZ+a.dz*.07*du);
+    /* 砸到篮下站着的人就弹开 (A262): 以前整段穿人, 球
+       从头顶掉到脚边。进球账已经记了, 球转物理段滚开。 */
+    if(ballMesh.position.y<2.45){           /* 跳起抢板头到 2.34 (A270) */
+      var _dd=dropDeflect(ballMesh.position.x,ballMesh.position.y,
+        ballMesh.position.z,
+        __ballPeopleNear(ballMesh.position,a.indoor),a.dx,a.dz);
+      if(_dd){a.phase="phys"; a.physT=0;
+        a.vx=_dd[0]; a.vz=_dd[1]; a.vy=-.5;
+        if(typeof stepSound==="function")stepSound("court",.35,0);
+        return}
+    }
     if(du>=1){a.phase="phys"; a.physT=0;
       a.vx=a.dx*.75; a.vz=a.dz*.75; a.vy=-1.9}
     return;
@@ -293,8 +483,22 @@ function updateBall(dt){
   a.vy-=13.5*dt;
   var p=ballMesh.position;
   p.x+=a.vx*dt; p.y+=a.vy*dt; p.z+=a.vz*dt;
-  if(p.y<=.12){
-    p.y=.12;
+  /* 台面地板 (A271/A274): 室外查落点高度表, 落绿篱/花坛/
+     台面/车顶在上面弹滚, 滚撞高台/楼体/树干侧面反弹;
+     室内还是地面 */
+  var _floorY=.12,_surfHit=false;
+  if(!a.indoor&&typeof ballSurfaceStep==="function"){
+    var _bs=ballSurfaceStep(p,a,
+      (typeof colliderCandidates==="function")?
+        /* 候选查询按球半径外扩 (A275): 空间网格 16 米一格,
+           墙体止于格界内侧、球心刚过格界时点查询漏掉这面
+           墙, 贴墙的球在格界边穿墙。外扩 .16 米盖住半径 */
+        colliderCandidates(p.x-.16,p.z-.16,p.x+.16,p.z+.16):null,
+      (typeof __traffic!=="undefined")?__traffic:null,__ballSurfTmp);
+    _floorY=_bs.floorY; _surfHit=_bs.hit;
+  }
+  if(p.y<=_floorY){
+    p.y=_floorY;
     if(Math.abs(a.vy)>1.15){
       if(typeof stepSound==="function")
         stepSound("court",Math.min(1,Math.abs(a.vy)/6.5),0);
@@ -304,23 +508,19 @@ function updateBall(dt){
       var fr=Math.exp(-dt*1.7); a.vx*=fr; a.vz*=fr;
     }
   }
-  /* 撞围网/墙/人反弹 (A244): 室外围网+玩家同学, 室内四墙+玩家 */
-  var _bHit=a.indoor?ballWallBounce(p,a,a.bounds):ballFenceBounce(p,a);
-  if(typeof player!=="undefined"&&player.position.y<=1.1)
-    _bHit=ballPersonBounce(p,a,[player.position])||_bHit;
-  if(!a.indoor&&typeof __crowdPeople==="function"){
-    var _bp=__crowdPeople(),_bNear=[];
-    for(var _bi=0;_bi<_bp.length;_bi++)
-      if(_bp[_bi].visible&&_bp[_bi].position.y<=1.1&&
-         Math.abs(_bp[_bi].position.x-p.x)<2&&
-         Math.abs(_bp[_bi].position.z-p.z)<2)_bNear.push(_bp[_bi].position);
-    if(_bNear.length)_bHit=ballPersonBounce(p,a,_bNear)||_bHit;
-  }
+  /* 撞围网/墙/人反弹 (A244/A259/A261): 室外围网+玩家/
+     同学/整队身体圈, 室内四墙+玩家; 人整个人都挡,
+     不只腿 (A261)。名单与穿网段共用 __ballPeopleNear。
+     校园围栏/伸缩门同挡 (A277), 开门通道照常滚出去。 */
+  var _bHit=a.indoor?ballWallBounce(p,a,a.bounds):
+    (ballFenceBounce(p,a)||ballPerimeterBounce(p,a,FENCES)||
+     ballGateBounce(p,a,gateOpen));
+  _bHit=ballPersonBounce(p,a,__ballPeopleNear(p,a.indoor))||_bHit||_surfHit;
   if(_bHit&&Math.hypot(a.vx,a.vz)>.8&&typeof stepSound==="function")
     stepSound("court",.35,0);
   ballMesh.rotation.x+=a.vz*dt/.12*.55;
   ballMesh.rotation.z-=a.vx*dt/.12*.55;
-  if(a.physT>3.2||(p.y<=.121&&Math.hypot(a.vx,a.vz)<.22))ballAnim=null;
+  if(a.physT>3.2||(p.y<=_floorY+.001&&Math.hypot(a.vx,a.vz)<.22))ballAnim=null;
 }
 /* 操场计时跑 */
 var race=null, raceRing;
@@ -410,6 +610,41 @@ function fenceHit(x,z){
    关门时门头快碰到人就停住等人让开 (真伸缩门遇阻停机)。 */
 function gateSectionCovers(open,z){
   return (z>=0&&z<=5.2*open)||(z>=16-5.2*open&&z<=16);
+}
+/* 球认围栏与伸缩门 (A277): 围栏/门扇是特殊判定不在碰撞体
+   表里 (人走 fenceHit/gateSectionCovers), A274 补完楼体后
+   球滚到校园边还能穿围栏、穿关着的伸缩门。围栏石基座半深
+   .25+球半径 .12, 球心离线 .37 米; 栏杆顶约 2.30 米,
+   球心高过 2.42 米飞过去不拦。门扇顶轨约 1.68 米,
+   球心高过 1.74 米过, 通道敞开段照常滚出去。 */
+function ballPerimeterBounce(p,v,fences){
+  if(p.y>=2.42||!fences)return false;
+  var hit=false;
+  for(var i=0;i<fences.length;i++){
+    var s=fences[i],dx=s[2]-s[0],dz=s[3]-s[1],L=dx*dx+dz*dz;
+    if(!L)continue;
+    var t=Math.max(0,Math.min(1,((p.x-s[0])*dx+(p.z-s[1])*dz)/L));
+    var qx=s[0]+dx*t,qz=s[1]+dz*t;
+    var ex=p.x-qx,ez=p.z-qz,d=Math.hypot(ex,ez);
+    if(d>=.37)continue;
+    var nx,nz;
+    if(d>.001){nx=ex/d;nz=ez/d}
+    else{var sl=Math.sqrt(L);nx=-dz/sl;nz=dx/sl;
+      if(v.vx*nx+v.vz*nz>0){nx=-nx;nz=-nz}}
+    p.x=qx+nx*.37; p.z=qz+nz*.37;
+    var vn=v.vx*nx+v.vz*nz;
+    if(vn<0){v.vx-=1.55*vn*nx;v.vz-=1.55*vn*nz}
+    hit=true;
+  }
+  return hit;
+}
+function ballGateBounce(p,v,open){
+  if(p.y>=1.74||!gateSectionCovers(open,p.z))return false;
+  if(Math.abs(p.x-135.6)>=.37)return false;
+  var side=p.x>=135.6?1:-1;
+  p.x=135.6+side*.37;
+  if(v.vx*side<0)v.vx=-v.vx*.55;
+  return true;
 }
 /*__GATE_PURE_END__*/
 var gateOpen=.42, gateTarget=.42;  /* 默认敞开, 通道一眼可见; .3=全开 1.55=关闭 */

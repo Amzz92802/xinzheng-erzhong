@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a167";
+var GAME_VERSION="2026.12.24 · a179";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -31,6 +31,12 @@ function groundActOk(y){return !(y>3)}
    内不推 (能跨上/跳上), 太高才横向推出。 */
 var CAPSULE_R=.24;
 function capsulePushOut(c,p){
+  /* 悬空件底高 yb (A283): 牌面/横梁/篮板这类下沿离地两米多的
+     薄件, 以前碰撞体只有顶高 h 一把尺——登记了地面就多一堵
+     隐形墙, 不登记跳起来头就从牌面里穿过去。现在带 yb 的盒子
+     只挡头顶够得着它的人: 脚下+1.74 米标尺头高没到下沿就从
+     底下照常走过 (同学/猫同理), 跳起来头进牌面高度才横向推出。 */
+  if(c.yb!=null&&p.y+1.74<=c.yb)return;
   if(c.h!=null&&p.y>=c.h-.66)return;
   var qx=p.x<c.x1?c.x1:(p.x>c.x2?c.x2:p.x);
   var qz=p.z<c.z1?c.z1:(p.z>c.z2?c.z2:p.z);
@@ -43,6 +49,33 @@ function capsulePushOut(c,p){
       m=Math.min(dl,dr,dn,ds);
   if(m===dl)p.x=c.x1-CAPSULE_R; else if(m===dr)p.x=c.x2+CAPSULE_R;
   else if(m===dn)p.z=c.z1-CAPSULE_R; else p.z=c.z2+CAPSULE_R;
+}
+/* 起身落点 (A281): 坐/趴/躺是传送进家具里的姿势 (课桌椅/沙发/
+   床铺), 家具补上实体后, 起身第一帧胶囊在盒内被最小穿透轴推出,
+   课桌行间隙 .16 米塞不下胶囊直径 .48, 两排课桌间来回推、朝桌
+   方向走不动。起身时若真陷在家具碰撞里, 在 1.2 米内找最近的
+   胶囊净空位滑过去 (偏向玩家推的方向, 沙发茶几间要滑到茶几
+   外侧才算出来, 半径给到 2.2 米), 没陷不挪、找不到不挪。 */
+function poseExitSpot(cols,p,dirx,dirz,bnd){
+  function clear(x,z){
+    if(bnd&&(x<bnd.x1||x>bnd.x2||z<bnd.z1||z>bnd.z2))return false;
+    for(var i=0;i<cols.length;i++){var c=cols[i];
+      if(c.yb!=null&&p.y+1.74<=c.yb)continue;   /* 悬空件不挡起身 (A283) */
+      if(c.h!=null&&p.y>=c.h-.66)continue;
+      var qx=x<c.x1?c.x1:(x>c.x2?c.x2:x), qz=z<c.z1?c.z1:(z>c.z2?c.z2:z);
+      var dx=x-qx,dz=z-qz;
+      if(dx*dx+dz*dz<CAPSULE_R*CAPSULE_R-.0004)return false;
+    }
+    return true;
+  }
+  if(clear(p.x,p.z))return null;
+  var dl=Math.hypot(dirx,dirz)||1, ux=dirx/dl, uz=dirz/dl, best=null,bs=1e9;
+  for(var r=.25;r<=2.21;r+=.12)for(var k=0;k<16;k++){
+    var a=k*Math.PI/8, ox=Math.cos(a)*r, oz=Math.sin(a)*r;
+    var score=r-.55*(ox*ux+oz*uz);
+    if(score<bs&&clear(p.x+ox,p.z+oz)){bs=score;best=[p.x+ox,p.z+oz]}
+  }
+  return best;
 }
 /* 高速分步 (A235, A234 留的尾巴): 胶囊推出只看落点, 一帧步子
    比墙厚+直径还大就整个人跳过墙去——开放世界 ×5 变速跑一帧

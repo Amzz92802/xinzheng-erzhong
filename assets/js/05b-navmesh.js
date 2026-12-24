@@ -611,7 +611,15 @@ function checkThresholds(dt,probe){
     (bState.doors[lv]||[]).forEach(function(dr){   /* 触发节流: 只算本层门, 其他层不每帧跑 */
       var near=Math.hypot(lx-dr.x,lz+bState.D/2)<3.2||
         (navPilotOn&&lv===0&&navPilotNPC&&Math.hypot(navPilotNPC.position.x-dr.x,navPilotNPC.position.z+bState.D/2)<3.2);
-      dr.open+=((near?1:0)-dr.open)*Math.min(1,dt*5);
+      var _next=dr.open+((near?1:0)-dr.open)*Math.min(1,dt*5);
+      /* 门后有人停住 (A266): 玩家/试点 NPC 站在教室里门扇
+         弧线内, 门不开不关扫人, 人让开续动; 铰链在 dr.x-.64 */
+      if(classDoorSweepBlocked(lx,lz,dr.x-.64,-bState.D/2,dr.open,_next)||
+         (navPilotOn&&lv===0&&navPilotNPC&&
+          classDoorSweepBlocked(navPilotNPC.position.x,navPilotNPC.position.z,
+            dr.x-.64,-bState.D/2,dr.open,_next)))
+        _next=dr.open;
+      dr.open=_next;
       if(dr.leaf)dr.leaf.rotation.y=dr.open*1.85;
     });
     if(bState.entryLeaves){
@@ -801,6 +809,25 @@ function doorSweepBlocked(lx,lz,sd,cur,next){
   if(r<.3||r>1.5)return false;
   function leafAng(phi){return Math.atan2(sd*Math.sin(phi),-sd*Math.cos(phi))}
   var a0=leafAng(cur), a1=leafAng(next), beta=Math.atan2(vz,vx);
+  while(beta-a0>Math.PI)beta-=Math.PI*2;
+  while(beta-a0<-Math.PI)beta+=Math.PI*2;
+  var lo=Math.min(a0,a1)-.38, hi=Math.max(a0,a1)+.38;
+  return beta>=lo&&beta<=hi;
+}
+function classDoorSweepBlocked(lx,lz,hingeX,wallZ,cur,next){
+  /* 教室门往屋里开 (A266): 以前只认玩家离门 3.2 米就开,
+     站在教室里门后弧线内, 门扇直接扫过身上; 关门同理。
+     同楼门 (A246) 一把尺: 下一步扇形里有人就停住。
+     只拦屋里那侧 (lz 在墙面以北): 走廊侧/门洞里的人是
+     推门的人, 拦了门永远开不了、人还得穿过关着的门扇。
+     cur/next 是 dr.open (0..1), 门扇角 = open*1.85,
+     扇叶方向 (cos,-sin), 极角取 (x,z) 平面 atan2(z,x)。 */
+  if(Math.abs(next-cur)<1e-6)return false;
+  var vx=lx-hingeX, vz=lz-wallZ;
+  if(vz>-.12)return false;                 /* 走廊/门洞侧不拦 */
+  var r=Math.hypot(vx,vz);
+  if(r<.3||r>1.55)return false;
+  var a0=-cur*1.85, a1=-next*1.85, beta=Math.atan2(vz,vx);
   while(beta-a0>Math.PI)beta-=Math.PI*2;
   while(beta-a0<-Math.PI)beta+=Math.PI*2;
   var lo=Math.min(a0,a1)-.38, hi=Math.max(a0,a1)+.38;

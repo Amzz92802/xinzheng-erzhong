@@ -81,8 +81,9 @@ function act(x,z,r,label,fn){indoorActs.push({x:IN.x+x,z:IN.z+z,r:r||2.2,label:l
 /* col(x,z,w,d[,h]): 不带 h 是挡死的家具; 带 h 是能踩上去的真实表面
    (报告厅阶梯台/座椅/舞台), 地面高度和跨步规则与室外台阶同一套。
    2026-12-22 用户实测: 旧版室内地面恒为 0, 报告厅阶梯座席直接穿模走不上去。 */
-function col(x,z,w,d,h){var c={x1:IN.x+x-w/2,x2:IN.x+x+w/2,z1:IN.z+z-d/2,z2:IN.z+z+d/2};
-  if(h!=null)c.h=h; indoorCols.push(c)}
+function col(x,z,w,d,h,yb){var c={x1:IN.x+x-w/2,x2:IN.x+x+w/2,z1:IN.z+z-d/2,z2:IN.z+z+d/2};
+  if(h!=null)c.h=h; if(yb!=null)c.yb=yb;   /* yb 悬空件底高 (A283), 如体育馆篮板 */
+  indoorCols.push(c)}
 function sitPose(g){var u=g.userData;u.hips.position.y=.52;
   u.legL.rotation.x=-1.35;u.legR.rotation.x=-1.35;
   if(u.kneeL){u.kneeL.rotation.x=1.32;u.kneeR.rotation.x=1.32;
@@ -786,6 +787,8 @@ function buildClassroom(room,empty){
     box(.16,.09,.07,mat(0x2b6fd0,.5),0,1.16,-.4,dp);
     var brm=box(.045,1.35,.045,mat(0x8a6a4a,.8),.55,.68,-.15,dp); brm.rotation.z=.16;
     box(.3,.3,.07,mat(0xc4a06a,.95),.66,.14,-.15,dp);
+    col(-w/2+.55,4.55,.45,.5);   /* 簸箕扫帚实体 (A282): 以前能从扫帚杆上穿过去;
+       贴西墙小盒, 后门 (-3.9) 直线进出只被胶囊轻轻推开 .1 米不堵门 */
     act(-w/2+1.6,0,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
       var _g=smallGain("backboard@"+room.n);
       if(_g)stats.mood=Math.min(100,stats.mood+4);
@@ -942,12 +945,17 @@ function buildClassroom(room,empty){
       var x=2.85-r*1.32;
       if(empty&&((ci+r)%3===0))continue;
       deskChair(g,x,z,seed++,empty,-Math.PI/2);
+      col(x-.14,z,.84,.8);   /* 课桌椅实体 (A281): 房间版教室以前整套
+        课桌椅没登记碰撞, 能从桌子中间趟过去 (走进式教室早有)。
+        盒宽 .84 盖桌面+凳面大部, 行间留 .48 胶囊净空起身能滑出,
+        列间过道 1.0 米照常走; 坐姿传送进凳位, 起身走 poseExitSpot */
       if(!empty)seats.push([x,z]);
     }
   });
   if(empty){
     box(.7,.9,1.6,mat(0x8a7a62,.9),-4.25,.45,-4.2,g);            /* 旧纸箱靠西墙 */
     box(.6,.7,1.2,mat(0x9a8a6e,.9),-4.25,1.25,-4.2,g);
+    col(-4.25,-4.2,.85,1.75);   /* 旧纸箱实体 (A281) */
     var broom=box(.05,1.5,.05,mat(0x8a6a4a,.8),-4.55,.75,3.2,g); broom.rotation.z=.24;
     toast(room.n,"桌椅摞着，黑板上还有上一届擦剩的半行字。安静得能听见自己的脚步。");
   }else{

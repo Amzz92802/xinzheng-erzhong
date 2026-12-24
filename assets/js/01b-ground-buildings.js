@@ -249,10 +249,21 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
     for(var i=0;i<8;i++)
       colliders.push({x1:-133-i*1.12-.58,x2:-133-i*1.12+.58,z1:-80+cz-9.5,z2:-80+cz+9.5,h:.62+i*.58});
     colliders.push({x1:-141.9,x2:-141.3,z1:-80+cz-9.7,z2:-80+cz+9.7});   /* 后墙 */
+    [-9.7,9.7].forEach(function(o){                                      /* 侧挡墙实体 (A280): 以前从看台侧面能穿墙进出 */
+      colliders.push({x1:-141.7,x2:-132.3,z1:-80+cz+o-.18,z2:-80+cz+o+.18,h:1.1})});
+    colliders.push({x1:-132.31,x2:-132.19,z1:-80+cz-9.5,z2:-80+cz+9.5,h:1.29}); /* 前栏杆: 挡腰不挡跳, 跳得过去上第一级 */
   });
   for(var st2=0;st2<6;st2++)
     colliders.push({x1:-133+1.4+st2*.8-.45,x2:-133+1.4+st2*.8+.45,z1:-83.2,z2:-76.8,h:2.67-st2*.43});
   colliders.push({x1:-141.0,x2:-131.8,z1:-88.8,z2:-71.2,h:2.93});        /* 主席台面, 只能踩台阶上 */
+  [-6.8,6.8].forEach(function(cz){                                       /* 两侧小台阶实体 (A280): 以前只有正面台阶能踩, 侧面五级全穿身;
+       每级向东延 .35 同正面台阶一把尺——顶级东边与台面盒边齐平时,
+       胶囊被台面推住、脚下高度升不上去, 侧面登台会卡死在顶级前 */
+    for(var s4=0;s4<5;s4++)
+      colliders.push({x1:-133+.8+s4*.75-.4,x2:-133+.8+s4*.75+.75,
+        z1:-80+cz-1.3,z2:-80+cz+1.3,h:2.55-s4*.5})});
+  colliders.push({x1:-138.1,x2:-137.1,z1:-84.75,z2:-75.25,h:3.76});      /* 主席桌: 台上走动不再穿桌, 跳得上桌面 */
+  colliders.push({x1:-138.96,x2:-138.44,z1:-84.46,z2:-75.54,h:3.86});    /* 主席椅一排同理 */
   var s=nameSprite("操场 · 西看台",12.5); s.position.set(-83,14,-80); scene.add(s); labelSprites.push(s);
   /* 西南一排蓝色乒乓球台 (航拍小蓝方块阵列) */
   for(var t2=0;t2<8;t2++){
@@ -276,6 +287,16 @@ mapRects.push({x:-83,z:-80,w:94,d:164,c:"#b35a44",name:"操场",oval:true});
     transparent:true,opacity:.22,side:THREE.DoubleSide,roughness:.9}));
   net.position.set(0,1.15,-1.1); net.rotation.x=.18; g2.add(net);
   [-3.66,3.66].forEach(function(x){var d=box(.06,.06,1.5,wm,x,2.2,-.7,g2); d.rotation.x=.3});
+  /* 球门实体 (A279): 两根门柱和后网以前全能穿身, 钻进球门
+     能从网里直接走出去。门柱无 h 挡死, 球网带 h=网高,
+     球滚进网里弹回来、跳起来也翻不过网顶 */
+  [-3.66,3.66].forEach(function(x){
+    colliders.push({x1:-83+x-.14,x2:-83+x+.14,z1:gz-.14,z2:gz+.14})});
+  var netZ=gz+(gi?1.1:-1.1);
+  colliders.push({x1:-86.65,x2:-79.35,z1:netZ-.09,z2:netZ+.09,h:2.3});
+  /* 横梁实体 (A284): 梁在 2.44 米, 跳起来头顶 2.59 米正好穿梁;
+     带底高登记, 地面钻球门不挡、跳起挡、球砸梁反弹。 */
+  colliders.push({x1:-86.66,x2:-79.34,z1:gz-.09,z2:gz+.09,yb:2.38,h:2.5});
 });
 /* 篮球场: 紧贴操场正南一排五块 (航拍: 蓝边 + 灰绿场面 + 蓝色限制区) */
 var courtTex=canvasTex(1400,500,function(g,W,H){
@@ -304,6 +325,19 @@ mapRects.push({x:-83,z:21,w:92,d:33,c:"#2a5d8f",name:"篮球场"});
   [-119.6,-101.3,-83,-64.7,-46.4].forEach(function(cx){[6.2,35.8].forEach(function(cz,idx){
     var g2=new THREE.Group(); g2.position.set(cx,0,cz); g2.rotation.y=idx?Math.PI:0; scene.add(g2);
     box(1.1,.5,1.6,mat(0x37424f,.6),0,.25,-.5,g2);                    /* 移动篮架底座 */
+    /* 篮架底座实体 (A279): 十个底座以前全能穿身, 抢板站篮下
+       脚直接踩进底座里; h=.5 同石球一把尺一步跨上去站着,
+       球落上去也弹 */
+    var baseZ=cz+(idx?.5:-.5);
+    colliders.push({x1:cx-.55,x2:cx+.55,z1:baseZ-.8,z2:baseZ+.8,h:.5});
+    /* 斜臂+篮板实体 (A285, A279 记的尾巴): 斜臂从底座斜升到
+       3.65 米, 以前站底座边、跳起来都能从臂身里穿过去, 球滚
+       过去也穿; 臂身整段挡 (同门柱一把尺)。篮板下沿 2.9 米,
+       站底座上跳头顶过 3 米会穿板, 球砸板侧面也该弹, 带底高
+       登记。横臂在 3.62 米跳够不着, 不登记。 */
+    var armZ=cz+(idx?.2:-.2), boardZ=cz+(idx?-1.05:1.05);
+    colliders.push({x1:cx-.14,x2:cx+.14,z1:armZ-.34,z2:armZ+.34});
+    colliders.push({x1:cx-.93,x2:cx+.93,z1:boardZ-.09,z2:boardZ+.09,yb:2.9,h:4.0});
     var arm=box(.14,3.4,.14,mat(0x37424f,.45),0,1.95,-.2,g2); arm.rotation.x=.16;
     box(.12,.12,1.5,mat(0x37424f,.45),0,3.62,.35,g2);
     box(1.8,1.05,.07,__stdMat({color:0xdfe8ee,transparent:true,opacity:.82,roughness:.2}),0,3.45,1.05,g2);
@@ -553,6 +587,8 @@ building({x:-35,z:69,w:26,d:14,floors:3,h:10.2,style:"bath",face:"s",name:"浴�
     var bar=box(.06,.06,1.05,col,bx,.78,0,g); bar.castShadow=false;
   }
   colliders.push({x1:p[0]-9.2,x2:p[0]+9.2,z1:p[1]-.75,z2:p[1]+.75});   /* 只挡自行车那一排, 车棚底下前后能走 */
+  for(var pi=-4;pi<=4;pi++)[-2.2,2.2].forEach(function(z){            /* 棚柱实体 (A280): 以前只挡车排, 18 根柱子全能穿身 */
+    colliders.push({x1:p[0]+pi*2.3-.14,x2:p[0]+pi*2.3+.14,z1:p[1]+z-.14,z2:p[1]+z+.14})});
 });
 
 /* ============ east gate: 灰色石材牌坊大门 (按 2026-12-21 大门照片程序化建模) ============ */

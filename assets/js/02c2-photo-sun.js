@@ -108,6 +108,8 @@
     });
     /* 校门内限速5牌 (视频校门段) */
     (function(){
+      colliders.push({x1:123.86,x2:124.14,z1:-3.64,z2:-3.36});   /* 限速牌杆实体 (A280) */
+      colliders.push({x1:123.94,x2:124.06,z1:-3.92,z2:-3.08,yb:2.03,h:2.87});   /* 牌面实体 (A284): 圆牌下沿 2.03 米, 跳起挡头 */
       var g=new THREE.Group(); g.position.set(124,0,-3.5); g.rotation.y=Math.PI/2; scene.add(g);
       var pole=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,2.6,8),mat(0xb9bec6,.4));
       pole.position.y=1.3; pole.castShadow=true; g.add(pole);
@@ -136,6 +138,9 @@
     (bz===-72?[[-2,22],[36,58]]:[[2.6,22],[36,58]]).forEach(function(rg){
       /* 一楼灰栏板前绿篱 (照片), 入口与连廊口留空 */
       box(rg[1]-rg[0],.58,.75,mat(0x3f5a34,1),(rg[0]+rg[1])/2,.29,bz+9.5);
+      /* 绿篱实体 (A280): 以前整排穿身进走廊; 矮台面尺 h=.62 同石球,
+         一步跨过绿篱进敞开走廊照常, 不再从篱子里趟过去 */
+      colliders.push({x1:rg[0],x2:rg[1],z1:bz+9.12,z2:bz+9.88,h:.62});
     });
     /* 东西两端一楼走廊开口: 深色进深 + 白框 + 厅灯, 可步行进出 (触发在 checkThresholds) */
     [-4.12,60.12].forEach(function(ex){
@@ -154,9 +159,11 @@
       box(1.6,.07,.18,__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.6}),
         ex+_in*1.3,3.05,bz+7.9).castShadow=false;
     });
-    if(bz===-136)box(62,.62,.8,mat(0x3f5a34,1),28,.31,bz-7.4); /* 北墙脚绿篱 */
+    if(bz===-136){box(62,.62,.8,mat(0x3f5a34,1),28,.31,bz-7.4); /* 北墙脚绿篱 */
+      colliders.push({x1:-3,x2:59,z1:bz-7.8,z2:bz-7.0,h:.62});}   /* 实体同南绿篱 (A280) */
     else [[-3,-1.6],[2.6,59]].forEach(function(rg){            /* 连廊口留空 */
-      box(rg[1]-rg[0],.62,.8,mat(0x3f5a34,1),(rg[0]+rg[1])/2,.31,bz-7.4)});
+      box(rg[1]-rg[0],.62,.8,mat(0x3f5a34,1),(rg[0]+rg[1])/2,.31,bz-7.4);
+      colliders.push({x1:rg[0],x2:rg[1],z1:bz-7.8,z2:bz-7.0,h:.62});});
   });
   box(74,.17,.3,mat(0x9aa0a4,.95),28,.085,-48.35);               /* 路缘石 */
   box(74,.06,.55,mat(0x9a5a48,.95),28,.03,-48.78);               /* 红砖收边带 */
@@ -242,6 +249,9 @@
     f.position.set(.6,3.25,0); f.castShadow=true; g.add(f);
     var base=new THREE.Mesh(new THREE.CylinderGeometry(.3,.38,.18,12),mat(0x8d8880));
     base.position.y=.09; g.add(base);
+    /* 红旗杆实体 (A279): 十六根旗杆连底座以前全能穿身;
+       无 h 挡杆身, 盒宽盖住底座半径脚不踩进座里 */
+    colliders.push({x1:x-.28,x2:x+.28,z1:z-.28,z2:z+.28});
   }
   for(var i=0;i<10;i++)redFlag(0+i*6.4,-58.6,(i%3-1)*.25);
   for(i=0;i<6;i++)redFlag(72+i*10,-4.5,.4);
@@ -310,11 +320,13 @@
     colliders.push({x1:60.2,x2:63.4,z1:-55.9,z2:-54.1});
     /* 木花箱 + 绿色垃圾桶 */
     box(1.9,.9,1.15,0x7a3a26,59.5,.45,-57.5);
+    colliders.push({x1:58.55,x2:60.45,z1:-58.08,z2:-56.92,h:.92}); /* 花箱实体, 同艺术馆门前花箱一把尺 (A279) */
     var sh=new THREE.Mesh(new THREE.IcosahedronGeometry(.78,1),
       __stdMat({color:0x3d5c33,roughness:1,flatShading:true}));
     sh.position.set(59.5,1.25,-57.5); sh.scale.set(1.3,.8,.85); sh.castShadow=true; scene.add(sh); __hedges.push(sh);
     [[66.5,-57.8],[67.5,-57.8]].forEach(function(b){
       box(.72,1.05,.6,0x1e7a4c,b[0],.53,b[1]); box(.78,.12,.66,0x17603c,b[0],1.1,b[1]);
+      colliders.push({x1:b[0]-.39,x2:b[0]+.39,z1:b[1]-.33,z2:b[1]+.33,h:1.12}); /* 绿垃圾桶实体 (A279) */
     });
     /* 红色灯杆标语牌 */
     var bannerTex=canvasTex(110,420,function(c,W,H){
@@ -325,6 +337,11 @@
       "为党育人为国育才".split("").forEach(function(ch,i){c.fillText(ch,W/2,40+i*46)});
     });
     [[8,-50.5],[48,-50.5],[-12,2],[120,-36]].forEach(function(p2){
+      colliders.push({x1:p2[0]-.18,x2:p2[0]+.18,z1:p2[1]-.18,z2:p2[1]+.18}); /* 标语灯杆实体 (A279) */
+      /* 牌面实体 (A284, A279 记的尾巴): 牌下沿 2.3 米, 同竖牌
+         一把尺带底高登记, 地面走过不挡、跳起挡头。 */
+      [-.62,.62].forEach(function(o){
+        colliders.push({x1:p2[0]+o-.48,x2:p2[0]+o+.48,z1:p2[1]-.07,z2:p2[1]+.07,yb:2.3,h:5.7})});
       var g=new THREE.Group(); g.position.set(p2[0],0,p2[1]); scene.add(g);
       var pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,6,8),mat(0xd4d8dc,.4));
       pole.position.y=3; pole.castShadow=true; g.add(pole);
@@ -523,15 +540,20 @@ function updateRainFx(dt){
     typeof player!=="undefined"&&player.position.y<3;
   if(on){
     rainRippleAcc+=dt*46;
-    var gy=(typeof groundY==="function")?groundY():0;
     while(rainRippleAcc>=1){
       rainRippleAcc-=1;
+      /* 涟漪落在它自己那块台面上 (A269): 以前全场共用玩家
+         脚下高度, 站台地上涟漪悬空、台面上的涟漪沉进台子。
+         落车顶的不生成——车一开走圈就悬在路中间 */
+      var a=Math.random()*Math.PI*2, r=2+Math.pow(Math.random(),.6)*20;
+      var rx2=player.position.x+Math.cos(a)*r,
+          rz2=player.position.z+Math.sin(a)*r;
+      var sf=(typeof surfaceTopAt==="function")?surfaceTopAt(rx2,rz2):null;
+      if(sf&&sf.car)continue;
       for(var i=0;i<rainRipples.length;i++){
         var m=rainRipples[i];
         if(m.userData.life>0)continue;
-        var a=Math.random()*Math.PI*2, r=2+Math.pow(Math.random(),.6)*20;
-        m.position.set(player.position.x+Math.cos(a)*r,Math.max(.06,gy+.06),
-          player.position.z+Math.sin(a)*r);
+        m.position.set(rx2,Math.max(.06,(sf?sf.y:0)+.06),rz2);
         m.userData.life=.001; m.userData.max=.16+Math.random()*.3;
         m.visible=true; break;
       }
@@ -744,7 +766,7 @@ function updateSkyFx(dt){
 }
 /* 雪地脚印 (2026-12-23 继续做): 主角和近处同学踩雪留痕, 左右脚交替、朝向跟人走,
    印子慢慢被新雪盖住 (颜色向雪地色淡、略缩), 雪停全清。池子复用+实例化一次绘制,
-   不新增逐帧分配; 只在室外地面留, 进楼/上台阶不留。 */
+   不新增逐帧分配; 只在室外留, 进楼不留, 台面上的印子贴台面 (A269)。 */
 var snowPrints=(function(){
   var N=420, shape=new THREE.Shape();          /* 鞋印轮廓: 前掌宽、后跟窄 */
   shape.moveTo(0,.145);
@@ -766,16 +788,17 @@ var snowPrints=(function(){
       fresh=new THREE.Color(0x7e97ad), snowCol=new THREE.Color(0xe8edf4),
       tmpC=new THREE.Color();
   for(var i=0;i<N;i++){
-    pool.push({x:0,z:0,rot:0,age:1e9,life:30,s:1});
+    pool.push({x:0,y:0,z:0,rot:0,age:1e9,life:30,s:1});
     m4.compose(v.set(0,-5,0),q.identity(),sc.set(0,0,0));
     mesh.setMatrixAt(i,m4); mesh.setColorAt(i,fresh);
   }
   var head=0;
   return {
-    add:function(x,z,ry,side,s){
+    add:function(x,z,ry,side,s,y){
       var p=pool[head]; head=(head+1)%N;
       p.x=x+Math.cos(ry)*side*.11;             /* 左右脚分开, 不是一条线 */
       p.z=z-Math.sin(ry)*side*.11;
+      p.y=y||0;                                /* 台地/台面上的印子贴台面 (A269) */
       p.rot=ry+Math.PI-side*.07;               /* 脚尖微微外八 */
       p.age=0; p.life=26+Math.random()*8; p.s=s||1;
     },
@@ -794,7 +817,7 @@ var snowPrints=(function(){
           p.age+=dt;
           var f=Math.min(1,p.age/p.life), k=p.s*(1-.16*f);
           e.set(0,p.rot,0); q.setFromEuler(e);
-          m4.compose(v.set(p.x,.035,p.z),q,sc.set(k,1,k));
+          m4.compose(v.set(p.x,p.y+.035,p.z),q,sc.set(k,1,k));
           tmpC.copy(fresh).lerp(snowCol,Math.min(1,f*1.2));
           mesh.setColorAt(i,tmpC);
         }
@@ -815,7 +838,8 @@ function snowStepNPC(n,sp,dt){
   var step=.6+sp*.045;
   while(n._pa>=step){
     n._pa-=step; n._ps=-(n._ps||1);
-    snowPrints.add(n.g.position.x,n.g.position.z,n.g.rotation.y,n._ps,.94);
+    snowPrints.add(n.g.position.x,n.g.position.z,n.g.rotation.y,n._ps,.94,
+      n.g.position.y);
   }
 }
 /* 雨声: 滤波白噪声, 下雨淡入、停雨淡出; 没用户手势时不硬开 AudioContext */
@@ -964,10 +988,13 @@ function updateFootsteps(speed){
   var strength=Math.min(1,.38+speed/7.5)*(typeof firstPerson!=="undefined"&&firstPerson?1.18:1);
   stepSound(surfaceAt(),strength,stepFoot*.13);
   if(typeof leafCrunchSound==="function")leafCrunchSound(strength,stepFoot*.13); /* A104 秋日踩干叶脆响 */
-  /* 雪地脚印跟脚步声同一步态相位: 脚落地那一刻落印, 左右交替; 室内/台面上不留 */
+  /* 雪地脚印跟脚步声同一步态相位: 脚落地那一刻落印, 左右交替;
+     室内不留, 台地/花坛/绿篱台面上的印子贴台面 (A269, 以前
+     y<.6 一刀切且印子写死 .035, 台地 .36 上走印子沉在雪下) */
   if(typeof snow!=="undefined"&&snow&&
-     !(typeof indoor!=="undefined"&&indoor)&&player.position.y<.6)
-    snowPrints.add(player.position.x,player.position.z,player.rotation.y,stepFoot,1);
+     !(typeof indoor!=="undefined"&&indoor)&&player.position.y<1.15)
+    snowPrints.add(player.position.x,player.position.z,player.rotation.y,
+      stepFoot,1,player.position.y);
 }
 function landSound(amt){                            /* 落地: 跌得越狠砸得越重 */
   stepSound(surfaceAt(),.55+amt*.85,0);

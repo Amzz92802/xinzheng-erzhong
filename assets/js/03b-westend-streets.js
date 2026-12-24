@@ -431,6 +431,11 @@ flat(5,22,roadMat,-18.5,73,.06); /* 浴室东侧南北小路 */
         w.position.set(bx,.33,o); w.rotation.y=Math.PI/2; g.add(w)});
       box(.06,.06,1.0,mat([0x22262c,0x2c4a72,0x7a2c20][b%3],.6),bx,.74,0,g).castShadow=false;
     }
+    /* 车棚实体 (A280): 这三处以前整排自行车+14 根棚柱全无碰撞, 人车球都能穿;
+       车排同 01b 车棚一把尺, 棚底前后照常能走 */
+    colliders.push({x1:q[0]-7.6,x2:q[0]+7.6,z1:q[1]-.75,z2:q[1]+.75});
+    for(var pi2=-3;pi2<=3;pi2++)[-2.2,2.2].forEach(function(z){
+      colliders.push({x1:q[0]+pi2*2.4-.14,x2:q[0]+pi2*2.4+.14,z1:q[1]+z-.14,z2:q[1]+z+.14})});
     flat(18,7,mat(0x9d9a92,1),q[0],q[1],.055);
   });
 })();
@@ -607,6 +612,14 @@ scene.add(inst); window.__grassTufts=inst;
       c.fillRect(30,y,50,7); c.fillRect(50,y-12,8,36); c.fillRect(34,y+18,42,6);}
   });
   function roadSign(x,z,ry){
+    colliders.push({x1:x-.16,x2:x+.16,z1:z-.16,z2:z+.16});   /* 竖牌杆实体 (A280): a175 补的是另一批标语灯杆, 这 12 根漏了 */
+    /* 牌面实体 (A284, A280 记的尾巴): 两块牌下沿 2.2 米, 地面走
+       过去头够不着, 跳起来头顶约 2.59 米正好从牌面里穿过去。
+       带底高 yb 登记, 地面不挡、跳起挡、球砸牌面反弹。 */
+    [-.58,.58].forEach(function(o){
+      if(Math.abs(ry||0)>.1)colliders.push({x1:x-.07,x2:x+.07,z1:z+o-.46,z2:z+o+.46,yb:2.2,h:5.4});
+      else colliders.push({x1:x+o-.46,x2:x+o+.46,z1:z-.07,z2:z+.07,yb:2.2,h:5.4});
+    });
     var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0; scene.add(g);
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,5.6,8),mat(0xc9ced4,.4));
     pole.position.y=2.8; pole.castShadow=true; g.add(pole);

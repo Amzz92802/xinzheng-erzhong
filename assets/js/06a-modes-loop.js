@@ -3205,7 +3205,7 @@ function groundY(){
     var gx=player.position.x, gz=player.position.z, gy2=0;
     for(var gi=0;gi<indoorCols.length;gi++){
       var gc=indoorCols[gi];
-      if(gc.h!=null&&gc.h>gy2&&gc.h<=player.position.y+.72&&
+      if(gc.h!=null&&gc.yb==null&&gc.h>gy2&&gc.h<=player.position.y+.72&&
          gx>gc.x1&&gx<gc.x2&&gz>gc.z1&&gz<gc.z2)gy2=gc.h;
     }
     return gy2;
@@ -3218,7 +3218,7 @@ function groundY(){
     var _footCols=colliderCandidates(px3,pz3,px3,pz3);
     for(var i=0;i<_footCols.length;i++){          /* 脚下最高的那级台阶/平台 */
       var c=_footCols[i];
-      if(c.h!=null&&c.h>gy&&c.h<=player.position.y+.72&&
+      if(c.h!=null&&c.yb==null&&c.h>gy&&c.h<=player.position.y+.72&&
          px3>c.x1&&px3<c.x2&&pz3>c.z1&&pz3<c.z2)gy=c.h;
     }
   }

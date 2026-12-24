@@ -133,6 +133,7 @@ function buildStorage(room){
       }
     }
     [-1.45,1.45].forEach(function(o){box(.08,2.3,.7,mat(0x4a5560,.5),x+o,1.15,-d/2+1.0,g)});
+    col(x,-d/2+1.0,3.0,.8);   /* 球架实体 (A281): 器材仓库整间以前零碰撞 */
   }
   /* 垫子摞 + 跳绳羽毛球 + 画架 */
   for(var i=0;i<6;i++)box(2.2,.18,1.2,mat(i%2?0x2b5f9e:0x3c7a5c,.95),-3.6,.12+i*.19,2.2,g);
@@ -143,6 +144,8 @@ function buildStorage(room){
     box(.6,.75,.03,mat([0x7d9ab4,0xc4a06a,0x8aa87a,0xc98a9a,0x9a8ac0][i],.9),0,1.05,.1,e);
   }
   box(1.4,.9,.8,mat(0x8a7a62,.9),4.2,.45,.6,g);
+  col(-3.6,2.2,2.3,1.3,1.15); col(3.0,2.6,4.6,.7); col(4.2,.6,1.5,.9);
+  /* 垫子摞跳得上去/画架排/纸箱实体 (A281) */
   toast(room.n,"球、垫子、画架都收在这儿，体育课和美术课的后勤仓库。");
   return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
 }
@@ -852,9 +855,9 @@ function updatePatrol(dt){
    到软退让。室内/屋顶/飞行/穿墙/菜单/暂停/坐姿不触发, 站
    看台台地 (y>1.1) 不隔空推。证据档位: 通用生活常识。 */
 var __crowdRun=[],__crowdPick=[];
-function __crowdSet(list,i,x,z,r,hx,hz){
-  var b=list[i]||(list[i]={x:0,z:0,r:.5,hx:0,hz:1});
-  b.x=x; b.z=z; b.r=r; b.hx=hx; b.hz=hz;
+function __crowdSet(list,i,x,z,r,hx,hz,jumpY){
+  var b=list[i]||(list[i]={x:0,z:0,r:.5,hx:0,hz:1,jumpY:0});
+  b.x=x; b.z=z; b.r=r; b.hx=hx; b.hz=hz; b.jumpY=jumpY||0;
 }
 /* 整队眼里的「人」名单 (A240): 同学+林小满+岳主任+夜巡+保洁+
    同学角色, 跟 npcReact 互相分离同一份构成, 长度变了自动重建。
@@ -1129,6 +1132,50 @@ function defendSpot(mx,mz,hx,hz,k){ /* 防守站位: 盯的人与篮筐之间, k
 function clampCourt(x,z){ /* 北半场边界: 中间场 x -90.2..-75.8, z 5.6..20.6 */
   return [Math.max(-90.2,Math.min(-75.8,x)), Math.max(5.6,Math.min(20.6,z))];
 }
+/* 传球砸到站路线上的人 (A258): 传球弧线最高才到胸口
+   (贝塞尔控制点 1.9、实际峰值约 1.4 米), 以前玩家/同学
+   站在传球路线中间, 球直接从身上穿过去到接球人手里。
+   现在球心进身体 .38 米就被挡下: 沿法向反弹衰减、带一点
+   上抛, 落进抢板流程谁近谁捡。球在头顶上方 (y>1.78)
+   不挡。返回 [vx,vy,vz,推出后x,推出后z], 没挡住返回 null。 */
+function passDeflect(bx,by,bz,px,pz,vx,vz,feetY){
+  /* 头高跟脚走 (A270): 跳起来/站台上的人胸口更高, 球从
+     脚底下过也不挡; feetY 不传就是地面 */
+  var fy=feetY||0;
+  if(by>fy+1.78||by<fy)return null;
+  var dx=bx-px,dz=bz-pz,d2=dx*dx+dz*dz;
+  if(d2>=.38*.38)return null;
+  var d=Math.sqrt(d2),nx,nz;
+  if(d>.001){nx=dx/d;nz=dz/d}
+  else{var sp=Math.hypot(vx,vz)||1;nx=-vx/sp;nz=-vz/sp}
+  var vn=vx*nx+vz*nz,rx=vx,rz=vz;
+  if(vn<0){rx-=1.55*vn*nx;rz-=1.55*vn*nz}   /* 同 ballPersonBounce 反弹尺 */
+  return [rx*.38+nx*.7,1.15,rz*.38+nz*.7,px+nx*.38,pz+nz*.38];
+}
+/* 运球护球换手 (A263, A260 记的尾巴): 球以前固定在持
+   球人右侧 .44 米运, 外人贴到那一侧站住, 球一上一下从
+   他腿上/身上穿过去 (整队 .5 米硬底线只认持球人中心,
+   球偏出 .49 米正好够到人)。现在外人贴到运球侧 1.15 米
+   内, 持球人把球换到另一侧运 (胳膊跟着换), 人贴另一侧
+   再换回来; 没人贴不乱换手。fx/fz 持球人朝向, 运球侧
+   法向 (fz,-fx) 与球偏移同源。people 是外人 [{x,z}]。 */
+function dribbleTarget(cur,hx,hz,fx,fz,people){
+  var rx=fz,rz=-fx,best=cur,bd=1.15*1.15;
+  for(var i=0;i<(people||[]).length;i++){
+    var q=people[i]; if(!q)continue;
+    var dx=q.x-hx,dz=q.z-hz,d2=dx*dx+dz*dz;
+    if(d2>=bd)continue;
+    var side=dx*rx+dz*rz;                  /* 正=贴在右侧 */
+    if(side>.18&&cur>0){best=-1;bd=d2}
+    else if(side<-.18&&cur<0){best=1;bd=d2}
+  }
+  return best;
+}
+function dribbleSideStep(side,target,dt){  /* 换手平滑, 不瞬移 */
+  var d=target-side,step=dt*7;
+  side+=d>step?step:d<-step?-step:d;
+  return side>1?1:side<-1?-1:side;
+}
 /*__PICKUP_PURE_END__*/
 var __PICK_HOOP={x:-83,z:7.58,y:3.05};
 var __pickParts=null,__pickKeys=null,__pickMats=[],__pickBall=null,__pickPlayers=[],
@@ -1136,7 +1183,8 @@ var __pickParts=null,__pickKeys=null,__pickMats=[],__pickBall=null,__pickPlayers
       probeT:0,score:[0,0],toasted:false,season:"",windowKey:"",
       ballMode:"held",bx:-83,by:1,bz:15.5,bt:0,bT:1,
       fx:0,fy:0,fz:0,tx2:0,ty2:0,tz2:0,apex:3.6,make:false,
-      vx:0,vy:0,vz:0,dribPh:0,lastBounce:0};
+      vx:0,vy:0,vz:0,dribPh:0,lastBounce:0,
+      dribSide:1,dribTarget:1,afterMake:false};
 (function(){
   var N=6;
   function inst(geo,shadow){
@@ -1226,6 +1274,7 @@ function __pickSound(kind,vol){ /* 拍球闷响 / 刷网沙声, 没解锁声音�
   }catch(e){}
 }
 var __pickDummy=new THREE.Object3D();
+var __pickBallTmp={x:0,y:0,z:0};   /* A257 抢板球撞人复用, 不每帧分配 */
 function updatePickup(dt){
   if(!__pickParts)return;
   var wx=(typeof weather!=="undefined")?weather:"clear";
@@ -1244,7 +1293,7 @@ function updatePickup(dt){
   /* 新的一局 (午饭间/晚饭间各开一次): 比分清零, 站位重置 */
   var wk=on?(timeMin<900?"lunch":"dinner"):"";
   if(wk&&wk!==P.windowKey){
-    P.windowKey=wk; P.score=[0,0]; P.poss=0; P.handler=0;
+    P.windowKey=wk; P.score=[0,0]; P.poss=0; P.handler=0; P.afterMake=false;
     P.phase="reset"; P.t=0; P.ballMode="held";
     ps.forEach(function(p,i){p.x=-83+(i%3-1)*5;p.z=13+(p.team?2.5:0);p.jumpT=9});
   }
@@ -1260,6 +1309,19 @@ function updatePickup(dt){
   }
   function mates(){return ps.filter(function(p,i){return p.team===P.poss&&i!==P.handler})}
   function defenders(){return ps.filter(function(p){return p.team!==P.poss})}
+  /* 进球球砸篮下人弹开后 (A262): 球谁捡到都行, 但球权
+     还是防守队的——捡球的是进攻队也把球交给离球最近的
+     防守队员回弧顶换发, 不白送一次进攻。 */
+  function reboundHandler(grabber){
+    if(!P.afterMake)return grabber;
+    var nd=null,ndd=1e9;
+    ps.forEach(function(p){
+      if(p.team===P.poss)return;
+      var d=Math.hypot(p.x-P.bx,p.z-P.bz);
+      if(d<ndd){ndd=d;nd=p}
+    });
+    return nd||grabber;
+  }
   function moveTo(p,tx,tz,maxSpd){
     var c=clampCourt(tx,tz); tx=c[0]; tz=c[1];
     var dx=tx-p.x,dz=tz-p.z,dd=Math.hypot(dx,dz);
@@ -1418,10 +1480,12 @@ function updatePickup(dt){
     });
     var grabber=sorted[0];
     if(P.by<1.35&&Math.hypot(grabber.x-P.bx,grabber.z-P.bz)<.85){
-      P.poss=grabber.team; P.handler=ps.indexOf(grabber);
+      var _rh=reboundHandler(grabber);
+      P.poss=_rh.team; P.handler=ps.indexOf(_rh); P.afterMake=false;
       P.phase="reset"; P.t=0; P.ballMode="held";
     }else if(P.t>3.2){ /* 球滚远了, 最近的人捡回来 */
-      P.poss=grabber.team; P.handler=ps.indexOf(grabber);
+      var _rh2=reboundHandler(grabber);
+      P.poss=_rh2.team; P.handler=ps.indexOf(_rh2); P.afterMake=false;
       P.phase="reset"; P.t=0; P.ballMode="held";
     }
   }
@@ -1434,18 +1498,85 @@ function updatePickup(dt){
       __pickSound("drib",.14*volNear)}
     var fx2=Math.sin(handler.hd),fz2=Math.cos(handler.hd);
     var rx2=fz2,rz2=-fx2;
-    P.bx=handler.x+rx2*.44+fx2*.22;
-    P.bz=handler.z+rz2*.44+fz2*.22;
+    /* 外人贴运球侧就换手护球 (A263): 球换到另一侧运,
+       换手途中从身前交叉过去 (前 bulge), 不穿持球人。 */
+    var _outs=[];
+    if(!indoor&&!flying&&player.position.y<=1.1)_outs.push(player.position);
+    if(typeof __crowdPeople==="function"){
+      var _cp2=__crowdPeople();
+      for(var _oj=0;_oj<_cp2.length;_oj++){
+        var _og=_cp2[_oj];
+        if(_og.visible&&_og.position.y<=1.1&&
+           Math.abs(_og.position.x-handler.x)<1.4&&
+           Math.abs(_og.position.z-handler.z)<1.4)_outs.push(_og.position);
+      }
+    }
+    P.dribTarget=dribbleTarget(P.dribTarget,handler.x,handler.z,fx2,fz2,_outs);
+    P.dribSide=dribbleSideStep(P.dribSide,P.dribTarget,dt);
+    var _cross=1-Math.abs(P.dribSide);
+    P.bx=handler.x+rx2*.44*P.dribSide+fx2*(.22+.3*_cross);
+    P.bz=handler.z+rz2*.44*P.dribSide+fz2*(.22+.3*_cross);
     P.by=.12+.72*bounce;
   }else if(P.ballMode==="fly"){
     P.bt+=dt;
     var u=Math.min(1,P.bt/P.bT);
     var pt=arcPoint(P.fx,P.fy,P.fz,P.tx2,P.ty2,P.tz2,P.apex,u);
     P.bx=pt[0]; P.by=pt[1]; P.bz=pt[2];
+    /* 传球被站路线中间的外人挡下 (A258): 只认玩家+同学,
+       六名球员的站位是打法的一部分不挡; 刚出手 (u<.08)
+       球还在持球人手边、快到手 (u>.97) 是接球人的球,
+       这两头不挡。挡下就转物理段进抢板, 谁近谁捡。 */
+    if(P.phase==="pass"&&u>.08&&u<.97){
+      var _pvx=(P.tx2-P.fx)/P.bT,_pvz=(P.tz2-P.fz)/P.bT,_hit=null;
+      if(!indoor&&!flying&&player.position.y<=1.1)
+        _hit=passDeflect(P.bx,P.by,P.bz,
+          player.position.x,player.position.z,_pvx,_pvz,
+          player.position.y);
+      if(!_hit&&typeof __crowdPeople==="function"){
+        var _pp=__crowdPeople();
+        for(var _pj=0;_pj<_pp.length&&!_hit;_pj++){
+          var _pg=_pp[_pj];
+          if(!_pg.visible||_pg.position.y>1.1)continue;
+          if(Math.abs(_pg.position.x-P.bx)>.6||
+             Math.abs(_pg.position.z-P.bz)>.6)continue;
+          _hit=passDeflect(P.bx,P.by,P.bz,
+            _pg.position.x,_pg.position.z,_pvx,_pvz,_pg.position.y);
+        }
+      }
+      if(_hit){
+        P.vx=_hit[0]; P.vy=_hit[1]; P.vz=_hit[2];
+        P.bx=_hit[3]; P.bz=_hit[4];
+        P.ballMode="phys"; P.phase="rebound"; P.t=0;
+        __pickSound("drib",.12*volNear);
+      }
+    }
   }else if(P.ballMode==="drop"){
     P.bt+=dt;
     var du=Math.min(1,P.bt/.45);
     P.bx=H.x; P.bz=H.z+.06*du; P.by=H.y-(H.y-.4)*du*du;
+    /* 进球球砸篮下的人弹开 (A262): 以前穿网段整段穿人,
+       防守队员/站篮下的玩家被球从头顶穿到脚边。弹开转
+       抢板流程, 球权仍归防守队 (afterMake)。 */
+    if(P.by<2.45&&typeof dropDeflect==="function"){   /* 跳起头 2.34 (A270) */
+      var _dPeople=ps.slice();
+      if(!indoor&&!flying&&player.position.y<=1.1)
+        _dPeople.push(player.position);
+      if(typeof __crowdPeople==="function"){
+        var _dp=__crowdPeople();
+        for(var _dj=0;_dj<_dp.length;_dj++){
+          var _dg=_dp[_dj];
+          if(_dg.visible&&_dg.position.y<=1.1&&
+             Math.abs(_dg.position.x-P.bx)<2&&
+             Math.abs(_dg.position.z-P.bz)<2)_dPeople.push(_dg.position);
+        }
+      }
+      var _dd2=dropDeflect(P.bx,P.by,P.bz,_dPeople,0,1);
+      if(_dd2){
+        P.vx=_dd2[0]; P.vz=_dd2[1]; P.vy=-.5;
+        P.ballMode="phys"; P.phase="rebound"; P.t=0; P.afterMake=true;
+        __pickSound("drib",.1*volNear);
+      }
+    }
   }else if(P.ballMode==="phys"){
     P.vy-=13.5*dt;
     P.bx+=P.vx*dt; P.by+=P.vy*dt; P.bz+=P.vz*dt;
@@ -1457,6 +1588,31 @@ function updatePickup(dt){
       }else{P.vy=0;var fr=Math.exp(-dt*1.7);P.vx*=fr;P.vz*=fr}
     }
     var cc=clampCourt(P.bx,P.bz); P.bx=cc[0]; P.bz=cc[1];
+    /* 抢板球撞人反弹 (A257): 以前物理段只有重力弹跳+钳
+       球场, 砸筐弹开的球从站场里的玩家/同学/六名球员
+       腿上穿过去。复用玩家投篮同一把尺 ballPersonBounce
+       (.36 米圆、整个人含跳起头高 A270), 抢板人 .85 米就把球捡走,
+       撞腿只发生在没捡到的球上。 */
+    if(typeof ballPersonBounce==="function"){
+      __pickBallTmp.x=P.bx; __pickBallTmp.y=P.by; __pickBallTmp.z=P.bz;
+      var _bPeople=ps.slice();
+      if(!indoor&&!flying&&player.position.y<=1.1)
+        _bPeople.push(player.position);
+      if(typeof __crowdPeople==="function"){
+        var _bp2=__crowdPeople();
+        for(var _bj=0;_bj<_bp2.length;_bj++){
+          var _bg=_bp2[_bj];
+          if(_bg.visible&&_bg.position.y<=1.1&&
+             Math.abs(_bg.position.x-P.bx)<2&&
+             Math.abs(_bg.position.z-P.bz)<2)_bPeople.push(_bg.position);
+        }
+      }
+      if(ballPersonBounce(__pickBallTmp,P,_bPeople)){
+        P.bx=__pickBallTmp.x; P.bz=__pickBallTmp.z;
+        var cc2=clampCourt(P.bx,P.bz); P.bx=cc2[0]; P.bz=cc2[1];
+        if(Math.hypot(P.vx,P.vz)>.8)__pickSound("drib",.1*volNear);
+      }
+    }
   }
   __pickBall.position.set(P.bx,P.by,P.bz);
   __pickBall.rotation.x+=dt*3;
@@ -1490,7 +1646,8 @@ function updatePickup(dt){
           var _cc3=clampCourt(_cp.x,_cp.z); _cp.x=_cc3[0]; _cp.z=_cc3[1];
         }
       }
-      __crowdSet(__crowdPick,_ci,_cp.x,_cp.z,.5,Math.sin(_cp.hd),Math.cos(_cp.hd));
+      __crowdSet(__crowdPick,_ci,_cp.x,_cp.z,.5,Math.sin(_cp.hd),
+        Math.cos(_cp.hd),_cp.jumpY||0);   /* 抢板跳高进身体圈 (A270) */
     }
   }else __crowdPick.length=0;
   /* 写实例矩阵 (照跑操方阵: 部件偏移 + 步态摆动) */
@@ -1500,6 +1657,7 @@ function updatePickup(dt){
   ps.forEach(function(p,i){
     if(p.jumpT<.62)p.jumpT+=dt;
     var jumpY=p.jumpT<.62?Math.sin(p.jumpT/.62*Math.PI)*.42:0;
+    p.jumpY=jumpY;   /* 球认人头高用 (A270), 差一帧无妨 */
     var sw=Math.sin(p.phase)*Math.min(1,p.spd/2.6);
     var bob=Math.abs(Math.cos(p.phase))*.045*Math.min(1,p.spd/2.6);
     var baseY=bob+jumpY-p.crouch*.55;
@@ -1524,7 +1682,11 @@ function updatePickup(dt){
     put(__pickParts.legR,.10,.90-p.crouch*.4,-legSw,defending?-.14:0);
     /* 手臂: 持球右手拍球 / 投篮双手上举 / 防守张开 / 其余跑动摆臂 */
     var armLx=-sw*.8,armRx=sw*.8,armLz=.08,armRz=-.08;
-    if(isHandler){armRx=-.55+Math.sin(P.dribPh)*.5;armRz=-.35;armLx=-.3}
+    if(isHandler){   /* 运球臂跟护球换手走 (A263): 球在哪侧哪只手拍 */
+      var _dw=(P.dribSide+1)/2,_drib=-.55+Math.sin(P.dribPh)*.5;
+      armRx=_drib*_dw+(-.3)*(1-_dw); armRz=-.35*_dw+.08*(1-_dw);
+      armLx=_drib*(1-_dw)+(-.3)*_dw; armLz=.35*(1-_dw)+.08*_dw;
+    }
     else if(shooting){armRx=2.9;armLx=2.55;armRz=-.15;armLz=.15}
     else if(defending){armLz=1.05;armRz=-1.05;armLx=-.25;armRx=-.25}
     else if(P.phase==="rebound"&&jumpY>.05){armRx=2.8;armLx=2.8}

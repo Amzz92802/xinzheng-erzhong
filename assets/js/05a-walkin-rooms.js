@@ -93,6 +93,7 @@ function buildWC(room){
   tiles.position.set(0,1.1,-d/2+.16); g.add(tiles);
   /* 白瓷砖台阶地面 (寝室厕所照: 蹲位区抬高一级) */
   box(w-.6,.18,2.3,mat(0xe4e8e6,.25),0,.09,-d/2+1.25,g);
+  col(0,-d/2+1.25,w-.6,2.3,.18);   /* 蹲位台阶可踩 (A281): 厕所整间以前零碰撞 */
   box(w-.6,.07,.3,mat(0xc9d2d2,.3),0,.035,-d/2+2.55,g);
   for(var i=0;i<5;i++){                                   /* 蓝色隔断门一排 */
     var x=-3.2+i*1.55;
@@ -105,6 +106,11 @@ function buildWC(room){
     box(.5,.1,.62,mat(0xf4f6f6,.2),x,.22,-d/2+.7,g);      /* 白瓷蹲便 */
     box(.44,.5,.16,mat(0xe8eeee,.3),x,.85,-d/2+.28,g);    /* 水箱 */
     box(.05,.5,.05,mat(0xc9ced4,.3),x,.45,-d/2+.34,g);
+    col(x-.72,-d/2+1.0,.16,1.7);   /* 隔断板实体 (A281) */
+    if(i===4)col(x+.72,-d/2+1.0,.16,1.7);
+    if(!(i%2))col(x,-d/2+1.86,1.35,.18);   /* 关着的隔断门挡人 (A281) */
+    else col(x+.45,-d/2+1.86,.8,.7);   /* 半开门扇本身也挡人 (A282): 斜着的门扇
+       用偏东的盒子近似, 西侧留 .77 米缝照常侧身进隔间, 不再从门扇上穿过去 */
   }
   if(room.gender==="f"){ /* 女厕: 侧墙也是蓝隔断间, 没有小便池 */
     for(var fs=0;fs<3;fs++){
@@ -114,6 +120,9 @@ function buildWC(room){
       if(fs%2)fd.rotation.y=.55;
       box(.62,.1,.5,mat(0xf4f6f6,.2),w/2-.55,.22,fz,g);
       box(.16,.5,.44,mat(0xe8eeee,.3),w/2-.2,.85,fz,g);
+      col(w/2-.85,fz-.72,1.6,.16);   /* 女厕侧隔断实体 (A281) */
+      if(!(fs%2))col(w/2-1.62,fz,.18,1.35);
+      else col(w/2-1.62,fz+.45,.7,.8);   /* 女厕半开门扇实体 (A282), 南侧留缝进 */
     }
   }
   /* 白色小便池一排 (男厕侧墙) */
@@ -125,7 +134,9 @@ function buildWC(room){
     box(.12,.3,.5,mat(0xe8eeee,.3),w/2-.18,1.18,uz,g);
     box(.05,.3,.05,mat(0xc9ced4,.25),w/2-.24,1.42,uz,g);
   }
+  if(room.gender!=="f")col(w/2-.35,.98,.55,3.75);   /* 小便池一排实体 (A281) */
   box(3.6,.88,.66,mat(0xdde2e4,.3),1.8,.44,d/2-.6,g);     /* 洗手台 */
+  col(1.8,d/2-.6,3.7,.75);   /* 洗手台实体 (A281) */
   for(var t=0;t<4;t++){
     var bx=.5+t*.9;
     var basin=new THREE.Mesh(new THREE.CylinderGeometry(.26,.2,.14,16),mat(0xf8fafa,.2));
@@ -251,6 +262,7 @@ bot.position.set(x+.42+(i%2)*.14,1.15,-d/2+.32); g.add(bot);
 box(.05,.06,.05,mat(0x22262c,.5),bot.position.x,1.28,-d/2+.32,g).castShadow=false;
 }
 col(x-.88,-d/2+1.05,.14,1.7);
+if(i===8)col(x+.88,-d/2+1.05,.14,1.7);   /* 最东头那块隔断以前漏登记 (A282) */
 }
 /* ---- 更衣区 (南半边): 两排储物柜 + 长凳 + 拖鞋 ---- */
 function lockerRow(cx,cz,ry,n){
@@ -293,7 +305,10 @@ color:0xbdd0de,roughness:.08,metalness:.65}));
 mir.position.set(w/2-1.6,1.9,d/2-.18); mir.rotation.y=Math.PI; g.add(mir);
 box(2.62,1.12,.05,mat(0x8a949a,.4),w/2-1.6,1.9,d/2-.14,g).castShadow=false;
 col(w/2-1.6,d/2-.55,2.7,.8);
-for(i=0;i<12;i++)box(.09,.62,.13,mat(0xe2e4e0,.4),-7.6+i*.17,.45,d/2-.32,g).castShadow=false; /* 暖气片 */
+/* 暖气片 (A282): 旧位置 -7.6 起正堵在南墙出口门 (-7) 前头, 人是穿过
+   暖气片出门的; 挪到门与储物柜之间并登记实体 */
+for(i=0;i<12;i++)box(.09,.62,.13,mat(0xe2e4e0,.4),-5.55+i*.17,.45,d/2-.32,g).castShadow=false;
+col(-4.62,d/2-.32,2.05,.3);
 /* 顶上排气扇 + 没散尽的水汽 */
 [-4.5,0,4.5].forEach(function(x){
 var fan=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.09,18),mat(0xd8dce0,.5));

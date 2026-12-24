@@ -118,6 +118,7 @@
   }
   [-1.2,17.2].forEach(function(z){                                /* 台阶两侧石砌花坛 */
     box(3.4,.8,2.2,mat(0x8d8a82,.85),142.6,.4,z);
+    colliders.push({x1:140.9,x2:144.3,z1:z-1.1,z2:z+1.1,h:.8});   /* 花坛实体, 跳得上去 (A279) */
     for(var i=0;i<4;i++){
       var m=new THREE.Mesh(new THREE.IcosahedronGeometry(.66,1),
         __stdMat({color:[0x2f5230,0x5c6e34,0x7a3a30][i%3],roughness:1,flatShading:true}));
@@ -190,6 +191,13 @@ var flag;
   }),roughness:.7}));
   board.position.y=2.5; board.castShadow=true; nb.add(board);
   var br=gableRoof(6.8,1.4,.7,ROOF); br.position.y=3.7; nb.add(br);
+  /* 宣传栏实体 (A279): 牌面下沿 1.4 米、两根立柱到地, 以前
+     整块宣传栏能穿身。牌子转了 .5 弧度, 沿牌面轴线排五只
+     小盒贴住牌面, 不拿大 AABB 把四角空气也堵上 */
+  for(var _nbI=-2;_nbI<=2;_nbI++){
+    var _nbx=72+_nbI*1.2*Math.cos(.5), _nbz=-24-_nbI*1.2*Math.sin(.5);
+    colliders.push({x1:_nbx-.5,x2:_nbx+.5,z1:_nbz-.5,z2:_nbz+.5});
+  }
 })();
 
 /* ============ trees, hedges, lamps ============ */
@@ -252,6 +260,9 @@ function buildLampInstances(spots){
   var bulbIm=new THREE.InstancedMesh(new THREE.SphereGeometry(.21,12,9),bulbMat,n*2);
   var glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
   spots.forEach(function(p,i){
+    /* 灯杆实体 (A279): 实例化时只建了模型没登记碰撞, 36 根
+       路灯杆以前全能穿身而过; 高杆灯/树干早有碰撞, 灯杆补上 */
+    colliders.push({x1:p[0]-.18,x2:p[0]+.18,z1:p[1]-.18,z2:p[1]+.18});
     m4.makeTranslation(p[0],3.2,p[1]); poleIm.setMatrixAt(i,m4);
     m4.makeTranslation(p[0],6.4,p[1]); armIm.setMatrixAt(i,m4);
     [-.9,.9].forEach(function(off,j){
@@ -476,11 +487,16 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
     var pot=new THREE.Mesh(new THREE.CylinderGeometry(.55,.42,.7,12),mat(0x5a3a30,.9));
     pot.position.set(p2[0],.35,p2[1]); pot.castShadow=true; scene.add(pot);
     pine(p2[0],p2[1],.62);
+    /* 盆体实体 (A279): 松树干有碰撞, 盆口比树干盒宽一圈,
+       以前脚能踩进盆沿里; 带 h 跳得上盆沿, 树干照旧挡 */
+    colliders.push({x1:p2[0]-.5,x2:p2[0]+.5,z1:p2[1]-.5,z2:p2[1]+.5,h:.7});
   });
   [[102,2.5],[102,13.5],[76,2.5],[34,-58],[-44,66]].forEach(function(p2){ /* 垃圾箱 */
     box(.62,1.0,.5,0x7d8288,p2[0],.5,p2[1]); box(.68,.12,.56,0x3c4149,p2[0],1.05,p2[1]);
+    colliders.push({x1:p2[0]-.34,x2:p2[0]+.34,z1:p2[1]-.28,z2:p2[1]+.28,h:1.02}); /* 垃圾箱实体 (A279) */
   });
   (function(){ /* 艺术馆角监控杆 */
+    colliders.push({x1:69.82,x2:70.18,z1:-50.18,z2:-49.82});   /* 监控杆实体 (A279) */
     var g=new THREE.Group(); g.position.set(70,0,-50); scene.add(g);
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,5.6,8),mat(0xd4d8dc,.4));
     pole.position.y=2.8; pole.castShadow=true; g.add(pole);
@@ -493,6 +509,7 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
   /* 体育馆入口雨棚下堆放的器材箱 (雪景照片) */
   [[73.5,70,0x35424e],[73.5,71.4,0x7a2c20],[73.2,86,0x3c5a3c],[74.6,86.2,0x8a7a3a]].forEach(function(b){
     box(1.1,.8,1.1,b[2],b[0],.4,b[1]);
+    colliders.push({x1:b[0]-.55,x2:b[0]+.55,z1:b[1]-.55,z2:b[1]+.55,h:.8}); /* 器材箱实体, 跳得上去 (A279) */
   });
 })();
 /* clouds: 柔边精灵云团 (旧版硬面多面体在夜里像悬空条纹幕布) */
@@ -984,6 +1001,19 @@ function pigeonScatterR(speed){ /* 惊飞半径跟来速走: 慢慢走近只让�
 }
 function pigeonShouldScatter(dist,speed){return dist<pigeonScatterR(speed)}
 function pigeonLandOk(playerDist){return playerDist>8.5} /* 人还站在落点边上就不落 */
+function pigeonTargetClear(tx,tz,px,pz,list,minD){
+  /* 落点本身离人够远 (A268): 以前只查落点片中心离人 >8.5 米,
+     随机落点能落在片边站着的人脚边 (<1 米), 落下立刻被 2 米
+     惊飞判定炸回去, 来回折腾。list 是 {x,z} 名单。 */
+  var dx=px-tx,dz=pz-tz;
+  if(dx*dx+dz*dz<minD*minD)return false;
+  if(list)for(var i=0;i<list.length;i++){
+    var q=list[i]; if(!q)continue;
+    var qx=q.x-tx,qz=q.z-tz;
+    if(qx*qx+qz*qz<minD*minD)return false;
+  }
+  return true;
+}
 function pigeonFlapRate(state,climb){ /* 起飞/爬升扇得急, 盘旋扇一阵滑一阵由调用方调制 */
   return state==="land"?15:(climb>0?17:11);
 }
@@ -1099,14 +1129,20 @@ function updatePigeons(dt){
   var menuMode=(typeof mode!=="undefined"&&mode==="menu");
   var tookOff=0, nearestGround=999;
   /* 同学惊飞判定: 以前每只鸽子把全校同学扫一遍 (26×三十几);
-     先把广场附近可见的同学筛出来, 鸽子只查这一小撮 (A155) */
+     先把广场附近可见的同学筛出来, 鸽子只查这一小撮 (A155)。
+     名单同整队身体圈 (A268): 以前只有普通同学, 林小满/岳主任/
+     夜巡/保洁/请进校园的同学角色站广场上鸽子不惊不让、落点
+     也不避, 能从他们脚边穿过去。 */
   __pigNpcNear.length=0;
-  if(on&&!menuMode&&py<4&&typeof npcs!=="undefined")
-    for(var nni=0;nni<npcs.length;nni++){
-      var ng0=npcs[nni].g;
-      if(ng0.visible&&Math.abs(ng0.position.x-100)<40&&Math.abs(ng0.position.z-8)<60)
+  if(on&&!menuMode&&py<4&&typeof __crowdPeople==="function"){
+    var _cpList=__crowdPeople();
+    for(var nni=0;nni<_cpList.length;nni++){
+      var ng0=_cpList[nni];
+      if(ng0.visible&&ng0.position.y<=1.1&&
+         Math.abs(ng0.position.x-100)<40&&Math.abs(ng0.position.z-8)<60)
         __pigNpcNear.push(ng0.position);
     }
+  }
   __pigeons.forEach(function(b){
     var P=__PIG_PATCHES[b.patch];
     var dPlayer=Math.hypot(px-b.x,pz-b.z);
@@ -1157,11 +1193,19 @@ function updatePigeons(dt){
             b.x+=Math.sin(b.hd)*.42*dt; b.z+=Math.cos(b.hd)*.42*dt;
           }
         }
-        /* 人慢慢走近: 先小步让开, 不立刻炸 */
-        var shyR=pigeonScatterR(pSpd)+1.7;
-        if(!menuMode&&dPlayer<shyR&&dPlayer>.01){
-          b.x+=(b.x-px)/dPlayer*dt*.95; b.z+=(b.z-pz)/dPlayer*dt*.95;
-          b.hd=Math.atan2(b.x-px,b.z-pz);
+        /* 人慢慢走近: 先小步让开, 不立刻炸。同学也让 (A268):
+           以前只让玩家, 站着不动的同学脚边鸽子照样踱过去穿脚;
+           同学让脚半径 2.6 米 (2 米内已经惊飞, 这是惊飞前一档) */
+        var shyR=pigeonScatterR(pSpd)+1.7,_shyX=px,_shyZ=pz,_shyD=dPlayer;
+        if(!menuMode){
+          for(var _si=0;_si<__pigNpcNear.length;_si++){
+            var _sd=Math.hypot(b.x-__pigNpcNear[_si].x,b.z-__pigNpcNear[_si].z);
+            if(_sd<2.6&&_sd<_shyD){_shyD=_sd;_shyX=__pigNpcNear[_si].x;_shyZ=__pigNpcNear[_si].z;shyR=2.6}
+          }
+          if(_shyD<shyR&&_shyD>.01){
+            b.x+=(b.x-_shyX)/_shyD*dt*.95; b.z+=(b.z-_shyZ)/_shyD*dt*.95;
+            b.hd=Math.atan2(b.x-_shyX,b.z-_shyZ);
+          }
         }
         b.y=0; b.fold+=(0-b.fold)*Math.min(1,dt*6);
         b.pitch+=(0-b.pitch)*Math.min(1,dt*6);
@@ -1192,8 +1236,22 @@ function updatePigeons(dt){
         if((pigeonLandOk(Math.hypot(px-P.x,pz-P.z))&&
             pigeonLandOk(_npcD(P.x,P.z)))||menuMode){
           b.state="land";
-          var la=Math.random()*Math.PI*2, lr=Math.sqrt(Math.random());
-          b.tx=P.x+Math.cos(la)*lr*8; b.tz=P.z+Math.sin(la)*lr*5;
+          /* 落点本身避人 (A268): 片中心离人够远不等于随机落点
+             够远, 落点能砸在片边站着的人脚边。试几个候选,
+             挑离玩家和同学都 ≥2.6 米的, 都不合就取最远的那个 */
+          var _bestTx=P.x,_bestTz=P.z,_bestD=-1;
+          for(var _lt=0;_lt<6;_lt++){
+            var la=Math.random()*Math.PI*2, lr=Math.sqrt(Math.random());
+            var _tx=P.x+Math.cos(la)*lr*8, _tz=P.z+Math.sin(la)*lr*5;
+            if(pigeonTargetClear(_tx,_tz,px,pz,__pigNpcNear,2.6)){
+              _bestTx=_tx;_bestTz=_tz;break;
+            }
+            var _md=Math.hypot(px-_tx,pz-_tz);
+            for(var _li=0;_li<__pigNpcNear.length;_li++)
+              _md=Math.min(_md,Math.hypot(__pigNpcNear[_li].x-_tx,__pigNpcNear[_li].z-_tz));
+            if(_md>_bestD){_bestD=_md;_bestTx=_tx;_bestTz=_tz}
+          }
+          b.tx=_bestTx; b.tz=_bestTz;
         }else if(pigeonLandOk(Math.hypot(px-other.x,pz-other.z))&&
                  pigeonLandOk(_npcD(other.x,other.z))){
           b.patch=1-b.patch; b.t=.1;               /* 这边有人站着, 落对面那片 */
@@ -1568,6 +1626,7 @@ function updateCat(dt){
       py=(typeof player!=="undefined")?player.position.y:0;
   var pSpd=(typeof _pv!=="undefined")?Math.hypot(_pv.x,_pv.z):0;
   var dPlayer=Math.hypot(px-c.x,pz-c.z);
+  var _catX0=c.x,_catZ0=c.z;   /* 本帧挪没挪, 挪了才过碰撞钳 (A267) */
   var spot=__CAT_SPOTS[c.spot];
   /* 换地盘: 人离得远才换, 不当面瞬移; 下雨优先食堂/宿舍墙根 */
   c.relocateT-=dt;
@@ -1656,6 +1715,14 @@ function updateCat(dt){
       if(c.state==="sleep"){c.state="sit";c.t=4+Math.random()*3}
     }
   }
+  /* 猫不穿墙 (A267): 跟随/窜逃/闲逛/让脚以前全是直线改坐标,
+     跟人绕楼角、被冲刺吓窜、给同学让脚都能穿进楼墙、树干、
+     围栏外。现在挪完位置过一遍跟同学同一套胶囊碰撞+围栏+
+     伸缩门钳制 (npcClampWalls), 贴墙滑过去、绕墙角跟上;
+     换地盘的瞬移不挪 (_catX0 已是新位? 不——换地盘在帧首
+     改坐标, 这里照样钳一遍, 落点贴墙会被推到墙外, 正好)。 */
+  if((c.x!==_catX0||c.z!==_catZ0)&&typeof npcClampWalls==="function")
+    npcClampWalls(c);
   /* 姿势混合 */
   var k=Math.min(1,dt*4.5);
   c.sit+=(wantSit-c.sit)*k; c.loaf+=(wantLoaf-c.loaf)*k;
@@ -1847,6 +1914,18 @@ function leafPileScale(seasonKey){
   return seasonKey==="cold"?1.5:seasonKey==="winter"?.55:
          seasonKey==="summer"?.6:.95;
 }
+/* 保洁道具实体 (A278): 落叶堆/簸箕/水桶以前只有模型没碰撞,
+   人能从水桶身上走过去、球滚过去也穿。落叶堆和簸箕是矮的,
+   带 h 能一步跨上/球滚上去; 水桶无 h 是实体挡人挡球。
+   盒子与道具同坐标, 落叶堆随季节缩放 (圆堆取内接盒近似)。 */
+function sweeperPropCols(ps){
+  var pr=.55*ps*.8;
+  return [
+    {x1:109-pr,x2:109+pr,z1:-24-pr,z2:-24+pr,h:.18*ps},
+    {x1:108.03,x2:108.37,z1:-23.37,z2:-23.03,h:.12},
+    {x1:109.63,x2:109.97,z1:-23.57,z2:-23.23}
+  ];
+}
 /*__SWEEP_PURE_END__*/
 var __sweeper=null;
 function __buildSweeper(){
@@ -1894,9 +1973,17 @@ function __buildSweeper(){
     __stdMat({color:0x8a929c,roughness:.45,metalness:.5,
       side:THREE.DoubleSide}));
   bucket.position.set(109.8,.16,-23.4); bucket.castShadow=true; scene.add(bucket);
+  /* 道具碰撞随显隐开关 (A278, 同雪人/放风筝的人): 动态碰撞体
+     先停在 9999, updateSweeper 按道具真显隐写入/撤下,
+     不留看不见的墙。 */
+  var cols=sweeperPropCols(.95).map(function(c){
+    return {x1:9999,x2:9999,z1:9999,z2:9999,h:c.h,dynamic:true};
+  });
+  if(typeof colliders!=="undefined")
+    cols.forEach(function(c){colliders.push(c)});
   g.position.set(86,0,-18);
   scene.add(g);
-  __sweeper={g:g,u:u,broom:broom,pile:pile,props:[pile,dust,bucket],
+  __sweeper={g:g,u:u,broom:broom,pile:pile,props:[pile,dust,bucket],cols:cols,
     x:86,z:-18,hd:0,lane:0,dir:1,state:"sweep",t:38,phase:0,talkIdx:0,
     lanes:[84,92,100,106],zMin:-20,zMax:34};
 }
@@ -1936,9 +2023,18 @@ function updateSweeper(dt){
   if(typeof __setPersonAttached==="function")__setPersonAttached(s.g,!!on&&_near);
   else s.g.visible=!!on&&_near;
   s.props.forEach(function(p){p.visible=!!on&&_near});
-  if(!on)return;
   var season=window.__clothSeason||"mild";
   var ps=leafPileScale(season);
+  if(s.cols){   /* 道具碰撞同显隐 (A278): 看不见就不挡 */
+    var _pc=(on&&_near)?sweeperPropCols(ps):null;
+    for(var _ci=0;_ci<s.cols.length;_ci++){
+      var _c=s.cols[_ci];
+      if(_pc){_c.x1=_pc[_ci].x1;_c.x2=_pc[_ci].x2;
+              _c.z1=_pc[_ci].z1;_c.z2=_pc[_ci].z2;_c.h=_pc[_ci].h}
+      else{_c.x1=_c.x2=_c.z1=_c.z2=9999}
+    }
+  }
+  if(!on)return;
   s.pile.scale.set(ps,.32*ps,ps);
   s.pile.material.color.setHex(season==="winter"?0x7d6a4a:
     season==="summer"?0x8a9455:0xa8763a);
@@ -2271,12 +2367,21 @@ function updateFluff(dt){
   if(!f.pts.visible)return;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
   var wind=window.__windNow||.3;
-  if(typeof player!=="undefined")f.pts.position.set(player.position.x,0,player.position.z);
+  var px=(typeof player!=="undefined")?player.position.x:0,
+      pz=(typeof player!=="undefined")?player.position.z:0;
+  if(typeof player!=="undefined")f.pts.position.set(px,0,pz);
   for(var i=0;i<f.n;i++){
     var x=f.pos[i*3]+dt*(.3+wind*2.1)+Math.sin(t*1.3+f.ph[i])*dt*.55;
-    var y=f.pos[i*3+1]+Math.sin(t*.8+f.ph[i]*2.1)*dt*.5-dt*.07;  /* 托着走, 慢慢沉 */
+    var oldY=f.pos[i*3+1];
+    var y=oldY+Math.sin(t*.8+f.ph[i]*2.1)*dt*.5-dt*.07;  /* 托着走, 慢慢沉 */
     var z=f.pos[i*3+2]+dt*wind*.75+Math.cos(t*1.1+f.ph[i])*dt*.45;
     if(x>55)x-=110; if(z>55)z-=110;
+    /* 落台面 (A272): 以前柳絮只认地面 .15, 沉进绿篱/花坛/
+       乒乓台/车顶整团穿过去。现在查落点高度表 (A269),
+       从台面上方沉到台面就贴着台面滑, 滑出边缘再慢慢沉;
+       台下飘进去的不误抬 (particleRestY 只认上方落下) */
+    if(y>=.15&&y<1.85&&oldY<2.2&&typeof surfaceTopAt==="function")
+      y=particleRestY(oldY,y,surfaceTopAt(px+x,pz+z).y,.12);
     if(y<.15)y=7.5+((i*37)%40)/10; if(y>11)y=.4;
     f.pos[i*3]=x; f.pos[i*3+1]=y; f.pos[i*3+2]=z;
     f.alpha[i]=f.level*(.3+.45*Math.abs(Math.sin(t*.9+f.ph[i]*3)));
@@ -3025,9 +3130,20 @@ function updateBats(dt){
   if(!__bats.visible)return;
   var pos=__bats.geometry.attributes.position;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
+  var people=faunaPeople();   /* 俯冲掠低时斜着让开人 (A260, 同燕子 A253) */
   var p0=[0,0,0],p1=[0,0,0];
   __batData.forEach(function(b,i){
     __batPos(b,t,p0); __batPos(b,t+.06,p1);
+    /* 俯冲最低约 2.56 米 (Node 600 秒轨迹实测): 站着够不着,
+       跳起来头顶约 2.6 米、站绿篱台阶上就贴脸穿过去。
+       低过 3.2 米认地面上的人斜让+抬升, 高飞只衰减偏移;
+       两采样点同移, 朝向不变。 */
+    if(p0[1]<3.2||b.ox||b.oz||b.oy)
+      fleeOffsetStep(b,p0[0],p0[2],p0[1]<3.2?people:[],2.0,2.2,.9,dt,__faunaNear);
+    if(b.ox||b.oz||b.oy){
+      p0[0]+=b.ox;p0[1]+=b.oy;p0[2]+=b.oz;
+      p1[0]+=b.ox;p1[1]+=b.oy;p1[2]+=b.oz;
+    }
     var x=p0[0],y=p0[1],z=p0[2];
     var hd=Math.atan2(p1[0]-x,p1[2]-z);
     var fx=Math.sin(hd),fz=Math.cos(hd),rx=fz,rz=-fx;
@@ -3280,6 +3396,19 @@ function updateDew(dt){
    证据档位: 通用生活常识 (檐口滴水/空调冷凝水/玻璃反光),
    非校园事实; 檐口与窗位为既有确证参数。 */
 /*__DRIPGLINT_PURE__*/
+/* 滴水砸头 (A264): 屋檐/空调/冰凌滴水以前整段穿人,
+   站楼底下水线从头顶穿到脚边、地面溅开。现在落到头顶
+   高度时脚下 .3 米内有人就溅在头上收掉。people 是
+   faunaPeople 名单 (地面上的人, 天上楼顶不算)。 */
+function dripHeadHit(x,z,people){
+  if(!people)return false;
+  for(var i=0;i<people.length;i++){
+    var q=people[i]; if(!q)continue;
+    var dx=x-q.x,dz=z-q.z;
+    if(dx*dx+dz*dz<.3*.3)return true;
+  }
+  return false;
+}
 function eaveDripLevel(wx,snowy,wet){
   if(snowy||wx==="snow")return 0;                   /* 雪天檐口冻着 */
   if(wx==="rain")return 1;                          /* 雨正下着成线滴 */
@@ -3327,7 +3456,8 @@ function __buildEaveDrips(){
   function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
   for(var j=0;j<N;j++){
     var L=lines[j%lines.length],u=R();
-    __eaveData.push({x:L[0]+(L[2]-L[0])*u,z:L[1]+(L[3]-L[1])*u,top:L[4],
+    var ax=L[0]+(L[2]-L[0])*u,az=L[1]+(L[3]-L[1])*u;
+    __eaveData.push({x:ax,z:az,x0:ax,z0:az,top:L[4],
       y:R()*L[4],v:2+R()*5,th:R(),wait:R()*1.6});
   }
   __eaveDrops=new THREE.InstancedMesh(
@@ -3353,6 +3483,7 @@ function updateEaveDrips(dt){
   if(!__eaveDrops.visible)return;
   var wind=window.__windNow||.3;                    /* 全校风场把水线吹斜 (A36) */
   __dripE.set(wind*.16,0,-wind*.3);__dripQ.setFromEuler(__dripE);
+  var _dripPeople=(typeof faunaPeople==="function")?faunaPeople():null;
   __eaveData.forEach(function(d,i){
     var on=d.th<__eaveLevel;
     if(on){
@@ -3360,8 +3491,11 @@ function updateEaveDrips(dt){
       else{
         d.v=Math.min(10.5,d.v+9.8*dt);d.y-=d.v*dt;
         d.x+=wind*dt*1.15;d.z+=wind*dt*.42;
-        if(d.y<.12){d.y=d.top;d.v=.4;d.wait=.25+d.th*1.5;
-          d.x-=wind*1.15*(d.top/7);d.z-=wind*.42*(d.top/7)} /* 回到檐口原位 */
+        /* 水线下端落到头顶高度、脚下有人: 溅头上收掉 (A264) */
+        var _hitHead=d.y-(.32+d.v*.055)/2<1.85&&d.y>.12&&
+          dripHeadHit(d.x,d.z,_dripPeople);
+        if(d.y<.12||_hitHead){d.y=d.top;d.v=.4;d.wait=.25+d.th*1.5;
+          d.x=d.x0;d.z=d.z0} /* 回到檐口原位 (锚点存死, 砸头提前收也不漂) */
       }
     }
     var len=on&&d.wait<=0?.32+d.v*.055:0;
@@ -3439,6 +3573,7 @@ function updateAcDrips(dt){
   if(!vis)return;
   __acSpots.material.opacity=__acLevel*.34;
   var t=(typeof elapsed!=="undefined")?elapsed:0;
+  var _acPeople=(typeof faunaPeople==="function")?faunaPeople():null;
   __acData.forEach(function(d,i){
     var on=d.th<__acLevel,sc=0,y=d.top;
     if(on){
@@ -3449,6 +3584,8 @@ function updateAcDrips(dt){
         var ft=(cyc-.72)*d.period;
         y=d.top-4.9*ft*ft;
         sc=y>.1?.042:0;
+        /* 掉到头顶高度脚下有人: 溅头上, 不穿身 (A264) */
+        if(y<1.85&&dripHeadHit(d.x,d.z,_acPeople))sc=0;
         if(y<.1)y=.1;
       }
     }
@@ -5690,6 +5827,66 @@ function updateWorms(dt){
   }
 }
 
+/* 落点高度表 (A269): 以前掉下来的东西只认地面 y=0——树冠雪团
+   落进绿篱/花坛/乒乓台整团穿到脚边才摊开 (A265 记的尾巴),
+   雨圈涟漪拿玩家脚下高度当全场高度 (站台地上涟漪悬空、玩家
+   在地面时台面上的涟漪沉进台子), 雪地脚印在门前台地/花坛
+   台阶上沉到雪面底下看不见。带 h 的碰撞体本来就是台阶/绿篱/
+   花坛/台面的真顶高 (groundY 脚下高度同源), 再加上门前广场
+   台地 (groundY 同一条) 和凤台路车顶/车头盖, 拼一张共用表:
+   雪团、雨圈、脚印、篮球物理段都查它。cols 是碰撞体候选表,
+   cars 是 __traffic (只认 active 的汽车, 电动车顶是骑手不算
+   落点), out 复用不分配, car 非空时 cdx/cdz 是落点相对车心
+   的偏移 (雪团摊在车顶上要跟着车走)。纯逻辑可单测。 */
+/*__SURFACE_PURE__*/
+function surfaceTopY(x,z,cols,cars,out){
+  out=out||{}; out.y=0; out.car=null; out.cdx=0; out.cdz=0;
+  if(x>136.4&&x<144.6&&Math.abs(z-8)<40)   /* 门前广场台地+宽台阶, 同 groundY */
+    out.y=x<142.5?.36:Math.max(0,.36-(x-142.5)*.2);
+  if(cols)for(var i=0;i<cols.length;i++){
+    var c=cols[i];
+    if(c.h!=null&&c.yb==null&&c.h>out.y&&x>c.x1&&x<c.x2&&z>c.z1&&z<c.z2){   /* 悬空件顶不是落点 (A283) */
+      out.y=c.h; out.car=null;
+    }
+  }
+  if(cars)for(var j=0;j<cars.length;j++){
+    var v=cars[j];
+    if(!v.active||v.kind!=="car")continue;
+    var cx=v.lane.x+(v.sway||0), dx=x-cx, dz=z-v.z, f=v.lane.d;
+    var top=0;
+    /* 车厢顶: 中心 1.12/1.32 + 半高 .28/.35; 车身顶 .58*hgt+.31*hgt */
+    if(Math.abs(dx)<.83&&Math.abs(dz+f*(v.van?.9:.25))<1.15*v.len/4.5)
+      top=v.van?1.67:1.40;
+    else if(Math.abs(dx)<.91&&Math.abs(dz)<v.len/2)
+      top=.89*v.hgt;
+    if(top>out.y){out.y=top; out.car=v; out.cdx=dx; out.cdz=dz}
+  }
+  return out;
+}
+/* 小颗粒落台面 (A272/A273, A269 记的尾巴): 花瓣/柳絮/
+   落叶/蒲公英绒毛以前只认地面, 落进绿篱/花坛/乒乓台/
+   车顶整团沉进去。只认「从台面上方落下」这一 crossing:
+   台下飘进去的 (乒乓台底下、绿篱边刚惊起的绒毛) 不误收
+   不误抬, 侧面飘进绿篱的照常穿叶而过。pad 是颗粒离
+   台面的贴合高 (花瓣 .05/柳絮 .12/落叶 .15/绒毛 .03,
+   同各自旧地面阈值, 地面 top=0 时行为逐值不变)。 */
+function particleCrossedSurface(oldY,y,top,pad){
+  var s=top+(pad||0);
+  return oldY>s&&y<=s;
+}
+function particleRestY(oldY,y,top,pad){
+  var s=top+(pad||0);
+  return (y<s&&oldY>=s-.03)?s:y;   /* 贴台面滑行, 滑出边缘再沉 */
+}
+/*__SURFACE_PURE_END__*/
+var __surfTmp={y:0,car:null,cdx:0,cdz:0};
+function surfaceTopAt(x,z,out){
+  var cols=(typeof colliderCandidates==="function")?
+    colliderCandidates(x,z,x,z):null;
+  return surfaceTopY(x,z,cols,
+    (typeof __traffic!=="undefined")?__traffic:null,out||__surfTmp);
+}
+
 /* ---- A88 雪后树冠落雪: 整团雪从冠上掉下来 ---- */
 var __snowDrops=null,__dropData=[],__dropLevel=0,__dropTimer=1.5,
     __dropToasted=false;
@@ -5699,7 +5896,8 @@ function __buildSnowDrops(){
     return v<6?white:shade;                /* 雪团上亮下暗 */
   });
   for(var j=0;j<N;j++)
-    __dropData.push({x:0,y:-5,z:0,vy:0,ph:j*2.39,state:0,land:0,r:.16});
+    __dropData.push({x:0,y:-5,z:0,vy:0,ph:j*2.39,state:0,land:0,r:.16,
+      car:null,cdx:0,cdz:0});
 }
 function updateSnowDrops(dt){
   var wx=(typeof weather!=="undefined")?weather:"clear";
@@ -5730,26 +5928,51 @@ function updateSnowDrops(dt){
       var an=t*5.13,rr=(c.r||3)*.55;
       slot.x=c.x+Math.sin(an)*rr;slot.z=c.z+Math.cos(an)*rr;
       slot.y=(c.cy||5.5)+(c.r||3)*.3;
-      slot.vy=0;slot.state=1;slot.land=0;
+      slot.vy=0;slot.state=1;slot.land=0;slot.car=null;
       slot.r=.13+((Math.floor(t*11)%7)/7)*.14;
     }
   }
-  var nearest=1e4;
+  var nearest=1e4,_dropPeople=null;
   __dropData.forEach(function(b,i){
     var sx=0,sy=0;
     if(b.state===1){                        /* 掉下来, 被风往东偏南带 */
       b.vy+=5.4*dt;b.y-=b.vy*dt;
       b.x+=wind*.55*dt;b.z+=wind*.2*dt;
-      if(b.y<=.07){b.y=.07;b.state=2;b.land=0;
-        var dP=Math.hypot(px-b.x,pz-b.z);
-        if(dP<20)__birdCall(dP,190,95,.16,.02,"sine");  /* 噗的一声 */
+      /* 砸头 (A265, 同 A264 滴水一把尺): 以前整团雪从头顶穿到
+         脚边才摊开。现在落到头顶高度、脚下 .3 米内有人就砸在
+         头上摊开化掉 (land 预走大半, 人走开不留悬空雪片);
+         名单同小生物地面名单, 天上楼顶不算 */
+      if(b.y<1.95&&b.y>.07){
+        if(!_dropPeople)_dropPeople=faunaPeople();
+        if(dripHeadHit(b.x,b.z,_dropPeople)){
+          b.y=1.88;b.state=2;b.land=.85;
+          var dPh=Math.hypot(px-b.x,pz-b.z);
+          if(dPh<20)__birdCall(dPh,190,95,.16,.02,"sine");  /* 噗 */
+        }
+      }
+      /* 落点认台面 (A269): 以前只认地面 .07, 落进绿篱 (.88)/
+         花坛 (.87)/乒乓台 (.8)/车顶 (1.4) 整团穿过去。现在
+         掉到台面高度表 (surfaceTopAt) 就摊在台面上; 落车顶
+         的记下车和偏移, 摊开化掉之前跟着车走, 不悬在路中间 */
+      if(b.state===1&&b.y<3.4){
+        var _sf=surfaceTopAt(b.x,b.z);
+        if(b.y<=_sf.y+.07){
+          b.y=_sf.y+.07;b.state=2;b.land=0;
+          b.car=_sf.car;b.cdx=_sf.cdx;b.cdz=_sf.cdz;
+          var dP=Math.hypot(px-b.x,pz-b.z);
+          if(dP<20)__birdCall(dP,190,95,.16,.02,"sine");  /* 噗的一声 */
+        }
       }
       sx=b.r;sy=b.r*.82;
     }else if(b.state===2){                  /* 落地摊开成一小片再化掉 */
+      if(b.car){                            /* 摊在车顶上跟着车走 (A269) */
+        if(!b.car.active){b.state=0;b.y=-5;b.car=null}
+        else{b.x=b.car.lane.x+(b.car.sway||0)+b.cdx;b.z=b.car.z+b.cdz}
+      }
       b.land+=dt;
       var u=Math.min(1,b.land/1.5);
       sx=b.r*(1+u*1.5);sy=b.r*.3*(1-u*.8);
-      if(u>=1){b.state=0;b.y=-5}
+      if(u>=1){b.state=0;b.y=-5;b.car=null}
     }
     var dP2=Math.hypot(px-b.x,pz-b.z);
     if(b.state&&dP2<nearest)nearest=dP2;
@@ -6810,8 +7033,14 @@ function updateDandelions(dt){
       s.vy+=( -.06-s.vy)*Math.min(1,dt*.8);  /* 绒毛沉得慢 */
       s.x+=(s.vx+Math.sin(t*2.1+s.ph)*.14)*dt;
       s.z+=(s.vz+Math.cos(t*1.7+s.ph)*.12)*dt;
-      s.y+=s.vy*dt;
-      if(s.y<.03||s.life<=0){s.life=0;s.y=-5;}
+      var oldY=s.y; s.y+=s.vy*dt;
+      /* 落台面 (A273): 以前绒毛只认地面 .03, 飘到绿篱/
+         花坛/乒乓台上整团沉进台子里。现在从台面上方
+         落到台面就停在那儿 (同花瓣一把尺); 绿篱边刚
+         惊起、还在台面以下的绒毛照常往上飘, 不误杀 */
+      var landed=s.y<.03||(s.y<1.85&&typeof surfaceTopAt==="function"&&
+        particleCrossedSurface(oldY,s.y,surfaceTopAt(s.x,s.z).y,.03));
+      if(landed||s.life<=0){s.life=0;s.y=-5;}
     }
     spos.array[i*3]=s.x;spos.array[i*3+1]=s.y;spos.array[i*3+2]=s.z;
   });
@@ -6948,6 +7177,7 @@ function updateMeltDrips(dt){
   var px=(typeof player!=="undefined")?player.position.x:1e4,
       pz=(typeof player!=="undefined")?player.position.z:1e4;
   var nearest=1e4;
+  var _meltPeople=(typeof faunaPeople==="function")?faunaPeople():null;
   __meltData.forEach(function(d,i){
     var dP=Math.hypot(px-d.x,pz-d.z);
     if(dP<nearest)nearest=dP;
@@ -6960,8 +7190,10 @@ function updateMeltDrips(dt){
     }else if(d.state===1){                   /* 掉下去 */
       d.vy-=9.8*dt;d.y+=d.vy*dt;
       dropR=.026;dropY=d.y;
-      if(d.y<=.04){d.state=2;d.splash=.38;}
-    }else{                                   /* 地面溅开一小圈 */
+      if(d.y<=1.85&&dripHeadHit(d.x,d.z,_meltPeople)){
+        d.state=2;d.splash=.3;d.splashY=1.82;   /* 溅头顶上 (A264) */
+      }else if(d.y<=.04){d.state=2;d.splash=.38;d.splashY=.035;}
+    }else{                                   /* 溅开一小圈 (地面或头顶) */
       d.splash-=dt;
       splashR=.05+(0.38-Math.max(0,d.splash))*.55;
       if(d.splash<=0){d.state=0;d.timer=2.5+((i*11+Math.floor(t))%7);}
@@ -6972,10 +7204,10 @@ function updateMeltDrips(dt){
       d.x-dropR,dropY,d.z, d.x+dropR,dropY,d.z,
       d.x,dropY-dropR*stretch,d.z,
       d.x+dropR,dropY,d.z, d.x-dropR,dropY,d.z,
-      d.x-splashR,.035,d.z-splashR*.4, d.x+splashR,.035,d.z-splashR*.4,
-      d.x+splashR,.035,d.z+splashR*.4,
-      d.x-splashR,.035,d.z-splashR*.4, d.x+splashR,.035,d.z+splashR*.4,
-      d.x-splashR,.035,d.z+splashR*.4];
+      d.x-splashR,(d.splashY||.035),d.z-splashR*.4, d.x+splashR,(d.splashY||.035),d.z-splashR*.4,
+      d.x+splashR,(d.splashY||.035),d.z+splashR*.4,
+      d.x-splashR,(d.splashY||.035),d.z-splashR*.4, d.x+splashR,(d.splashY||.035),d.z+splashR*.4,
+      d.x-splashR,(d.splashY||.035),d.z+splashR*.4];
     var base=i*12*3;
     for(var q=0;q<36;q++)pos.array[base+q]=verts[q];
   });
@@ -7141,10 +7373,17 @@ function updatePetals(dt){
   var nearest=1e4;
   __petalData.forEach(function(d,i){
     /* 转着圈慢慢落, 被全校风场往东偏南带, 落地回树冠上再来 */
+    var oldY=d.y;
     d.y-=d.fall*dt*(0.75+0.45*Math.sin(t*1.9+d.ph));
     d.x+=(.25+wind*1.5+Math.sin(t*1.6+d.ph)*.5)*dt;
     d.z+=(wind*.55+Math.cos(t*1.3+d.ph)*.45)*dt;
-    if(d.y<.05||Math.hypot(d.x-d.ax,d.z-d.az)>16){
+    /* 落台面 (A272): 以前花瓣只认地面 .05, 落进绿篱/
+       花坛/乒乓台/车顶整片沉进去。现在查落点高度表
+       (A269), 落到台面就回树冠再来; 台下飘进去的
+       不误收 (particleCrossedSurface 只认上方落下) */
+    var landed=d.y<.05||(d.y<1.85&&typeof surfaceTopAt==="function"&&
+      particleCrossedSurface(oldY,d.y,surfaceTopAt(d.x,d.z).y,.05));
+    if(landed||Math.hypot(d.x-d.ax,d.z-d.az)>16){
       d.x=d.ax+(Math.sin(d.ph*7+t)*.5)*7;
       d.z=d.az+(Math.cos(d.ph*5+t)*.5)*7;
       d.y=3.6+((i*29)%20)/9;
@@ -7346,7 +7585,7 @@ function updateMilkyWay(dt){
 
 /* ---- A113 春日风筝: 操场上空三只, 吃全校风场 ---- */
 var __kites=null,__kiteStrings=null,__kiteData=[],__kiteLevel=0,
-    __kiteToasted=false;
+    __kiteToasted=false,__kiteHolders=[];
 function __buildKites(){
   var cols=[new THREE.Color(0xc94f42),new THREE.Color(0x3f6fb5),
             new THREE.Color(0xe0a83c)];
@@ -7373,6 +7612,26 @@ function __buildKites(){
     __kiteData.push({ax:a[0],az:a[1],h:27+k*4.5,ph:k*2.17,
       drift:9+k*3.5});
   });
+  /* 放线的人 (A256): 以前线垂到草皮边 1.35 米高就断在空气里,
+     注释写着「放线的人站处」人却没建。风筝是运行时懒建的,
+     这时 person/npcLooks (02a) 已加载。仰头举线、另一手握线轴,
+     朝向下风处 (风筝漂移方向 atan2(1,.34)); 碰撞随显隐开关,
+     同雪人/门卫一把尺, 风停收风筝人也收、不留隐形墙。 */
+  if(typeof person==="function"&&typeof npcLooks!=="undefined"){
+    var ry=Math.atan2(1,.34);
+    anchors.forEach(function(a,k){
+      var g=person(npcLooks[[3,6,9][k]%npcLooks.length]);
+      g.position.set(a[0],0,a[1]); g.rotation.y=ry;
+      var u=g.userData;
+      u.armR.rotation.x=-1.05; u.elbowR.rotation.x=-.3;   /* 右手举线 */
+      u.armL.rotation.x=-.35; u.elbowL.rotation.x=-1.1;   /* 左手握线轴 */
+      u.head.rotation.x=-.4;                              /* 仰头看风筝 */
+      g.visible=false; scene.add(g);
+      var col={x1:9999,x2:9999,z1:9999,z2:9999,dynamic:true};
+      if(typeof colliders!=="undefined")colliders.push(col);
+      __kiteHolders.push({g:g,col:col,ax:a[0],az:a[1],ry:ry});
+    });
+  }
 }
 function updateKites(dt){
   var wx=(typeof weather!=="undefined")?weather:"clear";
@@ -7386,6 +7645,12 @@ function updateKites(dt){
   __kiteLevel+=(target-__kiteLevel)*Math.min(1,dt*.8);
   var vis=__kiteLevel>.03;
   __kites.visible=vis;__kiteStrings.visible=vis;
+  __kiteHolders.forEach(function(hd){   /* 人与风筝同显隐, 碰撞同开关 (A256) */
+    hd.g.visible=vis;
+    if(vis){hd.col.x1=hd.ax-.22;hd.col.x2=hd.ax+.22;
+            hd.col.z1=hd.az-.22;hd.col.z2=hd.az+.22}
+    else{hd.col.x1=hd.col.x2=hd.col.z1=hd.col.z2=9999}
+  });
   if(!vis)return;
   __kites.material.opacity=.96*Math.min(1,__kiteLevel*1.8);
   __kiteStrings.material.opacity=.3*Math.min(1,__kiteLevel*1.8);
@@ -7425,8 +7690,18 @@ function updateKites(dt){
     }
     var base=k*42*3;
     for(var q=0;q<42*3;q++)pos.array[base+q]=verts[q];
-    /* 细线: 从场边锚点 (人手高) 垂弧到风筝面心, 用一条窄带近似 */
-    var hx=d.ax,hy=1.35,hz=d.az;
+    /* 放线的人跟着风筝晃: 头和举线的手小幅追 sway, 身子轻晃 (A256) */
+    var hd=__kiteHolders[k];
+    if(hd){
+      var u=hd.g.userData;
+      u.head.rotation.y=Math.max(-.3,Math.min(.3,sway*.045));
+      u.armR.rotation.x=-1.05+Math.sin(t*.83+d.ph*3)*.07;
+      u.torso.rotation.z=Math.sin(t*.53+d.ph)*.02;
+    }
+    /* 细线: 从放线人举起的手 (锚点前方 .45 米、1.42 米高)
+       垂弧到风筝面心, 用一条窄带近似; 没人时退回锚点人手高 */
+    var hx=hd?d.ax+Math.sin(hd.ry)*.45:d.ax,hy=hd?1.42:1.35,
+        hz=hd?d.az+Math.cos(hd.ry)*.45:d.az;
     var mx=(hx+x)/2,my=(hy+y)/2-2.2,mz=(hz+z)/2; /* 线带一点垂弧 */
     var sverts=[hx,hy,hz,mx,my,mz,x,y,z,
                 hx+.03,hy,hz,mx+.03,my,mz,x+.03,y,z];

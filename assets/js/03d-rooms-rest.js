@@ -34,6 +34,7 @@ function buildOffice(room){
   [[4.2,2.9],[3.4,3.2],[-4.4,3.0]].forEach(function(q,i){       /* 成摞试卷 */
     for(var s=0;s<5+i;s++){var pp=box(.62,.09,.44,mat(s%2?0xf0ead8:0xe4dcc6,.95),q[0],.06+s*.095,q[1],g);
       pp.rotation.y=(s%3-1)*.09}
+    col(q[0],q[1],.7,.55,.6);   /* 试卷山实体, 跳得上去 (A281) */
   });
   /* 饮水机 + 绿植 + 沙发 */
   box(.4,1.0,.4,mat(0xe8eaec,.4),w/2-.6,.5,-d/2+.6,g);
@@ -43,6 +44,9 @@ function buildOffice(room){
   box(2.2,.55,.9,mat(0x4a5a68,.95),-2.6,.35,d/2-.75,g);
   box(2.2,.75,.24,mat(0x42525e,.95),-2.6,.85,d/2-.42,g);
   [-3.75,-1.45].forEach(function(x){box(.26,.7,.9,mat(0x42525e,.95),x,.5,d/2-.75,g)});
+  col(w/2-.6,-d/2+.6,.5,.5);   /* 饮水机实体 (A281) */
+  col(-2.6,d/2-.72,2.6,1.05);  /* 沙发实体, 坐姿传送、起身滑出 (A281) */
+  col(4.6,d/2-.7,.7,.7);       /* 绿植盆实体 (A281) */
   var pot=new THREE.Mesh(new THREE.CylinderGeometry(.3,.24,.5,12),mat(0x9a5a44,.8));
   pot.position.set(4.6,.25,d/2-.7); g.add(pot);
   for(var lf=0;lf<7;lf++){
@@ -176,7 +180,7 @@ function buildLab(room){
       }
     }),roughness:.9}));
   chart.position.set(w/2-.15,2.0,0); chart.rotation.y=-Math.PI/2; g.add(chart);   /* 贴东墙 (旧版压着门洞) */
-  cabinetRow(g,-w/2+.35,0,4,Math.PI/2);
+  cabinetRow(g,-w/2+.35,0,4,Math.PI/2); col(-w/2+.35,0,.7,5);   /* 储物柜实体 (A281) */
   if(exam){
     for(var i=0;i<16;i++){
       var dp=deskPos[(i*2+1)%deskPos.length];
@@ -208,6 +212,7 @@ function buildDorm(room){
     roughness:.12,metalness:.25}),.6,1.25,-d/2+.16,g);
   box(2.4,.12,.16,mat(0xe8e6dc,.5),.6,2.56,-d/2+.16,g);
   box(.09,2.5,.14,mat(0xe8e6dc,.5),.6,1.25,-d/2+.18,g);
+  col(.6,-d/2+.42,4.9,.34);   /* 玻璃门+粉紫窗帘实体 (A282): 以前能贴进窗帘玻璃里 */
   /* 阳台真建在北墙外 (旧版玻璃门后贴 viewTex 图+栏杆在屋里):
      阳台板/黑栏杆/侧墙 + 院落地面/行道树/对面宿舍楼实体 */
   (function(){
@@ -275,9 +280,11 @@ function buildDorm(room){
     box(.65,.15,.4,mat(0xf4f0e6,.98),-3.2,.82,-2.25,g);
     box(1.7,1.0,.14,mat(0x6d543c,.7),-3.2,.8,-2.62,g);
     officeDesk(g,2.2,-2.2,0,5); col(2.2,-2.2,1.9,1.2);
-    cabinetRow(g,w/2-.35,1.2,3,-Math.PI/2);
+    col(-3.2,-1.4,1.8,2.4);   /* 教师床实体 (A281) */
+    cabinetRow(g,w/2-.35,1.2,3,-Math.PI/2); col(w/2-.35,1.2,.7,3.8);
     box(2.0,.55,.9,mat(0x6a5a4a,.95),1.8,.35,2.9,g);
     box(2.0,.75,.24,mat(0x5f5042,.95),1.8,.85,3.3,g);
+    col(1.8,2.95,2.1,1.05);   /* 教师宿舍沙发实体 (A281) */
     toast(room.n,"教师宿舍：备课桌、单人床，窗外就是食堂和操场。");
     return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
   }
@@ -289,14 +296,17 @@ function buildDorm(room){
   cabinetRow(g,-.2,d/2-.35,4,Math.PI); col(-.2,d/2-.35,5,.7);
   /* 中间是空过道 (8人间照片: 两侧各2组上下铺, 没有长桌) */
   var suit=box(.52,.82,.3,mat(0x22262c,.5),-3.2,.45,d/2-1.15,g); suit.rotation.y=.2;  /* 门口行李箱 */
+  col(-3.2,d/2-1.15,.62,.45,.86);   /* 行李箱实体, 跳得上去 (A281) */
   box(.3,.07,.06,mat(0x3c4048,.5),-3.2,.92,d/2-1.15,g);
   [[-1.4,0x2c4a72],[1.6,0xa03424]].forEach(function(q,i){                            /* 过道边鞋架 */
     for(var sh2=0;sh2<3;sh2++){box(1.0,.05,.34,mat(0x8d9299,.5),q[0]*2.2,.18+sh2*.3,2.6,g);
       for(var pr=0;pr<3;pr++)box(.11,.09,.28,mat([0xf0ece0,0x22262c,0xc96a5a][(pr+sh2)%3],.8),
         q[0]*2.2-.32+pr*.32,.26+sh2*.3,2.6,g).castShadow=false;}
+    col(q[0]*2.2,2.6,1.05,.42,.78);   /* 鞋架实体, 跳得上去 (A281) */
   });
   /* 洗漱台 + 暖壶 + 拖把 */
   box(1.7,.85,.6,mat(0xdde2e4,.35),-3.6,.43,d/2-.55,g);
+  col(-3.6,d/2-.55,1.8,.7);   /* 洗漱台实体 (A281) */
   box(1.4,.1,.44,mat(0xf4f6f6,.25),-3.6,.9,d/2-.55,g);
   [-4.0,-3.2].forEach(function(x){box(.06,.32,.06,mat(0xc9ced4,.25),x,1.08,d/2-.78,g);
     box(.06,.06,.26,mat(0xc9ced4,.25),x,1.22,d/2-.66,g)});
@@ -309,6 +319,7 @@ function buildDorm(room){
     var cap=new THREE.Mesh(new THREE.CylinderGeometry(.09,.11,.1,12),mat(0xf0ece0,.5));
     cap.position.set(q[0],.51,d/2-.55); g.add(cap);
   });
+  col(-1.95,d/2-.55,1.05,.42);   /* 三个暖壶实体 (A282): 以前能从壶身上趟过去 */
   /* 墙上课表 + 倒计时 */
   var sch=new THREE.Mesh(new THREE.PlaneGeometry(1.25,1.6),__stdMat({
     map:inTex("dormnote",300,384,function(c,W,H){
@@ -482,6 +493,12 @@ function buildCorridor(room){
     box(.34,3.7,.34,mat(0xf4efe0,.85),-w/2+i*3.4,1.85,d/2-.5,g);
   box(w,.95,.18,mat(0xe3d5b8,.9),0,.48,d/2-.5,g);
   box(w,.12,.3,mat(0xf6f0de,.85),0,1.0,d/2-.5,g);
+  /* 栏板实体 (A282): 以前整排只有模型, 人能贴进栏板里半个身子;
+     出口门在南墙西头 (-w/2+1.5), 栏板分两段登记、门前留 1.6 米
+     缺口照常出门, 栏板顶 h1.06 跳得上去站着看院子 */
+  var _rdx=-w/2+1.5;
+  col((-w/2+_rdx-.8)/2,d/2-.5,(_rdx-.8)-(-w/2),.34,1.06);
+  col((_rdx+.8+w/2)/2,d/2-.5,w/2-(_rdx+.8),.34,1.06);
   var gold=new THREE.Mesh(new THREE.PlaneGeometry(w*.82,.7),__stdMat({transparent:true,
     map:inTex("railgold",1400,110,function(c,W,H){
       c.clearRect(0,0,W,H);
@@ -498,6 +515,7 @@ function buildCorridor(room){
     __stdMat({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}));
   bt.position.set(w/2-1.0,1.26,-d/2+.7); g.add(bt);
   box(.55,.85,.45,mat(0x1e7a4c,.7),-w/2+1.0,.43,-d/2+.7,g);
+  col(w/2-1.0,-d/2+.7,.5,.5); col(-w/2+1.0,-d/2+.7,.65,.55);   /* 饮水机/垃圾桶实体 (A281) */
   if(mode==="gao"&&!isClassTime()){
     for(var q=0;q<4;q++){
       var p=inPerson(npcLooks[(q*3+1)%npcLooks.length],-w/4+q*3.2,(q%2)?.8:-.6,q*1.4);
@@ -653,6 +671,7 @@ function buildCanteen(room){
   for(var t=0;t<4;t++){box(.06,.36,.06,steel,-w/2+1.0+t*.85,1.08,d/2-.92,g);
     box(.06,.06,.3,steel,-w/2+1.0+t*.85,1.24,d/2-.78,g)}
   box(2.6,1.0,.9,steel,w/2-1.8,.5,d/2-.75,g);
+  col(-w/2+2.2,d/2-.7,3.5,.8); col(w/2-1.8,d/2-.75,2.7,1.0);   /* 洗手池/回收台实体 (A281) */
   var rec=plateMesh("餐具回收",false); rec.position.set(w/2-1.8,.66,d/2-1.22); rec.rotation.y=Math.PI; g.add(rec);   /* 贴回收台正面 */
   /* 饭点人潮: 学生吃饭只在一二层学生食堂排队; 三层教师食堂是老师 */
   var meal=mode==="gao"&&((timeMin>=425&&timeMin<460)||(timeMin>=715&&timeMin<750)||(timeMin>=1055&&timeMin<1090));
@@ -765,6 +784,7 @@ function buildHall(room){
       net.position.set(rimX,3.04,0); g.add(net);
       if(sd>0)window.__gymNetEast=net;   /* 投篮投东筐, 网跟着甩 */
       col(baseX,0,2.6,1.7);
+      col(boardX,0,.18,1.87,3.98,2.9);   /* 篮板实体 (A285): 下沿 2.9 米带底高, 地面不挡、跳起/飞行挡 */
     });
     /* 高窗 (南北长墙) + 屋顶钢梁与灯: 蓝顶大空间 */
     [-1,1].forEach(function(sd){
@@ -829,6 +849,7 @@ function buildHall(room){
       var ball=new THREE.Mesh(new THREE.SphereGeometry(.12,14,10),mat(0xc96a2e,.65));
       ball.position.set(-15.1+(b%4)*.4,.78+Math.floor(b/4)*.26,8.6+(b%2)*.3-.15); g.add(ball);
     }
+    col(-14.5,8.6,1.6,1.0);   /* 球车实体 (A281) */
     for(var q=0;q<6;q++)inPerson(npcLooks[(q*3+3)%npcLooks.length],-6+q*2.4,(q%2?3.2:-2.4),q*1.2);
     act(8.6,0,3.0,"投一个篮",function(){
       shootBall(IN.x+8.6,IN.z,IN.x+12.425,3.05,IN.z,null,{net:window.__gymNetEast})});
@@ -859,6 +880,7 @@ function buildHall(room){
       var side=new THREE.Mesh(new THREE.PlaneGeometry(4.4,7.6),curtainM);
       side.position.set(sd*10.4,5.0,-d2/2+2.6); side.rotation.y=-sd*.5; g.add(side);
       box(.6,8.6,.6,mat(0x3a2c22,.8),sd*11.4,4.3,-d2/2+3.0,g);
+      col(sd*11.4,-d2/2+3.0,.7,.7);   /* 幕布侧柱实体 (A281) */
     });
     box(23.4,1.0,.3,mat(0x7a1626,1),0,8.7,-d2/2+2.8,g);
     box(22.4,.12,.12,mat(0x2c3138,.5),0,8.86,-d2/2+.55,g);        /* 幕布轨道 */
@@ -879,7 +901,9 @@ function buildHall(room){
     var lid=box(2.5,.07,1.4,mat(0x1c1f24,.2),0,1.25,-.35,piano); lid.rotation.x=-.52;
     box(1.35,.09,.36,mat(0xf6f2e6,.4),.3,.68,.82,piano);
     [[-1.1,-.6],[1.1,-.6],[1.1,.6]].forEach(function(q){box(.12,.68,.12,mat(0x14161a,.3),q[0],.34,q[1],piano)});
+    col(-4.6,-d2/2+3.2,2.9,2.2,2.0);   /* 钢琴实体: 舞台上挡人, 跳得上琴盖 (A281) */
     [-12.6,12.6].forEach(function(x){   /* 音箱落地 (旧版底离地 0.3m 悬着) */
+      col(x,-d2/2+3.4,1.1,.9);   /* 落地音箱实体 (A281) */
       box(1.0,1.7,.8,mat(0x1c2026,.7),x,.85,-d2/2+3.4,g);
       [1.25,.55].forEach(function(y){
         var cone=new THREE.Mesh(new THREE.CylinderGeometry(.3,.36,.08,18),mat(0x333a44,.6));
@@ -1056,6 +1080,7 @@ function buildHall(room){
     var tag=plateMesh("零食暂存",false); tag.position.set(w3/2-.15,2.45,.4); tag.rotation.y=-Math.PI/2; g.add(tag);   /* 贴东墙 */
     box(.6,.05,.44,mat(0xf0ead8,.9),.2,.88,-1.15,g);
     box(.3,.08,.2,mat(0x22262c,.5),1.3,.9,-1.2,g);
+    col(.6,-1.2,3.5,1.1); col(w3/2-.5,.4,.75,3.3);   /* 值班台/零食暂存架实体 (A281) */
     var guard=inPerson({kind:"jacket",jacket:0x24365a,inner:0x9ec0d8,pants:0x1d2636,pack:false},
       .6,-.25,Math.PI,"保安大叔");
     sitPose(guard);
@@ -1105,6 +1130,7 @@ function buildHall(room){
     for(var i=0;i<3;i++){
       var x=sd*(w4/2-.55),z=-3.6+i*3.4;
       box(.7,2.3,2.6,mat(0x6d543c,.6),x,1.15,z,g);
+      col(x,z,.85,2.7);   /* 校史展柜实体 (A281) */
       var gl=new THREE.Mesh(new THREE.PlaneGeometry(2.3,1.7),
         __stdMat({color:0xcfe2ee,transparent:true,opacity:.3,roughness:.08,metalness:.3}));
       gl.position.set(x-sd*.38,1.35,z); gl.rotation.y=-sd*Math.PI/2; g.add(gl);
@@ -1118,11 +1144,13 @@ function buildHall(room){
     box(3.4,.6,1.1,mat(0x5a2c2c,.95),sd*5.2,.38,3.6,g);           /* 沙发 */
     box(3.4,.85,.26,mat(0x4e2626,.95),sd*5.2,.95,4.05,g);
     box(1.8,.08,.9,mat(0x3a2c22,.4),sd*5.2,.46,2.4,g);
+    col(sd*5.2,3.7,3.5,1.0); col(sd*5.2,2.4,1.9,.8);   /* 沙发/茶几实体 (A281) */
   });
   /* 红地毯 + 盆栽 + 国旗 */
   var carpet=new THREE.Mesh(new THREE.PlaneGeometry(3.2,d4-2),mat(0x8e2418,1));
   carpet.rotation.x=-Math.PI/2; carpet.position.y=.025; g.add(carpet);
   [-3.4,3.4].forEach(function(x){[-4.6,4.6].forEach(function(z){
+    col(x,z,.9,.9);   /* 盆栽实体 (A281) */
     var pot=new THREE.Mesh(new THREE.CylinderGeometry(.42,.33,.62,12),mat(0x7a4a38,.8));
     pot.position.set(x,.31,z); g.add(pot);
     for(var i=0;i<6;i++){
@@ -1132,6 +1160,7 @@ function buildHall(room){
     }
   })});
   [-6.4,6.4].forEach(function(x,i){
+    col(x,-d4/2+1.0,.3,.3);   /* 室内国旗杆实体 (A281) */
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.4,8),
       __stdMat({color:0xc9a83a,roughness:.3,metalness:.8}));
     pole.position.set(x,1.7,-d4/2+1.0); g.add(pole);
