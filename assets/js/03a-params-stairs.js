@@ -34,6 +34,38 @@ function wcSignMesh(gender){
   return new THREE.Mesh(new THREE.PlaneGeometry(1.05,.66),
     __stdMat({map:window.__wcSigns[gender],roughness:.45}));
 }
+/* 热水房 (2026-12-25 用户确认): 教学楼连廊男女厕所中间是热水房,
+   打热水的地方。左男右女两门正中间挂牌+不锈钢热水设备+水龙头,
+   不编品牌。推翻此前开水房未确证留白。 */
+function hotWaterSignMesh(){
+  window.__hwSign=window.__hwSign||canvasTex(320,170,function(c,W,H){
+    c.fillStyle="#f4f6f8";c.fillRect(0,0,W,H);
+    c.fillStyle="#b03a2c";c.fillRect(0,0,W,14);c.fillRect(0,H-14,W,14);
+    c.strokeStyle="#b03a2c";c.lineWidth=5;c.strokeRect(6,6,W-12,H-12);
+    c.fillStyle="#b03a2c";c.font="900 64px 'PingFang SC','Microsoft YaHei',sans-serif";
+    c.textAlign="center";c.textBaseline="middle";c.fillText("热水房",W/2,68);
+    c.fillStyle="#5a6a72";c.font="700 27px 'PingFang SC',sans-serif";
+    c.fillText("小心烫伤",W/2,128);
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(1.05,.56),
+    __stdMat({map:window.__hwSign,roughness:.45}));
+}
+function hotWaterUnit(g,x,Y,z,ry){
+  /* 不锈钢热水设备: 机身+接水槽+三个水龙头(红柄)+保温杯台面 */
+  var u=new THREE.Group(); u.position.set(x,Y,z); u.rotation.y=ry||0; g.add(u);
+  var steel=__stdMat({color:0xc9ced4,roughness:.28,metalness:.75});
+  box(.34,1.5,1.5,steel,0,.75,0,u);
+  box(.4,.08,1.56,mat(0x8d9299,.4),0,1.54,0,u);
+  box(.42,.5,1.5,mat(0x9aa2a8,.45),.02,.25,0,u);        /* 下柜 */
+  [-.45,0,.45].forEach(function(dz){
+    box(.16,.06,.1,steel,.22,1.02,dz,u);                 /* 龙头横管 */
+    box(.06,.16,.06,steel,.28,.94,dz,u);                 /* 出水口 */
+    box(.05,.05,.16,mat(0xc0271c,.5),.2,1.12,dz,u);      /* 红色阀柄 */
+    box(.3,.03,.3,mat(0x6d767e,.5),.16,.52,dz,u);        /* 接水盘 */
+  });
+  box(.05,.3,.5,new THREE.MeshBasicMaterial({color:0x1d3a4c}),.18,1.32,0,u); /* 显示屏, 无品牌 */
+  return u;
+}
 /* ============ 全校建模重做: 参数表 + 实体原语阵列 (2026-12-21, 学原作方法) ============
    学的是方法, 不是内容: 真实米制 (层高3.7/门2.1/栏板1.1/窗台0.9, 人物1.74标尺)、
    一张参数表驱动全部几何、约20种实体原语阵列堆细节 (窗凹进带框带台/门/柱/栏板/
@@ -426,6 +458,10 @@ function teachBridgeExt(z1,z2,wcZ){
       var sn=wcSignMesh(q[0]); sn.rotation.y=Math.PI/2;
       sn.position.set(1.18,2.62,q[1]); wc.add(sn);   /* 贴厕所砖墙 */
     });
+    /* 热水房在男女厕所中间 (A498): 设备贴东墙两门正中间+挂牌 */
+    hotWaterUnit(wc,1.32,0,0,0);
+    var hw=hotWaterSignMesh(); hw.rotation.y=Math.PI/2;
+    hw.position.set(1.2,2.35,0); wc.add(hw);
     /* 走廊灯 */
     for(var lz=-len/2+1.2;lz<len/2;lz+=2.6)
       box(.24,.07,1.0,__stdMat({color:0xffffff,emissive:0xfff0d0,emissiveIntensity:1.4}),

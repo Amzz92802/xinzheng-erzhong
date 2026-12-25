@@ -811,6 +811,13 @@ function currentAct(){
     if((bState.stairs||[]).some(function(q){var u=(lx2-q.x0)*q.dir;
         return u>-1.6&&u<bState.stair.len}))return {label:"楼梯间 · 走上去 / 走下来",fn:function(){
       toast("楼梯间","双跑折返，水磨石踏步带防滑条，不锈钢扶手，休息平台有大窗。东西两头各一部，顶层再上一跑就到楼顶。")}};
+    if(bState.teach&&Math.abs(lx2-bState.teach.bridgeX)<2.2&&
+       Math.abs(Math.abs(lz2)-11.2)<1.6)
+      return {label:"热水房 · 接一杯热水",fn:function(){
+        var _g=typeof smallGain==="function"?smallGain("hotwater"):false;
+        if(_g)stats.mood=Math.min(100,stats.mood+3);
+        chime([880]); renderStats();
+        toast("热水房","男女厕所中间的热水房。保温杯接满，热气扑脸——课间这儿总排队，小心烫。"+(_g?"":smallNote()))}};
     if(lv2===0&&Math.abs(lx2-bState.entranceX)<2&&lz2>1)
       return {label:"往外走 · 出"+bState.b.n,fn:function(){toast(bState.b.n,bState.teach?"敞开的走廊口, 直接走出去。":"门已经开了。")}};
     return null;
@@ -827,7 +834,9 @@ function currentAct(){
   /* 天上没有互动 (A233): 飞行/无人机时旧版照样弹「和同学说话」
      「收纪念章」「校园生活」「推门进楼」「开关伸缩门」, 按 E
      隔空全办了。离地 3 米内才给目标, 落地自然回来。 */
-  if(!groundActOk(player.position.y))return null;
+  if(!groundActOk(player.position.y)&&
+     !(typeof __ride!=="undefined"&&__ride.bike))return null;
+  if(typeof rideAct==="function"){var ra=rideAct(); if(ra)return ra}  /* A516 上车/下车/刹车情境键优先 */
   var m=nearMedal();
   if(m)return {label:"收下纪念章 · "+m.def.n,medal:m};
   if(typeof catAct==="function"){var ca=catAct(); if(ca)return ca}        /* 摸橘猫 (A46) */
@@ -1078,7 +1087,12 @@ function saveData(){
     task:taskIdx,done:doneCount,late:lateCount,board:boardState,campaign:campaign,mode:mode==="gao"?"gao":"roam",
     wx:mode==="menu"?null:weather,man:mode==="menu"?null:!!manualTime,
     leave:Math.round(leaveUntil||0),ev:dayEventCount||0,warn:dayWarned||{},
-    spd:speedIdx,tp:!!timePaused};
+    spd:speedIdx,tp:!!timePaused,
+    pos:(typeof player!=="undefined"&&mode!=="menu"&&
+         !(typeof indoor!=="undefined"&&indoor))?
+      [Math.round(player.position.x*10)/10,Math.round(player.position.y*10)/10,
+       Math.round(player.position.z*10)/10,Math.round((typeof yaw!=="undefined"?yaw:0)*100)/100]:null,
+    bully:(typeof __bullyState==="function")?__bullyState():null};
 }
 function encodeCode(d){
   var bytes=new TextEncoder().encode(JSON.stringify(d)), bin="";
@@ -1259,6 +1273,32 @@ function sanitizeSaveData(d,goalIds){
       out.life.rel[rk]={pts:__svNum(rv.pts,0,0,9999),
         talks:__svInt(rv.talks,0,0,99999), last:__svStr(rv.last,24)}; }
   }
+  /* A254 pos+bully 白名单: 位置钳校园范围, 恶霸状态逐字段清洗 */
+  if(Array.isArray(d.pos)&&d.pos.length>=3)
+    out.pos=[__svNum(d.pos[0],129.5,-330,330),__svNum(d.pos[1],0,0,40),
+             __svNum(d.pos[2],8,-300,300),__svNum(d.pos[3],0,-7,7)];
+  else out.pos=null;
+  var bl=__svObj(d.bully);
+  function __svMap(o,lo,hi){var src=__svObj(o),r={},n=0;
+    for(var k in src){if(n++>=16)break;if(__svBadKey(k))continue;
+      r[k.slice(0,12)]=__svNum(src[k],lo,lo,hi)}return r}
+  function __svFlags(o){var src=__svObj(o),r={},n=0;
+    for(var k in src){if(n++>=16)break;if(__svBadKey(k))continue;
+      r[k.slice(0,12)]=!!src[k]}return r}
+  out.bully={circles:__svMap(bl.circles,0,100),subjLv:__svMap(bl.subjLv,0,5),
+    trouble:__svInt(bl.trouble,0,0,5),trust:__svNum(bl.trust,60,0,100),
+    daily:(function(){var x=__svObj(bl.daily);
+      return {key:__svStr(x.key,24),mini:!!x.mini,talk:!!x.talk,
+        prop:!!x.prop,rewarded:!!x.rewarded}})(),
+    mile:__svFlags(bl.mile),endings:__svFlags(bl.endings),
+    /* A255 主线/跑腿/课程防刷/完成度进存档白名单 */
+    questCh:__svInt(bl.questCh,0,0,6),questStep:__svInt(bl.questStep,0,0,3),
+    errands:__svInt(bl.errands,0,0,9999),questTalks:__svFlags(bl.questTalks),
+    compMile:__svFlags(bl.compMile),
+    subjDayKey:__svStr(bl.subjDayKey,24),subjDay:__svMap(bl.subjDay,0,99),
+    errandDayKey:__svStr(bl.errandDayKey,24),errandDayN:__svInt(bl.errandDayN,0,0,99),
+    roster:(Array.isArray(bl.roster)?bl.roster:[])
+      .map(function(x){return __svStr(x,8).replace(/[<>&"']/g,"")}).slice(0,20)};
   return out;
 }
 /* 读档恢复天空的判定 (A226): 旧码/主菜单码 wx 或 man 为 null 就
@@ -1470,10 +1510,17 @@ $("btnLoadCode").onclick=function(){
         (sky.manual?fmt(timeMin)+"（手动时间）":"新郑现在 "+fmt(timeMin))+"。";
     }
   }
+  if(typeof window.__bullyRestore==="function")window.__bullyRestore(d.bully);
+  if(Array.isArray(d.pos)&&d.pos.length>=3&&isFinite(+d.pos[0])&&isFinite(+d.pos[2])){
+    player.position.set(+d.pos[0],Math.max(0,+d.pos[1]||0),+d.pos[2]);
+    if(isFinite(+d.pos[3])){yaw=+d.pos[3];player.rotation.y=yaw+Math.PI}
+    if(typeof __zoneLOD==="function")__zoneLOD(true);
+  }
   $("medalN").textContent=medalCount()+"/14"; renderStats(); applySky();
   if(typeof syncTimeUI==="function")syncTimeUI();
   toast("存档回来了",(myClass?"高三"+myClass+"班":"通用高三学生")+" · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
-    " · 生活点 "+ensureLife().points+"。"+skyNote+"人还是站在大门口，路都认得。");
+    " · 生活点 "+ensureLife().points+"。"+skyNote+
+    (Array.isArray(d.pos)?"人回到了上次站的地方。":"人回到了出生点，路都认得。"));
 };
 $("btnFriendCode").onclick=function(){
   if($("saveOverlay").classList.contains("hidden"))return;   /* 连发不重复请人 (A230) */

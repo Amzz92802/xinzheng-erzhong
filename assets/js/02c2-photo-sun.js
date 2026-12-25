@@ -365,9 +365,9 @@
     });
     /* 红色灯杆标语牌 */
     var bannerTex=canvasTex(110,420,function(c,W,H){
-      c.fillStyle="#b81f14"; c.fillRect(0,0,W,H);
+      c.fillStyle="#c62818"; c.fillRect(0,0,W,H);   /* A513 红牌提亮, 清晨不黑红整块 */
       c.strokeStyle="#f2c94c"; c.lineWidth=4; c.strokeRect(6,6,W-12,H-12);
-      c.fillStyle="#ffe2a0"; c.font="900 46px 'Songti SC','SimSun',serif";
+      c.fillStyle="#ffe9a8"; c.font="900 50px 'Songti SC','SimSun',serif";
       c.textAlign="center"; c.textBaseline="middle";
       "为党育人为国育才".split("").forEach(function(ch,i){c.fillText(ch,W/2,40+i*46)});
     });
@@ -381,9 +381,15 @@
       var pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,6,8),mat(0xd4d8dc,.4));
       pole.position.y=3; pole.castShadow=true; g.add(pole);
       [-.62,.62].forEach(function(off){
-        var b=new THREE.Mesh(new THREE.PlaneGeometry(.95,3.4),
-          __stdMat({map:bannerTex,side:THREE.DoubleSide,roughness:.8}));
+        /* A513 布面分段+波浪 (06b 跟国旗同风), 不再是整块红板 */
+        var b=new THREE.Mesh(new THREE.PlaneGeometry(.95,3.4,6,14),
+          __stdMat({map:bannerTex,side:THREE.DoubleSide,roughness:.8,
+            emissive:0x4a0d06,emissiveIntensity:.6}));
         b.position.set(off,4.0,0); b.castShadow=true; g.add(b);
+        window.__poleBanners=window.__poleBanners||[];
+        window.__poleBanners.push({mesh:b,
+          base:b.geometry.attributes.position.array.slice(),
+          phase:p2[0]*.13+p2[1]*.07+off});
         box(1.0,.05,.05,mat(0x8d9299,.45),off,5.72,0,g);       /* 上下横担把牌连到灯杆上 */
         box(1.0,.05,.05,mat(0x8d9299,.45),off,2.28,0,g);
       });

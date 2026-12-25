@@ -211,9 +211,9 @@ var LIFE_ACTS=[
  {id:"canteen",x:-58,z:80,r:9,place:"学生食堂门口",label:"校园生活 · 食堂",title:"学生食堂",
   desc:"西南角三层楼，一二层是学生食堂。铃一响全校往这儿冲，窗口的队伍能排到门口。",
   choices:[
-   {label:"窗口加餐 / 请同桌",sub:"打开零花钱账本，花钱买状态和人缘",special:"canteen"},
-   {label:"帮同学带一份饭",fx:{social:4,mood:3,fatigue:2},mins:10,msg:"两份饭端得稳稳的。他说下次换他跑腿。"},
-   {label:"吃完把餐盘送回去",fx:{mood:3,social:2},mins:5,msg:"餐盘归位，桌面擦干净。收餐阿姨冲你点了点头。"}]},
+   {label:"窗口加餐 / 请同桌",sub:"打开零花钱账本，花钱买状态和人缘",special:"canteen",needMeal:1},
+   {label:"帮同学带一份饭",needMeal:1,needPeople:1,fx:{social:4,mood:3,fatigue:2},mins:10,msg:"两份饭端得稳稳的。他说下次换他跑腿。"},
+   {label:"吃完把餐盘送回去",needMeal:1,fx:{mood:3,social:2},mins:5,msg:"餐盘归位，桌面擦干净。收餐阿姨冲你点了点头。"}]},
  {id:"track",x:-44,z:-80,r:9,place:"操场东侧",label:"校园生活 · 操场",title:"操场边",
   desc:"红跑道一圈又一圈。有人跑操，有人散步背单词，也有人只是站着吹风。",
   choices:[
@@ -224,14 +224,14 @@ var LIFE_ACTS=[
   desc:"五块蓝边球场排成一排。晚饭后这里最热闹，上课时只剩球砸地面的回声。",
   choices:[
    {label:"投一个篮",sub:"投进心情更好，投不进也算活动",special:"shoot"},
-   {label:"和同学练一会儿投篮",fx:{mood:7,fatigue:5,social:3},mins:12,msg:"你投一个，他捡一个。比分没记，笑声记住了。"},
-   {label:"坐在场边看球",fx:{mood:4,social:2},mins:8,msg:"场边坐一会儿，替进的球喊了一嗓子。"}]},
+   {label:"和同学练一会儿投篮",needPeople:1,fx:{mood:7,fatigue:5,social:3},mins:12,msg:"你投一个，他捡一个。比分没记，笑声记住了。"},
+   {label:"坐在场边看球",needPeople:1,fx:{mood:4,social:2},mins:8,msg:"场边坐一会儿，替进的球喊了一嗓子。"}]},
  {id:"yard",x:54,z:-50,r:8,place:"立德楼院落",label:"校园生活 · 立德楼院落",title:"立德楼院落",
   desc:"树池、栏板和走廊里的读书声都在这儿。课间十分钟，这里全是接水和透气的人。",
   choices:[
    {label:"在海棠树下背单词",fx:{study:2,mood:3},mins:8,msg:"花影落在单词表上，这一页背得格外顺。"},
    {label:"接杯水，缓一缓",fx:{mood:3,fatigue:-3},mins:5,msg:"一杯水下肚，嗓子和脑子都清醒了。"},
-   {label:"找同学对答案",fx:{study:2,social:3,fatigue:2},mins:10,msg:"对到最后一道，两个人都沉默了——原来都错了。"}]},
+   {label:"找同学对答案",needPeople:1,fx:{study:2,social:3,fatigue:2},mins:10,msg:"对到最后一道，两个人都沉默了——原来都错了。"}]},
  {id:"plaza",x:108,z:30,r:9,place:"行政楼广场南侧",label:"校园生活 · 广场",title:"广场边",
   desc:"旗杆、宣传牌和进校主路都在眼前。每天从这儿过，很少停下来看一眼。",
   choices:[
@@ -241,18 +241,19 @@ var LIFE_ACTS=[
  {id:"boyDorm",x:82,z:96,r:7,place:"男生宿舍楼下",label:"校园生活 · 宿舍楼下",title:"男生宿舍楼下",
   desc:"车棚、晾衣绳和回寝的人流。熄灯前这二十分钟，楼下比寝室还热闹。",
   choices:[
-   {label:"和室友聊两句",fx:{social:4,mood:5},mins:10,msg:"从导数聊到食堂鸡腿，笑声把一天的累冲淡了。"},
+   {label:"和室友聊两句",needPeople:1,fx:{social:4,mood:5},mins:10,msg:"从导数聊到食堂鸡腿，笑声把一天的累冲淡了。"},
    {label:"整理书包和错题本",fx:{study:1,mood:3,fatigue:-2},mins:8,msg:"卷子按科目分好，明天找起来不用翻箱倒柜。"},
    {label:"楼下散步醒醒脑",fx:{mood:5,fatigue:2,sleep:2},mins:10,msg:"绕宿舍走一圈，晚风把瞌睡吹跑了。"}]},
  {id:"girlDorm",x:16,z:58,r:7,place:"女生宿舍楼下",label:"校园生活 · 宿舍楼下",title:"女生宿舍楼下",
   desc:"路灯下全是抱着卷子回寝的人。有人边走边背，有人约着明天一起冲食堂。",
   choices:[
-   {label:"和同学聊两句",fx:{social:4,mood:5},mins:10,msg:"聊了聊今天的卷子，也聊了聊周末想吃什么。"},
+   {label:"和同学聊两句",needPeople:1,fx:{social:4,mood:5},mins:10,msg:"聊了聊今天的卷子，也聊了聊周末想吃什么。"},
    {label:"整理书包和错题本",fx:{study:1,mood:3,fatigue:-2},mins:8,msg:"错题本夹好书签，明天早读直接翻到那一页。"},
    {label:"楼下散步醒醒脑",fx:{mood:5,fatigue:2,sleep:2},mins:10,msg:"走一圈回来，脑子清醒了，腿也松快了。"}]}
 ];
 function lifeActAt(){
   if(mode==="menu"||indoor||onRoof||!groundActOk(player.position.y))return null;   /* 天上不活动 (A233) */
+  if(deepNightClock(timeMin))return null;   /* 熄灯后校园没人, 自由活动不营业 (A493) */
   var best=null,bd=1e9;
   LIFE_ACTS.forEach(function(a){
     var d=Math.hypot(player.position.x-a.x,player.position.z-a.z);
@@ -265,11 +266,17 @@ function openLifeAct(a){
   var done=actDone(a.id);
   var inClass=mode==="gao"&&schedule.some(function(s){
     return timeMin>=s.t&&timeMin<s.e&&/节|早读/.test(s.n)});
+  var lessonClock=schedule.some(function(s){
+    return timeMin>=s.t&&timeMin<s.e&&/节|早读/.test(s.n)});
+  var ctx={deep:deepNightClock(timeMin),meal:mealWindowAt(timeMin),lesson:lessonClock};
+  var avail=a.choices.filter(function(c){return lifeChoiceGate(c,ctx)});
   var wmod=weatherActMod();
   var desc=a.desc+(wmod.note?"<br><br><span style='color:#a8c8e8'>"+wmod.note+"</span>":"")+
     (done?"<br><br><span style='color:#93a0ba'>"+(mode==="gao"?"今天已经在这里活动过了，再做不重复加状态。":"刚在这里活动过，过一会儿再来才涨状态。")+"</span>":"")+
-    (inClass?"<br><br><span style='color:#e8a13a'>现在是上课时间——溜出来活动要花时间，可能错过这一节。</span>":"");
-  showEvent(a.title,desc,a.choices.map(function(c){
+    (a.id==="canteen"&&!ctx.meal?"<br><br><span style='color:#e8a13a'>窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40 再来。</span>":"")+
+    (lessonClock&&avail.length<a.choices.length&&a.id!=="canteen"?"<br><br><span style='color:#e8a13a'>现在是上课时间，同学都在教室里——带同学的活动做不了，一个人的照常。</span>":
+     inClass?"<br><br><span style='color:#e8a13a'>现在是上课时间——溜出来活动要花时间，可能错过这一节。</span>":"");
+  showEvent(a.title,desc,avail.map(function(c){
     var fx=c.fx;
     if(fx&&Object.keys(wmod.fx).length){fx={};Object.keys(c.fx).forEach(function(k){fx[k]=c.fx[k]});
       Object.keys(wmod.fx).forEach(function(k){fx[k]=(fx[k]||0)+wmod.fx[k]})}
@@ -322,6 +329,7 @@ function openLife(){
   html+=targetHtml();
   var weak=weakestSubj();
   html+="<div class='secTitle'>科目掌握度 · 错题本</div>";
+  var fixGate=fixWrongGate(mode,timeMin,mode==="gao"&&campaign?campaignDay().exam:null);
   html+=SUBJ_DEFS.map(function(d){
     var m=Math.round(life.subj[d.n]), w=life.wrong[d.n]||0;
     var used=life.fixDay[lifeStamp()+"|"+d.n]||0;
@@ -330,8 +338,8 @@ function openLife(){
       "<span><span class='bar' style='display:block'><i style='width:"+m+"%;background:"+d.color+"'></i></span>"+
       "<span class='meta'>满分 "+d.max+" · 错题本 "+w+" 道</span></span>"+
       "<span class='meta'>掌握度 <b>"+m+"</b><br>"+
-      "<button class='fixBtn' data-fix='"+d.n+"'"+(w>0&&used<2?"":" disabled")+">"+
-      (w<=0?"没欠账":used>=2?(mode==="gao"?"今天订正满了":"这一阵订正满了"):"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
+      "<button class='fixBtn' data-fix='"+d.n+"'"+(fixGate.ok&&w>0&&used<2?"":" disabled")+">"+
+      (!fixGate.ok?(fixGate.why==="exam"?"考试中":"熄灯了"):w<=0?"没欠账":used>=2?(mode==="gao"?"今天订正满了":"这一阵订正满了"):"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
   }).join("");
   html+="<div class='note' style='margin-top:8px'>上课涨对应科目，状态差（困、累、饿）会攒错题；"+
     "考试按科目出分，短板最拖总分。日常里所有「学力 +」都优先补最弱那科。"+

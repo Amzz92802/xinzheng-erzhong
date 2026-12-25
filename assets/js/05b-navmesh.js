@@ -138,11 +138,7 @@ function navSnap(fi,x,z){
   });
   return best;
 }
-function navPointWalkable(fi,x,z){
-  for(var i=0;i<navMesh.length;i++){var p=navMesh[i];
-    if(p.fi===fi&&x>=p.x1-.02&&x<=p.x2+.02&&z>=p.z1-.02&&z<=p.z2+.02)return true}
-  return false;
-}
+
 function navPointWalkable3(x,y,z){
   for(var i=0;i<navMesh.length;i++){var q=navMesh[i];
     if(x>=q.x1-.02&&x<=q.x2+.02&&z>=q.z1-.02&&z<=q.z2+.02&&

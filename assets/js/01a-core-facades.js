@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.24 · a242";
+var GAME_VERSION="2026.12.25 · a255";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -324,9 +324,11 @@ function setFakeLand(on){
   if(on&&typeof toast==="function"&&typeof mode!=="undefined"&&mode!=="menu")
     toast("横屏了","把手机横过来。摇杆在左手、互动在右手，再点右上「竖」能转回去。");
 }
+var __landUserOff=false;   /* A518 用户手动回竖屏后本局不再自动转 */
 function toggleLandscape(){
   var req=++__landReq;
-  if(fakeLand){setFakeLand(false); return}
+  if(fakeLand){__landUserOff=true; setFakeLand(false); return}
+  __landUserOff=false;
   if(innerWidth>innerHeight){
     if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
     else if(typeof toast==="function")toast("已经是横屏","校园宽敞了。想竖着玩把手机转回来就行。");
@@ -354,6 +356,14 @@ function toggleLandscape(){
   var b=$(id); if(b)b.addEventListener("click",function(e){e.preventDefault(); toggleLandscape()});
 });
 addEventListener("orientationchange",function(){setTimeout(layoutViewport,120)});
+/* A518 默认横屏: 手机进游戏自动尝试全屏锁横屏, 宿主不给就整屏转横;
+   用户手动回过竖屏就尊重, 本次打开不再自动转。电脑宽屏不动。 */
+function autoLandscape(){
+  if(__landUserOff||fakeLand)return;
+  if(!document.body.classList.contains("touch"))return;
+  if(innerWidth>innerHeight)return;
+  toggleLandscape();
+}
 
 /* ============ renderer / scene ============ */
 /* 弱 GPU / 软件渲染自动降档 (真机保持全效果) */
@@ -383,11 +393,11 @@ function particleCountFor(isPhone,desktopCount){
 var renderer;
 /* alpha/stencil 关掉 (A150): 场景和白模都有不透明背景、不用模板,
    手机少一块绘图缓冲带宽和显存。 */
-try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU&&!IS_PHONE,alpha:false,stencil:false,powerPreference:"high-performance"})}
+try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU,alpha:false,stencil:false,powerPreference:"high-performance"})}
 catch(e){window.__loadFailed=true;var _lt=$("loadTx");
   if(_lt)_lt.textContent="这个浏览器没打开三维画面（WebGL）。换个浏览器，或关掉省电/无痕模式再试。";
   if(typeof __loadRetry==="function")__loadRetry(); throw e}
-renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_PHONE?1.0:IS_TOUCH?1.25:1.75));
+renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_PHONE?1.25:IS_TOUCH?1.5:2));   /* A505 清晰优先 */
 renderer.setSize(VW(),VH());
 renderer.shadowMap.enabled=!LOWGPU;
 renderer.shadowMap.type=IS_PHONE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
@@ -517,7 +527,7 @@ function __flushShadow(now){
   return true;
 }
 scene.background=new THREE.Color(0x9fc3e8);
-scene.fog=new THREE.Fog(0xaac6e2,IS_PHONE?240:300,IS_PHONE?720:900);
+scene.fog=new THREE.Fog(0xaac6e2,IS_PHONE?380:420,IS_PHONE?1050:1200);   /* A505 雾调淡不糊远景 */
 var camera=new THREE.PerspectiveCamera(VW()<VH()*0.8?74:58,VW()/VH(),.1,IS_PHONE?750:1600);
 camera.position.set(230,110,190);
 var sun=new THREE.DirectionalLight(0xfff0d6,2.6);
@@ -661,7 +671,7 @@ function disposeObjectTree(root,skip){
 /* roundRect 老 Safari (<16) 没有 (A187/A188): 名牌/班牌贴图在加载时就画,
    直接调会抛错把整个脚本带停、卡在加载页; 统一走 __rr, 没有就退回直角 rect */
 function __rr(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
-function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=(typeof IS_PHONE!=="undefined"&&IS_PHONE)?2:4;return t}   /* 手机各向异性减半省带宽 (A149) */
+function canvasTex(w,h,fn){var c=document.createElement("canvas");c.width=w;c.height=h;fn(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,(typeof renderer!=="undefined"&&renderer.capabilities)?renderer.capabilities.getMaxAnisotropy():8);return t}   /* 手机各向异性减半省带宽 (A149) */
 var colliders=[], mapRects=[], labelSprites=[];
 /* 降水遮蔽表 (A300): 雨雪粒子以前只认室内外——站在车棚/雨棚/连廊/
    牌坊底下照样淋, 从院子里看雪整片落进敞开走廊、穿过屋顶落进楼里,
@@ -1768,12 +1778,11 @@ function procStairStride(spd){return spd>1.35?2:1}   /* 跑楼梯一步两级, �
    (<=3.2, rigGroundState 退跑线) 全权, 跑 (>=3.9 进跑线) 归零
    交回 Mixamo, 中间 smoothstep 平滑过渡; 空中归零 (跳跃原样) */
 function procBlendTarget(spd,air,stair){
+  /* A503 真机反馈走路诡异: 平地走回退 Mixamo 保观感,
+     程序化落脚只留楼梯 (一步两级踩踏面中心) */
   if(air)return 0;
   if(stair)return 1;
-  if(spd<=3.2)return 1;
-  if(spd>=3.9)return 0;
-  var q=(3.9-spd)/.7;
-  return q*q*(3-2*q);
+  return 0;
 }
 function procStepLength(spd,stair){
   if(stair)return stair.tread*procStairStride(spd);
@@ -3488,7 +3497,7 @@ function photoTex(name){
   if(!__photoTex[name]){
     var t=new THREE.TextureLoader().load("data:image/webp;base64,"+__TEX_B64[name]);   /* id12/A243: 照片纹理 JPEG->WebP q85, 149KB->108KB */
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-    t.anisotropy=Math.min(IS_PHONE?2:IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
+    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); __photoTex[name]=t;
   }
   return __photoTex[name];
 }
@@ -3503,7 +3512,7 @@ function photoMat(name,scale,tint,rough){
 function photoMatRep(name,rx,ry,tint,rough){
   var t=photoTex(name).clone(); t.needsUpdate=true;
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
-  t.anisotropy=Math.min(IS_PHONE?2:IS_TOUCH?4:8,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   t.repeat.set(rx,ry);
   return __stdMat({map:t,bumpMap:IS_PHONE?null:t,bumpScale:.12,color:tint||0xffffff,roughness:rough==null?.92:rough});
 }
@@ -3527,210 +3536,7 @@ function boxPhotoGeo(w,h,d,scale){
    dorm:  红砖米白腰线 + 密集小窗 + 空调外机
    grey:  行政楼浅灰石材拼板   hall: 红砖高窗柱列   canteen: 大玻璃窗 */
 var __facadeCache={};
-function facadeDraw(width,floors,style){
-  var isLong=width>=18;
-  var step=style==="dorm"?3.6:style==="hall"?5.2:style==="grey"?3.9:4.3;
-  var cols=Math.max(2,Math.round(width/step));
-  return canvasTex(Math.min(1024,cols*72),floors*84+22,function(g,W,H){
-    var cw=W/cols, fh=(H-16)/floors;
-    function brick(x,y,w,h,base,line){
-      g.fillStyle=base; g.fillRect(x,y,w,h);
-      g.strokeStyle=line; g.lineWidth=1;
-      for(var yy=y;yy<y+h;yy+=6){g.beginPath();g.moveTo(x,yy);g.lineTo(x+w,yy);g.stroke()}
-      for(var y2=y,i=0;y2<y+h;y2+=12,i++)for(var x2=x+(i%2)*13;x2<x+w;x2+=26){
-        g.beginPath();g.moveTo(x2,y2);g.lineTo(x2,Math.min(y2+6,y+h));g.stroke()}
-    }
-    function glass(x,y,w,h,seed){
-      var gr=g.createLinearGradient(x,y,x+w,y+h);
-      gr.addColorStop(0,"#6d87a0");gr.addColorStop(.42,"#40586c");gr.addColorStop(.55,"#7d97ac");gr.addColorStop(1,"#476176");
-      g.fillStyle=gr; g.fillRect(x,y,w,h);
-      if(seed%5===0){g.fillStyle="rgba(222,230,240,.8)";g.fillRect(x+2,y+2,w*.38,h-4)}
-      if(seed%7===3){g.fillStyle="rgba(255,214,140,.55)";g.fillRect(x+2,y+2,w-4,h-4)}
-      g.fillStyle="#ece5d2";
-      g.fillRect(x+w/2-1.5,y,3,h); g.fillRect(x,y+h*.32,w,2.5);
-    }
-    function win(x,y,w,h,seed){
-      g.fillStyle="#f2ecdc"; g.fillRect(x-3,y-3,w+6,h+6);
-      glass(x,y,w,h,seed);
-      g.fillStyle="rgba(70,58,44,.5)"; g.fillRect(x-4,y+h+3,w+8,3);
-    }
-    function ac(x,y,w){
-      g.fillStyle="#ccd0d4"; g.fillRect(x,y,w,11);
-      g.strokeStyle="#8f959c"; g.lineWidth=1; g.strokeRect(x+.5,y+.5,w-1,10);
-      g.beginPath(); g.arc(x+w*.32,y+5.5,4,0,7); g.stroke();
-      g.fillStyle="#9aa0a6"; g.fillRect(x+w*.62,y+2.5,w*.3,1.6); g.fillRect(x+w*.62,y+6.5,w*.3,1.6);
-    }
-    var f,c,top;
-    if(style==="grey"){
-      /* 行政楼正面照片: 米白小方砖贴面 + 深灰竖向条带 + 蓝灰玻璃窗整齐阵列 */
-      g.fillStyle="#ddd8ca"; g.fillRect(0,0,W,H);
-      for(var ty=0;ty<H;ty+=11)for(var tx=0;tx<W;tx+=11){
-        if(((tx*7+ty*13)/11)%5<1){g.fillStyle="rgba(196,186,164,.55)";g.fillRect(tx,ty,11,11)}
-        if(((tx*3+ty*5)/11)%7<1){g.fillStyle="rgba(238,232,216,.6)";g.fillRect(tx,ty,11,11)}
-      }
-      g.strokeStyle="rgba(150,140,120,.55)"; g.lineWidth=1;
-      for(var gy=0;gy<=H;gy+=11){g.beginPath();g.moveTo(0,gy);g.lineTo(W,gy);g.stroke()}
-      for(var gx=0;gx<=W;gx+=11){g.beginPath();g.moveTo(gx,0);g.lineTo(gx,H);g.stroke()}
-      for(f=0;f<floors;f++){ top=8+f*fh;
-        g.fillStyle="rgba(140,130,110,.65)"; g.fillRect(0,top+fh-3,W,3);   /* 层间分缝 */
-        for(c=0;c<cols;c++){
-          /* 深灰竖向条带 (百叶) */
-          g.fillStyle="#5d636c"; g.fillRect(c*cw,top+2,cw*.1,fh-4);
-          g.fillStyle="rgba(20,22,28,.65)";
-          for(var lv=0;lv<fh-8;lv+=5)g.fillRect(c*cw+2,top+5+lv,cw*.1-4,1.8);
-          var wx=c*cw+cw*.34, ww=cw*.46, wy=top+fh*.18, wh=fh*.56;
-          g.fillStyle="#333a44"; g.fillRect(wx-3,wy-3,ww+6,wh+6);          /* 深框 */
-          var bg=g.createLinearGradient(wx,wy,wx+ww,wy+wh);
-          bg.addColorStop(0,"#8aa6c0");bg.addColorStop(.4,"#4a6a8c");bg.addColorStop(.56,"#7492ae");bg.addColorStop(1,"#33506e");
-          g.fillStyle=bg; g.fillRect(wx,wy,ww,wh);                          /* 蓝灰玻璃 */
-          if((f*7+c*3)%6===0){g.fillStyle="rgba(230,236,242,.75)";g.fillRect(wx+2,wy+2,ww*.4,wh-4)}
-          g.fillStyle="#2c333c";
-          g.fillRect(wx+ww/2-1.6,wy,3.2,wh); g.fillRect(wx,wy+wh*.3,ww,3);
-          g.fillStyle="rgba(120,110,92,.7)"; g.fillRect(wx-4,wy+wh+3,ww+8,3);
-        }
-      }
-      g.fillStyle="#4a4a4c"; g.fillRect(0,H-13,W,13);
-    }else if(style==="teach"&&!isLong){
-      /* 雪景照片端墙: 米黄顶层 + 红砖下层 + 大块深色玻璃窗 */
-      brick(0,0,W,H,"#b06a5c","rgba(120,66,54,.32)");
-      g.fillStyle="#7d7f82"; g.fillRect(0,H-fh-6,W,fh+6);
-      g.fillStyle="#e9dfca"; g.fillRect(0,0,W,8+fh*1.12);              /* 米黄顶层 */
-      g.strokeStyle="rgba(160,140,100,.5)"; g.lineWidth=1;
-      for(var ey=0;ey<8+fh*1.12;ey+=11){g.beginPath();g.moveTo(0,ey);g.lineTo(W,ey);g.stroke()}
-      for(var ex2=0;ex2<=W;ex2+=11){g.beginPath();g.moveTo(ex2,0);g.lineTo(ex2,8+fh*1.12);g.stroke()}
-      g.fillStyle="#f2e9d2"; g.fillRect(0,8+fh*1.12,W,6);
-      for(f=0;f<floors;f++){ top=8+f*fh;
-        g.fillStyle="#f2e9d2"; g.fillRect(0,top+fh-5,W,5);
-        [.07,.38,.69].forEach(function(fx,ci){
-          var wx=W*fx, ww=W*.24, wy=top+fh*.14, wh=fh*.66;
-          g.fillStyle="#2c2c30"; g.fillRect(wx-3,wy-3,ww+6,wh+6);
-          var dg=g.createLinearGradient(wx,wy,wx+ww,wy+wh);
-          dg.addColorStop(0,"#5d7488");dg.addColorStop(.5,"#354a5c");dg.addColorStop(1,"#42586a");
-          g.fillStyle=dg; g.fillRect(wx,wy,ww,wh);                      /* 大块深色玻璃 */
-          g.fillStyle="#22262c";
-          g.fillRect(wx+ww/3-1.5,wy,3,wh); g.fillRect(wx+ww*2/3-1.5,wy,3,wh);
-          g.fillRect(wx,wy+wh/2-1.5,ww,3);
-        });
-      }
-      g.fillStyle="#3e3a36"; g.fillRect(0,H-11,W,11);
-    }else if(style==="teach"){
-      /* 照片: 白框架(柱+梁) + 暗走廊进深 + 深棕栏板; 红砖只在端头和窗间, 不是整面橙红 */
-      g.fillStyle="#ece5d4"; g.fillRect(0,0,W,H);
-      brick(0,0,cw*.62,H,"#a96556","rgba(110,62,50,.32)"); brick(W-cw*.62,0,cw*.62,H,"#a96556","rgba(110,62,50,.32)");
-      g.fillStyle="#e6d9bc"; g.fillRect(0,0,W,10);                      /* 米黄檐下带 */
-      for(f=0;f<floors;f++){ top=8+f*fh;
-        /* 开敞走廊: 暗进深 + 教室门窗 + 白柱 + 深棕栏板 (顶层也一样, 雪夜照) */
-        g.fillStyle=f===0?"#a99a7e":f===floors-1?"#6f6a62":"#776856"; g.fillRect(0,top+4,W,fh*.66); /* 顶层米黄墙/首层灰/中间暗走廊 */
-        g.fillStyle="rgba(40,32,22,.55)"; g.fillRect(0,top+4,W,9);
-        for(c=0;c<cols;c++){
-          var x=c*cw;
-          if(c%3===2){ g.fillStyle="#5a3a28"; g.fillRect(x+cw*.08,top+fh*.14,cw*.24,fh*.56);
-            g.fillStyle="#2c3e58"; g.fillRect(x+cw*.12,top+fh*.18,cw*.16,fh*.2);
-            win(x+cw*.42,top+fh*.14,cw*.5,fh*.44,f*7+c);
-          }else win(x+cw*.14,top+fh*.14,cw*.72,fh*.46,f*7+c);
-        }
-        g.fillStyle="#9a6250"; g.fillRect(0,top+fh*.66,W,fh*.22);        /* 深棕栏板 (雪夜/金字照) */
-        g.strokeStyle="rgba(40,26,18,.65)"; g.lineWidth=1.4;
-        for(var bx=4;bx<W;bx+=9){g.beginPath();g.moveTo(bx,top+fh*.69);g.lineTo(bx,top+fh*.86);g.stroke()}
-        g.fillStyle="rgba(240,225,190,.28)"; g.fillRect(0,top+fh*.66,W,3);
-        g.fillStyle="#f6f0de"; g.fillRect(0,top+fh*.64,W,4);
-        g.fillRect(0,top+fh-8,W,8);                                     /* 白梁腰线 */
-        for(c=0;c<=cols;c++){ g.fillStyle="#f8f3e4"; g.fillRect(c*cw-4.5,top+2,9,fh-4);
-          g.fillStyle="rgba(90,74,54,.35)"; g.fillRect(c*cw+2.5,top+2,2,fh-4); }  /* 白柱 */
-      }
-      g.fillStyle="#f6f0de"; g.fillRect(0,8+fh-5,W,10);               /* 顶层下粗白横带 (照片) */
-      g.fillRect(0,8+fh*(floors-1)-5,W,10);                            /* 首层上粗白横带 */
-      g.fillStyle="#4a4038"; g.fillRect(0,H-10,W,10);
-    }else if(style==="dorm"){
-      /* 航拍确证: 米白框架格 + 红砖窗间墙 + 每间凹阳台(深进深/玻璃门/栏杆/空调), 红砖端墙 */
-      g.fillStyle="#e7ddc8"; g.fillRect(0,0,W,H);
-      brick(0,0,Math.min(cw*.7,44),H,"#94513c","rgba(66,32,20,.35)");
-      brick(W-Math.min(cw*.7,44),0,Math.min(cw*.7,44),H,"#94513c","rgba(66,32,20,.35)");
-      for(f=0;f<floors;f++){ top=8+f*fh;
-        for(c=0;c<cols;c++){
-          var x0=c*cw;
-          brick(x0+cw*.78,top+4,cw*.22,fh-8,"#9a5844","rgba(66,32,20,.3)"); /* 红砖窗间 */
-          g.fillStyle="#5c5148"; g.fillRect(x0+cw*.08,top+fh*.08,cw*.66,fh*.8); /* 阳台暗进深 */
-          g.fillStyle="rgba(28,22,16,.65)"; g.fillRect(x0+cw*.08,top+fh*.08,cw*.66,7);
-          glass(x0+cw*.14,top+fh*.16,cw*.3,fh*.62,f*11+c*3);                  /* 玻璃阳台门 */
-          glass(x0+cw*.48,top+fh*.16,cw*.2,fh*.42,f*7+c+2);                   /* 侧窗 */
-          if((f*3+c)%4!==1)ac(x0+cw*.5,top+fh*.68,cw*.24);
-          g.fillStyle="#3a4048"; g.fillRect(x0+cw*.08,top+fh*.6,cw*.66,3.4);  /* 阳台栏杆 */
-          for(var rb=0;rb<7;rb++)g.fillRect(x0+cw*.1+rb*cw*.095,top+fh*.6,2,fh*.28);
-          if((f+c)%6===2){g.fillStyle=["#c9c2b2","#5a6a7c","#8a4a42"][(f+c)%3];
-            g.fillRect(x0+cw*.16,top+fh*.5,cw*.2,fh*.2)}                      /* 晾的便服 */
-        }
-        g.fillStyle="#f4ecd9"; g.fillRect(0,top+fh-8,W,8);                    /* 白梁带 */
-        for(c=0;c<=cols;c++){g.fillStyle="#f4ecd9";g.fillRect(c*cw-4,top,8,fh);
-          g.fillStyle="rgba(100,84,62,.35)";g.fillRect(c*cw+2,top,2,fh)}      /* 白柱 */
-      }
-      g.fillStyle="#443a32"; g.fillRect(0,H-12,W,12);
-    }else if(style==="teachN"){
-      /* 第六批照片确证: 粉红砖大面 + 米白顶层半 + 灰色一层基座 + 白腰线 + 深窗白窗台 */
-      brick(0,0,W,H,"#b06a5c","rgba(120,66,54,.32)");
-      g.fillStyle="#e9dfca"; g.fillRect(0,0,W,8+fh*1.12);              /* 米白顶层 */
-      g.strokeStyle="rgba(165,148,120,.55)"; g.lineWidth=1;
-      for(var ty=0;ty<8+fh*1.12;ty+=11){g.beginPath();g.moveTo(0,ty);g.lineTo(W,ty);g.stroke()}
-      for(var tx2=0;tx2<=W;tx2+=22){g.beginPath();g.moveTo(tx2,0);g.lineTo(tx2,8+fh*1.12);g.stroke()}
-      g.fillStyle="#f4ecd9"; g.fillRect(0,8+fh*1.12,W,7);
-      g.fillStyle="#7d7f82"; g.fillRect(0,H-fh-6,W,fh+6);              /* 灰色一层基座 */
-      g.strokeStyle="rgba(60,62,66,.6)";
-      for(tx2=0;tx2<=W;tx2+=34){g.beginPath();g.moveTo(tx2,H-fh-6);g.lineTo(tx2,H);g.stroke()}
-      for(f=0;f<floors;f++){ top=8+f*fh;
-        for(c=0;c<cols;c++){
-          g.fillStyle="#4a3a32"; g.fillRect(c*cw+2,top+3,cw*.13,fh-6);  /* 竖向百叶条 (院落照片左楼) */
-          g.fillStyle="rgba(20,16,12,.7)";
-          for(var lv2=0;lv2<fh-10;lv2+=5)g.fillRect(c*cw+4,top+6+lv2,cw*.13-4,1.8);
-          var wx=c*cw+cw*.26, ww=cw*.56, wy=top+fh*.16, wh=fh*.58;
-          g.fillStyle="#22332b"; g.fillRect(wx-3,wy-3,ww+6,wh+6);      /* 深绿框大窗 */
-          glass(wx,wy,ww,wh,f*7+c+2);
-          g.fillStyle="#22262c"; g.fillRect(wx+ww/2-1.5,wy,3,wh); g.fillRect(wx,wy+wh*.34,ww,3);
-          g.fillStyle="#f4ecd9"; g.fillRect(wx-7,wy+wh+3,ww+14,9);     /* 白窗台带 */
-        }
-        g.fillStyle="rgba(244,236,217,.92)"; g.fillRect(0,top+fh-6,W,5); /* 白腰线 */
-      }
-    }else if(style==="hall"){
-      /* 艺术馆/体育馆近景: 红棕砖 + 窄高白框窗 + 檐下米黄带深色高窗 + 深灰基座 */
-      brick(0,0,W,H,"#8e5042","rgba(60,30,22,.4)");
-      g.fillStyle="#d9c49a"; g.fillRect(0,0,W,H*.17);                    /* 檐下米黄带 */
-      for(c=0;c<cols;c++){
-        g.fillStyle="#222e3e"; g.fillRect(c*cw+cw*.1,H*.045,cw*.8,H*.085);
-        g.fillStyle="rgba(140,170,200,.5)"; g.fillRect(c*cw+cw*.1,H*.045,cw*.8,4);
-        g.fillStyle="#1a222e"; g.fillRect(c*cw+cw*.48,H*.045,3,H*.085);
-      }
-      g.fillStyle="#f0e8d8"; g.fillRect(0,H*.17,W,6);
-      for(c=0;c<cols;c++){
-        if(c%3===2){ /* 宽窗 */
-          var hx=c*cw+cw*.13, hw2=cw*.74;
-          g.fillStyle="#ece4d2"; g.fillRect(hx-4,H*.26,hw2+8,H*.56);
-          glass(hx,H*.26+4,hw2,H*.56-8,c*3+1);
-          g.fillStyle="#ece4d2";
-          g.fillRect(hx,H*.53,hw2,5); g.fillRect(hx+hw2/3-1.5,H*.26,3,H*.56); g.fillRect(hx+hw2*2/3-1.5,H*.26,3,H*.56);
-        }else{ /* 窄高白框窗, 上下两段 */
-          var sx=c*cw+cw*.38, sw=cw*.24;
-          g.fillStyle="#f2ecdc"; g.fillRect(sx-5,H*.23,sw+10,H*.62);
-          glass(sx,H*.23+5,sw,H*.34,c*3+1);
-          glass(sx,H*.62,sw,H*.2,c*5+2);
-          g.fillStyle="#3a4048"; g.fillRect(sx-2,H*.5,sw+4,H*.05);      /* 开启扇 */
-        }
-      }
-      g.fillStyle="#3c3f44"; g.fillRect(0,H-18,W,18);                    /* 深灰基座 */
-    }else{ /* canteen */
-      brick(0,0,W,H,"#a2563a","rgba(70,34,22,.32)");
-      g.fillStyle="#f2e9d4"; g.fillRect(0,0,W,16);
-      for(c=0;c<cols;c++)win(c*cw+cw*.14,26,cw*.72,fh*.58,c*3);
-      g.fillStyle="#f2e9d4"; g.fillRect(0,8+fh-6,W,8);
-      var gy=8+fh+6;
-      g.fillStyle="#241c14"; g.fillRect(0,gy,W,H-gy-10);
-      for(c=0;c<cols;c++){
-        glass(c*cw+5,gy+5,cw-10,H-gy-24,c*5+2);                         /* 一层大玻璃 */
-        g.fillStyle="rgba(255,206,130,.34)"; g.fillRect(c*cw+5,gy+5,cw-10,(H-gy-24)*.55);
-        g.fillStyle="#e7dcc4"; g.fillRect(c*cw-4,gy,8,H-gy-10);
-      }
-      g.fillStyle="#4a4038"; g.fillRect(0,H-10,W,10);
-    }
-  });
-}
+
 /* roof skins: 深蓝灰瓦 / 亮蓝金属板 (UV: u along ridge, v = height, so courses stay level) */
 var tileTex=canvasTex(256,256,function(g,W,H){
   g.fillStyle="#44505e"; g.fillRect(0,0,W,H);
@@ -3981,117 +3787,9 @@ function __grow(B,R,from,dir,len,r0,r1,segs,bend,up){
   }
   return {end:p,dir:d,pts:pts};
 }
-function __broadProto(seed){
-  var R=__rng(seed), B=__geoBuf(), F=__geoBuf(), tips=[];
-  var H=6.6+R()*2.6, spread=2.5+R()*1.1, trunkH=1.7+R()*.9;
-  var lean=(R()-.5)*.14, leanA=R()*6.28, twin=R()<.3;
-  var fork=new THREE.Vector3(Math.cos(leanA)*lean*trunkH,trunkH,Math.sin(leanA)*lean*trunkH);
-  __tube(B,new THREE.Vector3(0,-.15,0),new THREE.Vector3(0,.34,0),.4,.26,8,.78);  /* 根盘 */
-  var mid=new THREE.Vector3(fork.x*.35+(R()-.5)*.14,trunkH*.55,fork.z*.35+(R()-.5)*.14);
-  __tube(B,new THREE.Vector3(0,.3,0),mid,.25,.19,8,.86);
-  __tube(B,mid,fork,.19,twin?.15:.125,7,.9);
-  var starts=[{p:fork,r:.125}];
-  if(twin){ /* 双干: 另一根斜着分出去 */
-    var ta=R()*6.28, t2=__grow(B,R,fork,new THREE.Vector3(Math.cos(ta)*.55,.85,Math.sin(ta)*.55),
-      1.5+R(),.13,.085,2,.16,.1);
-    starts.push({p:t2.end,r:.085});
-  }
-  var limbs=4+((R()*3)|0), a0=R()*6.28;
-  for(var li=0;li<limbs;li++){
-    var st=starts[li%starts.length];
-    /* 主枝不在一个点齐发: 沿干顶错开, 角度有横伸有上冲, 一根当主梢 */
-    var az=a0+li/limbs*6.28+(R()-.5)*.85;
-    var leader=li===0;
-    var elev=leader?1.05+R()*.35:.28+R()*.85;
-    var from=st.p.clone(); from.y-=(leader?0:R()*.55);
-    from.x+=Math.cos(az)*.08; from.z+=Math.sin(az)*.08;
-    var len=(leader?H-trunkH-1.5:(H-trunkH)*(.44+R()*.24))*(0.85+R()*.3);
-    var limb=__grow(B,R,from,
-      new THREE.Vector3(Math.cos(az)*Math.cos(elev)*spread/2.6,Math.sin(elev),Math.sin(az)*Math.cos(elev)*spread/2.6),
-      len,leader?.115:.085+R()*.03,.032,3,.3,.16);
-    var subs=2+((R()*2)|0);
-    for(var si=0;si<subs;si++){
-      var bp=limb.pts[si===0?3:(1+((R()*2)|0))].clone();
-      var saz=az+(R()-.5)*1.7, sel=.15+R()*1.0;
-      var sub=__grow(B,R,bp,
-        new THREE.Vector3(Math.cos(saz)*Math.cos(sel),Math.sin(sel),Math.sin(saz)*Math.cos(sel)),
-        0.9+R()*1.0,.034,.013,2,.42,.1);
-      if(R()<.82)tips.push({p:sub.end,s:1.5+R()*.8});
-      if(R()<.6)tips.push({p:sub.pts[1].clone().add(new THREE.Vector3((R()-.5)*.7,.25+R()*.4,(R()-.5)*.7)),s:1.2+R()*.7});
-      var twigs=2+((R()*2)|0);
-      for(var ti=0;ti<twigs;ti++){
-        var taz=saz+(R()-.5)*2.0, tel=(R()-.18)*1.25;
-        var tw=__grow(B,R,sub.end,
-          new THREE.Vector3(Math.cos(taz)*Math.cos(tel),Math.sin(tel),Math.sin(taz)*Math.cos(tel)),
-          .55+R()*.7,.013,.005,1,.3,.05);
-        if(R()<.88)tips.push({p:tw.end,s:1.25+R()*.85});
-      }
-    }
-    if(R()<.7)tips.push({p:limb.end.clone().add(new THREE.Vector3(0,.3,0)),s:1.5+R()*.7});
-  }
-  /* 冠心少量暗叶填进深, 但不堵死 —— 抬头能看见枝和天 */
-  for(var ci=0;ci<7;ci++)
-    __cluster(F,R,new THREE.Vector3(fork.x+(R()-.5)*2.2,trunkH+1.6+R()*(H-trunkH-2.2),fork.z+(R()-.5)*2.2),
-      1.5+R()*.7,{cards:2,tint:.62});
-  tips.forEach(function(t,ti2){
-    if(LOWGPU&&ti2%5<3)return;
-    var low=t.p.y<trunkH+1.5;
-    __cluster(F,R,t.p,t.s*(low?.88:1),{tint:low?.82:1});
-  });
-  return {bark:B.build(),leaf:F.build(),tips:tips,h:H,kind:"leaf"};
-}
-function __poplarProto(seed){
-  var R=__rng(seed), B=__geoBuf(), F=__geoBuf(), tips=[];
-  var H=10.5+R()*3.4, lean=(R()-.5)*.05, la=R()*6.28;
-  __tube(B,new THREE.Vector3(0,-.15,0),new THREE.Vector3(0,.4,0),.34,.22,8,.8);
-  var p=new THREE.Vector3(0,.35,0), nodes=[];
-  for(var s=0;s<6;s++){
-    var q=new THREE.Vector3(Math.cos(la)*lean*(s+1)*1.6+(R()-.5)*.12,.35+(H-.35)*(s+1)/6,
-      Math.sin(la)*lean*(s+1)*1.6+(R()-.5)*.12);
-    __tube(B,p,q,.21-s*.03,.18-s*.03,7,.88); p=q; nodes.push(p.clone());
-  }
-  /* 杨树: 枝从 2.4m 起一层层斜上抱干, 下宽上尖, 中间有缺口 */
-  for(var i=0;i<26;i++){
-    var y=2.3+Math.pow(i/25,.92)*(H-2.9), f=(y-2.3)/(H-2.3);
-    var az=i*2.4+R()*.9, reach=(1.75*(1-f*.72)+.3)*(.75+R()*.55);
-    var from=new THREE.Vector3(Math.cos(la)*lean*y,y,Math.sin(la)*lean*y);
-    var br=__grow(B,R,from,new THREE.Vector3(Math.cos(az)*.62,.95+R()*.4,Math.sin(az)*.62),
-      reach*1.5,.045*(1-f*.5),.008,2,.26,.22);
-    if(R()<.9)tips.push({p:br.end,s:1.35+R()*.7});
-    if(R()<.72)tips.push({p:br.pts[1].clone().add(new THREE.Vector3((R()-.5)*.5,.3,(R()-.5)*.5)),s:1.15+R()*.6});
-  }
-  tips.push({p:new THREE.Vector3(p.x,H+.25,p.z),s:1.2});
-  tips.forEach(function(t,ti2){if(LOWGPU&&ti2%5<3)return;__cluster(F,R,t.p,t.s,{cards:R()<.5?3:2,pitch:(R()-.5)*.5})});
-  return {bark:B.build(),leaf:F.build(),tips:tips,h:H,kind:"leaf"};
-}
-function __pineProto(seed){
-  var R=__rng(seed), B=__geoBuf(), F=__geoBuf(), tips=[];
-  var H=4.4+R()*1.5, lean=.1+R()*.16, la=R()*6.28;
-  __tube(B,new THREE.Vector3(0,-.12,0),new THREE.Vector3(0,.3,0),.3,.2,8,.72);
-  var p=new THREE.Vector3(0,.26,0), nodes=[p.clone()];
-  for(var s=0;s<4;s++){ /* 造型松的干是拧着上去的 */
-    var q=new THREE.Vector3(Math.cos(la+s*1.15)*lean*(s+1)*.8,.26+(H-.26)*(s+1)/4,
-      Math.sin(la+s*1.15)*lean*(s+1)*.8);
-    __tube(B,p,q,.19-s*.04,.15-s*.04,7,.76); p=q; nodes.push(p.clone());
-  }
-  /* 云片: 横枝末端一层层扁垫, 大小高低都不对称 */
-  var pads=5+((R()*3)|0);
-  for(var i=0;i<pads;i++){
-    var f=i/(pads-1), node=nodes[1+Math.min(3,(f*3.4)|0)];
-    var az=la+i*2.25+(R()-.5)*.8, reach=(2.1-f*1.15)*(.8+R()*.5);
-    var br=__grow(B,R,node.clone().add(new THREE.Vector3(0,-.15+R()*.4,0)),
-      new THREE.Vector3(Math.cos(az),.12+R()*.3,Math.sin(az)),reach,.06,.014,2,.2,.3);
-    var size=(2.3-f*.9)*(.85+R()*.4);
-    tips.push({p:br.end,s:size});
-    for(var c=0;c<3;c++)
-      __cluster(F,R,br.end.clone().add(new THREE.Vector3((R()-.5)*size*.55,(R()-.5)*.22,(R()-.5)*size*.55)),
-        size*(.72+R()*.3),{cards:2,flat:true,pitch:(c===0?-1.18:-.62)+R()*.4,tint:.95});
-    if(R()<.7)__cluster(F,R,br.pts[1].clone().add(new THREE.Vector3(0,.22,0)),size*.6,
-      {cards:2,flat:true,pitch:-.45+R()*.5,tint:.8});
-  }
-  __cluster(F,R,new THREE.Vector3(p.x,H+.28,p.z),1.35,{cards:3,flat:true,pitch:-.3});
-  return {bark:B.build(),leaf:F.build(),tips:tips,h:H,kind:"needle"};
-}
+
+
+
 /* ============ 风场 (2026-12-23 继续做 A36) ============
    以前树冠焊死、国旗自顾自飘、落叶匀速斜落、雨雪直上直下, 各演各的。
    现在全校一个风: 强度按天气定基数 (晴微风/黄昏更静/雪夜有风/下雨最劲),
@@ -4139,11 +3837,11 @@ function makeTree(kind,seed,bare){
      杨树10m窄冠, 造型松云片; 雪夜冠上积雪。 */
   var R=__rng(1000+((seed*99991)|0)), g=new THREE.Group();
   g.userData.kind=kind;   /* 落叶积层分松树/落叶乔木 (A38) */
-  var greens=kind==="pine"?[0x2f4d33,0x38583a,0x426344]:[0x3f6134,0x4a6e3a,0x577a41,0x64864a];
+  var greens=kind==="pine"?[0x3d6542,0x48704a,0x527c53]:[0x527a42,0x5e8848,0x6c9852,0x7aa65c]; /* A513 冠色抬亮, 清晨不黑团 */
   window.__treeSnow=window.__treeSnow||[];
   var trunkGeos=[], crownGeos=[], snowGeos=[], blobSpecs=[], _c=new THREE.Color();
   function paint(geo,hex){
-    _c.setHex(hex).multiplyScalar(.68); var n=geo.attributes.position.count, arr=new Float32Array(n*3);
+    _c.setHex(hex).multiplyScalar(.95); /* A513 内芯不再压黑 */ var n=geo.attributes.position.count, arr=new Float32Array(n*3);
     for(var i=0;i<n;i++){arr[i*3]=_c.r;arr[i*3+1]=_c.g;arr[i*3+2]=_c.b}
     geo.setAttribute("color",new THREE.Float32BufferAttribute(arr,3)); return geo;
   }
@@ -4200,7 +3898,7 @@ function makeTree(kind,seed,bare){
   var merge=THREE.BufferGeometryUtils.mergeGeometries;
   var trunk=new THREE.Mesh(merge(trunkGeos),mat(kind==="pine"?0x5a4636:0x6a5644,.95));
   trunk.castShadow=true; trunk.receiveShadow=true; g.add(trunk);
-  var crownMat=windify(__stdMat({vertexColors:true,roughness:1,flatShading:true}));
+  var crownMat=windify(__stdMat({vertexColors:true,roughness:1,flatShading:true,emissive:0x16280f,emissiveIntensity:.55})); /* A513 晨昏托底 */
   /* 叶卡壳 (A472): 现有叶簇/松针图集 (自绘), alphaTest .35 镂空透光;
      每簇 2 卡交叉, 簇数按档位降 (桌面4/手机3/低配2 每团), 卡面
      约团半径 .78 倍, 重叠层数压在约 3 层内防像素开销爆。阴影深度
@@ -4223,7 +3921,7 @@ function makeTree(kind,seed,bare){
       }
     });
     leafMat2=windify(__stdMat({map:_tex,alphaTest:.35,side:THREE.DoubleSide,
-      vertexColors:true,roughness:1,metalness:0}));
+      vertexColors:true,roughness:1,metalness:0,emissive:0x12240c,emissiveIntensity:.5}));
     leafMesh=new THREE.Mesh(F.build(),leafMat2);
     leafMesh.castShadow=true; leafMesh.receiveShadow=true;
     window.__leafDepthMats=window.__leafDepthMats||{};
@@ -4285,8 +3983,8 @@ function makeTree(kind,seed,bare){
 var __TREE_LOOKS={
   earlyAutumn:{tint:[2.6,1.45,.55],pine:[1,1,1],scale:.97,fall:.45,bloom:0,flowers:1,leaf:0xc8a44e,grass:[1.45,1.1,.6],hedge:[.96,.98,.88],litter:.55,litterC:0xb0823e},
   deepAutumn:{tint:[4.6,1.15,.35],pine:[1,1,1],scale:.9,fall:1,bloom:0,flowers:1,leaf:0xb5762e,grass:[1.9,1.15,.5],hedge:[.94,.95,.85],litter:1,litterC:0xa06a30},
-  earlyWinter:{tint:[2.6,.72,.6],pine:[.88,.92,.88],scale:.76,fall:.5,bloom:0,flowers:0,leaf:0x8a6a3a,grass:[1.85,.95,.55],hedge:[.86,.9,.84],litter:.85,litterC:0x7d5a34},
-  winter:{tint:[2.0,.68,1.4],pine:[.8,.86,.84],scale:.6,fall:0,bloom:0,flowers:0,leaf:0xdde6ee,grass:[1.7,.88,.62],hedge:[.82,.88,.8],litter:.45,litterC:0x6e5638},
+  earlyWinter:{tint:[2.3,.82,.62],pine:[.92,.96,.92],scale:.82,fall:.5,bloom:0,flowers:0,leaf:0x8a6a3a,grass:[1.85,.95,.55],hedge:[.86,.9,.84],litter:.85,litterC:0x7d5a34},
+  winter:{tint:[1.65,.8,1.0],pine:[.9,.95,.9],scale:.72, /* A513 隆冬不再收成黑团 */fall:0,bloom:0,flowers:0,leaf:0xdde6ee,grass:[1.7,.88,.62],hedge:[.82,.88,.8],litter:.45,litterC:0x6e5638},
   earlySpring:{tint:[1.55,1.7,1.15],pine:[.95,1,.95],scale:.8,fall:.1,bloom:0,flowers:0,leaf:0x9ab86a,grass:[1.25,1.05,.7],hedge:[.95,1.04,.9],litter:.25,litterC:0x77603c},
   bloom:{tint:[1.25,1.4,1.05],pine:[1,1,1],scale:.92,fall:.22,bloom:1,flowers:1,leaf:0xe8b7c8,grass:[.95,1.1,.95],hedge:[1,1.05,.95],litter:.18,litterC:0xd9a7b8},
   springRain:{tint:[1.0,1.18,.95],pine:[1,1,1],scale:.98,fall:.15,bloom:1,flowers:1,leaf:0x7aa85c,grass:[.92,1.08,.9],hedge:[1,1.04,.95],litter:.06,litterC:0x8a7a4e},
@@ -4571,14 +4269,6 @@ function nameSprite(text,scale,fg){
 }
 var ROOF=0x35597c, BLUE=0x1b9bd2;
 var stairGlassM=__stdMat({color:0x4d657c,roughness:.18,metalness:.3});
-var __unusedStairTex=__stdMat({map:canvasTex(192,384,function(g,W,H){
-  var gr=g.createLinearGradient(0,0,W,0);
-  gr.addColorStop(0,"#1e2e47");gr.addColorStop(.5,"#4a6484");gr.addColorStop(1,"#22344e");
-  g.fillStyle=gr; g.fillRect(0,0,W,H);
-  g.fillStyle="#e7dcc4";
-  for(var i=0;i<=6;i++)g.fillRect(0,i*H/6-3,W,7);
-  for(var x=0;x<W;x+=24)g.fillRect(x,0,3,H);
-}),roughness:.2,metalness:.3});
 /* 屋檐一排小红旗 (one alpha strip per eave, not one mesh per flag) */
 var flagStripTex=canvasTex(512,72,function(g,W,H){
   g.clearRect(0,0,W,H);

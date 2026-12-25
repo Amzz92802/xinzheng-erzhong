@@ -270,6 +270,24 @@ function buildTeachWest(b){
         box(.5,.1,1.3,mat(0x9a958c,.9),2.15,.05,dz,wcG);         /* 门口台阶 */
       });
       [-2.6,0,2.6].forEach(function(dz){box(.1,.66,1.0,darkM,1.94,3.05,dz,wcG)});
+      /* 热水房在男女厕所中间 (A498): 东墙两门正中间的热水设备+挂牌,
+         课间学生拿保温杯排队接水 (上课/深夜没人排) */
+      hotWaterUnit(wcG,2.02,0,0,0);
+      var hw2=hotWaterSignMesh(); hw2.rotation.y=Math.PI/2;
+      hw2.position.set(2.04,2.62,0); wcG.add(hw2);
+      var _break=!schedule.some(function(s2){
+        return timeMin>=s2.t&&timeMin<s2.e&&/节|早读/.test(s2.n)})&&
+        timeMin>=350&&timeMin<1340;
+      if(_break)[-.55,.05,.65].forEach(function(dz,qi){
+        var qp=person(npcLooks[(fi*3+qi*4+1)%npcLooks.length]);
+        qp.position.set(bridgeX-1.05,Y,zc(11.2)+dz);
+        qp.rotation.y=-Math.PI/2;   /* 面朝西边热水设备 */
+        if(qp.userData.armR)qp.userData.armR.rotation.x=-.85;
+        var cup=new THREE.Mesh(new THREE.CylinderGeometry(.045,.04,.16,10),
+          mat([0xc0271c,0x2c6aa0,0xe8e2d2][qi%3],.4));
+        cup.position.set(-.34,1.02,.12); qp.add(cup);   /* 保温杯 */
+        g.add(qp);
+      });
       if(fi===b.floors.length-1){                                  /* 绿顶棚 */
         var greenM=__stdMat({color:0x1f6a5e,roughness:.42,metalness:.25,side:THREE.DoubleSide});
         [-1,1].forEach(function(sd){

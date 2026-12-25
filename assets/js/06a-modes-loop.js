@@ -24,8 +24,8 @@ function enterGame(){
   document.body.classList.add("playing"); paused=false; clearLandingMotion(); snackArmed=true;   /* 上一局冲刺动量不带进出生点 (A208) */
   /* 进游戏先说清鼠标怎么锁/怎么放 (A147), 顶栏下方露几秒自己消失 */
   if(typeof showLockEntryHint==="function")showLockEntryHint();
-  if(!window.__rotHintDone){window.__rotHintDone=true;   /* 竖屏横屏提示只露9秒, 之后不再挡画面 */
-    setTimeout(function(){$("rotateHint").classList.add("gone")},9000)}
+  if(typeof autoLandscape==="function")autoLandscape();   /* A518 默认横屏 */
+  $("rotateHint").classList.remove("gone");   /* 竖屏提示常驻到转横为止 */
   $("medalN").textContent=medalCount()+"/14"; chime([523,659,784]);
   if(typeof flushAchPending==="function")setTimeout(flushAchPending,900);   /* 菜单期间攒下的成就提示进场补播 (A192) */
   if(typeof flushToastPending==="function")setTimeout(flushToastPending,900);   /* 菜单期间攒下的延迟提示同样补播 (A196), 排在进场提示后面 */
@@ -59,6 +59,8 @@ $("btnRoam").onclick=function(){
     "天空停在你上次调的那一刻（"+({clear:"晴天",dusk:"粉紫黄昏",rain:"下雨",fog:"晨雾",snow:"雪夜"}[weather]||weather)+
     "）。暂停菜单里点「回到新郑现实时间」能切回来。");
   applySky(); __zoneLOD(true);   /* A161 */
+  if(typeof startCamTour==="function"&&!(__reducedMotion&&__reducedMotion.matches))
+    startCamTour(true);   /* 开场对称中轴推镜 (A500), 动一下退出 */
 };
 
 function startGao(){
@@ -105,11 +107,11 @@ function startGao(){
         "22:20，灯一灭，卧谈会才刚刚开始。夜巡的手电在走廊那头晃。";
     }
   });
-  /* 重生点统一放学校大门口内侧 (2026-12-21 同学意见: 大门口没找着、进去就迟到)。
-     身份只决定作息的家在哪; 眼前是进校主路和行政楼, 蓝光柱指着立德楼。 */
-  player.position.set(129.5,0,8); player.rotation.y=-Math.PI/2;
-  yaw=Math.PI/2; camDist=9.5; snackArmed=false;
-  camera.position.set(138.5,3.8,8);
+  /* 出生点按身份 (2026-12-25 用户定): 住宿生寝室楼下, 走读生校门外;
+     续玩有自动存档位置时读档会盖回上次站的地方。 */
+  player.position.set(home.sx,0,home.sz); player.rotation.y=home.ry;
+  yaw=home.ry-Math.PI; camDist=9.5; snackArmed=false;
+  camera.position.set(home.sx+9,3.8,home.sz);
   npcs.forEach(function(n){n.hub=n.home;n.path=[];n.present=true});   /* A161 同漫游 */
   __npcPhase=""; assignNPCPhases(true);
   var _day=campaignDay();
@@ -2421,7 +2423,9 @@ function updateRigTrial(dt,spd,air){
   rigTrial._spd=spd; rigTrial._backward=backward;
   var desired, targetTs, prevTs;
   if(air){
-    desired=rigTrial.acts.jump?"jump":"run";      /* 无 jump clip: 空中跑姿放慢 */
+    desired=rigTrial.acts.jump?"jump":
+      ((typeof jumpAnim!=="undefined"&&jumpAnim.kind==="stand")?"idle":"run");
+      /* A504 原地跳不带跑姿: 双脚起跳收腿, 跑跳才用跑姿 */
     targetTs=rigTrial.acts.jump?1:rigStrideScale("air",spd,false);
   }else if(backward){
     desired="walk"; targetTs=rigStrideScale("walk",spd,true);
@@ -2432,7 +2436,7 @@ function updateRigTrial(dt,spd,air){
     desired="run"; targetTs=rigStrideScale("run",Math.max(spd,3.2),false);
   }else{
     desired=rigGroundState(spd,rigTrial.state);
-    targetTs=rigStrideScale(desired,spd,false);
+    targetTs=desired==="idle"?1.35:rigStrideScale(desired,spd,false); /* A513 待机呼吸别拖 */
   }
   prevTs=(rigTrial.wasAir&&!rigTrial.acts.jump&&rigTrial.state==="run")
     ?rigStrideScale("air",spd,false)
@@ -2466,6 +2470,7 @@ function updateRigTrial(dt,spd,air){
   rigTrial.group.scale.y=1-.07*_sq;
   rigTrial.mixer.update(dtA);   /* 每帧只调一次 */
   if(typeof updateProcLoco==="function")updateProcLoco(dt,spd,air);   /* A478: 走/楼梯规划+IK 覆写腿髋, 跑跳淡出交回 Mixamo */
+  rigLifeOverlay(dt,spd,air);   /* A513 活人叠加层: 呼吸/摆臂/收腿, 治僵尸站姿 */
 }
 if($("btnRig"))$("btnRig").onclick=function(){setRigTrial(!rigTrial.on)};
 /* ============ 程序化行走 (A471 样板 → A478 默认开): 骨骼驱动 ============
@@ -2482,7 +2487,10 @@ function procFindBones(){
   if(!_pq1){_pq1=new THREE.Quaternion();_pq2=new THREE.Quaternion();
     _pv1=new THREE.Vector3();_pv2=new THREE.Vector3()}
   if(procLoco.bones||!rigTrial.model)return procLoco.bones;
-  var want={hips:/Hips$/,spine:/Spine$/,lUp:/LeftUpLeg$/,lLeg:/LeftLeg$/,
+  var want={hips:/Hips$/,spine:/Spine$/,spine1:/Spine1$/,spine2:/Spine2$/,
+    neck:/Neck$/,head:/Head$/,
+    lArm:/LeftArm$/,lFore:/LeftForeArm$/,rArm:/RightArm$/,rFore:/RightForeArm$/,
+    lUp:/LeftUpLeg$/,lLeg:/LeftLeg$/,
     lFoot:/LeftFoot$/,rUp:/RightUpLeg$/,rLeg:/RightLeg$/,rFoot:/RightFoot$/};
   var found={};
   rigTrial.model.traverse(function(o){
@@ -2648,6 +2656,178 @@ function updateProcLoco(dt,spd,air){
       " · 计算 "+procLoco.ms.toFixed(2)+"ms/帧。跑步跳跃上身仍 Mixamo，关掉回纯 Mixamo 对照";
   }
 }
+
+/* ============ 活人叠加层 (A513, 用户真机截图「跟僵尸一样」) ============
+   根源: 绑骨开着时程序化人物整套隐藏, Mixamo 待机 clip 本身双臂
+   直垂贴身、双腿直挺, 程序化那边写好的呼吸/重心/微晃全被盖住。
+   不换 clip, 在 mixer+IK 之后按世界轴给骨骼叠一层小角度:
+   待机呼吸起伏+重心微移+手臂离身微弯不同相微晃+头微动;
+   走跑按双脚真实前后差反相放大摆臂+躯干扭转+上下起伏+转身扭转;
+   原地跳单独一套: 蓄力双臂后摆、上升摆臂收腿、顶点收腿张臂、
+   下落伸腿张臂找平衡、落地双臂前伸缓冲, 不带跑姿不前冲。
+   动作轮盘的动作以前只动程序化人物 (绑骨时看不见), 一并叠到骨骼。
+   轴约定 (面朝 fwd): 绕 right 正角=肢体前摆/肘膝前弯方向,
+   躯干/头绕 right 负角=前倾低头; 绕 fwd 左臂正角/右臂负角=外展。 */
+var _lifeQ=null,_lifeV1=null,_lifeV2=null;
+function rigLifeOverlay(dt,spd,air){
+  var bones=procFindBones();
+  if(!bones||!bones.lArm||!bones.rArm)return;
+  if(!_lifeQ){_lifeQ=new THREE.Quaternion();
+    _lifeV1=new THREE.Vector3();_lifeV2=new THREE.Vector3()}
+  rigTrial._lifeT=(rigTrial._lifeT||0)+dt;
+  var t=rigTrial._lifeT, ry=player.rotation.y;
+  var fwd=_lifeV1.set(Math.sin(ry),0,Math.cos(ry)).clone();
+  var right=new THREE.Vector3(-Math.cos(ry),0,Math.sin(ry));
+  var up=new THREE.Vector3(0,1,0);
+  function rot(bone,axis,ang){
+    if(!bone||!ang||Math.abs(ang)<.0004)return;
+    procRotateBoneWorld(bone,_lifeQ.setFromAxisAngle(axis,ang));
+  }
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+  var ja=(typeof jumpAnim!=="undefined")?jumpAnim:{kind:"stand",pre:0,land:0};
+  var vy=(typeof velY!=="undefined")?velY:0;
+  var idleW=air?0:clamp(1-spd/.55,0,1);
+  var moveW=air?0:clamp(spd/2.0,0,1);
+  var runW=clamp((spd-3.4)/3.2,0,1);
+  var breath=Math.sin(t*1.9), sway=Math.sin(t*.55);
+  /* 转身扭转: 朝向变化率平滑后叠到躯干, 转弯身体先扭过去 */
+  var dyaw=Math.atan2(Math.sin(ry-(rigTrial._lifeYaw==null?ry:rigTrial._lifeYaw)),
+    Math.cos(ry-(rigTrial._lifeYaw==null?ry:rigTrial._lifeYaw)));
+  rigTrial._lifeYaw=ry;
+  var turnRate=dt>.001?clamp(dyaw/dt,-3,3):0;
+  rigTrial._turnS=(rigTrial._turnS||0)+
+    (turnRate-(rigTrial._turnS||0))*Math.min(1,dt*7);
+  var turnS=rigTrial._turnS;
+  /* 双脚真实前后差 = 步态相位 (不猜 clip 相位, 不反相打架) */
+  var diff=0;
+  if(bones.lFoot&&bones.rFoot){
+    var lp=bones.lFoot.getWorldPosition(new THREE.Vector3());
+    var rp=bones.rFoot.getWorldPosition(new THREE.Vector3());
+    diff=clamp((lp.x-rp.x)*fwd.x+(lp.z-rp.z)*fwd.z,-1,1);
+  }
+  /* 动作轮盘包络 */
+  var act=(typeof __actAnim!=="undefined")?__actAnim:null;
+  var ak=act?Math.sin(Math.min(1,act.t/act.dur)*Math.PI):0;
+  var actId=act?act.id:null;
+  /* 蓄力/落地量 (与整身下沉同一信号) */
+  var sq=0,sqPre=false;
+  if(!air&&ja.pre>0){sq=Math.sin((1-ja.pre/Math.max(ja.preDur,.01))*Math.PI*.5);sqPre=true}
+  else if(!air&&ja.land>0)sq=Math.sin(Math.min(1,ja.land/Math.max(ja.landDur,.01))*Math.PI)*(ja.landAmt||.6);
+  var standJump=ja.kind==="stand";
+  /* ---- 躯干/头 ---- */
+  var spine=bones.spine2||bones.spine1||bones.spine;
+  var torPitch=-(0.02+breath*.02)*idleW-(0.03+runW*.07)*moveW;
+  var torYaw=sway*.035*idleW+diff*.075*moveW+clamp(turnS,-1.6,1.6)*.055;
+  var torRoll=sway*.022*idleW+diff*.03*moveW;
+  if(air&&standJump)torPitch+=-(vy>0?.06:.15);
+  if(sq>0&&standJump)torPitch-=sqPre?.17*sq:.19*sq;
+  if(actId==="stretch")torPitch+=.16*ak;
+  if(actId==="punch")torYaw+=.38*ak;
+  if(actId==="lean")torPitch-=.22*ak;
+  if(actId==="dodge")torRoll+=.5*ak;
+  if(actId==="legpress")torPitch-=.45*ak;
+  if(actId==="lie")torPitch+=1.25*ak;
+  if(actId==="pushup")torPitch-=(.95+Math.sin(act.t*6)*.12)*ak;
+  if(actId==="confess")torPitch-=.18*ak;
+  rot(spine,right,torPitch); rot(spine,up,torYaw); rot(spine,fwd,torRoll);
+  var headPitch=Math.sin(t*.61)*.05*idleW;
+  var headYaw=(Math.sin(t*.37)*.17+Math.sin(t*.83)*.05)*idleW
+    +diff*.03*moveW+clamp(turnS,-1.6,1.6)*.07;
+  if(air&&standJump)headPitch+=vy>1?.07:(vy<-1.5?-.11:0);
+  if(actId==="nod")headPitch-=.42*ak;
+  if(actId==="shake")headYaw+=Math.sin(act.t*9)*.45*ak;
+  if(actId==="phone"||actId==="drink")headPitch-=.34*ak;
+  if(actId==="yawn")headPitch+=.2*ak;
+  rot(bones.head,right,headPitch); rot(bones.head,up,headYaw);
+  rot(bones.head,fwd,Math.sin(t*.47)*.03*idleW);
+  /* ---- 手臂 ---- */
+  var armSup=1-ak*.85;   /* 轮盘动作接管时让位 */
+  var aLp=Math.sin(t*.95)*.08*idleW-diff*(.17+.11*runW)*moveW;
+  var aRp=Math.sin(t*.95+2.6)*.08*idleW+diff*(.17+.11*runW)*moveW;
+  var aLab=(.30+breath*.04)*idleW+.12*moveW;
+  var aRab=-(.30+breath*.04)*idleW-.12*moveW;
+  var eLp=(.48+Math.sin(t*.95)*.07)*idleW+(.28+Math.max(0,-diff)*.2)*moveW;
+  var eRp=(.40+Math.sin(t*.95+2.6)*.07)*idleW+(.28+Math.max(0,diff)*.2)*moveW;
+  if(air){
+    var wRise=clamp((vy-.4)/2.6,0,1), wFall=clamp((-vy-.7)/2.6,0,1);
+    var wApex=Math.max(0,1-Math.max(wRise,wFall));
+    var airArm=standJump?1:(ja.kind==="fall"?.85:.45);
+    var ap=(1.45*wRise+.8*wApex+.38*wFall)*airArm;
+    var ab=(.22*wRise+.55*wApex+.72*wFall)*airArm;
+    aLp=ap; aRp=ap*(standJump?1:.82);
+    aLab=ab; aRab=-ab;
+    eLp=.3*airArm; eRp=.3*airArm;
+  }else if(sq>0&&standJump){
+    if(sqPre){aLp=-.8*sq;aRp=-.8*sq;aLab=.3*sq;aRab=-.3*sq;eLp=.12*sq;eRp=.12*sq}
+    else{aLp=.58*sq;aRp=.58*sq;aLab=.42*sq;aRab=-.42*sq;eLp=.22*sq;eRp=.22*sq}
+  }
+  aLp*=armSup;aRp*=armSup;aLab*=armSup;aRab*=armSup;eLp*=armSup;eRp*=armSup;
+  if(ak>0){
+    if(actId==="wave"){aRp+=2.45*ak;eRp+=(.25+Math.sin(act.t*14)*.4)*ak;aRab-=.25*ak}
+    else if(actId==="heart"){aLp+=2.2*ak;aRp+=2.2*ak;eLp+=1.7*ak;eRp+=1.7*ak}
+    else if(actId==="stretch"){aLp+=2.9*ak;aRp+=2.9*ak;aLab+=.3*ak;aRab-=.3*ak}
+    else if(actId==="point"){aRp+=1.45*ak}
+    else if(actId==="thumb"){aRp+=.85*ak;eRp+=1.6*ak}
+    else if(actId==="yawn"){aRp+=1.7*ak;eRp+=2.0*ak}
+    else if(actId==="phone"||actId==="drink"){aRp+=1.05*ak;eRp+=1.35*ak}
+    else if(actId==="selfie"){aRp+=1.55*ak;eRp+=.3*ak}
+    else if(actId==="push"){aLp+=1.35*ak;aRp+=1.35*ak}
+    else if(actId==="punch"){aRp+=1.5*ak;aLp-=.5*ak}
+    else if(actId==="lean"){aLp-=.45*ak;aRp-=.45*ak}
+    else if(actId==="lie"){aLp+=2.6*ak;aRp+=2.6*ak;aLab+=.5*ak;aRab-=.5*ak}
+    else if(actId==="pushup"){aLp+=1.5*ak;aRp+=1.5*ak;eLp+=(.5+Math.sin(act.t*6)*.45)*ak;eRp+=(.5+Math.sin(act.t*6)*.45)*ak}
+    else if(actId==="confess"){aLp+=.9*ak;aRp+=.9*ak;eLp+=.5*ak;eRp+=.5*ak}
+    else if(actId==="umbrella"){aRp+=2.3*ak;eRp+=.35*ak}
+  }
+  /* A516 骑行姿势叠骨骼: 扶把/踩踏/电动车脚踏板 */
+  var _riding=(typeof __ride!=="undefined"&&__ride.bike)?__ride.bike:null;
+  if(_riding){
+    aLp=.85;aRp=.85;aLab=.3;aRab=-.3;eLp=.38;eRp=.38;
+    torPitch=-.2;
+    rot(spine,right,-.12);
+  }
+  rot(bones.lArm,right,aLp); rot(bones.lArm,fwd,aLab); rot(bones.lFore,right,eLp);
+  rot(bones.rArm,right,aRp); rot(bones.rArm,fwd,aRab); rot(bones.rFore,right,eRp);
+  /* ---- 腿: 只在原地跳/落地/蹲坐时叠, 走跑交回 clip 与楼梯 IK ---- */
+  var legFree=!(typeof procLoco!=="undefined"&&procLoco.weight>.5&&!air);
+  if(legFree&&air&&standJump){
+    var wR2=clamp((vy-.4)/2.6,0,1), wF2=clamp((-vy-.7)/2.6,0,1);
+    var wA2=Math.max(0,1-Math.max(wR2,wF2));
+    var hip=.45*wR2+.62*wA2+.24*wF2, knee=-(.8*wR2+1.05*wA2+.42*wF2);
+    rot(bones.lUp,right,hip); rot(bones.rUp,right,hip*.92);
+    rot(bones.lLeg,right,knee); rot(bones.rLeg,right,knee*.92);
+    rot(bones.lUp,fwd,.07); rot(bones.rUp,fwd,-.07);   /* 双脚分开一点不并死 */
+  }else if(legFree&&sq>0&&standJump){
+    rot(bones.lUp,right,.34*sq); rot(bones.rUp,right,.34*sq);
+    rot(bones.lLeg,right,-.62*sq); rot(bones.rLeg,right,-.62*sq);
+  }
+  if(_riding){
+    var _pd=__ride.pedal, _ps=Math.sin(_pd), _pc=Math.cos(_pd);
+    if(_riding.ebike){
+      rot(bones.lUp,right,.62); rot(bones.rUp,right,.62);
+      rot(bones.lLeg,right,-.8); rot(bones.rLeg,right,-.8);
+    }else{
+      rot(bones.lUp,right,.58+_ps*.34); rot(bones.rUp,right,.58-_ps*.34);
+      rot(bones.lLeg,right,-(.72+_pc*.34)); rot(bones.rLeg,right,-(.72-_pc*.34));
+    }
+    rot(bones.lUp,fwd,.1); rot(bones.rUp,fwd,-.1);
+  }
+  if(ak>0&&(actId==="crouch"||actId==="sit")){
+    rot(bones.lUp,right,.95*ak); rot(bones.rUp,right,.95*ak);
+    rot(bones.lLeg,right,-1.0*ak); rot(bones.rLeg,right,-1.0*ak);
+    if(rigTrial.group)rigTrial.group.position.y-=.3*ak;
+  }
+  if(ak>0&&actId==="legpress")rot(bones.rUp,right,1.05*ak);
+  /* ---- 重心/起伏 (整身, 叠在下沉与楼梯 sway 之上) ---- */
+  if(rigTrial.group){
+    rigTrial.group.position.x+=sway*.02*idleW;
+    rigTrial.group.position.y+=breath*.007*idleW
+      +(1-Math.abs(diff))*.011*moveW;
+  }
+  rot(bones.hips,fwd,sway*.028*idleW+diff*.035*moveW);
+  rot(bones.hips,up,-diff*.045*moveW);
+}
+
 function setProcLoco(on){
   procLoco.on=!!on; window.__procLocoOn=procLoco.on;
   var st=$("procSt");
@@ -3463,8 +3643,8 @@ var __prChangeAt=0,__shChangeAt=0;   /* 档位变更冷却 (A149): 改像素比�
    硬封顶 1.5 (用户同意 Feed 条目)——自动档不往 1.5 抬免得更烫, 只有
    手动切「精细」才许到 1.5, __applyPR 按硬封顶钳, 降档逻辑不受影响。 */
 var __phonePrHardCap=1.5;
-var __prCap=LOWGPU?.3:(IS_PHONE?Math.min(__phonePrHardCap,1.05):IS_TOUCH?1.25:1.75),
-    __prCur=IS_PHONE&&!LOWGPU?1.0:__prCap;
+var __prCap=LOWGPU?.3:(IS_PHONE?Math.min(__phonePrHardCap,1.4):IS_TOUCH?1.5:2),
+    __prCur=IS_PHONE&&!LOWGPU?1.25:__prCap;   /* A505 清晰优先: 起步1.25, 帧稳升到1.4 */
 var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
 window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
 function __resetPerfWindow(){
@@ -3526,14 +3706,14 @@ function __adaptQuality(now){
      降档线 19ms 又太敏感 (稳 50 帧也一路降到 0.5 糊掉)。新线: P50
      >24ms (约 42 帧以下) 才降, 越卡降得越狠; 回到接近满帧 (<17.5ms)
      连续四轮才小步升。两次改像素比至少隔 1.5 秒。桌面保持原细档。 */
-  var _prFloor=IS_PHONE?.5:.55;
-  var _drop=IS_PHONE?(p50>42?.28:(p50>32?.18:(p50>24?.10:0))):(p50>20?.12:0);
+  var _prFloor=IS_PHONE?.85:.8;   /* A505 降档下限, 不许糊成一团 */
+  var _drop=IS_PHONE?(p50>42?.16:(p50>32?.10:(p50>26?.05:0))):(p50>20?.12:0);
   if(_drop>0&&__prCur>_prFloor&&now-__prChangeAt>1500){
     __prCur=Math.max(_prFloor,__prCur-_drop); __applyPR(); __qUp=0; __prChangeAt=now;
     if(!__qToasted&&mode!=="menu"){__qToasted=true;
       if(typeof toast==="function")toast("已自动调流畅","帧 P50 "+p50.toFixed(0)+"ms，动态分辨率降了一档，校园和人物都不变。暂停菜单里能调。");}
   }else if(p50<(IS_PHONE?17.5:17.5)&&__prCur<__prCap){
-    if(++__qUp>=(IS_PHONE?4:2)&&now-__prChangeAt>1500){__qUp=0;__prCur=Math.min(__prCap,__prCur+(IS_PHONE?.05:.07));__applyPR();__prChangeAt=now}
+    if(++__qUp>=(IS_PHONE?2:2)&&now-__prChangeAt>1500){__qUp=0;__prCur=Math.min(__prCap,__prCur+(IS_PHONE?.08:.07));__applyPR();__prChangeAt=now}
   }else __qUp=0;
   /* 阴影档 (A149 同步校准+冷却): 关阴影要全材质重编译, 阈值抬到真卡
      才关 (P50>38), 档位变更至少隔 4 秒, 升回要接近满帧, 不横跳。 */

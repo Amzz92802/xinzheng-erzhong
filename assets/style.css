@@ -131,6 +131,10 @@ border-left:none;border-radius:0 4px 4px 0;background:rgba(10,18,34,.55);color:r
 #toast span{font-size:12.5px;color:#c8d2e6;display:block;margin-top:4px;line-height:1.6}
 #prompt{position:absolute;left:50%;bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);background:rgba(10,18,34,.85);border:1px solid rgba(232,192,122,.55);padding:8px 16px;border-radius:20px;font-size:13px;white-space:nowrap}
 #prompt b{color:#f2c94c}
+#landmarkCap{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .9s;pointer-events:none;width:min(92vw,640px)}
+#landmarkCap b{display:block;font-family:"Songti SC","STSong",serif;font-size:clamp(26px,5vw,42px);letter-spacing:.35em;text-indent:.35em;color:#f4efe4;text-shadow:0 2px 18px rgba(0,0,0,.75)}
+#landmarkCap span{display:block;margin-top:6px;font-size:14px;letter-spacing:.18em;color:rgba(244,239,228,.88);text-shadow:0 1px 10px rgba(0,0,0,.8)}
+#landmarkCap.on{opacity:1}
 #place{position:absolute;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);font-family:"Songti SC","STSong",serif;font-size:15px;letter-spacing:.3em;color:rgba(244,239,228,.92);text-shadow:0 2px 10px rgba(0,0,0,.7);white-space:nowrap}
 /* touch controls */
 /* 左下浮动摇杆区 (A166): 拇指落在左下这片任意处都算摇杆, 圈跟到
@@ -203,6 +207,7 @@ body.touch #binoZoom.on{display:flex}
 /* 面板高度跟动态视口走 (A191): vh 是浏览器栏收起时的最大高度,
    上下栏展开/键盘弹出时面板按 vh 算会高出可见区, 发送按钮被
    顶到键盘底下; dvh 跟着可见高度缩, 老浏览器不认 dvh 用 vh。 */
+.sheetCloseTop{position:sticky;top:0;float:right;z-index:5;margin:0 0 8px 12px;padding:10px 18px;font-size:15px}
 .sheet h2{font-family:"Songti SC","STSong",serif;margin:0 0 4px;font-size:23px;letter-spacing:.14em}
 .sheet h2:focus{outline:none}   /* A146: 焦点落标题只为读屏报层, 不画框 */
 .sheet .note{font-size:12px;color:#93a0ba;line-height:1.7}
@@ -352,3 +357,253 @@ body.fakeLand .sheet{max-height:94%}
 /* 键盘操作看得见焦点 (电脑 Tab 选模式/面板) */
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #f2c94c;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.mode{transition:none}.mode:hover{transform:none}#loadBar i{transition:none}}
+
+/* ---- A513/A514 真机截图: 顶栏收小低打扰, 按钮不重叠可点 ---- */
+#topbar{pointer-events:none;gap:8px}
+#topbar .plate{pointer-events:none;background:rgba(10,18,34,.72);padding:6px 11px}
+#clock{font-size:20px}
+#phase{font-size:10px;margin-top:2px}
+#task{max-width:400px}
+#taskTitle{font-size:14px}
+#taskSub{font-size:11.5px;margin-top:2px}
+#medals .n{font-size:17px}
+#medals .l{font-size:9.5px;margin-top:2px}
+.iconbtn{width:40px;height:40px;flex-basis:40px;pointer-events:auto}
+#toast,#prompt,#place,#landmarkCap{pointer-events:none}
+#touchBtns{z-index:6}
+#joy{z-index:3}
+.tbtn{position:relative;flex:0 0 auto}
+.tbtn::after{content:"";position:absolute;inset:-5px;border-radius:50%} /* 热区大一圈 */
+#wheelGrid .choice{min-height:50px;font-size:14.5px}
+@media (max-width:640px){
+ #topbar{gap:6px;padding:calc(8px + env(safe-area-inset-top,0px)) 10px 0}
+ #topbar .plate{padding:5px 9px}
+ #clock{font-size:17px}
+ #phase{font-size:9.5px;letter-spacing:.12em}
+ #medals .n{font-size:15px}
+ .iconbtn{width:38px;height:38px;flex-basis:38px;font-size:14px}
+ #task{padding:5px 9px}
+ #taskTitle{font-size:13px}
+ #taskSub{font-size:11px;margin-top:1px}
+ #joy{width:108px;height:108px;left:14px;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ #joyZone{width:40%;height:44%}
+ /* 竖屏按钮两排网格贴右下, 不再一排横贯压摇杆 (奔跑曾被摇杆盖住) */
+ #touchBtns{display:grid;right:12px;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  grid-template-columns:58px 58px 72px;grid-template-rows:58px 72px;gap:8px;
+  grid-template-areas:"run wheel bino" ". jump act";align-items:center;justify-items:center}
+ #btnBino{position:static;grid-area:bino}
+ #btnRun{grid-area:run}
+ #btnJump{grid-area:jump}
+ #btnWheel{grid-area:wheel}
+ #btnAct{grid-area:act;width:72px;height:72px}
+ .tbtn{width:58px;height:58px}
+ #statsWrap{bottom:calc(196px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ #prompt{bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+}
+body.land #topbar{gap:7px}
+body.land #task{max-width:360px}
+body.land #taskTitle{font-size:13.5px}
+body.land #taskSub{font-size:11px}
+body.land #joy{width:104px;height:104px}
+body.land #touchBtns{gap:8px}
+body.land .tbtn{width:54px;height:54px}
+body.land .tbtn.big{width:66px;height:66px}
+body.land #btnBino{bottom:calc(100% + 10px)}
+
+/* ---- A515 现代 HUD (GTA5 手机端式): 毛玻璃胶囊/圆角/细描边/小字 ---- */
+#topbar .plate,#stats,.iconbtn{
+  background:rgba(16,22,34,.55);border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;backdrop-filter:blur(12px) saturate(1.3);
+  -webkit-backdrop-filter:blur(12px) saturate(1.3);
+  box-shadow:0 4px 18px rgba(0,0,0,.28)}
+#topbar .plate{padding:6px 14px}
+#task{border-radius:18px}
+#clock{font-family:inherit;font-weight:650;letter-spacing:.02em}
+#phase{color:rgba(255,226,160,.85);letter-spacing:.08em}
+#taskTitle{font-weight:600;letter-spacing:0}
+#taskSub{color:rgba(220,228,242,.78)}
+#medals .n{font-family:inherit;font-weight:650;color:#ffd76a}
+.iconbtn{border-radius:50%;font-size:14px;transition:transform .08s,background .15s}
+.iconbtn:active{transform:scale(.9);background:rgba(255,215,106,.35)}
+#minimap{position:absolute;left:12px;top:calc(64px + env(safe-area-inset-top,0px));
+  width:104px;height:104px;border-radius:50%;pointer-events:none;z-index:2;
+  border:1.5px solid rgba(255,255,255,.28);box-shadow:0 4px 18px rgba(0,0,0,.35);
+  background:rgba(18,28,24,.72)}
+#stats{border-radius:18px}
+#statsWrap{top:calc(178px + env(safe-area-inset-top,0px))}
+#statsToggle{border-radius:999px;background:rgba(16,22,34,.55);
+  border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px)}
+#statsWrap.off #statsToggle{border-radius:0 14px 14px 0}
+#toast{border-radius:18px;background:rgba(16,22,34,.72);border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(14px) saturate(1.3);padding:11px 20px}
+#toast b{font-family:inherit;font-size:16px;letter-spacing:.02em;color:#ffd76a}
+#prompt{border-radius:999px;background:rgba(16,22,34,.62);
+  border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(10px);
+  font-size:12.5px;padding:7px 15px}
+#prompt b{color:#ffd76a}
+#joy{background:rgba(16,22,34,.32);border:1.5px solid rgba(255,255,255,.32);
+  backdrop-filter:blur(6px);box-shadow:inset 0 0 24px rgba(0,0,0,.25)}
+#joy.on{border-color:rgba(255,215,106,.8);background:rgba(16,22,34,.45)}
+#knob{background:rgba(255,255,255,.88);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.tbtn{background:rgba(16,22,34,.5);border:1.5px solid rgba(255,255,255,.34);
+  backdrop-filter:blur(8px);font-size:12.5px;letter-spacing:.04em;
+  transition:transform .08s,background .12s;box-shadow:0 3px 12px rgba(0,0,0,.3)}
+.tbtn:active{transform:scale(.9);background:rgba(255,215,106,.55);color:#1a2233}
+.tbtn.big{background:rgba(178,64,44,.68);border-color:rgba(255,205,150,.75);font-size:14px}
+.tbtn.big:active{background:rgba(255,170,90,.8)}
+.tbtn.on{background:rgba(255,215,106,.8);color:#1a2233}
+/* 右侧按钮弧形排布 */
+#btnRun{transform:translateY(4px)} #btnJump{transform:translateY(-4px)}
+#btnWheel{transform:translateY(-10px)} #btnAct{transform:translateY(2px)}
+.tbtn:active{transform:scale(.9)}
+/* 面板/菜单现代圆角玻璃 */
+.sheet{background:rgba(19,27,44,.92);border:1px solid rgba(255,255,255,.14);
+  border-radius:22px;backdrop-filter:blur(16px) saturate(1.25);
+  box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.sheet h2{font-family:inherit;letter-spacing:.04em;font-size:20px}
+.rowbtn,.choice{border-radius:14px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);transition:transform .08s,background .12s}
+.rowbtn:active,.choice:active{transform:scale(.98)}
+.choice.sel{background:rgba(255,215,106,.85);color:#1a2233;border-color:#ffd76a}
+.close{border-radius:999px}
+.mode{border-radius:18px;background:rgba(16,24,40,.66);
+  border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)}
+.mode:hover{background:rgba(178,64,44,.72)}
+.mode b{font-family:inherit;letter-spacing:.06em}
+.mode .no{font-family:inherit;border-right-color:rgba(255,255,255,.22)}
+#lockToast,#lockHint{border-radius:999px;background:rgba(16,22,34,.62);
+  border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px)}
+@media (max-width:640px){
+ #minimap{width:88px;height:88px;left:10px;top:calc(118px + env(safe-area-inset-top,0px))}
+ #statsWrap{top:auto}
+ #task{border-radius:16px}
+}
+body.land #minimap{width:92px;height:92px;top:calc(58px + env(safe-area-inset-top,0px))}
+body.land #statsWrap{top:calc(160px + env(safe-area-inset-top,0px))}
+@media (pointer:coarse){
+ /* 毛玻璃只留小胶囊, 大面板实底保帧率 */
+ .sheet{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* A518 默认横屏: 竖屏旋转提示现代胶囊, 横屏 HUD 弧形按钮 */
+#rotateHint{top:calc(132px + env(safe-area-inset-top,0px));padding:9px 18px;
+  border-radius:999px;background:rgba(16,22,34,.72);
+  border:1px solid rgba(255,215,106,.55);backdrop-filter:blur(10px);
+  font-size:13px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+body.land #touchBtns{align-items:flex-end}
+body.land #btnRun{transform:translateY(2px)}
+body.land #btnJump{transform:translateY(-8px)}
+body.land #btnWheel{transform:translateY(-14px)}
+body.land #btnAct{transform:translateY(0)}
+body.land .tbtn:active{transform:scale(.9)}
+
+/* A519 情境按钮 + HUD 可调 (圣安地列斯手机版) */
+:root{--hudScale:1;--hudAlpha:.82}
+#touchBtns{transform:scale(var(--hudScale));transform-origin:bottom right;opacity:var(--hudAlpha)}
+#joy{transform:scale(var(--hudScale));transform-origin:bottom left;opacity:var(--hudAlpha)}
+body.riding #btnWheel,body.riding #btnBino{display:none!important}
+#minimap{pointer-events:auto}
+
+/* A520 三套情境按钮: 步行/打架/骑车整组切换 (GTA5 手游布局手法) */
+#btnDodge{display:none!important}
+body.fightctx #btnDodge{display:flex!important}
+body.fightctx #btnBino{display:none!important}
+body.riding #btnAtk,body.riding #btnDodge{display:none!important}
+.tbtn.atk{border-color:rgba(255,150,120,.65);color:#ffd9c9}
+#thrWrap{display:none;position:absolute;right:calc(96px + env(safe-area-inset-right,0px));
+  bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  flex-direction:column;align-items:center;gap:4px;z-index:6;
+  color:#f4efe4;font-size:11px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+body.riding #thrWrap{display:flex}
+#thrSlider{writing-mode:vertical-lr;direction:rtl;width:34px;height:150px;accent-color:#ffd76a}
+body:not(.touch) #thrWrap{display:none!important}
+
+/* A521 定版布局: 右下弧形四键攻击最大, 步行藏疾跑/望远, 左手镜像, 情境淡入 */
+.tbtn.atk{width:74px;height:74px;font-size:16px}
+body:not(.riding) #btnRun{display:none!important}
+body.riding #btnRun{display:flex!important}
+body:not(.fightctx):not(.riding) #btnBino{opacity:.45}
+#touchBtns .tbtn{transition:opacity .25s ease,transform .12s ease}
+body.lefthand #joy{left:auto;right:14px}
+body.lefthand #touchBtns{right:auto;left:12px;transform-origin:bottom left}
+body.lefthand #minimap{left:auto;right:12px}
+body.lefthand #thrWrap{right:auto;left:calc(96px + env(safe-area-inset-left,0px))}
+#troubleTag{position:absolute;left:12px;top:calc(172px + env(safe-area-inset-top,0px));
+  z-index:5;background:rgba(60,24,20,.72);border:1px solid rgba(255,150,120,.55);
+  color:#ffd9c9;font-size:11px;padding:3px 10px;border-radius:999px;backdrop-filter:blur(8px)}
+body.land #troubleTag{top:calc(156px + env(safe-area-inset-top,0px))}
+
+/* A525 布局拖动模式: 按钮描边提示可拖 */
+body.layoutdrag #touchBtns .tbtn{outline:2px dashed rgba(255,215,106,.8);outline-offset:3px;touch-action:none}
+
+/* A526 恶霸鲁尼手机版融合: 敌人血条/任务计数/指北针/打架情境键 */
+#foeBar{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);
+ z-index:6;text-align:center;pointer-events:none;min-width:180px}
+#foeBar b{color:#fff;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.8);letter-spacing:.06em}
+.foeTrack{height:9px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.5);border-radius:5px;margin-top:3px;overflow:hidden}
+#foeHp{display:block;height:100%;width:100%;background:linear-gradient(90deg,#e8402c,#f28c28);transition:width .25s}
+#taskCount{position:absolute;left:12px;top:calc(196px + env(safe-area-inset-top,0px));z-index:5;
+ background:rgba(16,22,34,.66);border:1px solid rgba(255,215,106,.5);color:#ffe2a0;
+ font-size:11.5px;padding:4px 11px;border-radius:999px;pointer-events:none}
+body.land #taskCount{top:calc(182px + env(safe-area-inset-top,0px))}
+#compassN{position:absolute;left:58px;top:calc(58px + env(safe-area-inset-top,0px));z-index:3;
+ width:20px;height:20px;line-height:20px;text-align:center;font-size:11px;font-weight:700;
+ color:#1a2233;background:#ffd76a;border-radius:50%;pointer-events:none;transform-origin:center}
+@media (max-width:640px){#compassN{left:44px;top:calc(112px + env(safe-area-inset-top,0px))}}
+body.land #compassN{left:52px;top:calc(52px + env(safe-area-inset-top,0px))}
+body.lefthand #compassN{left:auto;right:58px}
+.tbtn.fightonly{display:none!important}
+body.fightctx .tbtn.fightonly{display:flex!important}
+body.riding .tbtn.fightonly{display:none!important}
+
+/* A254 开发/验收/作弊入口对玩家隐藏(功能默认开, 对恶霸鲁尼化无帮助) */
+#btnNavPilot,#btnLide,#btnLideCam,#btnRig,#btnProc,#btnNightEv,#btnFree,#freePanel,#btnCamTour,#btnScenic,#btnMassPause,#btnMassMenu{display:none!important}
+/* A254 fakeLand(整屏旋转横屏)布局按横屏走, 不被竖屏媒体查询带偏 */
+body.fakeLand #touchBtns{display:flex;grid-template-columns:none;grid-template-rows:none;grid-template-areas:none;right:12px;bottom:16px;gap:8px}
+body.fakeLand .tbtn{width:54px;height:54px}
+body.fakeLand .tbtn.big{width:66px;height:66px}
+body.fakeLand #joy{width:104px;height:104px;left:14px;bottom:16px}
+body.fakeLand #wheelGrid{grid-template-columns:repeat(4,1fr)}
+body.fakeLand #statsWrap{top:66px;bottom:auto}
+body.fakeLand #prompt{bottom:96px}
+body.fakeLand #btnAct{width:66px;height:66px}
+body.fakeLand #btnBino{position:absolute}
+body.lefthand.fakeLand #touchBtns{left:12px;right:auto}
+body.lefthand.fakeLand #joy{left:auto;right:14px}
+
+/* A255 开始界面按恶霸鲁尼重做: 校园实景背景(3D场景) + 大标题 + 继续/新游戏/设置层级
+   菜单压左下, 右侧留给实景; 主按钮大、次级收成一行小钮, 横竖屏都不挡标题 */
+#menu{background:linear-gradient(90deg,rgba(6,10,22,.88) 0%,rgba(6,10,22,.62) 40%,rgba(6,10,22,.08) 72%),linear-gradient(0deg,rgba(6,10,22,.72),rgba(6,10,22,0) 42%);align-items:flex-end}
+.menu-in{margin:0;padding:20px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))) 6vw;max-width:560px}
+#menu h1{font-size:clamp(52px,9vw,92px);text-shadow:0 6px 34px rgba(0,0,0,.7),0 2px 0 rgba(122,44,32,.85)}
+#menu .tag{max-width:430px;text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.mode.primary{width:min(400px,88vw);padding:17px 20px;background:rgba(122,44,32,.88);border-color:rgba(255,215,106,.75)}
+.mode.primary b{font-size:23px}
+.mode.primary:hover{background:rgba(160,58,40,.95)}
+.menu-sub{display:flex;flex-wrap:wrap;gap:8px;width:min(400px,88vw);margin:2px 0 10px}
+.mode.slim{width:auto;flex:1 1 40%;margin:0;padding:10px 12px;background:rgba(10,18,34,.72)}
+.mode.slim b{font-size:15px;letter-spacing:.08em}
+.mode.slim small{font-size:11px}
+@media (max-width:640px){
+ #menu{background:linear-gradient(180deg,rgba(6,10,22,.55),rgba(6,10,22,.35) 34%,rgba(6,10,22,.9) 78%);align-items:flex-end}
+ .menu-in{padding:16px 18px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ #menu h1{font-size:clamp(44px,13vw,64px)}
+ .mode.primary{padding:14px 16px}.mode.primary b{font-size:20px}
+}
+body.land #menu{align-items:center}
+body.land .menu-in{padding:10px 18px 10px 5vw}
+body.land #menu h1{font-size:clamp(40px,7.5vh,64px)}
+body.land .mode.primary{padding:11px 16px}
+body.land .menu-sub{margin-bottom:6px}
+body.fakeLand #menu{align-items:center}
+body.fakeLand .menu-in{padding:10px 18px 10px 5vw}
+
+/* A255 主线任务条: 左上作息牌下方, 点开看六章进度与完成度 */
+#questHud{position:absolute;left:12px;top:calc(228px + env(safe-area-inset-top,0px));z-index:6;
+ max-width:min(320px,72vw);text-align:left;background:rgba(16,22,34,.72);border:1px solid rgba(255,215,106,.55);
+ color:#ffe2a0;font-size:12px;line-height:1.55;padding:7px 12px;border-radius:12px;pointer-events:auto;backdrop-filter:blur(6px)}
+#questHud b{color:#ffd76a;font-size:12.5px;letter-spacing:.05em}
+#questHud small{display:block;color:#d6ddef;font-size:11.5px}
+body.land #questHud{top:calc(212px + env(safe-area-inset-top,0px))}
+body.lefthand #questHud{left:auto;right:12px}
+@media (max-width:640px){#questHud{top:calc(252px + env(safe-area-inset-top,0px));max-width:66vw}}

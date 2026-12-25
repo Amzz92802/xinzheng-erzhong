@@ -153,14 +153,23 @@ function flushToastPending(){
 /* 同类提示只留最新一条 (A187): 连按 V 切视角以前排队四条
    「视角：…」逐条播十四秒, 播的全是过期状态。带 key 的提示
    把排队里的同类顶掉, 正在播的同类直接换成最新。 */
+var __toastLastAt={};
 function toast(title,sub,urgent,key){
+  /* A506 低打扰: 同一提示 25 秒内不重复刷, 队列最多 2 条,
+     不一直弹提示让点击; urgent 大事不受限 */
+  if(!urgent){
+    var _now=performance.now();
+    if(_now-(__toastLastAt[title]||-99999)<25000)return;
+    __toastLastAt[title]=_now;
+    if(__toastQ.length>=2)return;
+  }
   if(key){
     __toastQ=__toastQ.filter(function(q){return q[2]!==key});
     if(__toastOn&&__toastKey===key){__toastShow(title,sub,key);return}
   }
   if(title===__toastTitle)return;
   for(var i=0;i<__toastQ.length;i++)if(__toastQ[i][0]===title)return;
-  if(__toastQ.length>=4)__toastQ.shift();   /* 积压太多只留最近几条, 不连环弹半分钟 */
+  if(__toastQ.length>=2)__toastQ.shift();
   /* urgent 照旧插队立刻显示 (A101); 只有面板盖着时才排队首等关面板 (A194) */
   if(urgent&&!__toastHeldNow()){
     __toastShow(title,sub,key); return;
@@ -235,18 +244,6 @@ var skyDome=new THREE.Mesh(new THREE.SphereGeometry(780,24,14),new THREE.ShaderM
     " gl_FragColor=vec4(c+(d-0.5)/255.0,1.0); }"
 }));
 scene.add(skyDome);
-var skyKeys=[
- {t:0,   sky:0x0b1426,hor:0x1a2440,fog:0x0e1830,sun:0x8fa8cc,si:.35,hi:.34,exp:1.0,lamp:1},
- {t:330, sky:0x33466e,hor:0x7a6a86,fog:0x3a4c70,sun:0xc4a490,si:.85,hi:.46,exp:1.05,lamp:1},
- {t:390, sky:0x7d90c0,hor:0xf6b07c,fog:0xd9b294,sun:0xffb478,si:1.9,hi:.68, exp:1.05,lamp:.7},
- {t:480, sky:0x6ea6dc,hor:0xc4dcee,fog:0xaac6e2,sun:0xfff0d6,si:2.6,hi:.85,exp:1.12,lamp:0},
- {t:960, sky:0x679cd4,hor:0xbdd4e8,fog:0xa4c0dc,sun:0xfff0d6,si:2.5,hi:.85,exp:1.12,lamp:0},
- {t:1030,sky:0x7a84ba,hor:0xf0b294,fog:0xcf9a86,sun:0xffa468,si:1.95,hi:.56,exp:1.1, lamp:.55},
- {t:1085,sky:0x565a8e,hor:0xdf8f8e,fog:0x8a6478,sun:0xf08868,si:1.05,hi:.42,exp:1.06,lamp:1},
- {t:1140,sky:0x2c3060,hor:0xa85a74,fog:0x4c4468,sun:0xe8886a,si:.7, hi:.34,exp:1.02,lamp:1},
- {t:1200,sky:0x101c34,hor:0x24304e,fog:0x121e36,sun:0x8fa8cc,si:.38,hi:.36,exp:1.02,lamp:1},
- {t:1440,sky:0x0b1426,hor:0x1a2440,fog:0x0e1830,sun:0x8fa8cc,si:.35,hi:.34,exp:1.0,lamp:1}
-];
 var _c1=new THREE.Color(),_c2=new THREE.Color(),_c3=new THREE.Color();
 var _dirV=new THREE.Vector3(),_moonV=new THREE.Vector3();   /* applySky 每 .12s 跑, 临时色/向量复用不喂 GC (A155) */
 var elevKeys=[
@@ -536,7 +533,7 @@ function nameTagYFor(hCm){var h=Math.max(152,Math.min(192,hCm||174));return h/10
 function focusYFor(hCm,base){var h=Math.max(152,Math.min(192,hCm||174));return base*h/174}
 /* 摇杆死区 (A109): 拇指轻搭/回中抖动不让人物自己挪, 死区外重新映射到 0-1 不跳变 */
 function joyDeadzone(x,y,dz){
-  var len=Math.hypot(x,y); dz=dz==null?.12:dz;
+  var len=Math.hypot(x,y); dz=dz==null?(window.__joyDz==null?.12:window.__joyDz):dz; /* A521 死区可调 */
   if(len<=dz||len===0)return{x:0,y:0};
   var s=Math.min(1,(len-dz)/(1-dz))/len;
   return{x:x*s,y:y*s};
@@ -876,11 +873,12 @@ function startJump(){
   jumpAnim.lastVar[jumpAnim.kind]=jumpAnim.variant;
   jumpAnim.mirror=Math.random()<.5;
   /* 蓄力: 原地跳蹲得深久一点, 跑跳单脚点地、冲刺几乎不停步, 不拖手感 */
-  jumpAnim.preDur=jumpAnim.kind==="stand"?.12:(jumpAnim.kind==="run"?.07:.05);
+  jumpAnim.preDur=jumpAnim.kind==="stand"?.16:(jumpAnim.kind==="run"?.08:.05); /* A513 原地跳屈膝蓄力看得见 */
   jumpAnim.pre=jumpAnim.preDur; jumpAnim.land=0;
   jumpAnim.held=true; jumpAnim.cut=false; jumpAnim.buffer=0; jumpAnim.coyote=0;
 }
 function jump(){
+  if(typeof __ride!=="undefined"&&__ride.bike){rideBell();return}  /* A516 骑车时跳键=铃铛 */
   if(mode==="menu"||paused||flying||jumpAnim.pre>0||
      (typeof massing!=="undefined"&&massing))return;
   if(airborne){
@@ -1190,7 +1188,7 @@ addEventListener("pointermove",function(e){
       _dy=clampLookDelta(_p.clientY-drag.y,160);
   if(fakeLand){var _t=_dx; _dx=_dy; _dy=-_t}
   var _bs=observing?Math.max(.35,(typeof binoFov!=="undefined"?binoFov:25)/60):1;   /* 举镜滑动转头放慢, 倍率越高越慢 */
-  yaw-=_dx*.0052*_bs;
+  yaw-=_dx*.0059*(window.__camSens||1)*_bs; /* A515/A521 视角跟手+可调 */
   pitch=Math.max(observing?-.55:(typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,
     Math.min(observing?1.25:1.15,pitch+_dy*.004*_bs));   /* 举镜可仰看楼顶/俯看操场, 与鼠标锁定一致 */
   if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
@@ -1308,6 +1306,7 @@ addEventListener("wheel",function(e){
      时定一次锚点, 漂移量写 transform (合成器直接挪, 不碰布局),
      圈在旋转的 #app 里 transform 轴向与 left/top 一致, 位置不变。 */
   var basePos=null, baseR=0, baseAnchor=null;
+  var fixedOrigin=null;   /* A501 摇杆固定: 底座钉在左下, 原点恒为固定圈心, 手指在哪按都不漂 */
   var lastKnobTx=null, lastBaseTx=null;
   /* 钮/圈 transform 只在真变了才写 (A178): pointermove 频率比
      帧率高, 同一个位置反复写样式白占主线程。半像素取整肉眼无差。 */
@@ -1321,6 +1320,7 @@ addEventListener("wheel",function(e){
   }
   function measureMax(){
     var r=joy.getBoundingClientRect();
+    fixedOrigin={x:r.left+r.width/2,y:r.top+r.height/2};
     cachedMax=joyTravelRadius(fakeLand?r.height:r.width);
     baseR=(fakeLand?r.height:r.width)/2;
     return cachedMax;
@@ -1349,7 +1349,7 @@ addEventListener("wheel",function(e){
       lastVec=scaledVec(lastVec); lastVecMax=cachedMax;
       moveBaseTo(lastPos.x,lastPos.y);
       var _cv=clientVec(lastVec);
-      origin=joyResumeOrigin(lastPos.x,lastPos.y,_cv.x,_cv.y);
+      origin=fixedOrigin||center();
       apply(lastPos.x,lastPos.y);
       lastActiveAt=_at;
     }
@@ -1362,17 +1362,7 @@ addEventListener("wheel",function(e){
      滑远了摇杆钮离拇指越来越远, 方向看着拧巴、像断触。现在超出
      圈外的部分圈也跟着挪, 钮始终在拇指底下; 圈心仍钳在左下区
      (joyBaseClamp), 不漂到屏幕中间挡画面、也不压到右边按钮上。 */
-  function shiftBase(ex,ey){
-    var dx=fakeLand?ey:ex, dy=fakeLand?-ex:ey;
-    if(!basePos)return{dx:dx,dy:dy};
-    if(!ex&&!ey)return{dx:0,dy:0};
-    var d=joyBaseDrift(basePos,dx,dy,VW(),VH(),baseR||62);
-    if(Math.abs(d.dx)<.01&&Math.abs(d.dy)<.01)return{dx:0,dy:0};
-    basePos={x:d.x,y:d.y};
-    if(!baseAnchor)baseAnchor={x:d.x-d.dx,y:d.y-d.dy};
-    setBaseTx(d.x-baseAnchor.x,d.y-baseAnchor.y);
-    return{dx:d.dx,dy:d.dy};
-  }
+  function shiftBase(ex,ey){return{dx:0,dy:0}}   /* A501 底座固定不漂 */
   function apply(x,y){
     lastPos={x:x,y:y};
     lastActiveAt=performance.now();
@@ -1387,19 +1377,11 @@ addEventListener("wheel",function(e){
       lastVec=scaledVec(lastVec); lastVecMax=cachedMax;
       moveBaseTo(x,y);
       var cv0=clientVec(lastVec);
-      origin=joyResumeOrigin(x,y,cv0.x,cv0.y);
+      origin=fixedOrigin||center();
     }
     var max=maxR();
+    origin=fixedOrigin||center();   /* A501 原点恒为固定圈心 */
     var v=joyClampVector(x-origin.x,y-origin.y,max);
-    origin.x+=v.excessX; origin.y+=v.excessY;   /* 浮动原点跟手指漂 */
-    /* 圈跟着漂, 钮不离拇指 (A168); 圈被左下区钳住时原点只跟
-       实际漂移量走 (A179), 没挪成的那截退回去, 回拉立刻减速
-       转向, 不先走一段死行程。 */
-    var _drift=shiftBase(v.excessX,v.excessY);
-    var _wantDx=fakeLand?v.excessY:v.excessX;
-    var _wantDy=fakeLand?-v.excessX:v.excessY;
-    var _back=clientVec({x:_wantDx-_drift.dx,y:_wantDy-_drift.dy});
-    origin.x-=_back.x; origin.y-=_back.y;
     var lx=v.x,ly=v.y;
     if(fakeLand){lx=v.y;ly=-v.x}                /* 转屏坐标换算同旧版 */
     lastVec={x:lx,y:ly}; lastVecMax=max;        /* 游戏坐标 (A177) */
@@ -1425,14 +1407,10 @@ addEventListener("wheel",function(e){
   /* 圈跟到拇指底下 (A166): 位置用游戏坐标写 left/top, 转屏时
      元素本身在旋转的 #app 里, 写法与不转屏一致。 */
   function moveBaseTo(cx,cy){
-    var g=joyGamePoint(cx,cy,fakeLand,innerWidth);
-    var r=joy.offsetWidth/2;
-    var b=joyBaseClamp(g.x,g.y,VW(),VH(),r);
-    basePos=b; baseR=r; baseAnchor={x:b.x,y:b.y};
-    joy.style.transform=""; lastBaseTx=null;
-    joy.style.left=(b.x-r)+"px"; joy.style.top=(b.y-r)+"px";
-    joy.style.bottom="auto";
-    return joyClientPoint(b.x,b.y,fakeLand,innerWidth);
+    /* A501 摇杆固定别乱跑: 底座不跟手指, 只返回固定圈心 */
+    joy.style.transform=""; joy.style.left=""; joy.style.top=""; joy.style.bottom="";
+    measureMax();
+    return fixedOrigin;
   }
   function hasStandby(){
     for(var id in standby)return true;
@@ -1466,7 +1444,7 @@ addEventListener("wheel",function(e){
     activeLandscape=innerWidth>innerHeight;
     moveBaseTo(x,y);
     var cv=clientVec(scaledVec(lastVec));
-    origin=joyResumeOrigin(x,y,cv.x,cv.y);
+    origin=fixedOrigin||center();
     apply(x,y);
   }
   function promote(){
@@ -1493,7 +1471,7 @@ addEventListener("wheel",function(e){
       activeFakeLand=p.fake===undefined?fakeLand:p.fake;
       activeLandscape=p.land===undefined?(innerWidth>innerHeight):p.land;
       var cv=clientVec(scaledVec(lastVec));
-      origin=joyResumeOrigin(p.x,p.y,cv.x,cv.y);
+      origin=fixedOrigin||center();
       if(activeFakeLand!==fakeLand||
          activeLandscape!==(innerWidth>innerHeight)){
         /* 备指位置还是转屏前的坐标 (A178): 先按原方向走, 第一下
@@ -1585,13 +1563,13 @@ addEventListener("wheel",function(e){
       /* 续接/接管都把圈挪到拇指下; resumeVec 是游戏坐标 (A177) */
       moveBaseTo(e.clientX,e.clientY);
       var cv=clientVec(scaledVec(resumeVec));
-      origin=joyResumeOrigin(e.clientX,e.clientY,cv.x,cv.y);
+      origin=fixedOrigin||center();
     }
     else if(floating){
       /* 原点认拇指本身 (A178): 圈心会被钳回屏幕内, 以前原点
          跟着钳, 拇指落在左/下边缘一落指人物就往左后漂。 */
       moveBaseTo(e.clientX,e.clientY);
-      origin={x:e.clientX,y:e.clientY};
+      origin=fixedOrigin||center();
     }
     else origin=center();
     /* 固定圈按下时圈心就是原点 (A168): 记下缓存, 滑出圈外圈才
@@ -1626,7 +1604,7 @@ addEventListener("wheel",function(e){
       activeLandscape=innerWidth>innerHeight;
       moveBaseTo(p.clientX,p.clientY);
       var cv=clientVec(scaledVec(orphanVec));   /* orphanVec 是游戏坐标 (A177) */
-      origin=joyResumeOrigin(p.clientX,p.clientY,cv.x,cv.y);
+      origin=fixedOrigin||center();
       clearOrphan();
       apply(p.clientX,p.clientY);
       return;
@@ -1655,8 +1633,8 @@ addEventListener("wheel",function(e){
         moveBaseTo(p.clientX,p.clientY);
         if(_graceAlive){
           var cv2=clientVec(scaledVec(lastVec));
-          origin=joyResumeOrigin(p.clientX,p.clientY,cv2.x,cv2.y);
-        }else origin={x:p.clientX,y:p.clientY};
+          origin=fixedOrigin||center();
+        }else origin=fixedOrigin||center();
         joy.classList.add("on");
         apply(p.clientX,p.clientY);
       }
@@ -1724,7 +1702,7 @@ addEventListener("wheel",function(e){
     activeLandscape=orphanPos.land===undefined?
       (innerWidth>innerHeight):orphanPos.land;
     var cv=clientVec(scaledVec(orphanVec));
-    origin=joyResumeOrigin(orphanPos.x,orphanPos.y,cv.x,cv.y);
+    origin=fixedOrigin||center();
     var pos=orphanPos;
     clearOrphan();
     if(activeFakeLand!==fakeLand||
@@ -1820,6 +1798,11 @@ document.addEventListener("contextmenu",function(e){
     e.preventDefault();
 });
 $("touchBtns").addEventListener("contextmenu",function(e){e.preventDefault()});
+/* A515 按下即时反馈: 轻震一下 (不支持的设备静默), 视觉缩放走 CSS :active */
+document.addEventListener("pointerdown",function(e){
+  if(e.target&&e.target.closest&&e.target.closest(".tbtn,.iconbtn")&&
+     navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}
+},true);
 /* 按住类按钮都抓指针 (A115): 手指滑出按钮再松开, 松手事件也回到按钮,
    跳跃不会粘成满高、飞行不会一直升降。
    A164: 跳按钮按 pointerId 认手指——另一根手指在按钮上按下/抬起
@@ -1855,7 +1838,7 @@ addEventListener("pointermove",function(e){
     }
   }
 });
-$("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();
+$("btnJump").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   var _now=performance.now();
   __refreshTouchAlive(1);   /* 蓄力按住不动的主指名单里还在就不算僵死 (A183) */
   if(__jumpPointerId!==null&&e.pointerId!==__jumpPointerId){
@@ -1899,7 +1882,7 @@ addEventListener("pointercancel",__jumpEnd);
 /* 互动按手指认人 (A165): 一根手指按住没抬, 第二根再落按钮不连发
    (免得纪念章和作息任务一口气触发两个); 抬起/取消后才能再按。
    A179: 主指僵死 900ms 后新按压接管, 不被丢失的抬手事件锁死。 */
-$("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();
+$("btnAct").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   var _now=performance.now();
   __refreshTouchAlive(1);   /* 按住不动的主指名单里还在就不连发 (A183) */
   if(__actPointerId!==null&&e.pointerId!==__actPointerId&&
@@ -1925,7 +1908,7 @@ function syncRunToggle(){
    (按住多久都一样); 键盘 Enter/空格的 click 没有 pointerdown,
    照常走 onclick。 */
 function toggleRun(){runToggle=!runToggle;syncRunToggle()}
-$("btnRun").addEventListener("pointerdown",function(e){e.preventDefault();
+$("btnRun").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   var _now=performance.now();
   __refreshTouchAlive(1);   /* 按住不动的主指名单里还在就不多切一次 (A183) */
   /* A179: 主指僵死 900ms 后新按压接管切换, 不被丢失的抬手锁死 */
@@ -2326,7 +2309,8 @@ function syncPausedAfterClose(){
     document.querySelectorAll(".overlay:not(.hidden)").length);
 }
 function closeOverlays(){
-  ["mapOverlay","pauseOverlay","lifeOverlay"].forEach(function(id){$(id).classList.add("hidden")});
+  ["mapOverlay","pauseOverlay","lifeOverlay","wheelOverlay","miniOverlay"].forEach(function(id){$(id).classList.add("hidden")}); /* A514 选完动作轮盘要关 */
+  if(window.__wheelSlideCleanup)window.__wheelSlideCleanup();
   /* A145/A199: 只要还有任一 overlay 没关就保持暂停。 */
   syncPausedAfterClose();
 }
@@ -2353,6 +2337,9 @@ function escapeOverlay(){
   closeOverlays();
 }
 document.querySelectorAll("[data-close]").forEach(function(b){b.onclick=closeOverlays});
+$("mapOverlay").addEventListener("pointerdown",function(e){
+  if(e.target===this)closeOverlays(); /* 点地图面板外直接关 */
+});
 $("btnPause").onclick=function(){
   paused=true;
   /* A145: 时间在游戏里一直走, 暂停菜单的时间滑杆/天气选中态打开时
@@ -2409,16 +2396,103 @@ function setSnow(on,quiet,keepWeather){
   applySky();
 }
 $("btnSnow").onclick=function(){setSnow(!snow)};
-var __evTestKind="power";
-$("btnNightEv").onclick=function(){   /* A486/A491 大事件测试入口, 三种轮换 */
-  if(typeof window.__triggerNightEvent==="function"&&window.__triggerNightEvent(__evTestKind)){
-    toast("大事件触发",__evTestKind==="power"?"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。"
-      :__evTestKind==="smoke"?"女寝有烟：女生疏散去立德楼教室趴桌睡，男生楼下点名后回寝。"
-      :"火警：男生宿舍楼下冒烟，操场疏散集合。");
-    __evTestKind=__evTestKind==="power"?"smoke":__evTestKind==="smoke"?"fire":"power";
-  }else toast("大事件","已经在进行中，或主菜单里不能触发——进漫游/高三再试。");
+$("btnCamTour").onclick=function(){
+  closeOverlays();
+  if(typeof startCamTour==="function"&&startCamTour(false))
+    toast("预设镜头漫游","六个机位慢慢推——动一下摇杆或按键就退出，回到你手里。");
+  else toast("预设镜头漫游","先到室外再看，楼里推不了。");
+};
+$("btnScenic").onclick=function(){
+  setScenic(!__scenic);
+  $("scenicSt").textContent=__scenic?"开":"关";
+};
+$("btnCompanion").onclick=function(){
+  setCompanion(__companion<0);
+  $("companionSt").textContent=__companion>=0?"同行中":"关";
+};
+$("btnBgm").onclick=function(){
+  setBgm(!__bgm.on);
+  $("bgmSt").textContent=__bgm.on?"开":"关";
+};
+/* A514 动作按钮真机点不了: 以前只有 onclick, 手机上 click 被
+   触摸手势/多指状态吃掉就没反应; 其他按钮全是 pointerdown 立刻触发,
+   动作键同规矩。打开时暂停世界, 选完/关掉恢复 (closeOverlays 同步)。 */
+function openWheel(){
+  if(mode==="menu"||paused)return;
+  var g=$("wheelGrid"); g.innerHTML="";
+  WHEEL_ACTS.forEach(function(a){
+    var b=document.createElement("button");
+    b.className="choice"; b.textContent=a[1];
+    b.onclick=function(){
+      if(b.dataset.slidePick&&b.dataset.slideDone)return;
+      if(b.dataset.slidePick)b.dataset.slideDone="1";
+      doWheelAct(a[0])};
+    g.appendChild(b);
+  });
+  paused=true;
+  $("wheelOverlay").classList.remove("hidden");
+  /* A515 长按滑动选 (GTA 轮盘式): 按住动作键滑到选项上松手即选;
+     轻点打开再点选项的老路照常。 */
+  var _sx=null,_sy=null,_slid=false;
+  var _slideMove=function(e){
+    if(_sx===null){_sx=e.clientX;_sy=e.clientY}
+    if(Math.hypot(e.clientX-_sx,e.clientY-_sy)>=28)_slid=true;
+    var el=document.elementFromPoint(e.clientX,e.clientY);
+    var ch=el&&el.closest?el.closest("#wheelGrid .choice"):null;
+    g.querySelectorAll(".choice").forEach(function(c){
+      c.classList.toggle("sel",c===ch)});
+  };
+  var _slideDone=false;
+  var _slideCleanup=function(){
+    document.removeEventListener("pointermove",_slideMove);
+    document.removeEventListener("pointerup",_slideUp);
+    document.removeEventListener("pointercancel",_slideCancel);};
+  var _slideUp=function(e){
+    if(_slideDone)return; _slideDone=true; _slideCleanup();
+    if(!_slid)return; /* 轻点松手不选, 面板保持打开等点选 */
+    var el=document.elementFromPoint(e.clientX,e.clientY);
+    var ch=el&&el.closest?el.closest("#wheelGrid .choice"):null;
+    if(ch){ch.dataset.slidePick="1";ch.click();
+      setTimeout(function(){delete ch.dataset.slidePick},350);}
+  };
+  var _slideCancel=function(){_slideDone=true;_slideCleanup()};
+  window.__wheelSlideCleanup=_slideCleanup;
+  document.addEventListener("pointermove",_slideMove);
+  document.addEventListener("pointerup",_slideUp);
+  document.addEventListener("pointercancel",_slideCancel);
+}
+$("btnWheel").addEventListener("pointerdown",function(e){
+  e.preventDefault(); e.stopPropagation(); openWheel();});
+$("btnWheel").onclick=function(e){if(e.detail===0)openWheel()}; /* 键盘回车 */
+addEventListener("keydown",function(e){
+  if(mode==="menu"||paused)return;
+  var k=(e.key||"").toLowerCase();
+  if(k==="x")openWheel();
+  else if(k==="f")fightAct("punch");
+  else if(k==="g")doWheelAct("dodge");
+});
+var __evTestKinds=["power","smoke","fire","water","leak","flu",
+  "gatecheck","contraband","storm","snowday"];
+var __evTestIdx=0;
+$("btnNightEv").onclick=function(){   /* A486/A496 随机事件测试入口, 全部轮换预览 */
+  var kind=__evTestKinds[__evTestIdx%__evTestKinds.length];
+  if(typeof window.__triggerNightEvent==="function"&&window.__triggerNightEvent(kind)){
+    toast("随机事件触发",{power:"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。",
+      smoke:"宿舍有烟：随机一栋冒烟，出事那栋去教室趴桌睡，另一边照常睡觉不点名。",
+      fire:"火警：男生宿舍楼下冒烟，操场疏散集合。",
+      water:"停水：宿舍洗漱凉水停了，楼下排队接水。",
+      leak:"水管漏水：走廊积水，维修师傅拆管子。",
+      flu:"流感高发：请假人多，开窗通风消毒。",
+      gatecheck:"校门口临时检查：进校排队，零食小山又添战利品。",
+      contraband:"查寝小风波：查到违禁品，走廊一阵骚动。",
+      storm:"暴雨积水：真下雨，操场东路水洼变大，躲连廊底下。",
+      snowday:"大雪扫雪：真下雪，早读推迟先扫雪。"}[kind]);
+    __evTestIdx++;
+  }else toast("随机事件","已经在进行中，或主菜单里不能触发——进漫游/高三再试。");
 };
 function goMenu(){
+  if(window.__autoSave)window.__autoSave();
+  if(window.__syncContinue)window.__syncContinue();
   observing=false; binoAmt=0; binoProp.visible=false;
   unlockMouse();   /* 程序释放不设 Esc 宽限 (A147) */
   /* A144: 回主菜单把开放世界/导航网格/拍照/奔跑开关一并收掉。
@@ -2647,3 +2721,750 @@ $("btnSnackHide").onclick=function(e){
 };
 
 
+
+/* A519 HUD 布局可调 + 小地图点开大地图 (圣安地列斯手机版) */
+var __hudSizeI=1,__hudAlphaI=1;
+(function(){
+  var sizes=[["小",.85],["中",1],["大",1.18]],alphas=[["淡",.55],["中",.82],["浓",1]];
+  var bs=$("btnHudSize"),ba=$("btnHudAlpha");
+  if(bs)bs.addEventListener("click",function(){__hudSizeI=(__hudSizeI+1)%3;
+    document.documentElement.style.setProperty("--hudScale",sizes[__hudSizeI][1]);
+    $("hudSizeSt").textContent=sizes[__hudSizeI][0];});
+  if(ba)ba.addEventListener("click",function(){__hudAlphaI=(__hudAlphaI+1)%3;
+    document.documentElement.style.setProperty("--hudAlpha",alphas[__hudAlphaI][1]);
+    $("hudAlphaSt").textContent=alphas[__hudAlphaI][0];});
+  var mm=$("minimap");
+  if(mm){mm.style.pointerEvents="auto";mm.style.cursor="pointer";
+    mm.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+      if(typeof toggleMap==="function")toggleMap();
+      else{var b=$("btnMap");if(b)b.click();}});}
+})();
+
+/* A520 攻击键常驻右侧 (校园版 GTA): 点按出拳、连按连招、长按蓄力推人;
+   躲闪键打架情境浮现; 油门滑条骑车时出现。打架后果见 fightAct。 */
+(function(){
+  var atk=$("btnAtk"),dodge=$("btnDodge"),thr=$("thrSlider");
+  if(atk){var t0=0,combo=0,lastTap=0;
+    atk.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+      t0=performance.now(); if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
+    atk.addEventListener("pointerup",function(e){e.preventDefault();e.stopPropagation();
+      var held=performance.now()-t0;
+      if(typeof fightAct!=="function")return;
+      if(held>420){fightAct("push");combo=0;return}      /* 长按蓄力推人 */
+      var now=performance.now();
+      combo=(now-lastTap<650)?combo+1:1; lastTap=now;    /* 连按连招 */
+      fightAct(combo%3===0?"push":"punch");});
+    atk.addEventListener("pointercancel",function(){t0=0});}
+  if(dodge)dodge.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    if(typeof doWheelAct==="function")doWheelAct("dodge");
+    if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
+  if(thr){window.__thrSlider=0;
+    thr.addEventListener("input",function(){window.__thrSlider=thr.value/100});
+    var reset=function(){thr.value=0;window.__thrSlider=0};
+    thr.addEventListener("pointerup",reset);thr.addEventListener("pointercancel",reset);}
+})();
+
+/* A521 左手模式/灵敏度 + A522 麻烦值 (恶霸鲁尼手法中国高中化) */
+(function(){
+  var lh=$("btnLeftHand"),se=$("btnSens"),si=1;
+  if(lh)lh.addEventListener("click",function(){
+    var on=document.body.classList.toggle("lefthand");
+    $("leftHandSt").textContent=on?"开":"关";});
+  var levels=[["稳",.16,.75],["中",.12,1],["灵",.07,1.35]];
+  if(se)se.addEventListener("click",function(){si=(si+1)%3;
+    window.__joyDz=levels[si][1]; window.__camSens=levels[si][2];
+    $("sensSt").textContent=levels[si][0];});
+})();
+var __trouble={v:0,cool:0};
+function addTrouble(n,why){
+  /* A255 道歉脱身/打架扣被打者圈子统一在 06b 整改层最外层结算:
+     旧版道歉在这里 return, 外层信任包装却已先扣 3 点, 道歉成功
+     也掉信任; 打架无条件扣普通同学, 世界不认被打的是谁。 */
+  __trouble.v=Math.min(5,__trouble.v+n);
+  var tag=$("troubleTag");
+  if(tag){tag.textContent="麻烦值 "+"●".repeat(__trouble.v)+"○".repeat(5-__trouble.v);
+    tag.classList.toggle("hidden",__trouble.v<=0);}
+}
+function updateTrouble(dt){
+  if(__trouble.v<=0)return;
+  __trouble.cool-=dt;
+  if(__trouble.cool<-45){__trouble.v=Math.max(0,__trouble.v-1);__trouble.cool=0;
+    var tag=$("troubleTag");
+    if(tag){tag.textContent="麻烦值 "+"●".repeat(__trouble.v)+"○".repeat(5-__trouble.v);
+      tag.classList.toggle("hidden",__trouble.v<=0);} return;}
+  if(__trouble.v>=2&&typeof npcs!=="undefined"){
+    for(var i=0;i<npcs.length;i++){var n=npcs[i];
+      if(!n.teacher||!n.g.visible)continue;
+      var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
+      if(d<(__trouble.v>=4?7:4)&&__trouble.cool<=0){__trouble.cool=20;
+        if(window.__onCaught)window.__onCaught(n); /* A255 被抓后果链 */
+        if(typeof toast==="function")toast("被老师逮住了",
+          "「刚才的事我都看见了。跟我去办公室，把课文抄一遍再说。」麻烦值清零，下次躲着点老师。",true);
+        __trouble.v=0; var t2=$("troubleTag"); if(t2)t2.classList.add("hidden");
+        if(typeof stats!=="undefined"){stats.mood=Math.max(0,stats.mood-6);
+          if(typeof renderStats==="function")renderStats();}
+        break;}}}
+}
+
+/* A523 课程/课间小游戏 + A524 趣味随机小事件 (恶霸鲁尼手法中国高中化) */
+(function(){
+  var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote");
+  if(!grid)return;
+  function reward(study,mood,msg){
+    if(typeof stats!=="undefined"){stats.study=Math.min(999,(stats.study||0)+study);
+      stats.mood=Math.min(100,(stats.mood||50)+mood);
+      if(typeof renderStats==="function")renderStats();}
+    note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
+    if(typeof chime==="function")chime(study>0?[659,784,988]:[330,262]);
+  }
+  function choices(list,answer,okMsg,badMsg){
+    body.innerHTML="";
+    list.forEach(function(c){
+      var b=document.createElement("button");b.className="rowbtn";b.textContent=c;
+      b.onclick=function(){reward(c===answer?2:0,c===answer?4:-2,c===answer?okMsg:badMsg);body.innerHTML="";};
+      body.appendChild(b);});
+  }
+  var GAMES=[
+   ["数学速算",function(){var a=12+Math.floor(Math.random()*40),b=3+Math.floor(Math.random()*9);
+     note.textContent=a+" × "+b+" = ? 限时想，选对加学力";
+     var ans=a*b;choices([ans,ans+a,ans-b,ans+10].sort(function(){return Math.random()-.5}).map(String),String(ans),
+       "对了！"+a+"×"+b+"="+ans+"，数学老师路过点点头。","算错了，正确答案 "+ans+"。草稿纸上再练两道。");}],
+   ["英语拼词",function(){var ws=[["campus","校园"],["library","图书馆"],["homework","作业"],["teacher","老师"],["basketball","篮球"]];
+     var w=ws[Math.floor(Math.random()*ws.length)];
+     var scrambled=w[0].split("").sort(function(){return Math.random()-.5}).join("");
+     note.textContent="把字母拼成单词（"+w[1]+"）："+scrambled;
+     var opts=[w[0],w[0].slice(1)+w[0][0],w[0].split("").reverse().join("")];
+     choices(opts.sort(function(){return Math.random()-.5}),w[0],
+       "拼对了："+w[0]+"。英语老师说这词考试常考。","不对，正确拼写 "+w[0]+"，记本子上。");}],
+   ["语文默写",function(){note.textContent="「落霞与孤鹜齐飞，」下一句是？";
+     choices(["秋水共长天一色","孤舟蓑笠翁","明月松间照","白日依山尽"],"秋水共长天一色",
+       "默对了，语文老师最爱考这句。","错了，是「秋水共长天一色」，早读再背一遍。");}],
+   ["化学实验",function(){note.textContent="稀释浓硫酸的正确顺序是？";
+     choices(["酸入水，沿器壁慢慢倒","水入酸，直接倒","一起倒，快","先加热再倒"],"酸入水，沿器壁慢慢倒",
+       "对了：酸入水。化学老师说这条保命。","危险！记住：酸入水，千万别反过来。");}],
+   ["地理标图",function(){note.textContent="新郑二中大门朝哪个方向开？（凤台路在学校哪边）";
+     choices(["东边","西边","南边","北边"],"东边",
+       "对了，大门在东边凤台路。地理老师表示满意。","不对，大门朝东，凤台路在学校东边。");}],
+   ["音乐节奏",function(){note.textContent="跟着节拍点：等圆圈变金色的一瞬间点它！";
+     body.innerHTML='<button class="rowbtn" id="beatBtn" style="justify-content:center;font-size:22px">●</button>';
+     var btn=$("beatBtn"),gold=false,t0=performance.now();
+     var iv=setInterval(function(){gold=!gold;btn.style.color=gold?"#ffd76a":"#8a94a8";},520);
+     btn.onclick=function(){clearInterval(iv);
+       reward(gold?1:0,gold?5:0,gold?"卡上拍了！音乐老师说你节奏感不错。":"差一点，拍子溜走了。再来一次。");
+       body.innerHTML="";};}],
+   ["投篮",function(){note.textContent="力量条来回摆，停在中间金色区出手！";
+     body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 40%,#ffd76a 45%,#ffd76a 55%,#3a4a6a 60%);border-radius:8px;position:relative"><i id="shotMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="shotBtn" style="justify-content:center;margin-top:10px">出手！</button>';
+     var mark=$("shotMark"),pos=0,dir=1;
+     var iv=setInterval(function(){pos+=dir*2.4;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%";},16);
+     $("shotBtn").onclick=function(){clearInterval(iv);
+       var hit=pos>43&&pos<57;
+       reward(0,hit?8:1,hit?"空心入网！操场边同学喊了声好球。":"砸筐弹出，差一点。捡球再投。");
+       body.innerHTML="";};}]
+  ];
+  GAMES.forEach(function(g){
+    var b=document.createElement("button");b.className="choice";b.textContent=g[0];
+    b.onclick=function(){window.__curMini=g[0];g[1]()};grid.appendChild(b);});
+  var open=$("btnMini"),close=$("btnMiniClose");
+  if(open)open.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    $("miniOverlay").classList.remove("hidden");paused=true;});
+  if(close)close.addEventListener("click",function(){
+    $("miniOverlay").classList.add("hidden");body.innerHTML="";
+    if(typeof closeOverlays==="function")closeOverlays();});
+})();
+/* 趣味随机小事件: 每分钟左右一件小事, 只报不催 */
+var __funT=35;
+function funTick(dt){
+  if(typeof mode==="undefined"||mode==="menu"||paused)return;
+  __funT-=dt; if(__funT>0)return;
+  __funT=45+Math.random()*40;
+  var evs=[
+   "一只橘猫从花坛边溜过去，几个同学蹲下来逗它，它头也不回。",
+   "广播响了：「请高三各班班长课间到政教处领材料。」",
+   "有人在操场边喊：「谁的饭卡丢了？……哦不对，咱们扫脸。」全班笑出声。",
+   "后排同学把笔转飞了，滚到讲台边，他装作没事人一样去捡。",
+   "窗外有人练颠球，颠了二十多个，围观的开始数数。",
+   "同桌小声说：「晚自习后去操场走两圈？」",
+   "一只麻雀落在窗台上，歪头看教室里的人，铃一响就飞了。",
+   "有人把橡皮切成小块当骰子，课间玩得不亦乐乎。",
+   "班主任从后门小窗往里看了一眼，全班瞬间坐直，翻书声齐刷刷的。",
+   "下课铃响了老师还没停：「再讲最后一道题。」全班趴倒一片。",
+   "成绩大榜贴出来了，围了一圈人，有人踮脚找自己名字，有人看完默默回座位。",
+   "同桌桌上垒着书墙，五三摞得比人高，风油精就放在手边。",
+   "有人念叨寒假计划：「双减之后寒暑假都正常放，回家过年，开学再回来拼。」",
+   "大考前有人散布假消息说考试范围变了，班干部站出来辟谣——挑拨的人最怕当面说清。"];
+  if(typeof landmarkCaption==="function")
+    landmarkCaption("",evs[Math.floor(Math.random()*evs.length)]);
+}
+
+/* A525 圈子好感 + 课程等级成长线 + 更多小游戏 + 布局拖动 + 操作速览
+   (恶霸鲁尼系统手法中国高中化, 原创实现) */
+window.__circles={"学霸":50,"体育生":50,"艺术生":50,"班干部":50,"普通同学":50};
+window.__subjLv={"语文":0,"数学":0,"英语":0,"化学":0,"地理":0,"物理":0,"生物":0,"美术":0,"音乐":0,"体育":0};
+window.__circleAdd=function(name,d){if(name in window.__circles)
+  window.__circles[name]=Math.max(0,Math.min(100,window.__circles[name]+d));};
+var __miniMap={"数学速算":["数学","学霸"],"英语拼词":["英语","学霸"],"语文默写":["语文","学霸"],
+ "化学实验":["化学","学霸"],"地理标图":["地理","班干部"],"音乐节奏":["音乐","艺术生"],"投篮":["体育","体育生"],
+ "物理电路":["物理","学霸"],"生物观察":["生物","学霸"],"美术涂鸦":["美术","艺术生"],
+ "食堂抢饭":["体育","普通同学"],"起跑反应":["体育","体育生"]};
+var __perkTx={"英语":"2 级解锁：整蛊被发现能道歉脱身","体育":"2 级解锁：抢饭竞速手速判定放宽",
+ "数学":"2 级解锁：速算过关学力翻倍","语文":"2 级解锁：默写过关心情翻倍"};
+window.__miniWin=function(win){
+  var m=__miniMap[window.__curMini]; if(!m||!win)return;
+  var subj=m[0],before=window.__subjLv[subj]||0;
+  window.__subjLv[subj]=Math.min(5,before+1);
+  window.__circleAdd(m[1],3);
+  if(window.__subjLv[subj]>before&&typeof toast==="function")
+    toast(subj+" Lv"+window.__subjLv[subj],
+      (__perkTx[subj]&&window.__subjLv[subj]===2)?__perkTx[subj]:
+      m[1]+"圈子对你更亲近了（"+window.__circles[m[1]]+"）。");
+  if(subj==="数学"&&before>=2&&typeof stats!=="undefined"){stats.study=Math.min(999,(stats.study||0)+2);renderStats()}
+  if(subj==="语文"&&before>=2&&typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+4);renderStats()}
+};
+(function(){
+  var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote"); if(!grid)return;
+  function reward(study,mood,msg){ if(typeof stats!=="undefined"){
+      stats.study=Math.min(999,(stats.study||0)+study);
+      stats.mood=Math.min(100,(stats.mood||50)+mood); renderStats();}
+    note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
+    if(typeof chime==="function")chime(study>0||mood>=5?[659,784,988]:[330,262]); }
+  function choices(list,answer,ok,bad){ body.innerHTML="";
+    list.forEach(function(c){var b=document.createElement("button");
+      b.className="rowbtn";b.textContent=c;
+      b.onclick=function(){reward(c===answer?2:0,c===answer?4:-2,c===answer?ok:bad);body.innerHTML=""};
+      body.appendChild(b)}); }
+  var EXTRA=[
+   ["物理电路",function(){note.textContent="两个小灯泡串联，其中一个拧下来，另一个会？";
+     choices(["也灭了","更亮","不变","闪一下"],"也灭了","对了，串联一断全断。物理老师点点头。","不对，串联电路断一处全灭。");}],
+   ["生物观察",function(){note.textContent="显微镜下看洋葱表皮，先用低倍镜还是高倍镜？";
+     choices(["先低倍找视野","直接高倍","随便","不用镜子"],"先低倍找视野","对了，先低后高。生物老师说这是基本功。","记住：先低倍找到，再换高倍。");}],
+   ["美术涂鸦",function(){note.textContent="红+黄调出来是什么颜色？";
+     choices(["橙色","紫色","绿色","棕色"],"橙色","对了。美术老师说你色感不错。","是橙色，红黄是邻居。");}],
+   ["食堂抢饭",function(){var need=(window.__subjLv["体育"]>=2)?16:22;
+     note.textContent="下课铃响！5 秒内连点按钮冲到窗口，点满 "+need+" 下抢到鸡腿！";
+     body.innerHTML='<button class="rowbtn" id="rushBtn" style="justify-content:center;font-size:18px">冲！0/'+need+'</button>';
+     var n=0,t0=performance.now(),btn=$("rushBtn");
+     btn.onclick=function(){n++;btn.textContent="冲！"+n+"/"+need;
+       if(n>=need){var sec=((performance.now()-t0)/1000).toFixed(1);
+         reward(0,8,"抢到了！"+sec+" 秒冲到窗口，鸡腿到手，排你后面的人直叹气。");body.innerHTML=""}};
+     setTimeout(function(){if(body.contains(btn)){reward(0,1,"慢了一步，鸡腿卖完了，只剩青菜。");body.innerHTML=""}},5000);}],
+   ["起跑反应",function(){note.textContent="各就位……预备……等按钮变金色写「跑！」再点，抢跑犯规！";
+     body.innerHTML='<button class="rowbtn" id="startBtn" style="justify-content:center;font-size:18px">预备……</button>';
+     var btn=$("startBtn"),go=false,t0=0;
+     var timer=setTimeout(function(){go=true;t0=performance.now();
+       btn.textContent="跑！";btn.style.color="#ffd76a"},1200+Math.random()*2200);
+     btn.onclick=function(){clearTimeout(timer);
+       if(!go){reward(0,-2,"抢跑了！体育老师吹哨：「回来重跑。」");}
+       else{var ms=Math.round(performance.now()-t0);
+         reward(0,ms<380?8:4,"反应 "+ms+" 毫秒，"+(ms<380?"起跑像离弦的箭！":"还行，再练练爆发。"));}
+       body.innerHTML=""};}]
+  ];
+  EXTRA.forEach(function(g){var b=document.createElement("button");
+    b.className="choice";b.textContent=g[0];
+    b.onclick=function(){window.__curMini=g[0];g[1]()};grid.appendChild(b)});
+  /* 圈子面板 */
+  var bc=$("btnCircles");
+  if(bc)bc.addEventListener("click",function(){
+    function att(v){return v>=75?"很亲近":v>=60?"友善":v>=40?"平常":v>=25?"冷淡":"躲着你"}
+    var html=Object.keys(window.__circles).map(function(k){
+      var v=window.__circles[k];
+      return k+" <b>"+v+"</b>（"+att(v)+"）<div style='height:8px;background:rgba(255,255,255,.12);border-radius:4px;margin:3px 0 9px'><i style='display:block;height:8px;border-radius:4px;background:#ffd76a;width:"+v+"%'></i></div>"}).join("")+
+      "<br>课程等级："+Object.keys(window.__subjLv).map(function(k){
+        return k+" Lv"+window.__subjLv[k]}).join(" · ")+
+      "<br><small>上课小游戏过关涨对应课程等级和圈子好感；打架掉普通同学好感、涨麻烦值。英语 2 级能道歉脱身，体育 2 级抢饭更快。</small>";
+    $("pauseOverlay").classList.add("hidden");
+    if(typeof showEvent==="function")showEvent("同学圈子 · 课程等级",html,[{label:"知道了",fn:function(){}}]);
+  });
+  /* 操作速览 */
+  var bg=$("btnGuide");
+  if(bg)bg.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    if(typeof showEvent==="function")showEvent("操作速览",
+      "<b>步行</b>：左下摇杆推多少走多快、推满自动跑；右半屏滑动转视角。<br>"+
+      "<b>攻击</b>：右侧大键点按出拳、连按连招、长按蓄力推人；同学近身浮现躲闪键。打架涨麻烦值，老师近身会逮你去办公室抄课文，躲开老师过一会儿自己消。<br>"+
+      "<b>骑车</b>：靠近自行车/电动车点「骑车」，摇杆上下油门刹车、左右转向，右侧竖条也能推油门，跳键变铃铛，互动键下车。<br>"+
+      "<b>动作</b>：点「动作」开轮盘，挥手比心蹲坐躺、掰手腕五子棋、贴纸条整蛊都在里面；长按滑动松手即选。<br>"+
+      "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。",
+      [{label:"知道了",fn:function(){}}]);
+  });
+  /* 布局拖动: 开后拖右侧按钮, 偏移记在 dataset, 双击回原位 */
+  var dragOn=false,bl=$("btnLayoutDrag");
+  if(bl)bl.addEventListener("click",function(){
+    dragOn=!dragOn; document.body.classList.toggle("layoutdrag",dragOn);
+    $("layoutDragSt").textContent=dragOn?"开":"关";
+    if(dragOn){$("pauseOverlay").classList.add("hidden");
+      if(typeof closeOverlays==="function")closeOverlays();
+      if(typeof toast==="function")toast("拖动布局","按住右侧按钮拖到顺手位置，松手定住；双击回原位。摆好回暂停菜单关掉锁定。");}
+  });
+  document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
+    var sx=0,sy=0,ox=0,oy=0,dragging=false;
+    b.addEventListener("pointerdown",function(e){
+      if(!dragOn)return; e.preventDefault();e.stopPropagation();
+      dragging=true;sx=e.clientX;sy=e.clientY;
+      ox=+(b.dataset.dx||0);oy=+(b.dataset.dy||0);
+      try{b.setPointerCapture(e.pointerId)}catch(_e){}},true);
+    b.addEventListener("pointermove",function(e){
+      if(!dragging)return; e.preventDefault();e.stopPropagation();
+      var dx=ox+e.clientX-sx,dy=oy+e.clientY-sy;
+      b.dataset.dx=dx;b.dataset.dy=dy;
+      b.style.translate=dx+"px "+dy+"px";},true);
+    var end=function(e){if(dragging){dragging=false;e.preventDefault();e.stopPropagation()}};
+    b.addEventListener("pointerup",end,true);
+    b.addEventListener("pointercancel",end,true);
+    b.addEventListener("dblclick",function(){if(!dragOn)return;
+      b.dataset.dx=0;b.dataset.dy=0;b.style.translate=""});
+  });
+})();
+
+/* A526 恶霸鲁尼手机版融合: 敌人名字血条/抓握嘲讽/NPC状态光圈/
+   场景道具拾取/任务计数HUD/指北针/化学时机/骑车竞速/放弃课程/六章故事 */
+(function(){
+  var foe=null,foeHp=100,collect=0,holding=null;
+  window.__foeHit=function(heavy){ if(!foe)return;
+    foeHp=Math.max(0,foeHp-(heavy?26:14));
+    if(foeHp<=0){ if(typeof landmarkCaption==="function")
+      landmarkCaption("",(foe.name||"同学")+"摆摆手：「行行行，不打了。」围观的人散了——赢了也涨麻烦值，关系还僵了。");
+      foeHp=100; } };
+  var _addT=addTrouble;
+  addTrouble=function(n,why){ if(why==="打架")window.__foeHit(false); _addT(n,why); };
+  function nearestNpc(maxD,studentsOnly){ if(typeof npcs==="undefined")return null;
+    var best=null,bd=maxD;
+    npcs.forEach(function(n){ if(!n.g.visible||(studentsOnly&&n.teacher))return;
+      var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
+      if(d<bd){bd=d;best=n} }); return best; }
+  /* 抓握 / 嘲讽 (打架情境键) */
+  var gb=$("btnGrab"),tb=$("btnTaunt");
+  if(gb)gb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    var n=nearestNpc(3.2,true); if(!n)return;
+    if(typeof landmarkCaption==="function")
+      landmarkCaption("","你一把拽住"+(n.name||"同学")+"的袖子，他挣了两下没挣开：「松手！有话好好说！」");
+    if(window.__circleAdd)window.__circleAdd("普通同学",-2);
+    addTrouble(1,"打架");});
+  if(tb)tb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    var n=nearestNpc(4,true);
+    if(typeof landmarkCaption==="function")
+      landmarkCaption("","你冲"+(n?(n.name||"同学"):"空气")+"勾勾手指：「就这？」对方脸涨得通红，周围人起哄。");
+    if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+2);renderStats()}});
+  /* 场景道具: 纸团/矿泉水瓶/粉笔头/橘子, 走近拾取计入收集 */
+  var props=[];
+  try{
+    var spots=[[124,4,"纸团"],[66,2,"矿泉水瓶"],[30,-52,"粉笔头"],[-80,16,"篮球"],
+      [96,-64,"纸团"],[-40,64,"橘子"],[52,74,"矿泉水瓶"],[-84,-72,"纸团"]];
+    spots.forEach(function(sp,i){
+      var m=new THREE.Mesh(new THREE.SphereGeometry(sp[2]==="篮球"?.24:.11,10,8),
+        new THREE.MeshStandardMaterial({color:[0xf2f0ea,0x7ab8e8,0xffffff,0xe87a2c][i%4],roughness:.6}));
+      m.position.set(sp[0],sp[2]==="篮球"?.24:.11,sp[1]); scene.add(m);
+      props.push({m:m,name:sp[2],got:false});});
+  }catch(_e){}
+  /* NPC 脚下状态光圈: 同学绿/老师红/对手黄, 池化 14 个 */
+  var rings=[];
+  try{ for(var i=0;i<14;i++){
+    var r=new THREE.Mesh(new THREE.RingGeometry(.42,.55,28),
+      new THREE.MeshBasicMaterial({color:0x53d769,transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}));
+    r.rotation.x=-Math.PI/2; r.position.y=.06; r.visible=false; scene.add(r); rings.push(r);} }catch(_e){}
+  setInterval(function(){
+    if(typeof mode==="undefined"||mode==="menu"||typeof player==="undefined")return;
+    /* 指北针随视角转 */
+    var cn=$("compassN");
+    if(cn&&typeof yaw!=="undefined")cn.style.transform="rotate("+(-yaw*180/Math.PI)+"deg)";
+    /* 敌人血条 */
+    var n=nearestNpc(3.5,true),bar=$("foeBar");
+    if(n!==foe){foe=n;foeHp=100}
+    if(bar){bar.classList.toggle("hidden",!foe);
+      if(foe){$("foeName").textContent=foe.name||"同学";
+        $("foeHp").style.width=foeHp+"%";}}
+    /* 任务计数 HUD */
+    var tc=$("taskCount");
+    if(tc){var tx="收集 "+collect+"/"+props.length+(holding?" · 手里："+holding:"")+
+        (typeof __trouble!=="undefined"&&__trouble.v>0?" · 麻烦值 "+__trouble.v+"/5":"");
+      tc.textContent=tx; tc.classList.toggle("hidden",collect===0&&!holding&&
+        !(typeof __trouble!=="undefined"&&__trouble.v>0));}
+    /* 道具拾取 */
+    props.forEach(function(p){ if(p.got)return;
+      if(Math.hypot(p.m.position.x-player.position.x,p.m.position.z-player.position.z)<1.4&&
+         Math.abs(player.position.y)<3){
+        p.got=true;p.m.visible=false;collect++;holding=p.name;
+        window.__propCount=collect;window.__propsTotal=props.length;window.__holdingProp=holding;
+        if(window.__dailyMark)window.__dailyMark("prop");
+        if(typeof toast==="function")toast("捡到"+p.name,
+          "收集 "+collect+"/"+props.length+"。校园小道具，拿着玩别乱扔——砸到人涨麻烦值。");
+        if(collect>=props.length&&typeof toast==="function")
+          setTimeout(function(){toast("收集齐了","八个小道具全找到，校园边边角角你都摸熟了。",true)},900);
+      }});
+    /* 光圈跟随最近 NPC */
+    if(typeof npcs!=="undefined"&&rings.length){
+      var near=npcs.filter(function(x){return x.g.visible}).sort(function(a,b){
+        return Math.hypot(a.g.position.x-player.position.x,a.g.position.z-player.position.z)-
+               Math.hypot(b.g.position.x-player.position.x,b.g.position.z-player.position.z)}).slice(0,rings.length);
+      rings.forEach(function(r,i){ var x=near[i];
+        if(!x||Math.hypot(x.g.position.x-player.position.x,x.g.position.z-player.position.z)>26){r.visible=false;return}
+        r.visible=true; r.position.x=x.g.position.x; r.position.z=x.g.position.z;
+        r.material.color.setHex(x===foe?0xffd76a:(x.teacher?0xe8402c:0x53d769)); });
+    }
+  },220);
+  /* 化学时机 + 骑车竞速小游戏 */
+  var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote");
+  if(grid&&body&&note){
+    function reward(study,mood,msg){ if(typeof stats!=="undefined"){
+        stats.study=Math.min(999,(stats.study||0)+study);
+        stats.mood=Math.min(100,(stats.mood||50)+mood); renderStats();}
+      note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
+      if(typeof chime==="function")chime(study>0||mood>=5?[659,784,988]:[330,262]); }
+    var MORE=[
+     ["化学时机",function(){window.__curMini="化学实验";
+       note.textContent="滴定管一滴一滴落，溶液变粉的瞬间点「停」！停在金色区最准。";
+       body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 38%,#ffd76a 46%,#ffd76a 54%,#3a4a6a 62%);border-radius:8px;position:relative"><i id="chemMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="chemBtn" style="justify-content:center;margin-top:10px">停！</button>';
+       var mark=$("chemMark"),pos=0,dir=1;
+       var iv=setInterval(function(){pos+=dir*1.9;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%"},16);
+       $("chemBtn").onclick=function(){clearInterval(iv);
+         var hit=pos>44&&pos<56;
+         reward(hit?2:0,hit?5:-1,hit?"刚好变粉，滴定终点！化学老师说这手稳。":"过头了，溶液颜色太深，重新滴。");
+         body.innerHTML=""};}],
+     ["骑车竞速",function(){window.__curMini="投篮";
+       note.textContent="绕操场一圈：左右脚交替踩！6 秒内左右交替点满 24 下，点错边不算。";
+       body.innerHTML='<div style="display:flex;gap:10px"><button class="rowbtn" id="pedL" style="flex:1;justify-content:center;font-size:18px">左脚</button><button class="rowbtn" id="pedR" style="flex:1;justify-content:center;font-size:18px">右脚</button></div><div id="pedN" style="text-align:center;margin-top:8px">0/24</div>';
+       var n=0,side="L",t0=performance.now();
+       function pedal(s){ if(s!==side)return; side=(s==="L"?"R":"L"); n++;
+         $("pedN").textContent=n+"/24";
+         if(n>=24){var sec=((performance.now()-t0)/1000).toFixed(1);
+           reward(0,8,"冲线！"+sec+" 秒绕完一圈，体育生在旁边喊：「可以啊！」");body.innerHTML=""} }
+       $("pedL").onclick=function(){pedal("L")};
+       $("pedR").onclick=function(){pedal("R")};
+       setTimeout(function(){if($("pedN")){reward(0,1,"差一截，腿先酸了。慢慢骑也到终点。");body.innerHTML=""}},6000);}]
+    ];
+    MORE.forEach(function(g){var b=document.createElement("button");
+      b.className="choice";b.textContent=g[0];b.onclick=g[1];grid.appendChild(b)});
+  }
+  /* 放弃课程: 二次确认弹窗 */
+  var q=$("btnMiniQuit");
+  if(q)q.addEventListener("click",function(){
+    if(q.dataset.arm){q.dataset.arm="";q.textContent="放弃这节课";
+      if(body)body.innerHTML="";
+      note.textContent="这节课先放弃了。老师没说什么，下节课再来——逃课多了麻烦值会涨。";
+      if(typeof addTrouble==="function"&&Math.random()<.4)addTrouble(1,"逃课");
+    }else{q.dataset.arm="1";q.textContent="真放弃？再点一次确认";
+      setTimeout(function(){q.dataset.arm="";q.textContent="放弃这节课"},3000);} });
+  /* 六章故事 (结构借鉴, 人物情节原创) */
+  var bs=$("btnStory");
+  if(bs)bs.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    if(typeof showEvent==="function")showEvent("这一年的故事 · 六章",
+      "<b>第一章 · 空降</b>：高三开学，你睁开眼，谁都不认识，先在各圈子露个脸。<br>"+
+      "<b>第二章 · 分立</b>：学霸、体育生、艺术生、普通同学各有各的地盘和规矩，帮谁都会得罪谁。<br>"+
+      "<b>第三章 · 结盟</b>：逐个帮圈子解决内部矛盾——借笔记、球场救场、晚会救场——一个个把关系处好。<br>"+
+      "<b>第四章 · 失信</b>：你成了校园红人，却被一句话挑拨得各圈子都不再信你，赢来的风光一夜没了。<br>"+
+      "<b>第五章 · 联合</b>：校外的人来闹事、运动会要输给外校，各圈子被迫放下成见站到一起。<br>"+
+      "<b>第六章 · 揭穿</b>：查清挑拨者是谁，当面把话说开。胜利有代价：道歉、抄课文、关系慢慢修。<br>"+
+      "<small>玩法：上课小游戏涨课程等级和圈子好感，跑腿收集、课间挑战填日常；圈子面板看进度，打架涨麻烦值。</small>",
+      [{label:"知道了",fn:function(){}}]);
+  });
+})();
+
+/* A527 河南高三元素专项 + 280天主线时间线 (已确认作息优先, 氛围中性) */
+(function(){
+  var bh=$("btnHenan");
+  if(bh)bh.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    if(typeof showEvent==="function")showEvent("河南高三的一天",
+      "<b>6:20 到班</b>：天没全亮，教室里已经一片背书声，站着背、走廊里背，声音越大越清醒。<br>"+
+      "<b>课间十分钟</b>：一半人趴桌补觉，试卷当枕头；另一半排队接热水、去连廊厕所、趴栏杆放空。<br>"+
+      "<b>食堂抢饭</b>：下课铃一响全楼往食堂冲，扫脸支付，狼吞虎咽，鸡腿靠抢（小游戏里能练）。<br>"+
+      "<b>午休</b>：趴桌二十多分钟，醒来脸上有试卷印子。<br>"+
+      "<b>晚自习到 22:00</b>：教室安静得只剩翻卷子声，错题本、背单词小册子轮着来；22:20 熄灯，查寝老师敲门。<br>"+
+      "<b>周循环</b>：周一到周五上课，周五 17:00 放假离校，周六全天周日白天在家补觉洗衣服补作业，周日 17:00 返校晚自习。寒暑假正常放，回家过年。<br><b>跑操</b>：全校集合按班列队绕操场跑，喊口号，有人边跑边看背单词小册子，掉队被老师喊，装病请假的在旁边站着（具体时段待确认）。<br>"+
+      "<b>越临近高考越安静</b>：倒计时牌一天天变小，月考模考排名贴出来又撕掉，百日誓师后没人再大声说笑。<br>"+
+      "<small>主线：高三开学倒计时 280 天 → 月考模考 → 百日 → 高考 → 查分填志愿 → 录取通知书 → 暑假 → 大一开学离校。自由探索与主线并行，不强制；结局按高考成绩分填志愿/复读/打工/创业。</small>",
+      [{label:"知道了",fn:function(){}}]);
+  });
+  /* 倒计时牌进任务计数 HUD: 高三模式显示距高考天数(280天主线) */
+  setInterval(function(){
+    var tc=$("taskCount"); if(!tc||typeof mode==="undefined"||mode!=="gao")return;
+    try{ if(typeof campaign!=="undefined"&&campaign&&typeof CAMPAIGN_DAYS!=="undefined"){
+      var d=CAMPAIGN_DAYS[campaign.day];
+      if(d&&typeof d.left==="number"&&tc.textContent.indexOf("倒计时")<0){
+        tc.textContent="高考倒计时 "+d.left+" 天 · "+tc.textContent;
+        tc.classList.remove("hidden"); } } }catch(_e){}
+  },900);
+})();
+
+/* A528 方案v2: 章节骨架/偏科抉择/三系统联动/老师信任双轨/成长档案/高考策略 */
+window.__trust=60;
+(function(){
+  var _addT2=addTrouble;
+  addTrouble=function(n,why){ window.__trust=Math.max(0,window.__trust-3*n); _addT2(n,why); };
+  var _mw=window.__miniWin;
+  window.__miniWin=function(win){ if(win)window.__trust=Math.min(100,window.__trust+1); if(_mw)_mw(win); };
+  function chapterNow(){
+    var left=280;
+    try{ if(typeof campaign!=="undefined"&&campaign&&typeof CAMPAIGN_DAYS!=="undefined")
+      left=CAMPAIGN_DAYS[campaign.day].left; }catch(_e){}
+    if(left>240)return ["第一章 · 空降","先在五大圈子露个脸"];
+    if(left>200)return ["第二章 · 分立","帮谁都会得罪谁，想清楚再站队"];
+    if(left>100)return ["第三章 · 结盟","逐个帮圈子解决内部矛盾"];
+    if(left>30)return ["第四章 · 失信","百日之后，挑拨的话最伤人"];
+    if(left>0)return ["第五章 · 联合","临考前各圈子放下成见"];
+    return ["第六章 · 揭穿","高考后把话说开，胜利有代价"];
+  }
+  window.__chapterNow=chapterNow;
+  var ba=$("btnArchive");
+  if(ba)ba.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    var lv=window.__subjLv||{},keys=Object.keys(lv);
+    var strong=keys.slice().sort(function(a,b){return lv[b]-lv[a]})[0];
+    var weak=keys.slice().sort(function(a,b){return lv[a]-lv[b]})[0];
+    var ch=chapterNow();
+    var html="<b>"+ch[0]+"</b>："+ch[1]+"<br>"+
+      "学习：学力 "+(typeof stats!=="undefined"?Math.round(stats.study||0):0)+
+      " · 强项 "+strong+" Lv"+lv[strong]+" · 短板 "+weak+" Lv"+lv[weak]+"<br>"+
+      "麻烦：麻烦值 "+(typeof __trouble!=="undefined"?__trouble.v:0)+"/5 · 老师信任 "+window.__trust+"/100"+
+      (window.__trust>=75?"（老师愿意替你说话）":window.__trust<35?"（老师盯上你了）":"")+"<br>"+
+      "社交："+Object.keys(window.__circles||{}).map(function(k){
+        return k+" "+window.__circles[k]}).join(" · ")+"<br>"+
+      "<small>偏科抉择：补短板涨分稳，冲强项解锁本事快——时间就这么多，你自己选。三系统联动：打架涨麻烦掉信任和圈子好感，上课过关涨学力、圈子和信任。</small>";
+    if(typeof showEvent==="function")showEvent("成长档案",html,[{label:"知道了",fn:function(){}}]);
+  });
+  /* 高考答题策略化小游戏 */
+  var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote");
+  if(grid&&body&&note){
+    var b=document.createElement("button");b.className="choice";b.textContent="高考策略";
+    b.onclick=function(){window.__curMini="数学速算";
+      note.textContent="高考数学最后一道大题卡住了，还剩 20 分钟，你怎么办？";
+      body.innerHTML="";
+      [["先跳过，回头检查前面会做的",true,"对了：保住会做的分，比死磕一道题划算。老师说这叫策略。"],
+       ["死磕到底，不做出来不走",false,"时间全耗在这道题上，前面粗心的分也没检查回来。"],
+       ["空着交卷",false,"步骤分也是分，写几步就有几分。"]].forEach(function(o){
+        var x=document.createElement("button");x.className="rowbtn";x.textContent=o[0];
+        x.onclick=function(){ if(typeof stats!=="undefined"){
+            stats.study=Math.min(999,(stats.study||0)+(o[1]?2:0));
+            stats.mood=Math.min(100,(stats.mood||50)+(o[1]?4:-2)); renderStats();}
+          note.textContent=o[2]; if(window.__miniWin)window.__miniWin(o[1]); body.innerHTML=""; };
+        body.appendChild(x);});};
+    grid.appendChild(b);
+  }
+})();
+
+/* A529 NPC全部生成(原创虚构) + 名字集中配置可改 + 跑操/周循环 */
+window.__roster=[
+ {id:"xueba1",name:"沈一诺",circle:"学霸",role:"圈子核心",trait:"错题本比课本厚",line:"这道题我有三种解法。",day:"6:20到班背书，课间刷题，晚自习最后一个走",grudge:"和体育生争操场边背书角落"},
+ {id:"xueba2",name:"顾子昂",circle:"学霸",role:"数学课代表",trait:"口算比计算器快",line:"先保会做的分。",day:"早读站走廊，午休趴桌，晚自习讲题",grudge:"被挑拨者传过假考试范围"},
+ {id:"tiyu1",name:"高天宇",circle:"体育生",role:"圈子核心",trait:"篮球场常客",line:"跑操别掉队，跟上！",day:"跑操领队，饭点冲食堂，晚饭后球场",grudge:"和学霸争背书角落，后来和好"},
+ {id:"tiyu2",name:"马小跳",circle:"体育生",role:"壮汉·被利用",trait:"个子大心眼实",line:"谁说我兄弟坏话？",day:"操场训练，宿舍楼下集合",grudge:"被挑拨者当枪使，揭穿后道歉"},
+ {id:"yishu1",name:"苏晚晴",circle:"艺术生",role:"圈子核心",trait:"黑板报主力",line:"这期板报主题我包了。",day:"艺术馆练琴，课间画速写",grudge:"晚会节目被临时换下"},
+ {id:"yishu2",name:"陆星野",circle:"艺术生",role:"摄影爱好者",trait:"总在拍晚霞",line:"等我拍完这张。",day:"操场边拍照，晚自习修图",grudge:"照片被挑拨者拿去造谣"},
+ {id:"bangan1",name:"程雨桐",circle:"班干部",role:"圈子核心·班长",trait:"管纪律也护短",line:"都坐好，老师快来了。",day:"早读点名，跑操整队，晚自习维持秩序",grudge:"和普通同学因查寝记录闹误会"},
+ {id:"bangan2",name:"何俊杰",circle:"班干部",role:"学习委员",trait:"收作业不留情",line:"作业交齐了没？",day:"课间收作业，接热水排队",grudge:"被传收作业针对人"},
+ {id:"putong1",name:"王小满",circle:"普通同学",role:"同桌",trait:"零食藏得最深",line:"分你一半，别告诉别人。",day:"课间趴桌，食堂抢饭，宿舍聊天",grudge:"零食被保安没收过一次"},
+ {id:"putong2",name:"刘子涵",circle:"普通同学",role:"室友",trait:"睡前必聊十分钟",line:"熄灯了还聊？查寝来了！",day:"宿舍洗衣服，周五17点回家",grudge:"和班干部查寝误会"},
+ {id:"tiaobo",name:"赵天骄",circle:"普通同学",role:"幕后挑拨者",trait:"话不多，句句带刺",line:"我可什么都没说。",day:"各圈子之间传话，大考前出手",grudge:"挑拨五大圈子，最后被当面揭穿"},
+ {id:"teacher1",name:"岳主任",circle:"老师",role:"政教处",trait:"后门窥视专业户",line:"都坐好！",day:"巡楼查寝，跑操站操场边",grudge:"无"},
+ {id:"teacher2",name:"班主任",circle:"老师",role:"班主任",trait:"拖堂最后一道题",line:"再讲最后一道题。",day:"早读到班，晚自习坐班",grudge:"无"}
+];
+window.__rosterName=function(id){var r=window.__roster.filter(function(x){return x.id===id})[0];
+  return r?r.name:id;};
+(function(){
+  var br=$("btnRoster");
+  function showRoster(){
+    $("pauseOverlay").classList.add("hidden");
+    var html=window.__roster.map(function(r){
+      return "<b>"+r.name+"</b>（"+r.circle+"·"+r.role+"）"+r.trait+"<br><small>「"+r.line+"」日程："+r.day+"；恩怨："+r.grudge+"</small>"}).join("<br><br>")+
+      "<br><small>名字都是占位生成名，点下面选人改名，改完名册/对话/档案同步。</small>";
+    var choices=window.__roster.slice(0,6).map(function(r){
+      return {label:"改名："+r.name,fn:function(){rename(r)}}});
+    choices.push({label:"知道了",fn:function(){}});
+    if(typeof showEvent==="function")showEvent("校园人物名册",html,choices);
+  }
+  function rename(r){
+    if(typeof showEvent!=="function")return;
+    showEvent("改名 · "+r.name,
+      "新名字：<input class='txtin' id='renameIn' maxlength='8' value='"+r.name+"'>",
+      [{label:"就叫这个",fn:function(){
+          var v=($("renameIn")||{}).value;
+          if(v&&v.trim()){r.name=v.trim().slice(0,8);
+            if(typeof toast==="function")toast("改名完成","以后就叫「"+r.name+"」，名册和档案已同步。");}
+          showRoster();}},
+       {label:"不改了",fn:function(){showRoster()}}]);
+  }
+  if(br)br.addEventListener("click",showRoster);
+})();
+
+/* A531 方案v3落地: 每日任务链真追踪/第一小时里程碑/名场面相册真存图/
+   结局收集真记录 (a252 只有面板文案, 这轮全部做成机制) */
+window.__daily={key:"",mini:false,talk:false,prop:false,rewarded:false};
+window.__mile={talk:false,mini:false,prop:false,photo:false,trouble:false,bike:false};
+window.__album=[]; window.__endings={};
+function __dailyKey(){
+  try{ if(typeof mode!=="undefined"&&mode==="gao"&&typeof campaign!=="undefined"&&campaign)
+    return "gao"+campaign.day; }catch(_e){}
+  var d=new Date(); return "roam"+d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+}
+function __dailySync(){ var k=__dailyKey();
+  if(window.__daily.key!==k)window.__daily={key:k,mini:false,talk:false,prop:false,rewarded:false}; }
+window.__dailyMark=function(kind){
+  __dailySync();
+  var labels={mini:"上课小游戏过关一科",talk:"和同学认真说一次话",prop:"收集一个校园小道具"};
+  if(kind in window.__mile)window.__mile[kind]=true;
+  if(!(kind in labels)||window.__daily[kind])return;
+  window.__daily[kind]=true;
+  var n=(window.__daily.mini?1:0)+(window.__daily.talk?1:0)+(window.__daily.prop?1:0);
+  if(n>=3&&!window.__daily.rewarded){ window.__daily.rewarded=true;
+    if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+6);
+      stats.social=Math.min(999,(stats.social||50)+3); if(typeof renderStats==="function")renderStats();}
+    window.__trust=Math.min(100,(window.__trust||60)+2);
+    if(typeof chime==="function")chime([659,784,988,1319]);
+    if(typeof toast==="function")toast("今日任务链完成 3/3","心情 +6 · 人缘 +3 · 老师信任 +2。这一天没白过。",true);
+  }else if(typeof toast==="function")
+    toast("今日任务 "+n+"/3","✓ "+labels[kind]+"。还差 "+(3-n)+" 件，暂停菜单「第一小时」能看进度。");
+};
+(function(){
+  /* 小游戏过关 -> 任务链 (在 A528 信任包装之后再包一层) */
+  var _mw2=window.__miniWin;
+  window.__miniWin=function(win){ if(win)window.__dailyMark("mini"); if(_mw2)_mw2(win); };
+  /* 麻烦值第一次涨 -> 里程碑 */
+  if(typeof addTrouble==="function"){ var _at3=addTrouble;
+    addTrouble=function(n,why){ if(n>0)window.__mile.trouble=true; _at3(n,why); }; }
+  /* 结局收集: 四条路真选了才记 (02b2 已加载, 全局函数可包装) */
+  [["volunteerFlow","填志愿去远方"],["repeatFlow","复读再战一年"],
+   ["workFlow","打工攒学费"],["bizFlow","创业摆摊"]].forEach(function(pair){
+    var orig=window[pair[0]];
+    if(typeof orig==="function")window[pair[0]]=function(){
+      if(!window.__endings[pair[1]]){window.__endings[pair[1]]=true;
+        var got=Object.keys(window.__endings).length;
+        if(typeof toast==="function")setTimeout(function(){
+          toast("结局收集 "+got+"/4","解锁「"+pair[1]+"」"+(got>=4?"，四种人生都过了一遍。":"，多周目把剩下 "+(4-got)+" 种也过一遍。"),true);},600);}
+      return orig.apply(this,arguments); };
+  });
+  /* 说话 -> 任务链: talkNPC 在 04a 定义 (后加载), 懒包装等它出现 */
+  var talkWrapped=false;
+  var iv=setInterval(function(){
+    if(talkWrapped){clearInterval(iv);return}
+    if(typeof talkNPC==="function"){ talkWrapped=true; clearInterval(iv);
+      var _talk=talkNPC;
+      talkNPC=function(n){ window.__dailyMark("talk"); return _talk(n); }; }
+  },800);
+  /* 名场面相册: 拍照模式里多一个「存入相册」键, 真截当前画面存缩略图 */
+  var capBtn=document.createElement("button");
+  capBtn.id="albumCap"; capBtn.textContent="存入名场面相册";
+  capBtn.style.cssText="position:fixed;z-index:40;left:14px;top:calc(12px + env(safe-area-inset-top,0px));"+
+    "background:rgba(10,18,34,.55);border:1px solid rgba(232,192,122,.65);color:#e8c07a;"+
+    "border-radius:18px;padding:7px 14px;font-size:12px;display:none;touch-action:none";
+  document.body.appendChild(capBtn);
+  new MutationObserver(function(){
+    capBtn.style.display=document.body.classList.contains("photo")?"block":"none";
+  }).observe(document.body,{attributes:true,attributeFilter:["class"]});
+  capBtn.addEventListener("click",function(){
+    try{
+      renderer.render(scene,camera); /* 无 preserveDrawingBuffer: 同帧渲染后立刻取图 */
+      var src=renderer.domElement, cv=document.createElement("canvas");
+      var w=480,h=Math.max(1,Math.round(480*src.height/src.width));
+      cv.width=w; cv.height=h;
+      cv.getContext("2d").drawImage(src,0,0,w,h);
+      var place=(($("place")||{}).textContent||"").trim()||"校园";
+      window.__album.unshift({img:cv.toDataURL("image/jpeg",.82),place:place,
+        when:new Date().toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})});
+      if(window.__album.length>12)window.__album.length=12;
+      window.__mile.photo=true;
+      capBtn.textContent="已存入相册（"+window.__album.length+" 张）";
+      setTimeout(function(){capBtn.textContent="存入名场面相册"},1600);
+    }catch(_e){ capBtn.textContent="这张没存上，再点一次"; }
+  });
+  /* 第一小时面板: 全部显示真实进度 */
+  var bf=$("btnFirstHour");
+  if(bf)bf.addEventListener("click",function(){
+    $("pauseOverlay").classList.add("hidden");
+    __dailySync();
+    var ch=window.__chapterNow?window.__chapterNow():["第一章 · 空降",""];
+    var d=window.__daily, m=window.__mile;
+    function ck(b){return b?"<b style='color:#7ee2a0'>✓</b> ":"<span style='color:#93a0ba'>○</span> "}
+    var dn=(d.mini?1:0)+(d.talk?1:0)+(d.prop?1:0);
+    var ends=["填志愿去远方","复读再战一年","打工攒学费","创业摆摊"];
+    var html="<b>第一小时里程碑</b>（真打勾，做到哪步亮哪步）<br>"+
+      ck(m.talk)+"和一位同学认真说话　"+ck(m.mini)+"上课小游戏过关一科<br>"+
+      ck(m.prop)+"捡一个校园小道具　"+ck(m.photo)+"拍照存一张名场面<br>"+
+      ck(m.trouble)+"第一次惹上麻烦值（打架/整蛊/逃课都算）<br>"+
+      "<b>今日任务链 "+dn+"/3</b>"+(d.rewarded?"（奖励已领：心情+6 人缘+3 信任+2）":"，三件做完有奖励")+"<br>"+
+      ck(d.mini)+"①上课小游戏过关一科　"+ck(d.talk)+"②和同学认真说一次话　"+ck(d.prop)+"③收集一个校园小道具<br>"+
+      "<small>周五 17:00 放假离校、周日 17:00 返校；任务链按游戏日刷新。</small><br>"+
+      "<b>当前章节</b>："+ch[0]+"——"+ch[1]+"<br>"+
+      "<b>名场面相册</b>（"+window.__album.length+"/12）：拍照模式（P）左上角点「存入名场面相册」真截屏存图，点下面缩略图下载原图发同学。<br>"+
+      (window.__album.length?window.__album.map(function(a,i){
+        return "<img src='"+a.img+"' data-album='"+i+"' title='"+a.place+" "+a.when+
+          "' style='width:31%;border-radius:8px;margin:2px 1%;vertical-align:top;cursor:pointer'>";}).join("")+"<br>"
+        :"<small>相册还空着——雪夜、晚霞、跑操方阵，先去拍一张。</small><br>")+
+      "<b>结局收集 "+Object.keys(window.__endings).length+"/4</b>："+
+      ends.map(function(e){return ck(!!window.__endings[e])+e}).join("　")+
+      "<br><small>高考查分后真选了哪条路才点亮哪格，多周目集齐四种人生。留言箱的意见会变成课桌上的纸条，作者汇总后改。</small>";
+    if(typeof showEvent==="function")showEvent("第一小时 · 每日任务链",html,[
+      {label:"复制成长分享卡",fn:function(){
+        var tx="《重生之我在新郑二中上高三》"+ch[0]+" · 今日任务 "+dn+"/3"+
+          " · 名场面 "+window.__album.length+" 张 · 结局 "+Object.keys(window.__endings).length+"/4"+
+          " · 老师信任 "+(window.__trust||60)+
+          " · 圈子 "+Object.keys(window.__circles||{}).map(function(k){return k+window.__circles[k]}).join("/")+
+          " · 课程 "+Object.keys(window.__subjLv||{}).map(function(k){return k+"Lv"+window.__subjLv[k]}).join(" ");
+        if(navigator.clipboard)navigator.clipboard.writeText(tx).catch(function(){});
+        if(typeof toast==="function")toast("分享卡已复制","粘贴发给同学，角色码在存档面板里能互访。");}},
+      {label:"知道了",fn:function(){}}]);
+    /* 缩略图点击下载 */
+    setTimeout(function(){
+      document.querySelectorAll("[data-album]").forEach(function(im){
+        im.onclick=function(){ var a=window.__album[+im.dataset.album]; if(!a)return;
+          var lk=document.createElement("a"); lk.href=a.img;
+          lk.download="新郑二中名场面-"+a.place+".jpg"; lk.click(); }; });
+    },60);
+  });
+})();
+
+/* A254 恶霸鲁尼化系统进存档: 圈子/课程/麻烦/信任/每日/里程碑/结局/名册名
+   以前只活内存, 刷新全清零; 现在进存档码 + localStorage 自动存档。 */
+window.__bullyState=function(){
+  return {circles:window.__circles||null,subjLv:window.__subjLv||null,
+    trouble:(typeof __trouble!=="undefined")?__trouble.v:0,
+    trust:window.__trust,daily:window.__daily||null,mile:window.__mile||null,
+    endings:window.__endings||null,
+    roster:(window.__roster||[]).map(function(r){return r.name})};
+};
+window.__bullyRestore=function(b){
+  if(!b||typeof b!=="object")return;
+  function num(o,lo,hi){if(!o||typeof o!=="object")return null;var r={};
+    Object.keys(o).forEach(function(k){var v=+o[k];
+      if(isFinite(v))r[k]=Math.max(lo,Math.min(hi,v))});return r}
+  var c=num(b.circles,0,100); if(c&&window.__circles)
+    Object.keys(window.__circles).forEach(function(k){if(k in c)window.__circles[k]=c[k]});
+  var s=num(b.subjLv,0,5); if(s&&window.__subjLv)
+    Object.keys(window.__subjLv).forEach(function(k){if(k in s)window.__subjLv[k]=s[k]|0});
+  if(typeof __trouble!=="undefined")__trouble.v=Math.max(0,Math.min(5,b.trouble|0));
+  if(isFinite(+b.trust))window.__trust=Math.max(0,Math.min(100,+b.trust));
+  if(b.daily&&typeof b.daily==="object")window.__daily=b.daily;
+  if(b.mile&&typeof b.mile==="object")window.__mile=b.mile;
+  if(b.endings&&typeof b.endings==="object")window.__endings=b.endings;
+  if(Array.isArray(b.roster)&&window.__roster)
+    b.roster.forEach(function(n,i){if(window.__roster[i]&&typeof n==="string"&&n.trim())
+      window.__roster[i].name=n.trim().slice(0,8)});
+};
+/* 自动存档: 玩着每10秒+切后台时存本机, 主菜单「继续」直接回上次位置 */
+window.__autoSave=function(){
+  try{
+    if(typeof mode==="undefined"||mode==="menu")return;
+    if(typeof saveData!=="function"||typeof encodeCode!=="function")return;
+    localStorage.setItem("xzez-auto",encodeCode(saveData()));
+  }catch(e){}
+};
+setInterval(function(){window.__autoSave()},10000);
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden)window.__autoSave()});
+addEventListener("pagehide",function(){window.__autoSave()});
+
+/* 继续按钮: 有自动存档才露面, 点了走读档同一条路 */
+(function(){
+  var b=$("btnContinue"); if(!b)return;
+  window.__syncContinue=function(){
+    var code=null; try{code=localStorage.getItem("xzez-auto")}catch(e){}
+    b.classList.toggle("hidden",!code);};
+  window.__syncContinue();
+  b.onclick=function(){
+    var c=null; try{c=localStorage.getItem("xzez-auto")}catch(e){}
+    if(!c)return;
+    $("saveIn").value=c;
+    $("saveOverlay").classList.remove("hidden");
+    $("btnLoadCode").click();
+  };
+})();

@@ -545,6 +545,12 @@ function reportHtml(){
 var lifeMsg="";
 function fixWrong(n){
   ensureLife(); pruneLifeStampMaps();   /* A216 */
+  var fg=fixWrongGate(mode,timeMin,mode==="gao"&&campaign?campaignDay().exam:null);
+  if(!fg.ok){
+    lifeMsg=fg.why==="exam"?"正在考试，卷子还没交——错题等考完再订正。":
+      "熄灯了，宿舍都睡了。错题本合上，明早早读再订正。";
+    openLife(); return;
+  }
   var stamp=lifeStamp(), key=stamp+"|"+n;
   if(!(life.wrong[n]>0)){lifeMsg=n+"错题本是空的——这一科暂时没欠账。";openLife();return}
   if((life.fixDay[key]||0)>=2){
@@ -855,13 +861,58 @@ var CANTEEN_DEFS=[
   d:"下雪天、冷雨天，一碗热汤下去，人就活过来了。"},
  {id:"treat",n:"请同桌吃一顿",price:24,limit:1,fx:{hunger:-22,mood:6,social:6},treat:1,
   d:"你请客，他记着。下次错题本、笔记、占座，都好说话。"}];
+/*__panelGatePureStart*/
+/* 面板不是传送门 (A492-A494): 以前暂停菜单的加餐面板随时随地能买——
+   半夜在宿舍也能买鸡腿请同桌, 与「食堂没有夜宵、非饭点关窗」
+   (A487) 直接冲突; 自由活动深夜/上课时还能和同学练投篮帮带饭,
+   人都不在; 订正错题熄灯后、考试中也能在面板里做。现在加餐认
+   饭点窗口+人在食堂, 带同学的活动认人齐, 订正认熄灯与考试。
+   饭点窗口与 buildCanteen 排队窗同一把尺 (早7:05-7:40/午11:55-
+   12:30/晚17:35-18:10, 铃响前后排队那一截)。 */
+function mealWindowAt(tMin){
+  var t=((tMin%1440)+1440)%1440;
+  return (t>=425&&t<460)||(t>=715&&t<750)||(t>=1055&&t<1090);
+}
+function deepNightClock(tMin){
+  var t=((tMin%1440)+1440)%1440;
+  return t>=1340||t<350;   /* 22:20 熄灯-5:50, 同 deepNightEmpty */
+}
+function canteenBuyGate(tMin,atCanteen){
+  if(!mealWindowAt(tMin))return {ok:false,why:"closed"};
+  if(!atCanteen)return {ok:false,why:"away"};
+  return {ok:true,why:""};
+}
+function lifeChoiceGate(choice,ctx){
+  if(ctx.deep)return false;
+  if(choice.needMeal&&!ctx.meal)return false;
+  if(choice.needPeople&&ctx.lesson)return false;
+  return true;
+}
+function fixWrongGate(modeName,tMin,exam){
+  if(deepNightClock(tMin))return {ok:false,why:"night"};
+  if(modeName==="gao"&&exam&&tMin>=exam.t&&tMin<exam.t+40)
+    return {ok:false,why:"exam"};
+  return {ok:true,why:""};
+}
+/*__panelGatePureEnd*/
+function atCanteenNow(){
+  if(typeof indoor!=="undefined"&&indoor&&indoor.b&&indoor.b.id==="canteen"&&
+     !/教师|三层/.test(((indoor.floor&&indoor.floor.n)||"")+
+       ((indoor.room&&indoor.room.n)||"")))
+    return true;   /* 学生食堂一二层里 (含整栋步行进的走廊楼梯间) */
+  if((typeof indoor!=="undefined"&&indoor)||(typeof onRoof!=="undefined"&&onRoof))
+    return false;
+  return Math.hypot(player.position.x+58,player.position.z-80)<=11;
+}
 function canteenHtml(){
   ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
   var stamp=lifeStamp(), money=Math.round(stats.money||0);
+  var gate=canteenBuyGate(timeMin,atCanteenNow());
   var rows=CANTEEN_DEFS.map(function(it){
     var used=life.buyDay[stamp+"|"+it.id]||0;
-    var dis=money<it.price||used>=it.limit;
-    var btn=money<it.price?"钱不够":used>=it.limit?(mode==="gao"?"今天买满了":"这一阵买满了"):"买一份"+(mode==="gao"?" · 10分钟":"");
+    var dis=!gate.ok||money<it.price||used>=it.limit;
+    var btn=!gate.ok?(gate.why==="closed"?"窗口没开":"去食堂窗口"):
+      money<it.price?"钱不够":used>=it.limit?(mode==="gao"?"今天买满了":"这一阵买满了"):"买一份"+(mode==="gao"?" · 10分钟":"");
     return "<div class='shopRow'><span><b>"+it.n+"</b><small>"+it.d+"<br>"+fxText(it.fx)+
       (used?" · "+(mode==="gao"?"今天":"这一阵")+"已买 "+used+"/"+it.limit:"")+"</small></span>"+
       "<span class='price'>¥"+it.price+"<br><button class='shopBtn' data-buy='"+it.id+"'"+
@@ -872,12 +923,23 @@ function canteenHtml(){
     (life.allowance?" · 家里累计给了 ¥"+life.allowance:"")+
     " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
     (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
-    "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。</div>"+rows;
+    "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。"+
+    (gate.ok?"<br><b style='color:#7ee2ae'>现在是饭点，窗口开着，排到你了。</b>":
+     gate.why==="closed"?"<br><b style='color:#e8a13a'>现在窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点到食堂窗口再买。</b>":
+     "<br><b style='color:#e8a13a'>饭点到了，但你不在食堂——加餐得去西南角学生食堂窗口排队，扫脸支付。</b>")+
+    "</div>"+rows;
 }
 function buyCanteen(id){
   ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
   var it=CANTEEN_DEFS.filter(function(x){return x.id===id})[0];
   if(!it)return;
+  var gate=canteenBuyGate(timeMin,atCanteenNow());
+  if(!gate.ok){
+    lifeMsg=gate.why==="closed"?
+      "窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点再来。":
+      "加餐得人在食堂窗口——先去西南角学生食堂排队，扫脸支付。";
+    openLife(); return;
+  }
   var stamp=lifeStamp(), key=stamp+"|"+id;
   if((stats.money||0)<it.price){
     lifeMsg="钱不够了："+it.n+"要 ¥"+it.price+"，手里只有 ¥"+Math.round(stats.money||0)+

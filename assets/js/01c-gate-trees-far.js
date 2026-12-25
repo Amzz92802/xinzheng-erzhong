@@ -159,7 +159,7 @@ var flag;
   pole.position.y=9.8; pole.castShadow=true; g.add(pole);
   var ball=new THREE.Mesh(new THREE.SphereGeometry(.32,14,10),__stdMat({color:0xf2c94c,roughness:.25,metalness:.8}));
   ball.position.y=19.6; g.add(ball);
-  flag=new THREE.Mesh(new THREE.PlaneGeometry(4.6,3.0,18,8),__stdMat({side:THREE.DoubleSide,roughness:.85,
+  flag=new THREE.Mesh(new THREE.PlaneGeometry(4.6,3.0,18,8),__stdMat({side:THREE.DoubleSide,roughness:.85,emissive:0x380a06,emissiveIntensity:.55, /* A513 晨昏旗面不黑红 */
     map:canvasTex(920,600,function(c,W,H){   /* 五星红旗: 大星 + 四小星各有一角指向大星 */
       c.fillStyle="#c0271c"; c.fillRect(0,0,W,H);
       function star(cx,cy,r,rot){ c.beginPath();
@@ -434,8 +434,7 @@ var snowCover=new THREE.Group(); snowCover.visible=false; scene.add(snowCover);
     if(pool)lightPool(x+(poolDir||-1)*pool*.32,z,pool*1.9,pool*1.45,.34);  /* 光池中心往球场里偏, 近灯亮往西衰减 */
     colliders.push({x1:x-.3,x2:x+.3,z1:z-.3,z2:z+.3});
   }
-  floodlight(-34,2,13,4,26); floodlight(-132,40,13,4,26,1);              /* 篮球场 */
-  floodlight(-34,-150,15,4,46); floodlight(-34,-12,15,4,46);             /* 操场东侧 */
+  /* A502 操场/篮球场高杆灯柱已删: 未确证不编, 宁可没有 (广场路灯保留) */
   floodlight(118,-1,11,3); floodlight(118,17,11,3); floodlight(72,-1,11,3); floodlight(72,17,11,3); /* 广场 */
   /* 东侧行道树长影: 影子背离最近的高杆灯横过跑道草皮 (照片前景长影) */
   (function(){
@@ -8249,139 +8248,9 @@ function updateMilkyWay(dt){
   }
 }
 
-/* ---- A113 春日风筝: 操场上空三只, 吃全校风场 ---- */
-var __kites=null,__kiteStrings=null,__kiteData=[],__kiteLevel=0,
-    __kiteToasted=false,__kiteHolders=[];
-function __buildKites(){
-  var cols=[new THREE.Color(0xc94f42),new THREE.Color(0x3f6fb5),
-            new THREE.Color(0xe0a83c)];
-  var pale=new THREE.Color(0xf2ead8);
-  /* 每只: 菱形面 6 顶点 + 尾巴 6 节飘带各 6 顶点 = 42 */
-  __kites=__birdMesh(3,42,function(v){
-    return v<6?cols[0]:(Math.floor(v/6)%2?pale:cols[0]);
-  });
-  /* 三只颜色不同: 重刷顶点色 (面与隔节飘带用本色, 另一节米白) */
-  var colAttr=__kites.geometry.attributes.color;
-  for(var k=0;k<3;k++)for(var v=0;v<42;v++){
-    var c=(v<6||Math.floor(v/6)%2===0)?cols[k]:pale;
-    colAttr.array[(k*42+v)*3]=c.r;
-    colAttr.array[(k*42+v)*3+1]=c.g;
-    colAttr.array[(k*42+v)*3+2]=c.b;
-  }
-  colAttr.needsUpdate=true;
-  __kiteStrings=__birdMesh(3,6,function(){
-    return new THREE.Color(0xd8dce2);
-  });
-  __kiteStrings.material.opacity=.3;
-  var anchors=[[-92,-96],[-76,-66],[-86,-52]]; /* 操场草皮上放线的人站处 */
-  anchors.forEach(function(a,k){
-    __kiteData.push({ax:a[0],az:a[1],h:27+k*4.5,ph:k*2.17,
-      drift:9+k*3.5});
-  });
-  /* 放线的人 (A256): 以前线垂到草皮边 1.35 米高就断在空气里,
-     注释写着「放线的人站处」人却没建。风筝是运行时懒建的,
-     这时 person/npcLooks (02a) 已加载。仰头举线、另一手握线轴,
-     朝向下风处 (风筝漂移方向 atan2(1,.34)); 碰撞随显隐开关,
-     同雪人/门卫一把尺, 风停收风筝人也收、不留隐形墙。 */
-  if(typeof person==="function"&&typeof npcLooks!=="undefined"){
-    var ry=Math.atan2(1,.34);
-    anchors.forEach(function(a,k){
-      var g=person(npcLooks[[3,6,9][k]%npcLooks.length]);
-      g.position.set(a[0],0,a[1]); g.rotation.y=ry;
-      var u=g.userData;
-      u.armR.rotation.x=-1.05; u.elbowR.rotation.x=-.3;   /* 右手举线 */
-      u.armL.rotation.x=-.35; u.elbowL.rotation.x=-1.1;   /* 左手握线轴 */
-      u.head.rotation.x=-.4;                              /* 仰头看风筝 */
-      g.visible=false; scene.add(g);
-      var col={x1:9999,x2:9999,z1:9999,z2:9999,dynamic:true};
-      if(typeof colliders!=="undefined")colliders.push(col);
-      __kiteHolders.push({g:g,col:col,ax:a[0],az:a[1],ry:ry});
-    });
-  }
-}
-function updateKites(dt){
-  var wx=(typeof weather!=="undefined")?weather:"clear";
-  var snowy=(typeof snow!=="undefined"&&snow);
-  var el=(window.__sunEl==null?20:window.__sunEl);
-  var look=window.__treeLookCur,wind=window.__windNow;
-  var target=kiteLevel(look?look.bloom:0,window.__clothSeason||"mild",
-    el,wx,snowy,wind);
-  if(target>.01&&!__kites)__buildKites();
-  if(!__kites)return;
-  __kiteLevel+=(target-__kiteLevel)*Math.min(1,dt*.8);
-  var vis=__kiteLevel>.03;
-  __kites.visible=vis;__kiteStrings.visible=vis;
-  __kiteHolders.forEach(function(hd){   /* 人与风筝同显隐, 碰撞同开关 (A256) */
-    hd.g.visible=vis;
-    if(vis){hd.col.x1=hd.ax-.22;hd.col.x2=hd.ax+.22;
-            hd.col.z1=hd.az-.22;hd.col.z2=hd.az+.22}
-    else{hd.col.x1=hd.col.x2=hd.col.z1=hd.col.z2=9999}
-  });
-  if(!vis)return;
-  __kites.material.opacity=.96*Math.min(1,__kiteLevel*1.8);
-  __kiteStrings.material.opacity=.3*Math.min(1,__kiteLevel*1.8);
-  var pos=__kites.geometry.attributes.position,
-      spos=__kiteStrings.geometry.attributes.position,
-      t=(typeof elapsed!=="undefined")?elapsed:0;
-  var w=(wind==null?.38:wind);
-  var px=(typeof player!=="undefined")?player.position.x:1e4,
-      pz=(typeof player!=="undefined")?player.position.z:1e4;
-  var nearest=1e4;
-  __kiteData.forEach(function(d,k){
-    /* 风往东偏南带, 风筝在锚点下风处晃荡起伏 */
-    var sway=Math.sin(t*.53+d.ph)*3.2+Math.sin(t*1.31+d.ph*2)*1.1;
-    var x=d.ax+d.drift*(0.55+w)+sway*.6;
-    var z=d.az+d.drift*.34*(0.55+w)+Math.cos(t*.47+d.ph)*2.6;
-    var y=d.h*(0.72+0.45*Math.min(1,w+.25))+
-          Math.sin(t*.83+d.ph*3)*1.5;
-    var dP=Math.hypot(px-x,pz-z);if(dP<nearest)nearest=dP;
-    /* 菱形面朝下风方向倾斜, 左右摇摆 */
-    var roll=Math.sin(t*.91+d.ph)*.38,tilt=.42+Math.sin(t*.67+d.ph)*.14;
-    var W=.62,H=.92;                         /* 菱形半宽/半高, 约 1.2m 风筝 */
-    var rx=Math.cos(roll),ry=Math.sin(roll);
-    var top=[x,y+H,z],bot=[x,y-H,z],
-        lft=[x-W*rx,y-W*ry,z+W*tilt],rgt=[x+W*rx,y+W*ry,z-W*tilt];
-    var ctr=[x,y,z+.06];
-    var verts=[top[0],top[1],top[2],lft[0],lft[1],lft[2],ctr[0],ctr[1],ctr[2],
-               top[0],top[1],top[2],ctr[0],ctr[1],ctr[2],rgt[0],rgt[1],rgt[2]];
-    /* 尾巴: 六节飘带顺风往下飘, 波浪摆动 */
-    var tx=bot[0],ty=bot[1],tz=bot[2];
-    for(var sgm=0;sgm<6;sgm++){
-      var nx=tx+.34+w*.5+Math.sin(t*2.2+d.ph+sgm*.9)*.22;
-      var ny=ty-.52,nz=tz+.14+Math.cos(t*1.9+d.ph+sgm*.8)*.2;
-      var bw=.16-sgm*.012;
-      verts.push(tx-bw,ty,tz,tx+bw,ty,tz,nx+bw*.8,ny,nz,
-                 tx-bw,ty,tz,nx+bw*.8,ny,nz,nx-bw*.8,ny,nz);
-      tx=nx;ty=ny;tz=nz;
-    }
-    var base=k*42*3;
-    for(var q=0;q<42*3;q++)pos.array[base+q]=verts[q];
-    /* 放线的人跟着风筝晃: 头和举线的手小幅追 sway, 身子轻晃 (A256) */
-    var hd=__kiteHolders[k];
-    if(hd){
-      var u=hd.g.userData;
-      u.head.rotation.y=Math.max(-.3,Math.min(.3,sway*.045));
-      u.armR.rotation.x=-1.05+Math.sin(t*.83+d.ph*3)*.07;
-      u.torso.rotation.z=Math.sin(t*.53+d.ph)*.02;
-    }
-    /* 细线: 从放线人举起的手 (锚点前方 .45 米、1.42 米高)
-       垂弧到风筝面心, 用一条窄带近似; 没人时退回锚点人手高 */
-    var hx=hd?d.ax+Math.sin(hd.ry)*.45:d.ax,hy=hd?1.42:1.35,
-        hz=hd?d.az+Math.cos(hd.ry)*.45:d.az;
-    var mx=(hx+x)/2,my=(hy+y)/2-2.2,mz=(hz+z)/2; /* 线带一点垂弧 */
-    var sverts=[hx,hy,hz,mx,my,mz,x,y,z,
-                hx+.03,hy,hz,mx+.03,my,mz,x+.03,y,z];
-    var sbase=k*6*3;
-    for(var q2=0;q2<18;q2++)spos.array[sbase+q2]=sverts[q2];
-  });
-  pos.needsUpdate=true;spos.needsUpdate=true;
-  if(!__kiteToasted&&__kiteLevel>.5&&nearest<85&&
-     typeof mode!=="undefined"&&mode!=="menu"&&
-     !(typeof indoor!=="undefined"&&indoor)){
-    __kiteToasted=true;
-    toast("风筝","春天操场上空飘着三只风筝，尾巴一节节摆，线垂到草皮边上——风一停它们就慢慢落下来。");
-  }
-}
+/* A254 风筝已删: 高中操场没人放风筝 */
+
+
 
 /* ============ 夜里亮窗真建出来 (2026-12-23 A137) ============
    自查抓到: A19/A26 的亮窗层从来没建出来过——03a buildFacadeRelief

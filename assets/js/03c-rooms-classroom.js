@@ -929,6 +929,13 @@ function buildClassroom(room,empty){
   box(.07,.1,.06,mat(0xc0271c,.5),3.44,.82,-d/2+.65,g);
   box(.07,.1,.06,mat(0x2c6aa0,.5),3.66,.82,-d/2+.65,g);
   col(3.9,-d/2+.45,1.4,.7);
+  var spare=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.46,14),
+    __stdMat({color:0x7ab0d8,transparent:true,opacity:.55,roughness:.15}));
+  spare.position.set(3.02,.24,-d/2+.42); g.add(spare);   /* 备桶/空桶 (A499) */
+  if(!empty&&indoorAwake(timeMin)&&!isClassTime()){
+    var wp=inPerson(npcLooks[room.n.length%npcLooks.length],3.3,-d/2+1.25,Math.PI);
+    wp.userData.armR.rotation.x=-.85;   /* 课间接水 */
+  }
   act(3.55,-d/2+1.4,1.7,"接一杯水",function(){
     var _g=smallGain("water@"+room.n);
     if(_g)stats.mood=Math.min(100,stats.mood+3);
@@ -970,14 +977,17 @@ function buildClassroom(room,empty){
     toast(room.n,"桌椅摞着，黑板上还有上一届擦剩的半行字。安静得能听见自己的脚步。");
   }else{
     /* 同学与老师 (上课时满座感, 课间三三两两) */
-    /* 女寝冒烟那一夜 (A491): 女生直接进教室趴桌睡, 不抱被子
-       不打地铺不挪桌椅, 老师巡查。深夜平时教室没人 (A482),
+    /* 宿舍冒烟那一夜 (A491/A495): 出事那栋的学生直接进教室
+       趴桌睡, 不抱被子不打地铺不挪桌椅, 老师巡查; 男女寝都
+       可能, 趴桌的长相认出事那边。深夜平时教室没人 (A482),
        只有事件进行到进教室阶段才有人趴着。 */
     var smokeNight=!!window.__smokeClassroom;
+    var smokeLooks=window.__smokeClassroom==="boy"?
+      [0,2,3,5,7,8,9,11]:[1,4,6,10,1,4,6,10];
     var n=smokeNight?8:(!indoorAwake(timeMin)?0:(isClassTime()?11:(mode==="gao"?5:3)));
     for(var i=0;i<n;i++){
       var st=seats[(i*7+3)%seats.length];
-      var p=inPerson(npcLooks[smokeNight?[1,4,6,10,1,4,6,10][i]:i%npcLooks.length],
+      var p=inPerson(npcLooks[smokeNight?smokeLooks[i]:i%npcLooks.length],
         st[0]-.62,st[1],Math.PI/2);   /* 坐椅子上朝东看黑板 */
       sitPose(p);
       if(smokeNight){   /* 趴桌睡姿, 跟玩家趴桌同一套 (04b applyPose) */

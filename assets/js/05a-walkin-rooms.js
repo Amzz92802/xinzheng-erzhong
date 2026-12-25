@@ -638,6 +638,24 @@ function buildDoorRooms(b,RB,heads){
           var potX=cx+bw/4;
           RB.tube(mat(0xa85a3c,.85),.13,potX,Y+.92,zN+.38,potX,Y+1.12,zN+.38);
           RB.box(mat(0x3f6a38,1),.42,.4,.42,potX,Y+1.32,zN+.38,0,.6);
+          /* 教室饮水机 (A499, 2026-12-25 用户确认每间教室有桶装水
+             饮水机): 东南角中性位置 (具体角落待确认, 不编品牌),
+             机身+蓝桶+红蓝龙头+旁边备桶/空桶, 课间有人接水 */
+          if(rm.type==="class"){
+            var dwx=x2-.55,dwz=zS-.55;
+            RB.box(mat(0xe8eaec,.4),.4,1.0,.4,dwx,Y+.5,dwz);
+            RB.tube(__stdMat({color:0x7ab0d8,transparent:true,opacity:.72,roughness:.15}),
+              .17,dwx,Y+1.02,dwz,dwx,Y+1.48,dwz);
+            RB.box(mat(0xc0271c,.5),.07,.1,.06,dwx-.11,Y+.82,dwz+.22);
+            RB.box(mat(0x2c6aa0,.5),.07,.1,.06,dwx+.11,Y+.82,dwz+.22);
+            RB.tube(__stdMat({color:0x7ab0d8,transparent:true,opacity:.55,roughness:.15}),
+              .17,dwx-.52,Y,dwz+.1,dwx-.52,Y+.46,dwz+.1);   /* 备桶/空桶 */
+            colA(fi,dwx-.85,dwx+.25,dwz-.25,dwz+.3,1.5);
+            var _brk=!schedule.some(function(s2){
+              return timeMin>=s2.t&&timeMin<s2.e&&/节|早读/.test(s2.n)})&&
+              timeMin>=350&&timeMin<1340;
+            if(_brk&&rnd(seed+41)<.75)standing(dwx-.75,Y,dwz+.55,seed+43,fi);
+          }
           /* 课程表贴前门内侧墙垛 */
           var sched=new THREE.Mesh(new THREE.PlaneGeometry(.52,.72),
             __stdMat({roughness:.7,map:inTex("sched",200,280,function(c,W2,H2){

@@ -516,7 +516,7 @@ function updateNPCs(dt){
        高三路线照走回宿舍, 只是不画不算动画, 省手机。 */
     var _deep=mode!=="menu"&&deepNightEmpty(timeMin);
     if(_held){
-      /* 女寝冒烟: 女生进教室趴桌/男生点名回寝后室外藏起 (A491),
+      /* 宿舍冒烟: 出事那栋进教室趴桌后室外藏起 (A491/A495),
          人还在事件名单里, 作息相位不改派, 事件结束统一释放。 */
       if(window.__evHidden&&window.__evHidden[ni]){
         n.present=false; n.g.visible=false; continue;
@@ -917,11 +917,52 @@ function updatePatrol(dt){
 function dormCheckWindow(t){return t>=1315&&t<1385}
 function deepNightEmpty(t){return t>=1340||t<350}
 /* 概率按真实量级 (A491): 用户三年只碰到过一次晚上去教室
-   睡觉, 原因原话「好像是女寝有烟」(未完全确证)。停电/女寝
-   冒烟这类故障合计每晚约 0.2% (各约 0.1%), 火警约 0.05%,
+   睡觉, 原因原话「好像是女寝有烟」(未完全确证, 那次是女寝,
+   游戏里男女寝都可能, 见 smokeDormPick)。停电/宿舍冒烟这类
+   故障合计每晚约 0.2% (各约 0.1%), 火警约 0.05%,
    基本一局高三碰上一两次; 旧版 12%/6% 是天天出事, 已废。 */
 function nightEventRoll(r){
   return r<.0005?"fire":(r<.0015?"smoke":(r<.0025?"power":null));
+}
+/* 冒烟男女寝都可能 (A495, 用户纠正「男女寝不应该都会出现突发
+   情况吗」「另一边又没出事 点什么名」): 随机抽四栋宿舍里一栋
+   冒烟, 只出事那栋疏散去立德楼教室趴桌睡; 另一边没出事照常
+   睡觉, 不集合不点名, 顶多被动静吵醒探头看看。概率总量不变
+   (冒烟仍约 0.1%/晚, 四栋分摊)。用户那次是女寝, 只记知识库。 */
+function smokeDormPick(r){
+  var i=Math.min(3,Math.max(0,Math.floor(r*4)));
+  return ["girl1","girl2","boy1","boy2"][i];
+}
+/* 随机事件池扩开 (A496, 用户「随机事件不一定非得就这两种事」):
+   现实高中真会发生的都进池子——停水/水管漏水/流感/校门口临时
+   检查/查寝违禁品小风波, 暴雨积水只夏天、大雪扫雪只冬天。
+   没有热水故障: 寝室没有热水 (用户纠正), 洗澡去浴室、宿舍
+   洗漱是凉水, 故障类只写停水/漏水。总量仍三年碰上几次:
+   深夜池约 0.25%/晚 + 白天池约 0.2%/天 + 查寝风波约 0.05%/晚,
+   合计约 0.5%/天, 三年约四次; 21 天冷却共用。 */
+function randomDayPool(seasonG){
+  var pool=["water","leak","flu","gatecheck"];
+  if(seasonG==="summer")pool.push("storm");
+  if(seasonG==="winter")pool.push("snowday");
+  return pool;
+}
+function dayEventRoll(r,seasonG){
+  if(r>=.002)return null;
+  var pool=randomDayPool(seasonG);
+  return pool[Math.min(pool.length-1,Math.floor(r/.002*pool.length))];
+}
+function contrabandRoll(r){return r<.0005?"contraband":null}
+function smokeDormInfo(id){
+  return {
+    girl1:{side:"girl",label:"女生宿舍一栋",who:"女生",x:26,z:76.5,
+      peek:[[14,72],[38,72]]},
+    girl2:{side:"girl",label:"女生宿舍二栋",who:"女生",x:26,z:112.5,
+      peek:[[14,72],[38,72]]},
+    boy1:{side:"boy",label:"男生宿舍一栋",who:"男生",x:92,z:112.5,
+      peek:[[80,108],[104,108]]},
+    boy2:{side:"boy",label:"男生宿舍二栋",who:"男生",x:92,z:146.5,
+      peek:[[80,108],[104,108]]}
+  }[id]||null;
 }
 /* 事件后冷却 (A491): 同一晚不重复由 __evRolledKey 管, 这里管
    连续几晚不连着来——随机事件发生后 21 晚内不再 roll。
@@ -1035,7 +1076,7 @@ function updateDormCheck(dt){
     }
   });
 }
-/* ---- 深夜大事件: 停电 / 女寝冒烟去教室趴桌 / 火警 ---- */
+/* ---- 深夜大事件: 停电 / 宿舍冒烟去教室趴桌 / 火警 ---- */
 var __nightEv=null,__evRolledKey="",__nightEvTimer=null,__nightEvPending=null;
 var __lastNightEvOrdinal=null;   /* A491 随机事件冷却, 手动测试不计 */
 function __nightEventKey(){
@@ -1122,7 +1163,7 @@ function __ensureSmokeFx(x,z,withFire){
   }
   __fireFx.position.set(x,0,z);
   __fireFx.children.forEach(function(m){
-    if(m.userData.glow)m.visible=!!withFire;   /* 女寝只是有烟, 没有明火 */
+    if(m.userData.glow)m.visible=!!withFire;   /* 冒烟只是有烟, 没有明火 */
   });
   __fireFx.visible=true;
 }
@@ -1139,17 +1180,65 @@ function triggerNightEvent(kind,manual){
     var spots=[]; for(var i=0;i<6;i++)spots.push([84+i*3.2,94+(i%2)*3]);
     __evHoldNpcs([12,13,14,15,16,17],spots);
   }else if(kind==="smoke"){
-    /* 女寝有烟 (A491): 用户三年只碰到过一次, 原话「好像是女寝
-       有烟」「直接去教室趴桌子上睡了 哪有时间拿被子」。女生
-       疏散到立德楼直接进教室趴桌睡, 不抱被子不打地铺不挪
-       桌椅; 男生楼下集合点名确认安全后回寝; 老师巡查。 */
-    toast("女寝有烟","女生宿舍楼里有烟味，烟雾报警响了——老师组织女生先疏散出来，往立德楼教室走。男生宿舍楼下集合点名。",true);
+    /* 宿舍有烟 (A491/A495): 用户三年只碰到过一次, 原话「好像
+       是女寝有烟」「直接去教室趴桌子上睡了 哪有时间拿被子」。
+       游戏里男女寝都可能: 随机抽一栋, 只出事那栋疏散到立德楼
+       直接进教室趴桌睡, 不抱被子不打地铺不挪桌椅; 另一边没
+       出事照常睡觉不集合不点名, 顶多两个人被吵醒探头看看;
+       老师巡查。 */
+    var dorm=smokeDormInfo(smokeDormPick(Math.random()));
+    __nightEv.dorm=dorm;
+    toast(dorm.label+"有烟",dorm.label+"里有烟味，烟雾报警响了——老师组织"+dorm.who+"先疏散出来，往立德楼教室走。另一边没出事，照常睡觉。",true);
     chime([880,659,880]);
     var spots3=[];
     for(var a=0;a<8;a++)spots3.push([10+a*4.2,-50.5+(a%2)*2.2]);   /* 立德楼南侧 */
-    for(var b=0;b<6;b++)spots3.push([84+b*3.2,112.5+(b%2)*2.4]);   /* 男生宿舍楼下 */
-    __evHoldNpcs([1,3,6,8,11,13,16,18,0,2,4,5,7,9],spots3);
-    __ensureSmokeFx(26,76.5,false);   /* 女寝楼下南侧, 只有烟没有火 */
+    spots3.push(dorm.peek[0],dorm.peek[1]);   /* 另一边探头看的两个人 */
+    __evHoldNpcs([1,3,6,8,11,13,16,18,0,2],spots3);
+    __ensureSmokeFx(dorm.x,dorm.z,false);   /* 出事那栋楼边, 只有烟没有火 */
+  }else if(kind==="water"||kind==="leak"||kind==="flu"||kind==="gatecheck"||
+           kind==="contraband"||kind==="storm"||kind==="snowday"){
+    /* 白天/傍晚随机事件 (A496): 每种有始有终, 集合的人原地
+       待命、结束释放; 暴雨/大雪真换天气, 结束恢复原天气。 */
+    var defs={
+      water:{t:"宿舍停水了",tx:"宿舍楼停水了——洗漱的凉水也没了（寝室本来就没热水，洗澡去浴室）。楼下排起队接水，暖壶保温杯全拎出来了，维修的人在查管子。",
+        spots:function(){var a=[];for(var i=0;i<6;i++)a.push([84+i*3.2,108.5+(i%2)*2.4]);return a},
+        mid:"水还没来，队伍短了一截。有人拎着两暖壶往楼上爬，边爬边喊让一让。",
+        end:"来水了！楼里一阵欢呼，水龙头哗哗响，排队的人散了。"},
+      leak:{t:"水管漏水",tx:"教学楼走廊水管漏了，地上积了一片水，维修师傅蹲在那儿拆管子。大家贴着墙边绕过去，鞋底踩得啪啪响。",
+        spots:function(){var a=[];for(var i=0;i<5;i++)a.push([16+i*4.4,-50.5+(i%2)*2.2]);return a},
+        mid:"漏水点找到了，阀门关了，积水慢慢往地漏里退。",
+        end:"管子修好了，地面拖干了，走廊恢复原样。"},
+      flu:{t:"流感高发",tx:"这阵子流感厉害，班里请假的人多了几个。老师让把窗户都打开通风，课间有人拿消毒水擦桌子，咳嗽声此起彼伏。",
+        spots:function(){var a=[];for(var i=0;i<4;i++)a.push([18+i*4.6,-50.5+(i%2)*2.2]);return a},
+        mid:"通风消毒做完了，教室里一股消毒水味儿，窗户还开着。",
+        end:"这一波流感过去了，请假的同学陆续回来上课。"},
+      gatecheck:{t:"校门口临时检查",tx:"校门口临时检查，进校的人排起队，保安大叔一个个看。零食小山边上又添了几包新战利品。",
+        spots:function(){var a=[];for(var i=0;i<6;i++)a.push([124-(i%2)*2.2,2+i*2.6]);return a},
+        mid:"队伍慢慢往前挪，检查得仔细，迟到的人急得直看表。",
+        end:"检查结束了，校门口恢复畅通，零食小山又高了一点。"},
+      contraband:{t:"查寝小风波",tx:"查寝时在一间宿舍查到了违禁品，走廊里一阵骚动，查寝老师夹着本子站在门口，围观的人被赶回各自宿舍。",
+        spots:function(){var a=[];for(var i=0;i<4;i++)a.push([86+i*3.4,108.5+(i%2)*2.4]);return a},
+        mid:"风波慢慢平息了，老师把东西收走，挨间提醒早点睡。",
+        end:"熄灯了，走廊安静下来，今晚查寝加查一轮。"},
+      storm:{t:"暴雨积水",tx:"雨下得跟泼一样，操场和东路水洼连成片，低洼处积水没过鞋面。大家躲在连廊底下，晚自习提前回寝的通知也来了。",
+        spots:function(){var a=[];for(var i=0;i<6;i++)a.push([12+i*4.4,-50.5+(i%2)*2.2]);return a},
+        mid:"雨势小了一点，积水慢慢退，水洼还亮着路灯的影子。",
+        end:"雨停了，积水退下去，地面还湿着，鞋底一路吱吱响。"},
+      snowday:{t:"大雪扫雪",tx:"雪下大了，屋顶树冠全白了。早读推迟，先扫雪——各班拿着扫帚铁锹在院落和主路上忙活，雪堆在路边成小山。",
+        spots:function(){var a=[];for(var i=0;i<6;i++)a.push([14+i*4.4,-50.5+(i%2)*2.2]);return a},
+        mid:"主路扫开一条道，雪还在下，扫帚声沙沙的。",
+        end:"路扫通了，早读照常，鞋底带着雪进教室化了一地水。"}
+    };
+    var def=defs[kind]; __nightEv.def=def;
+    toast(def.t,def.tx,true);
+    chime([659,880]);
+    if(kind==="storm"){__nightEv.prevWeather=weather;
+      if(typeof setWeather==="function")setWeather("rain",true);
+      if(typeof __wet!=="undefined")__wet=1;}
+    if(kind==="snowday"){__nightEv.prevWeather=weather;
+      if(typeof setWeather==="function")setWeather("snow",true);}
+    if(kind==="leak"&&typeof __wet!=="undefined")__wet=Math.max(__wet,.8);
+    __evHoldNpcs([0,1,2,3,4,5],def.spots());
   }else{
     toast("火警！","男生宿舍楼下配电箱冒烟起火，警报响了——老师组织往操场疏散集合，别回头拿东西！",true);
     chime([880,880,880]);
@@ -1169,7 +1258,46 @@ window.__clearNightEvent=function(){
   __evReleaseNpcs();
   if(__fireFx)__fireFx.visible=false;
 };
+var __dayEvRolledKey="",__contraRolledKey="";
+function __seasonGNow(){
+  var se=(typeof currentSeason==="function")?currentSeason():null;
+  if(se)return se.g;
+  return ["winter","winter","spring","spring","spring","summer",
+    "summer","summer","autumn","autumn","autumn","winter"][new Date().getMonth()];
+}
+function __scheduleDayEvent(kind,tries){
+  setTimeout(function(){
+    if(__nightEv||mode==="menu"||dayOver)return;
+    if(paused||document.body.classList.contains("photo")||
+       (typeof massing!=="undefined"&&massing)){
+      if((tries||0)<40)__scheduleDayEvent(kind,(tries||0)+1);
+      return;
+    }
+    if(triggerNightEvent(kind,false))
+      __lastNightEvOrdinal=__nightOrdinal();
+  },20000+Math.random()*70000);
+}
 function updateNightEvent(dt){
+  /* 白天随机事件 (A496): 每天 7:00 后 roll 一次, 约 0.2%/天,
+     季节匹配; 查寝违禁品只在查寝时段 roll, 约 0.05%/晚。
+     与深夜池共用 21 天冷却, 总量三年碰上几次。 */
+  if(!__nightEv&&!(typeof __scenic!=="undefined"&&__scenic)&&(mode==="roam"||mode==="gao")&&!paused&&!dayOver){
+    var _dk=__nightEventKey();
+    if(timeMin>=420&&timeMin<1315&&_dk!==__dayEvRolledKey){
+      __dayEvRolledKey=_dk;
+      if(!nightEventCooldown(__lastNightEvOrdinal,__nightOrdinal())){
+        var _k=dayEventRoll(Math.random(),__seasonGNow());
+        if(_k)__scheduleDayEvent(_k,0);
+      }
+    }
+    if(dormCheckWindow(timeMin)&&_dk!==__contraRolledKey){
+      __contraRolledKey=_dk;
+      if(!nightEventCooldown(__lastNightEvOrdinal,__nightOrdinal())){
+        var _c=contrabandRoll(Math.random());
+        if(_c)__scheduleDayEvent(_c,0);
+      }
+    }
+  }
   /* 每晚深夜 roll 一次, 概率低不天天发生 */
   if(!__nightEv&&!__nightEvPending&&(mode==="roam"||mode==="gao")&&
      !paused&&!dayOver&&deepNightEmpty(timeMin)){
@@ -1198,22 +1326,26 @@ function updateNightEvent(dt){
         }
       });
     }
-    if(ev.t>12&&ev.phase===0){ev.phase=1;window.__smokeClassroom=true;
-      [1,3,6,8,11,13,16,18].forEach(function(ni){
-        if(window.__evHidden)window.__evHidden[ni]=1;   /* 进教室了 */
+    if(ev.t>12&&ev.phase===0){ev.phase=1;
+      window.__smokeClassroom=ev.dorm?ev.dorm.side:"girl";
+      [1,3,6,8,11,13,16,18,0,2].forEach(function(ni){
+        if(window.__evHidden)window.__evHidden[ni]=1;   /* 进教室趴桌/探头的回去睡了 */
       });
-      toast("去教室趴桌睡","女生直接进教室趴在桌子上睡了——哪有时间拿被子。老师在走廊和教室里巡查，烟味慢慢散了。进教室能看见她们趴着。");}
-    if(ev.t>28&&ev.phase===1){ev.phase=2;
-      [0,2,4,5,7,9].forEach(function(ni){
-        if(window.__evHidden)window.__evHidden[ni]=1;   /* 点名完回寝 */
-      });
-      toast("男生回寝","男生宿舍楼下点名确认都安全，老师让大家回宿舍睡觉，今晚查寝加查一轮。");}
-    if(ev.t>62&&ev.phase===2){ev.phase=3;
+      toast("去教室趴桌睡",(ev.dorm?ev.dorm.who:"学生")+"直接进教室趴在桌子上睡了——哪有时间拿被子。老师在走廊和教室里巡查，烟味慢慢散了。另一边被动静吵醒探头看了看，没事，回去接着睡。进教室能看见趴着睡的。");}
+    if(ev.t>62&&ev.phase===1){ev.phase=2;
       if(__fireFx)__fireFx.visible=false;
-      toast("天亮了就恢复","女寝的烟散干净了，女生在教室趴了一夜，第二天照常上课——这种事，三年也就碰上这么一次。");
+      toast("天亮了就恢复",(ev.dorm?ev.dorm.label:"宿舍")+"的烟散干净了，"+(ev.dorm?ev.dorm.who:"学生")+"在教室趴了一夜，第二天照常上课——这种事，三年也就碰上这么一次。");
       chime([523,659,784])}
     if(ev.t>68){
       window.__smokeClassroom=false;
+      __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
+    }
+  }else if(ev.def){
+    if(ev.t>26&&ev.phase===0){ev.phase=1;toast(ev.def.t,ev.def.mid)}
+    if(ev.t>52&&ev.phase===1){ev.phase=2;toast(ev.def.t,ev.def.end);chime([523,659,784])}
+    if(ev.t>58){
+      if(ev.prevWeather&&typeof setWeather==="function")
+        setWeather(ev.prevWeather==="snow"?"clear":ev.prevWeather,true);
       __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
     }
   }else{
