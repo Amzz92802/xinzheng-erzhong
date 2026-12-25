@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.25 · a255";
+var GAME_VERSION="2026.12.25 · a257";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课

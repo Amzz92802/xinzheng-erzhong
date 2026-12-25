@@ -21,6 +21,7 @@ function enterGame(){
   if(typeof syncFreeStateUI==="function")syncFreeStateUI();
   else player.visible=!firstPerson;
   $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+  var _mf=$("menuFade"); if(_mf)_mf.style.opacity="0";   /* A256 菜单淡出中点进游戏, 不留黑幕 */
   document.body.classList.add("playing"); paused=false; clearLandingMotion(); snackArmed=true;   /* 上一局冲刺动量不带进出生点 (A208) */
   /* 进游戏先说清鼠标怎么锁/怎么放 (A147), 顶栏下方露几秒自己消失 */
   if(typeof showLockEntryHint==="function")showLockEntryHint();
@@ -3708,6 +3709,9 @@ function __adaptQuality(now){
      连续四轮才小步升。两次改像素比至少隔 1.5 秒。桌面保持原细档。 */
   var _prFloor=IS_PHONE?.85:.8;   /* A505 降档下限, 不许糊成一团 */
   var _drop=IS_PHONE?(p50>42?.16:(p50>32?.10:(p50>26?.05:0))):(p50>20?.12:0);
+  /* A256 看P95治顿挫(GTA动态分辨率同思路): P50看着还行但每20帧来一记大卡,
+     只看中位数永远不降档。P95>55ms且P50已过20, 至少降一档细档。 */
+  if(p95>55&&p50>20)_drop=Math.max(_drop,IS_PHONE?.08:.07);
   if(_drop>0&&__prCur>_prFloor&&now-__prChangeAt>1500){
     __prCur=Math.max(_prFloor,__prCur-_drop); __applyPR(); __qUp=0; __prChangeAt=now;
     if(!__qToasted&&mode!=="menu"){__qToasted=true;
@@ -3801,9 +3805,10 @@ function __zoneLOD(force){
   var px=_menu?camera.position.x:player.position.x,
       pz=_menu?camera.position.z:player.position.z;
   /* 手机剔除距离整体收近 (A148): 远处看不清的东西不画、不投阴影 */
-  var _dLab=IS_PHONE?110:170,_dTag=IS_PHONE?36:48,_dNpc=IS_PHONE?82:125,
-      _dCast=IS_PHONE?34:55,_dMedal=IS_PHONE?90:140,_dLamp=IS_PHONE?58:95,
-      _dTree=IS_PHONE?68:115;
+  var _gs=window.__gfxScale||1;   /* A256 设置三档: 同学密度/视距一起缩放 */
+  var _dLab=(IS_PHONE?110:170)*_gs,_dTag=(IS_PHONE?36:48)*_gs,_dNpc=(IS_PHONE?82:125)*_gs,
+      _dCast=(IS_PHONE?34:55)*_gs,_dMedal=(IS_PHONE?90:140)*_gs,_dLamp=(IS_PHONE?58:95)*_gs,
+      _dTree=(IS_PHONE?68:115)*_gs;
   if(!_menu&&typeof labelsOn!=="undefined")
     for(var _li=0;_li<labelSprites.length;_li++){var sp=labelSprites[_li];
       sp.visible=labelsOn&&Math.hypot(sp.position.x-px,sp.position.z-pz)<_dLab}

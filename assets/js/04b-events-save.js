@@ -1567,19 +1567,31 @@ function updateFriends(dt){
     f.g.rotation.y+=df*Math.min(1,dt*7); if(f.g.visible){animatePerson(f.g,sp,dt); npcReact(f.g,dt,sp)}
   });
 }
+/* A256 设置三档(GTA5图形设置映射): 流畅/均衡/精细一键联动渲染比例+
+   阴影档+同学密度/视距(__gfxScale 乘 LOD 距离)+远平面(__gfxFar)。
+   自动档保留: 动态分辨率+P95降档+热降频锁30, 稳定优先于冲高帧。 */
+window.__gfxScale=1; window.__gfxFar=1;
 $("btnQuality").onclick=function(){
   var cur=$("qSt").textContent;
-  if(cur==="自动"){            /* 流畅: 手动锁定, 自动不再改回去 */
+  if(cur==="自动"){            /* 流畅: 低渲染比例+关阴影+同学/视距收近, 稳30优先 */
     __qManual=true; __qLevel=3; __prCur=IS_PHONE?.7:.8;
+    window.__gfxScale=.72; window.__gfxFar=.78;
     $("qSt").textContent="流畅";
-  }else if(cur==="流畅"){      /* 精细: 手动锁定高像素比+阴影 (手机上限 1.05, A148) */
-    __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.5:IS_TOUCH?1.2:1.5;   /* 手机精细封顶 1.5, 自动档仍 1.05 (A150) */
+  }else if(cur==="流畅"){      /* 均衡: 中渲染比例+中阴影+标准密度视距 */
+    __qManual=true; __qLevel=1; __prCur=IS_PHONE?1.0:IS_TOUCH?1.1:1.25;
+    window.__gfxScale=1; window.__gfxFar=1;
+    $("qSt").textContent="均衡";
+  }else if(cur==="均衡"){      /* 精细: 高像素比+全阴影+同学/视距放远 (手机封顶1.5) */
+    __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.5:IS_TOUCH?1.2:1.5;
+    window.__gfxScale=1.25; window.__gfxFar=1.15;
     $("qSt").textContent="精细";
-  }else{                       /* 回自动: 动态分辨率按帧 P50 自己调 */
+  }else{                       /* 回自动: 动态分辨率按帧 P50/P95 自己调 */
     __qManual=false; __qLevel=0; __prCur=__prCap;
+    window.__gfxScale=1; window.__gfxFar=1;
     $("qSt").textContent="自动";
   }
   __applyPR(); __applyQuality(); __perfLabel();
+  if(typeof __zoneLOD==="function")__zoneLOD(true);
 };
 $("btnSound").onclick=function(){   /* 声音三档 (A127): 开→小→关, 切到小/开响一声确认档位 */
   setSoundLevel(nextSoundLevel(__soundLevel));

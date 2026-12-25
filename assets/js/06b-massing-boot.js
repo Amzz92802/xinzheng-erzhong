@@ -303,7 +303,7 @@ document.querySelectorAll("#massBar [data-cam]").forEach(function(b){
    手机 30 帧。停在菜单或面板里不再满速烧 GPU——发烫有一半是这么来的。 */
 function frameCapMs(isPhone,modeName,isPaused,isMassing){
   if(isMassing)return isPhone?33:0;
-  if(modeName==="menu")return isPhone?33:0;
+  if(modeName==="menu")return 33;   /* A256 桌面菜单也锁30帧: 高刷屏不空转烧GPU, 缓推镜头看不出差 */
   if(isPaused)return isPhone?50:33;
   return isPhone?15.5:0;
 }
@@ -321,6 +321,7 @@ function wrapDayMinutes(m){
 /*__roamTimePureEnd*/
 function frame(now){
   requestAnimationFrame(frame);
+  if(document.hidden){last=now;__qLast=0;return}   /* A256 切后台整帧停算停画(内嵌浏览器rAF不停时也不烧), 回来不跳dt */
   var _mode=(typeof mode!=="undefined")?mode:"menu";
   var _idle=_mode==="menu"||(typeof paused!=="undefined"&&paused)||massing;
   var _cap=frameCapMs(IS_PHONE,_mode,typeof paused!=="undefined"&&paused,massing);
@@ -335,6 +336,8 @@ function frame(now){
     }
     if(!window.__thermalProbing){_cap=Math.max(_cap,33); _thermalHold=true}
   }
+  /* A256 菜单闲置降帧(GTA吸引模式思路): 25秒没碰菜单, 背景镜头降到15帧省电, 一碰立刻回30 */
+  if(_mode==="menu"&&now-(window.__menuActiveAt||now)>25000)_cap=Math.max(_cap,66);
   if(_cap&&now-(window.__lastR||0)<_cap)return;
   /* 闲置限帧的帧间隔是自己定的, 不能喂给帧率统计 (A149): 不然菜单
      33ms/暂停 50ms 会被当成卡顿, 误触发降分辨率关阴影。重置采样钟,
@@ -348,6 +351,8 @@ function frame(now){
   var dt=Math.min(.07,(now-last)/1000); last=now;
   /* 远平面按场景收放 (A150): 室内只画室内, 上楼顶/出楼/白模自动放回 */
   var _far=cameraFarFor(IS_PHONE,typeof indoor!=="undefined"&&!!indoor,massing);
+  if(!massing&&!(typeof indoor!=="undefined"&&indoor))
+    _far=Math.round(_far*(window.__gfxFar||1));   /* A256 设置三档视距 */
   if(camera.far!==_far){camera.far=_far;camera.updateProjectionMatrix()}
   /* 场景分区摘挂 (A159): 进楼摘室外整组、室外摘室内两组, tick 前
      先对齐 (室内遮挡淡出射线查的组在场景里), tick 里进出楼切换
@@ -507,6 +512,13 @@ function __fxFar(x,z,lim){
 }
 function tick(dt){
   __fxFrame++;
+  /* A256 一帧锁存消费(触控清单): 两帧之间按下又抬起的短按在这里补触发一次,
+     排在所有读动作的逻辑之前; 队列平时为空, 零分配零成本。 */
+  if(window.__latchedActs&&window.__latchedActs.length){
+    var _la=window.__latchedActs.splice(0,window.__latchedActs.length);
+    for(var _lai=0;_lai<_la.length;_lai++)
+      if(typeof fightAct==="function")fightAct(_la[_lai]);
+  }
   /* 降水/落叶粒子室内同步 (A158): 暂停菜单里切雪/雨也要立刻对,
      放在暂停早退之前; 出楼下一帧自动恢复, 状态源仍是 snow/weather */
   var _inFx=typeof indoor!=="undefined"&&!!indoor;
@@ -708,13 +720,30 @@ function tick(dt){
   }
 
   if(mode==="menu"){
-    /* 主菜单机位: 黄昏低空环绕行政广场-立德楼, 楼体填满画面而不是沙盘俯视 */
+    /* A256 主菜单实景镜头(GTA式): 四个机位轮换缓推+淡入淡出, 不再单机位来回晃。
+       机位都取已确证地标: 行政广场全景/东校门中轴/立德楼院落/操场。
+       菜单压左侧, 镜头主体偏右; 桌面鼠标轻微视差。减少动态时定格第一机位。 */
     for(var _lsi=0;_lsi<labelSprites.length;_lsi++)
       if(labelSprites[_lsi].visible)labelSprites[_lsi].visible=false;
     var _still=__reducedMotion&&__reducedMotion.matches;
-    var a=_still?0.94:0.94+Math.sin(elapsed*.05)*.16;
-    camera.position.set(46+Math.sin(a)*128,_still?25:25+Math.sin(elapsed*.07)*2.5,-14+Math.cos(a)*128);
-    camera.lookAt(40,11,-20);
+    var _shots=[
+      {a:[142,24,62],b:[128,20,52],look:[38,11,-18]},
+      {a:[152,5.5,30],b:[138,4.2,22],look:[64,9,6]},
+      {a:[76,4.5,-24],b:[64,3.6,-33],look:[26,12,-66]},
+      {a:[-14,17,-6],b:[-26,14,-16],look:[-83,2,-80]}];
+    var _dur=9,_t=_still?0:elapsed,_idx=Math.floor(_t/_dur)%_shots.length,
+        _k=_still?.35:(_t%_dur)/_dur,_e=_k*_k*(3-2*_k),_sh=_shots[_idx];
+    var _par=window.__menuPar;
+    if(_par&&!_still){_par.x+=(_par.tx-_par.x)*Math.min(1,dt*2.2);
+      _par.y+=(_par.ty-_par.y)*Math.min(1,dt*2.2)}
+    camera.position.set(
+      _sh.a[0]+(_sh.b[0]-_sh.a[0])*_e+(_par?_par.x*3:0),
+      _sh.a[1]+(_sh.b[1]-_sh.a[1])*_e+(_par?_par.y*1.6:0),
+      _sh.a[2]+(_sh.b[2]-_sh.a[2])*_e);
+    camera.lookAt(_sh.look[0],_sh.look[1],_sh.look[2]);
+    var _fade=$("menuFade");
+    if(_fade){var _ft=_still?0:Math.min(_t%_dur,_dur-(_t%_dur));
+      _fade.style.opacity=_ft<.7?String((1-_ft/.7)*.92):"0"}
     __zoneLOD();   /* 主菜单也剔远处同学 (A150), 焦点是环绕镜头 */
     return;
   }
@@ -3705,4 +3734,182 @@ if(window.__bullyRestore){
 })();
 
 syncSocial(); renderQuestHud();
+})();
+
+/* ===== A256 主菜单控制器: 键盘导航 + 续玩摘要 + 视差/闲置计时 =====
+   打开即续玩入口醒目(恶霸鲁尼手机版层级): 有自动存档时「继续上次」
+   排第一且带摘要(哪一天/几点/第几章), 没有就新游戏排第一。
+   ↑↓/W S 移动高亮, Enter 确认, 数字键直达; 悬停与键盘共用 .sel。 */
+(function(){
+  var menu=$("menu"); if(!menu)return;
+  window.__menuActiveAt=performance.now();
+  window.__menuPar={x:0,y:0,tx:0,ty:0};
+  var ids=["btnContinue","btnGao","btnRoam","btnSnowMenu","btnSaveMenu","btnMsgMenu","btnSettingsMenu"];
+  var items=ids.map(function(id){return $(id)}).filter(Boolean);
+  var sel=0;
+  function visible(){return items.filter(function(b){return !b.classList.contains("hidden")})}
+  function sync(){
+    var vis=visible();
+    if(sel>=vis.length)sel=0;
+    items.forEach(function(b){b.classList.toggle("sel",b===vis[sel])});
+  }
+  function poke(){window.__menuActiveAt=performance.now()}
+  items.forEach(function(b){
+    b.addEventListener("pointerenter",function(){
+      var vis=visible(),i=vis.indexOf(b); if(i>=0){sel=i;sync()} poke();});
+    b.addEventListener("focus",function(){
+      var vis=visible(),i=vis.indexOf(b); if(i>=0){sel=i;sync()}});
+    b.addEventListener("click",poke);
+  });
+  function menuOpen(){
+    return typeof mode!=="undefined"&&mode==="menu"&&
+      !menu.classList.contains("hidden")&&
+      !document.querySelector(".overlay:not(.hidden)");
+  }
+  addEventListener("keydown",function(e){
+    if(!menuOpen())return;
+    poke();
+    var vis=visible(); if(!vis.length)return;
+    var k=e.key;
+    if(k==="ArrowDown"||k==="s"||k==="S"){e.preventDefault();sel=(sel+1)%vis.length;sync();vis[sel].focus()}
+    else if(k==="ArrowUp"||k==="w"||k==="W"){e.preventDefault();sel=(sel-1+vis.length)%vis.length;sync();vis[sel].focus()}
+    else if(k>="1"&&k<="7"){var i=+k-1; if(vis[i]){sel=i;sync();vis[i].click()}}
+    else if(k==="Enter"&&document.activeElement!==vis[sel]){e.preventDefault();vis[sel].click()}
+  });
+  addEventListener("pointerdown",poke,{passive:true});
+  if(matchMedia("(pointer:fine)").matches){
+    addEventListener("pointermove",function(e){
+      if(typeof mode==="undefined"||mode!=="menu")return;
+      window.__menuPar.tx=(e.clientX/innerWidth-.5)*2;
+      window.__menuPar.ty=(.5-e.clientY/innerHeight)*2;
+    },{passive:true});
+  }
+  /* 续玩摘要: 解自动存档说清回到哪一刻, 解不开就保留默认文案不报错 */
+  function syncSummary(){
+    var sub=$("continueSub"); if(!sub)return;
+    try{
+      var code=localStorage.getItem("xzez-auto");
+      if(!code||typeof decodeCode!=="function")return;
+      var d=decodeCode(code),parts=[];
+      if(d.mode==="gao"){
+        var day=d.campaign&&typeof d.campaign.day==="number"?d.campaign.day:0;
+        var cd=(typeof CAMPAIGN_DAYS!=="undefined")?
+          CAMPAIGN_DAYS[Math.min(day,CAMPAIGN_DAYS.length-1)]:null;
+        if(cd)parts.push(cd.label+" · 倒计时 "+cd.left+" 天");
+        var ch=d.bully&&typeof d.bully.questCh==="number"?d.bully.questCh:0;
+        if(ch>0)parts.push("主线第 "+Math.min(ch,6)+" 章");
+      }else{
+        var got=String(d.md||"").split("1").length-1;
+        parts.push("漫游校园 · 纪念章 "+got+"/14");
+      }
+      if(typeof d.t==="number"&&typeof fmt==="function")parts.push(fmt(d.t));
+      if(d.cls)parts.push("高三"+d.cls+"班");
+      if(parts.length)sub.textContent=parts.join(" · ")+" — 点了直接回去";
+    }catch(e){}
+  }
+  var _origSync=window.__syncContinue;
+  window.__syncContinue=function(){
+    if(_origSync)_origSync();
+    sel=0; sync(); syncSummary(); poke();
+  };
+  window.__syncContinue();
+  /* 桌面打开菜单就把焦点给第一项(继续/新游戏), 回车即进; 手机不抢焦点防滚动 */
+  if(matchMedia("(pointer:fine)").matches)
+    setTimeout(function(){var vis=visible(); if(vis[sel]&&menuOpen())vis[sel].focus()},420);
+})();
+
+/* ===== A257 继续打磨: 存档补齐(恋爱对象/名场面相册) + 新手引导 =====
+   此前 __partner 只存内存对象引用、相册只存内存数组: 关掉页面再
+   「继续上次」, 在一起的人没了、拍的名场面全没了(检查报告排队项)。
+   partner 按名字进存档码(对象引用进不了 JSON), 读档按名字在
+   npcs 里找回本人; 相册图片体积大不进存档码(码要能粘微信),
+   单独存本机 xzez-album, 存档码只带地点/时间清单。 */
+(function(){
+  /* 相册图片: 开机恢复 + 自动存档时顺带落盘, 配额不够丢最旧重试 */
+  try{
+    var _alb=JSON.parse(localStorage.getItem("xzez-album")||"[]");
+    if(Array.isArray(_alb)&&window.__album&&!window.__album.length)
+      window.__album=_alb.filter(function(a){
+        return a&&typeof a.img==="string"&&a.img.indexOf("data:image/")===0;
+      }).slice(0,12);
+  }catch(e){}
+  if(window.__autoSave){
+    var _autoSave=window.__autoSave;
+    window.__autoSave=function(){
+      _autoSave();
+      try{
+        var list=(window.__album||[]).slice(0,12);
+        while(list.length){
+          try{ localStorage.setItem("xzez-album",JSON.stringify(list)); break; }
+          catch(e2){ list=list.slice(0,list.length-1); }
+        }
+        if(!list.length)localStorage.removeItem("xzez-album");
+      }catch(e){}
+    };
+  }
+  if(window.__bullyState){
+    var _bs=window.__bullyState;
+    window.__bullyState=function(){
+      var s=_bs()||{};
+      s.partner=(window.__partner&&window.__partner.name)?
+        String(window.__partner.name).slice(0,12):null;
+      s.albumMeta=(window.__album||[]).slice(0,12).map(function(a){
+        return {place:String(a.place||"校园").slice(0,16),
+                when:String(a.when||"").slice(0,24)}; });
+      return s;
+    };
+  }
+  if(window.__bullyRestore){
+    var _br=window.__bullyRestore;
+    window.__bullyRestore=function(b){
+      _br(b);
+      if(!b||typeof b!=="object")return;
+      window.__partner=null;   /* 先清上一局的, 存档无对象就不串局 */
+      if(typeof b.partner==="string"&&b.partner&&typeof npcs!=="undefined"){
+        var hit=null;
+        npcs.forEach(function(n){
+          if(!hit&&!n.teacher&&n.name===b.partner)hit=n; });
+        if(hit)window.__partner=hit;
+      }
+      /* 本机没图片但存档码带清单(换设备粘码): 先把清单占位,
+         完成度与相册张数对得上, 图片本机拍新的再补 */
+      if(Array.isArray(b.albumMeta)&&window.__album&&
+         !window.__album.length&&b.albumMeta.length)
+        window.__album=b.albumMeta.slice(0,12).map(function(a){
+          return {img:"",place:String((a&&a.place)||"校园").slice(0,16),
+                  when:String((a&&a.when)||"").slice(0,24)}; });
+    };
+  }
+  /* 新手引导(A521 排队项): 第一次进游戏三句低打扰提示, 走 toast
+     队列逐条播, 不弹窗不挡操作; 播过一次本机记住不再播。
+     「继续上次」不走这里, 老玩家不被打扰。 */
+  function guide(){
+    try{ if(localStorage.getItem("xzez-guide")==="1")return;
+         localStorage.setItem("xzez-guide","1"); }catch(e){ return; }
+    var touch=matchMedia("(pointer:coarse)").matches;
+    var steps=touch?[
+      ["先走两步","左下摇杆推一点慢慢走，推满就跑起来"],
+      ["看看四周","右半屏滑动转视角，左上小地图点开是大地图"],
+      ["想干啥自己选","走近同学或大门，点「互动」；右下「动作」里有表白、贴纸条、五子棋"]
+    ]:[
+      ["先走两步","WASD 移动，Shift 奔跑，空格跳"],
+      ["看看四周","点画面锁鼠标转视角，按住右键是望远镜，Esc 释放"],
+      ["想干啥自己选","走近同学或大门按 E 互动，M 开地图，左上任务条点开看主线"]
+    ];
+    steps.forEach(function(s,i){
+      setTimeout(function(){
+        if(typeof mode!=="undefined"&&mode!=="menu"&&typeof toast==="function")
+          toast(s[0],s[1],false,"guide");
+      },1600+i*6500);
+    });
+  }
+  if(typeof startGao==="function"){
+    var _startGao=startGao;
+    startGao=function(){ _startGao(); guide(); };
+  }
+  var _roam=$("btnRoam");
+  if(_roam&&_roam.onclick){
+    var _roamClick=_roam.onclick;
+    _roam.onclick=function(ev){ _roamClick.call(this,ev); guide(); };
+  }
 })();

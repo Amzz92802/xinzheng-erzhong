@@ -2744,17 +2744,27 @@ var __hudSizeI=1,__hudAlphaI=1;
    躲闪键打架情境浮现; 油门滑条骑车时出现。打架后果见 fightAct。 */
 (function(){
   var atk=$("btnAtk"),dodge=$("btnDodge"),thr=$("thrSlider");
-  if(atk){var t0=0,combo=0,lastTap=0;
-    atk.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
-      t0=performance.now(); if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
-    atk.addEventListener("pointerup",function(e){e.preventDefault();e.stopPropagation();
-      var held=performance.now()-t0;
-      if(typeof fightAct!=="function")return;
-      if(held>420){fightAct("push");combo=0;return}      /* 长按蓄力推人 */
+  if(atk){var t0=0,combo=0,lastTap=0,atkId=null;
+    /* A256 每指分工+一帧锁存(触控清单): 认第一根手指, 第二根落攻击键不抢不连发;
+       松手/被系统取消都把动作锁存进队列, 下一帧 tick 开头补触发——
+       快速轻点、滑出按钮、通知栏打断都不丢按。长按>420ms 仍是蓄力推人。 */
+    function atkEnd(e){
+      if(e.pointerId!==atkId)return;
+      atkId=null;
+      var held=performance.now()-t0; t0=0;
+      window.__latchedActs=window.__latchedActs||[];
+      if(held>420){window.__latchedActs.push("push");combo=0;return}
       var now=performance.now();
       combo=(now-lastTap<650)?combo+1:1; lastTap=now;    /* 连按连招 */
-      fightAct(combo%3===0?"push":"punch");});
-    atk.addEventListener("pointercancel",function(){t0=0});}
+      window.__latchedActs.push(combo%3===0?"push":"punch");
+    }
+    atk.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+      if(atkId!==null)return;
+      atkId=e.pointerId; t0=performance.now();
+      try{atk.setPointerCapture(e.pointerId)}catch(_e){}
+      if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
+    atk.addEventListener("pointerup",function(e){e.preventDefault();e.stopPropagation();atkEnd(e)});
+    atk.addEventListener("pointercancel",atkEnd);}
   if(dodge)dodge.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
     if(typeof doWheelAct==="function")doWheelAct("dodge");
     if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
@@ -3387,7 +3397,9 @@ window.__dailyMark=function(kind){
       "<b>当前章节</b>："+ch[0]+"——"+ch[1]+"<br>"+
       "<b>名场面相册</b>（"+window.__album.length+"/12）：拍照模式（P）左上角点「存入名场面相册」真截屏存图，点下面缩略图下载原图发同学。<br>"+
       (window.__album.length?window.__album.map(function(a,i){
-        return "<img src='"+a.img+"' data-album='"+i+"' title='"+a.place+" "+a.when+
+        /* A257 换设备粘码只有清单没图片: 显示地点字牌不挂破图 */
+        if(!a.img)return "<span style='display:inline-block;width:31%;margin:2px 1%;padding:14px 0;text-align:center;border:1px dashed rgba(232,192,122,.5);border-radius:8px;vertical-align:top;font-size:12px'>"+escHtml(a.place)+"<br><small>"+escHtml(a.when)+" · 图在原设备</small></span>";
+        return "<img src='"+a.img+"' data-album='"+i+"' title='"+escHtml(a.place)+" "+escHtml(a.when)+
           "' style='width:31%;border-radius:8px;margin:2px 1%;vertical-align:top;cursor:pointer'>";}).join("")+"<br>"
         :"<small>相册还空着——雪夜、晚霞、跑操方阵，先去拍一张。</small><br>")+
       "<b>结局收集 "+Object.keys(window.__endings).length+"/4</b>："+

@@ -7,28 +7,28 @@
 <meta name="theme-color" content="#101a2a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23101a2a'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23e8c07a' font-family='serif' font-weight='bold'%3E%E6%A0%A1%3C/text%3E%3C/svg%3E">
 <title>重生之我在新郑二中上高三</title>
-<link rel="stylesheet" href="assets/style.css?v=20261225a255">
+<link rel="stylesheet" href="assets/style.css?v=20261225a257">
 <!-- 18 个脚本并行预下载、仍按序执行, 首屏少等一串串行请求 -->
 <link rel="preload" as="script" href="assets/three.min.js">
-<link rel="preload" as="script" href="assets/js/meshopt_decoder.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261225a255">
-<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261225a255">
+<link rel="preload" as="script" href="assets/js/meshopt_decoder.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261225a257">
+<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261225a257">
 </head>
 <body>
 <div id="app">
@@ -37,12 +37,13 @@
 
 <div id="loading"><div class="t">重生之我在新郑二中上高三</div><div id="loadBar" role="progressbar" aria-label="校园加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><i></i></div><div id="loadTx" aria-live="polite">正在搬砖…</div><noscript><div style="color:#e8c07a;font-size:14px">这个校园要用 JavaScript 才能打开，请在浏览器里开启后再刷新。</div></noscript></div>
 
-<section id="menu" class="hidden">
+<div id="menuFade" aria-hidden="true"></div>
+<section id="menu" class="hidden" aria-label="主菜单">
   <div class="menu-in">
     <div class="school">河南省 · 新郑市第二中学</div>
     <h1>重生之我<span class="sub">在新郑二中上高三</span></h1>
     <p class="tag">一睁眼，又是高三。倒计时 280 天，五大圈子、麻烦值、上课小游戏——这一世怎么过，高考多少分，都算数。</p>
-    <button class="mode primary hidden" id="btnContinue"><span class="no">续</span><span><b>继续上次</b><small>回到上次站的地方，接着上次玩</small></span></button>
+    <button class="mode primary hidden" id="btnContinue"><span class="no">续</span><span><b>继续上次</b><small id="continueSub">回到上次站的地方，接着上次玩</small></span></button>
     <button class="mode primary" id="btnGao"><span class="no">新</span><span><b>新游戏 · 重回高三</b><small>六章主线从开学过到大一：圈子、课程、跑腿、麻烦值全接通</small></span></button>
     <button class="mode" id="btnRoam"><span class="no">逛</span><span><b>漫游校园</b><small>跟随新郑现实时间逛校园，所有楼都能进，找齐 14 枚纪念章</small></span></button>
     <div class="menu-sub">
@@ -52,6 +53,7 @@
       <button class="mode slim" id="btnSettingsMenu"><span><b>设置</b><small>画质 · 声音 · 操作</small></span></button>
     </div>
 <button id="btnLandMenu">横屏玩</button>
+    <div id="menuHint"><span class="mh-keys">↑↓ 选择 · Enter 确认 · 1–7 直达</span><span class="mh-touch">点一项就走 · 横屏玩更顺手</span></div>
     <p class="menu-foot"><b>电脑</b> WASD 移动 · Shift 奔跑 · 空格跳 · E 互动 · V 视角 · M 地图 · 第三人称点画面锁鼠标、按住右键望远镜<br><b>手机</b> 左下固定摇杆推多少走多快 · 右半屏滑动转视角 · 右下攻击/跳/互动/动作 · 左上任务条点开看主线与完成度<br><span id="verTag" style="opacity:.65"></span></p>
   </div>
 </section>
@@ -139,7 +141,7 @@
 <button class="rowbtn" id="btnNavPilot"><span>导航网格 · 全校楼栋<br><small>navmesh 可视化（绿走廊/蓝房间/橙门洞/紫楼梯/青连廊）+ NPC 按黄线实走；人在哪栋楼就看哪栋（教学楼含西侧连廊段），不在楼里点开进立德楼一楼</small></span><span class="st" id="navSt">关</span></button>
   <button class="rowbtn" id="btnLide"><span>建筑深度层 · 全校<br><small id="lideSub">三栋教学楼 + 实验楼/宿舍/行政楼/两馆/食堂：按平面开间开窗、洞口侧壁进深，默认开；点一下关掉同机位对比</small></span><span class="st" id="lideSt">全校开</span></button>
   <button class="rowbtn" id="btnLideCam"><span>深度层验收机位 · 十一机位<br><small>教学楼五机位 + 实验楼院落 / 宿舍阳台 / 行政楼东 / 艺术馆西南 / 食堂东 / 操场夜景同机位（对照照片看西山墙与行政楼西面），同机位开/关对比</small></span><span class="st" id="lideCamSt">机位A</span></button>
-<button class="rowbtn" id="btnQuality"><span>画质<br><small id="qPerf">清晰优先：帧稳自动变清晰、真卡才小降且有下限 · 帧 P50 --</small></span><span class="st" id="qSt">自动</span></button>
+<button class="rowbtn" id="btnQuality"><span>画质<br><small id="qPerf">自动 / 流畅 / 均衡 / 精细：渲染比例、阴影、同学密度、视距一起调 · 帧 P50 --</small></span><span class="st" id="qSt">自动</span></button>
   <button class="rowbtn" id="btnSound"><span>声音<br><small>铃声、脚步、鸟鸣虫鸣、课间人声——点一下换一档</small></span><span class="st" id="soundSt">开</span></button>
   <button class="rowbtn" id="btnRig"><span>绑骨主角<br><small>你自己的角色 Mixamo 真绑骨：待机/走/跑按速度混合，步频跟速度；默认开，关掉回捏人外观</small></span><span class="st" id="rigSt">开</span></button>
   <button class="rowbtn" id="btnProc"><span>程序化行走（走路/楼梯）<br><small id="procSub">默认开：走路和上下楼梯腿部落脚规划+双骨 IK，楼梯也能跑、一步两级仍踩踏面中心；平地跑步、跳跃和上身仍 Mixamo 原样，走→跑平滑衔接，关掉回纯 Mixamo 对照</small></span><span class="st" id="procSt">开</span></button>
@@ -337,24 +339,24 @@ setTimeout(function(){
 },30000);
 </script>
 <script defer src="assets/three.min.js" onload="__lp(0)" onerror="__lerr()"></script>
-<script defer src="assets/js/meshopt_decoder.js?v=20261225a255" onerror="__lerr()"></script>
-<script defer src="assets/js/01a-core-facades.js?v=20261225a255" onload="__lp(1)" onerror="__lerr()"></script>
-<script defer src="assets/js/01b-ground-buildings.js?v=20261225a255" onload="__lp(2)" onerror="__lerr()"></script>
-<script defer src="assets/js/01c-gate-trees-far.js?v=20261225a255" onload="__lp(3)" onerror="__lerr()"></script>
-<script defer src="assets/js/02a-people-state.js?v=20261225a255" onload="__lp(4)" onerror="__lerr()"></script>
-<script defer src="assets/js/02b1-year-core.js?v=20261225a255" onload="__lp(5)" onerror="__lerr()"></script>
-<script defer src="assets/js/02b2-year-diary-ending.js?v=20261225a255" onload="__lp(6)" onerror="__lerr()"></script>
-<script defer src="assets/js/02c1-sky-input.js?v=20261225a255" onload="__lp(7)" onerror="__lerr()"></script>
-<script defer src="assets/js/02c2-photo-sun.js?v=20261225a255" onload="__lp(8)" onerror="__lerr()"></script>
-<script defer src="assets/js/03a-params-stairs.js?v=20261225a255" onload="__lp(9)" onerror="__lerr()"></script>
-<script defer src="assets/js/03b-westend-streets.js?v=20261225a255" onload="__lp(10)" onerror="__lerr()"></script>
-<script defer src="assets/js/03c-rooms-classroom.js?v=20261225a255" onload="__lp(11)" onerror="__lerr()"></script>
-<script defer src="assets/js/03d-rooms-rest.js?v=20261225a255" onload="__lp(12)" onerror="__lerr()"></script>
-<script defer src="assets/js/04a-catalog-npc.js?v=20261225a255" onload="__lp(13)" onerror="__lerr()"></script>
-<script defer src="assets/js/04b-events-save.js?v=20261225a255" onload="__lp(14)" onerror="__lerr()"></script>
-<script defer src="assets/js/05a-walkin-rooms.js?v=20261225a255" onload="__lp(15)" onerror="__lerr()"></script>
-<script defer src="assets/js/05b-navmesh.js?v=20261225a255" onload="__lp(16)" onerror="__lerr()"></script>
-<script defer src="assets/js/06a-modes-loop.js?v=20261225a255" onload="__lp(17)" onerror="__lerr()"></script>
-<script defer src="assets/js/06b-massing-boot.js?v=20261225a255" onload="__lp(18)" onerror="__lerr()"></script>
+<script defer src="assets/js/meshopt_decoder.js?v=20261225a257" onerror="__lerr()"></script>
+<script defer src="assets/js/01a-core-facades.js?v=20261225a257" onload="__lp(1)" onerror="__lerr()"></script>
+<script defer src="assets/js/01b-ground-buildings.js?v=20261225a257" onload="__lp(2)" onerror="__lerr()"></script>
+<script defer src="assets/js/01c-gate-trees-far.js?v=20261225a257" onload="__lp(3)" onerror="__lerr()"></script>
+<script defer src="assets/js/02a-people-state.js?v=20261225a257" onload="__lp(4)" onerror="__lerr()"></script>
+<script defer src="assets/js/02b1-year-core.js?v=20261225a257" onload="__lp(5)" onerror="__lerr()"></script>
+<script defer src="assets/js/02b2-year-diary-ending.js?v=20261225a257" onload="__lp(6)" onerror="__lerr()"></script>
+<script defer src="assets/js/02c1-sky-input.js?v=20261225a257" onload="__lp(7)" onerror="__lerr()"></script>
+<script defer src="assets/js/02c2-photo-sun.js?v=20261225a257" onload="__lp(8)" onerror="__lerr()"></script>
+<script defer src="assets/js/03a-params-stairs.js?v=20261225a257" onload="__lp(9)" onerror="__lerr()"></script>
+<script defer src="assets/js/03b-westend-streets.js?v=20261225a257" onload="__lp(10)" onerror="__lerr()"></script>
+<script defer src="assets/js/03c-rooms-classroom.js?v=20261225a257" onload="__lp(11)" onerror="__lerr()"></script>
+<script defer src="assets/js/03d-rooms-rest.js?v=20261225a257" onload="__lp(12)" onerror="__lerr()"></script>
+<script defer src="assets/js/04a-catalog-npc.js?v=20261225a257" onload="__lp(13)" onerror="__lerr()"></script>
+<script defer src="assets/js/04b-events-save.js?v=20261225a257" onload="__lp(14)" onerror="__lerr()"></script>
+<script defer src="assets/js/05a-walkin-rooms.js?v=20261225a257" onload="__lp(15)" onerror="__lerr()"></script>
+<script defer src="assets/js/05b-navmesh.js?v=20261225a257" onload="__lp(16)" onerror="__lerr()"></script>
+<script defer src="assets/js/06a-modes-loop.js?v=20261225a257" onload="__lp(17)" onerror="__lerr()"></script>
+<script defer src="assets/js/06b-massing-boot.js?v=20261225a257" onload="__lp(18)" onerror="__lerr()"></script>
 </body>
 </html>
