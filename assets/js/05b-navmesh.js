@@ -458,6 +458,7 @@ function stopNavPilot(){
 function enterBuildingWalk(b,opt){
   if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
   if(typeof cancelRace==="function")cancelRace();
+  if(typeof leaveBike==="function")leaveBike();   /* A552 车留在门外, 不骑进楼/不跟着机位传送进教室 */
   if(b.id==="guard"){
     bState=null; enterRoom(b,b.floors[0],b.floors[0].rooms[0]);
     indoor.mode="room"; indoor.direct=true; return;

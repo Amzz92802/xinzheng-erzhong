@@ -487,6 +487,11 @@ function person(opt){
     faceSweat:faceSweat,handCold:handCold,   /* 汗珠/手冻红 (A403/A404) */
     sweatPatch:sweatPatch,   /* 腋下后背汗渍 (A407) */
     wetTop:0,wetLegs:0,snowAmt:0,
+    /* 远景替身卡着色 (A533): 整人剔除后按本人穿搭画剪影,
+       颜色与近处真人同一套, 走近换回真人不断色 */
+    lookTop:opt.jacket||0x24365a,lookPants:opt.pants||0x2a3040,
+    lookHair:opt.hair||0x241c18,lookSkin:opt.skin||0xe8bd96,
+    lookPack:opt.pack===false?0:(opt.packC||0xa03424),lookPony:!!opt.pony,
     phase:Math.random()*7,h:H};
   /* 冬装层 (A39): 羽绒服蓬松身+下摆+立领+厚袖, 约半数人围围巾。
      颜色按原穿搭哈希定 (浅色上衣换深色羽绒, 深色沿用压暗), 同一个人

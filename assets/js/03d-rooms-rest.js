@@ -192,15 +192,25 @@ function buildLab(room){
     var t2=inPerson(teacherLooks[2],4.6,4.0,Math.PI+.2,null);
     toast("考试进行中","平时安安静静的实验楼，今天灯全亮着。翻卷子的声音此起彼伏。");
   }else toast("实验楼考场","单人单桌、座位号还贴在桌角。平时没人，考试才来。");
-  act(-1.2,1.2,2.0,exam?"坐下答题":"在考场座位坐一会儿",function(){
+  act(-1.2,1.2,2.0,"在考场座位坐一会儿",function(){
+    /* 认现在 (A560): exam 是进门那一刻冻住的——开考前进来等,
+       铃响了还说「空考场」; 考完待着不走还「开始答题」,
+       疲劳 +5 还能连点连加。坐下时按现在的钟重判, 疲劳
+       一场考试只记一次。 */
+    var examNow=typeof labExamNow==="function"&&labExamNow(mode,(typeof campaignDay==="function")?campaignDay().exam:null,timeMin);
     setPose("sit",IN.x-2.6,IN.z+1.1,Math.PI);
-    toast(exam?"开始答题":"空考场",exam?"先易后难，草稿纸对折用。监考老师从过道走过去。":"桌角的座位号还没撕。下一场考试，又是满屋子翻卷子声。");
-    if(exam){stats.fatigue=Math.min(100,stats.fatigue+5);renderStats()}
+    toast(examNow?"开始答题":"空考场",examNow?"先易后难，草稿纸对折用。监考老师从过道走过去。":"桌角的座位号还没撕。下一场考试，又是满屋子翻卷子声。");
+    if(examNow&&smallGain("examseat")){stats.fatigue=Math.min(100,stats.fatigue+5);renderStats()}
   });
   return {w:w,d:d,spawn:[-w/2+1.5,d/2-1.6]};
 }
 function buildDorm(room){
-  var w=9.5,d=8,g=interiorG, visit=!!room.visit, teacher=!!room.teacher;
+  var w=9.5,d=8,g=interiorG, teacher=!!room.teacher;
+  /* 参观认身份 (A584): 房间表 visit 写死会把女生住校生
+     在自己宿舍也当参观; 按身份与楼栋现算, 自己那栋是家 */
+  var visit=(typeof dormVisitFor==="function"&&indoor.b)?
+    dormVisitFor(typeof identity!=="undefined"?identity:"boy",
+      indoor.b.id,teacher):!!room.visit;
   roomShell(w,d,{plate:room.n,floor:"dorm",low:0xc9cfc8,windows:false,
     winN:[{x:.6,w:2.3,y1:0,y2:2.56}],winS:[{x:2.6,w:1.7,y1:1.45,y2:2.85}]});
   /* 壁挂空调 (第三轮确证) */
@@ -340,6 +350,9 @@ function buildDorm(room){
     var r1=inPerson(npcLooks[2],3.1,.9,-Math.PI/2,"室友"); sitPose(r1);
     var r2=inPerson(npcLooks[5],-2.4,-2.6,.6,null);
     act(.9,1.9,2.0,"和室友聊两句",function(){
+      /* 认现在 (A560): 室友是熄灯前建进来的, 待到熄灯后还
+         能「聊到熄灯」领心情, 跟深夜室友睡了 (A487) 对不上。 */
+      if(!indoorAwake(timeMin)){toast("室友睡了","熄灯了，屋里只剩呼吸声。卧谈会明天再开，今晚先睡。");return}
       showEvent("卧谈会预备","「今天那道导数你做出来没？」「别提了，食堂晚饭的鸡腿倒是抢到了。」<br><br>暖壶碰着床腿叮当响，熄灯铃还没来。",
         [{label:"聊到熄灯",sub:smallSub("roommate@"+room.n,"心情 +8 · 睡眠 -3"),fn:function(){
             if(smallGain("roommate@"+room.n)){
@@ -378,6 +391,10 @@ function buildDorm(room){
     box(.26,.34,.07,mat(0xe87e1e,.7),3.05,1.72,-1.45,g);        /* 床栏上的零食袋 */
     box(.20,.26,.06,mat(0xc0271c,.7),3.05,1.66,-2.95,g);
     act(2.2,-2.2,2.2,"小猴子在上铺 · 喊他一声",function(){
+      /* 认现在 (A560): 上课/熄灯后他不在上铺 (A482), 待在
+         屋里跨过铃声还能喊他接零食, 现场对不上。 */
+      if(!indoorAwake(timeMin)){toast("上铺没动静","熄灯了，小猴子睡得正香。零食袋还在床栏上，明天再喊他。");return}
+      if(isClassTime()){toast("上铺空着","上课了，小猴子在教室里。床栏上的零食袋晃了晃，人不在。");return}
       var ls=["「来了来了——别喊，宿管刚过去。给你留了一包，床栏上自己拿。」",
         "「今天岳主任查连廊厕所，我从三楼就看见他了，跑得比铃还快。」",
         "「熄灯以后别睡啊，卧谈会你先开个头。昨天说到哪儿了？」",
@@ -397,6 +414,13 @@ function buildDorm(room){
          {label:"让他先睡",sub:"",fn:function(){}}]);
     });
   }
+  /* 衣柜换装 (A580): 只认自己宿舍——男生进女生宿舍是参观,
+     女生回自己宿舍能换, 走读生没宿舍衣柜 (回家换) */
+  if(!teacher&&typeof wardrobeOk==="function"&&indoor.b&&
+     wardrobeOk(identity,indoor.b.id))
+    act(-.2,d/2-1.35,1.9,"衣柜 · 换衣服照镜子",function(){
+      if(typeof openWardrobe==="function")openWardrobe("dorm");
+    });
   act(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
     var _g=smallGain("balcony@"+room.n);
     if(_g)stats.mood=Math.min(100,stats.mood+4);
@@ -680,7 +704,7 @@ function buildCanteen(room){
   /* 饭点人潮: 学生吃饭只在一二层学生食堂排队; 三层教师食堂是老师 */
   /* 饭点跟真实作息 (早饭7:10/午饭12:00/晚饭17:40 前后排队窗):
      漫游跟随现实时间同理, 非饭点窗口不开、没人坐着吃饭 (A480) */
-  var meal=(timeMin>=425&&timeMin<460)||(timeMin>=715&&timeMin<750)||(timeMin>=1055&&timeMin<1090);
+  var meal=mealWindowAt(timeMin);   /* 与加餐面板同一把尺 (A560) */
   if(teacher){
     var tn=meal?9:(indoorAwake(timeMin)?1:0);   /* 非饭点值班老师, 深夜教师食堂也空 (A480/A487) */
     for(var i=0;i<tn;i++){
@@ -702,7 +726,13 @@ function buildCanteen(room){
     }
   }
   act(-2.6,-d/2+3.1,2.6,"窗口点餐",function(){
-    if(!meal){toast("窗口没开","非饭点窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40 再来。");return}
+    /* 认现在不认进门那一刻 (A560): 房间是进门时建的, meal 闭包
+       冻在那一刻——11:50 进来等到 12:00 窗口还说没开, 饭点进来
+       待到窗口关了照样能打饭, 跟「食堂没有夜宵」对不上。点餐
+       时按现在的钟重判, 与加餐面板 mealWindowAt 同一把尺。
+       三层是教师食堂, 学生窗口在一二层, 这儿不给学生打饭。 */
+    if(teacher){toast("教师食堂","三层是老师吃饭的地方。学生窗口在一二层，下楼排队去。");return}
+    if(!mealWindowAt(timeMin)){toast("窗口没开","非饭点窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40 再来。");return}
     /* 食堂按早午晚三顿算 (A212): 三顿照常吃, 同一顿连点不再刷 */
     var mk="meal"+(timeMin<600?"b":timeMin<1020?"l":"d");
     function eat(hunger,mood,sleep,title,tx){

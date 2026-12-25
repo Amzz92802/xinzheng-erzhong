@@ -13,7 +13,7 @@ var CAMPAIGN_DAYS=[
    tx:"一睁眼，又是高三。倒计时牌上写着 <b style='color:#f2c94c'>280 天</b>，立德楼走廊里全是搬书的人。<br><br>这一年怎么过，从今天算起——上课、吃饭、睡觉、交朋友，每一样都会算进最后的分数和结局里。",
    choices:[
      {label:"立个 flag：这一年拼了",sub:"学力 +2 · 心情 -2",fx:{study:2,mood:-2}},
-     {label:"先认路，把同学认全",sub:"人缘 +6 · 心情 +4",fx:{social:6,mood:4}},
+     {label:"先认路，把同学认全",sub:"圈子好感 +6 · 心情 +4",fx:{social:6,mood:4}},
      {label:"跟着老师的节奏走",sub:"学力 +1 · 心情 +2",fx:{study:1,mood:2}}]}},
  {left:240,label:"倒计时240天 · 第一次月考",exam:{t:920,name:"第一次月考"}},
  {left:200,label:"倒计时200天 · 期中考试",exam:{t:580,name:"期中考试"}},
@@ -22,7 +22,7 @@ var CAMPAIGN_DAYS=[
  {left:100,label:"百日誓师",exam:null,intro:{title:"百日誓师",
    tx:"操场上红旗一片，口号喊得嗓子发哑。倒计时牌翻到 <b style='color:#f2c94c'>100</b> 的那一刻，全年级安静了两秒。<br><br>剩下的一百天，拼的不是谁更苦，是谁不崩。",
    choices:[
-     {label:"跟着喊，喊到嗓子哑",sub:"心情 +6 · 人缘 +4",fx:{mood:6,social:4}},
+     {label:"跟着喊，喊到嗓子哑",sub:"心情 +6 · 圈子好感 +4",fx:{mood:6,social:4}},
      {label:"默默把目标写在错题本扉页",sub:"学力 +2",fx:{study:2}},
      {label:"把压力写下来，贴在桌角",sub:"学力 +1 · 心情 +3",fx:{study:1,mood:3}}]}},
  {left:60, label:"倒计时60天 · 二模",exam:{t:920,name:"二模"}},
@@ -38,7 +38,7 @@ var CAMPAIGN_DAYS=[
    choices:[
      {label:"早点睡，什么都不想",sub:"睡眠 +10 · 心情 +3",fx:{sleep:10,mood:3}},
      {label:"再翻一遍错题本",sub:"学力 +1 · 睡眠 -3",fx:{study:1,sleep:-3}},
-     {label:"和同学在操场散步",sub:"人缘 +5 · 心情 +6",fx:{social:5,mood:6}}]}},
+     {label:"和同学在操场散步",sub:"圈子好感 +5 · 心情 +6",fx:{social:5,mood:6}}]}},
  {left:0,  label:"高考日",exam:{t:580,name:"高考"},intro:{title:"高考日 · 早上",
    tx:"闹钟还没响你就醒了。窗外天刚亮，宿舍走廊里有人小声背古诗文。<br><br>上午第三节，实验楼，最后一张卷子。",
    choices:[
@@ -66,16 +66,66 @@ function ensureStats(){
   if(stats.social==null)stats.social=campaign?campaign.social:50;
   if(stats.money==null)stats.money=campaign?campaign.money:300;
 }
-var FX_LAB={mood:"心情",sleep:"睡眠",fatigue:"疲劳",hunger:"饥饿",study:"学力",social:"人缘",money:"零花钱"};
+var FX_LAB={mood:"心情",sleep:"睡眠",fatigue:"疲劳",hunger:"饥饿",study:"学力",social:"圈子好感",money:"零花钱"};
 function fxText(fx){
   return Object.keys(fx||{}).filter(function(k){return fx[k]}).map(function(k){
     return FX_LAB[k]+" "+(fx[k]>=0?"+":"")+(k==="money"?"¥":"")+fx[k];
   }).join(" · ");
 }
+/*__socialPureStart*/
+/* 圈子好感点数分配 (A548): 人缘是五圈平均派生值 (A267), 可
+   fx 里的 social 旧版直写 stats.social——下一次圈子变化
+   syncSocial 就把平均覆盖回来, 开学认路/食堂请同桌/活动聊天
+   的「人缘 +N」全是临时的, 关页面读档也留不住。现在 social
+   是圈子好感总点数: 正数逐点补最弱的圈子 (关系先补短板,
+   主线五圈门槛看的也是最弱那圈), 负数逐点从最熟的圈子扣;
+   满 100 的圈子不再进点、0 的不再扣, 分不完的点不硬塞。
+   平均人缘随之涨 d/5, 文案统一叫「圈子好感 +N」不冒充人缘。 */
+function socialFxSplit(circles,d){
+  var keys=Object.keys(circles||{}), out={}, cur={}, i;
+  keys.forEach(function(k){out[k]=0;cur[k]=circles[k]});
+  var n=Math.round(Math.abs(d||0)), step=d>0?1:-1;
+  for(i=0;i<n;i++){
+    var pick=null;
+    keys.forEach(function(k){
+      if(step>0&&cur[k]>=100)return;
+      if(step<0&&cur[k]<=0)return;
+      if(pick==null||(step>0?cur[k]<cur[pick]:cur[k]>cur[pick]))pick=k;
+    });
+    if(pick==null)break;
+    cur[pick]+=step; out[pick]+=step;
+  }
+  return out;
+}
+/* 钱不够不白嫖 (A549): applyFx 的 money 钳到 0, 旧版兜里
+   只剩 3 块也能选「帮同桌带一份 -¥12」, 账面只扣 3 块、
+   圈子好感照涨; 暑假陪家人 -¥800 同理。花钱的选项先
+   过这道闸: 差多少明说, 不够就不结算整笔。 */
+function fxMoneyShort(money,fx){
+  if(!fx||!(fx.money<0))return 0;
+  var have=Math.max(0,money||0);
+  return have+fx.money<0?Math.round(-(have+fx.money)):0;
+}
+/*__socialPureEnd*/
+function circleSumNow(){
+  var c=(typeof window!=="undefined"&&window.__circles)||{};
+  return Object.keys(c).reduce(function(a,k){return a+(c[k]||0)},0);
+}
+function addSocialFx(d){
+  if(!d)return;
+  if(typeof window==="undefined"||!window.__circles||!window.__circleAdd){
+    stats.social=Math.max(0,Math.min(100,(stats.social||50)+d)); return;
+  }
+  var split=socialFxSplit(window.__circles,d);
+  Object.keys(split).forEach(function(k){
+    if(split[k])window.__circleAdd(k,split[k]);
+  });
+}
 function applyFx(fx){
   if(!fx)return; ensureStats();
   Object.keys(fx).forEach(function(k){
     if(k==="money")stats.money=Math.max(0,(stats.money||0)+fx[k]);
+    else if(k==="social")addSocialFx(fx[k]);   /* A548 认圈子, 不直写派生值 */
     else stats[k]=Math.max(0,Math.min(100,(stats[k]||0)+fx[k]));
   });
   if(campaign){
@@ -217,10 +267,16 @@ function dayAlreadyCounted(diary,repeat,day){
   return (diary||[]).some(function(e){return e.key===key});
 }
 /*__examDedupePureEnd*/
-function onExamDone(node){
+function onExamDone(node,firstGain){
+  /* 重过同一天考试附带账只结一次 (A561): 成绩照常以最新一遍
+     为准 (A223), 可错题本和心情旧版每重考一遍就再添一轮——
+     回菜单重进把月考考五遍, 错题凭空多几十道、心情刷满。
+     firstGain 是作息数值锁 (A231) 的同一把尺: 第一遍真赶上
+     才结, 上一遍缺考这一遍真考了 firstGain 仍是 true。 */
+  var settle=firstGain!==false;
   var bd=examBreakdown(), sc=bd.total;
   var addedWrong=0;
-  bd.parts.forEach(function(pt){
+  if(settle)bd.parts.forEach(function(pt){
     var ratio=pt.score/pt.max;
     var w=ratio<.55?3:ratio<.7?2:ratio<.85?1:0;
     if(pt.n==="综合")w*=2;
@@ -239,7 +295,7 @@ function onExamDone(node){
       missedNamesToggle(campaign.missedNames,node.exam,false));
   }
   var prevTop=prevExam?(prevExam.topPct||examTopPct(prevExam.score,prevExam.left)):null;
-  stats.mood=Math.max(0,Math.min(100,stats.mood+(sc>=550?8:sc>=450?3:-4)));
+  if(settle)stats.mood=Math.max(0,Math.min(100,stats.mood+(sc>=550?8:sc>=450?3:-4)));
   setTimeout(function(){checkAch()},3200);   /* 交卷面板先看, 成就提示随后 */
   chime(sc>=500?[659,880,1175]:[523,659]);
   showEvent(node.exam+" · 交卷了",
@@ -251,28 +307,33 @@ function onExamDone(node){
     (prevExam?"，比上一场 <b style='color:"+((sc-prevExam.score)>=0?"#7ee2ae":"#e8a13a")+"'>"+signed(sc-prevExam.score)+" 分</b>"+
       "，位置"+((prevTop-topPct)>=0?"前进 ":"后退 ")+Math.abs(prevTop-topPct)+" 个百分点":"，这是第一张成绩单")+"。<br>"+
     "这一场最拖后腿的是 <b style='color:#e8a13a'>"+weak.n+"</b>（掌握度 "+Math.round(subjMastery(weak.n))+"）"+
-    (addedWrong?"，错题本里新添了 "+addedWrong+" 道——在「校园生活」里订正，短板能一点点补回来。":"，没什么新错题。")+"<br>"+
+    (!settle?"。这一场今天已经考过一遍了，成绩以这一遍为准，错题和心情不重复算。":
+     addedWrong?"，错题本里新添了 "+addedWrong+" 道——在「校园生活」里订正，短板能一点点补回来。":"，没什么新错题。")+"<br>"+
     "学力 "+Math.round(stats.study)+" 是底子，睡眠 "+Math.round(stats.sleep)+"、疲劳 "+Math.round(stats.fatigue)+
     "、心情 "+Math.round(stats.mood)+" 是临场状态——状态差，掌握度再高也打折。"+
     (typeof lifeBonus==="function"&&lifeBonus()?"日常过得稳、朋友也多，临场还多了 +"+lifeBonus()+" 分底气。":"")+
     (node.exam==="高考"?"<br><br>考完了。剩下的日子，照常过完今天，晚上熄灯后查分。":""),
-    [{label:"收好准考证，回教室",sub:sc>=550?"心情 +8":sc>=450?"心情 +3":"心情 -4 · 错题本见",fn:function(){}}]);
+    [{label:"收好准考证，回教室",sub:!settle?"成绩以这一遍为准":sc>=550?"心情 +8":sc>=450?"心情 +3":"心情 -4 · 错题本见",fn:function(){}}]);
 }
 function onExamMissed(node){
+  var _d=0;
   if(campaign){
     ensureCampaign();
-    var _d=missedNamesToggle(campaign.missedNames,node.exam,true);
+    _d=missedNamesToggle(campaign.missedNames,node.exam,true);
     campaign.missedExams=Math.max(0,(campaign.missedExams||0)+_d);
     /* 上一遍考了、这一遍没去: 旧成绩撤掉, 以最新一遍为准 (A223) */
     if(_d>0)campaign.exams=campaign.exams.filter(function(e){
       return e.name!==node.exam});
   }
-  stats.mood=Math.max(0,stats.mood-8);
-  toast("缺考了 · "+node.exam,"实验楼的灯亮了一节课，你没去。这场按缺考记，高考结算时每缺一场扣15分。心情 -8。");
+  /* 缺考心情只在新记上缺考时扣 (A561): 旧版重过同一天每遍
+     再扣 8 点, 缺考计数明明去重了、心情却叠着往下掉。 */
+  if(_d>0)stats.mood=Math.max(0,stats.mood-8);
+  toast("缺考了 · "+node.exam,"实验楼的灯亮了一节课，你没去。这场按缺考记，高考结算时每缺一场扣15分。"+
+    (_d>0?"心情 -8。":"这一场缺考今天已经记过了，心情不重复扣。"));
 }
 /* ---- 每日随机校园事件: 吃饭/午休/晚饭后可能撞上, 一天最多2件 ----
    都是高三日常里真会发生的小事, 选择影响状态/人缘/零花钱, 不编造校园设施。 */
-var dayEventCount=0, dayWarned={};
+var dayEventCount=0, dayWarned={}, dayMissed={};
 var DAY_EVENTS=[
  {t:"同桌的错题本",tx:"同桌把错题本推过来：「这道数学大题你会吗？我卡了两节晚自习。」",ch:[
    {label:"讲给他听，讲到他点头",fx:{study:1,social:3,mood:3}},
@@ -349,9 +410,17 @@ function maybeDayEvent(node){
     .concat(se?SEASON_EVENTS.filter(function(e){return e.g===se.g}):[]);
   var ev=pool[Math.floor(Math.random()*pool.length)];
   showEvent(ev.t,ev.tx+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+campaignDay().label+"</span>",
-    ev.ch.map(function(c){return {label:c.label,sub:fxText(c.fx),fn:function(){
-      applyFx(c.fx); toast(ev.t,fxText(c.fx));
-    }}}));
+    ev.ch.map(function(c){
+      var short=fxMoneyShort(stats.money,c.fx);
+      return {label:c.label,
+        sub:short?fxText(c.fx)+" · 钱不够，还差 ¥"+short:fxText(c.fx),
+        fn:function(){
+          /* 点的时候再查一遍: 排队等面板期间钱可能已经花掉 */
+          var s2=fxMoneyShort(stats.money,c.fx);
+          if(s2){toast(ev.t,"摸了摸兜，手里只剩 ¥"+
+            Math.round(stats.money||0)+"，还差 ¥"+s2+"。这份先不带了，下次家里给了生活费再说。");return}
+          applyFx(c.fx); toast(ev.t,fxText(c.fx));
+        }};}));
   return true;
 }
 function stateWarn(){
@@ -371,7 +440,7 @@ function stateWarn(){
 var life=null;
 function newLife(){return {day:-1,goals:[],progress:{talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0},
   done:{},bonusDay:-1,acts:{},rel:{},points:0,totalActs:0,totalTalks:0,helped:0,shots:0,goalsDone:0,
-  baseStudy:38,baseSocial:50,subj:null,small:{},wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0,taskDone:{},dayState:null}}
+  baseStudy:38,baseSocial:50,baseCircleSum:-1,subj:null,small:{},wrong:{},fixed:0,fixDay:{},ach:{},bestDay:0,noLateDays:0,daysDone:0,seasons:{},snowDay:0,target:0,diary:[],spent:0,treats:0,plusMeals:0,allowance:0,buyDay:{},daySpent:0,taskDone:{},dayState:null}}
 function ensureLife(){
   if(!life)life=newLife();
   life.progress=life.progress||{}; life.progress.talkNames=life.progress.talkNames||[];
@@ -628,15 +697,57 @@ function taskGainOnce(map,stamp,idx){
    扣心情。现在跟生活数据一起按日期戳存, 同一天回来原样接上,
    换一天 (或复读换一年) 才清零。 */
 function dayStateFor(saved,stamp){
-  var fresh={stamp:stamp,ev:0,warn:{},leave:0};
+  var fresh={stamp:stamp,ev:0,warn:{},leave:0,miss:{}};
   if(!saved||typeof saved!=="object"||saved.stamp!==stamp)return fresh;
   var warn={}, src=saved.warn&&typeof saved.warn==="object"?saved.warn:{};
   ["sleep","fatigue","hunger","mood"].forEach(function(k){
     if(src[k])warn[k]=1; });
   var ev=typeof saved.ev==="number"&&isFinite(saved.ev)?Math.round(saved.ev):0;
   var leave=typeof saved.leave==="number"&&isFinite(saved.leave)?Math.round(saved.leave):0;
+  /* 错过作息的心情账跟当日状态一起走 (A561): 旧版错过一节
+     心情 -3 只活在主循环里, 重过同一天每遍再扣一遍, 一天
+     的课错两遍心情直接见底; 现在记下错过的是哪几个节点,
+     同一天只扣一次, 换一天/复读换一年清零。 */
+  var miss={}, msrc=saved.miss&&typeof saved.miss==="object"?saved.miss:{};
+  for(var mk in msrc){
+    var mi=+mk;
+    if(msrc[mk]&&mi>=0&&mi<64&&Math.floor(mi)===mi)miss[mi]=1;
+  }
   return {stamp:stamp,ev:Math.max(0,Math.min(2,ev)),warn:warn,
-    leave:Math.max(0,Math.min(1800,leave))};
+    leave:Math.max(0,Math.min(1800,leave)),miss:miss};
+}
+function missOnce(map,idx){
+  if(!map||typeof map!=="object")return true;
+  if(map[idx])return false;
+  map[idx]=1;
+  return true;
+}
+/* 双模式账本同存 (A562): 熟悉度/小互动/自由活动旧版只记一个戳,
+   高三聊完切漫游再切回来, 漫游戳把高三戳顶掉, 同一个人同一天
+   又能认真聊涨一遍; 小互动与活动同理, 来回切模式就是刷数值。
+   现在高三 d 戳与漫游 r 戳各留最新一个 (竖线拼, 旧存档单戳
+   照常认), 同族新戳顶旧戳、另一边原样保留。 */
+function stampSeen(saved,stamp){
+  return typeof saved==="string"&&saved.split("|").indexOf(stamp)>=0;
+}
+function stampMark(saved,stamp){
+  var parts=(typeof saved==="string"?saved.split("|"):
+    (saved===1?["1"]:[])).filter(Boolean);
+  parts=parts.filter(function(p){return p.charAt(0)!==stamp.charAt(0)});
+  parts.push(stamp);
+  return parts.join("|");
+}
+/* 每日任务/课程防刷/跑腿次数的双模式账本 (A562): 旧版同样只有
+   一个槽, 切模式就整本清零重来——每日奖励、课程同科上限、
+   跑腿三单、道歉一次全能靠来回切刷。现在高三键与漫游键各留
+   最新一本, 同模式换天顶掉旧本、另一边不丢。 */
+function ledgerEntry(ledger,key,fresh){
+  if(!ledger||typeof ledger!=="object")ledger={};
+  var fam=key.indexOf("gao")===0?"gao":"roam";
+  Object.keys(ledger).forEach(function(k){
+    if(k!==key&&k.indexOf(fam)===0)delete ledger[k]; });
+  if(!ledger[key]||typeof ledger[key]!=="object")ledger[key]=fresh;
+  return ledger[key];
 }
 /*__stampPureEnd*/
 function syncDayState(){
@@ -644,7 +755,8 @@ function syncDayState(){
   ensureLife();
   life.dayState={stamp:gaoStamp(campaign.repeat,campaign.day),
     ev:dayEventCount||0,warn:Object.assign({},dayWarned||{}),
-    leave:typeof leaveUntil!=="undefined"?(leaveUntil||0):0};
+    leave:typeof leaveUntil!=="undefined"?(leaveUntil||0):0,
+    miss:Object.assign({},typeof dayMissed!=="undefined"?dayMissed:{})};
 }
 function lifeStamp(){return campaign&&mode==="gao"?gaoStamp(campaign.repeat,campaign.day):
   "r"+__lifeSession+"-"+Math.floor(elapsed/240)}
@@ -673,17 +785,19 @@ function smallKey(key){return String(key).split("@")[0]}
 function smallDone(key){
   ensureLife(); life.small=life.small||{};
   var ck=smallKey(key), st=lifeStamp();
-  if(life.small[ck]===st)return true;
+  if(stampSeen(life.small[ck],st))return true;   /* A562 双戳 */
   for(var k in life.small){
-    if(k.indexOf(ck+"@")===0&&life.small[k]===st){
-      life.small[ck]=st; return true;   /* 旧存档房间键认账 */
+    if(k.indexOf(ck+"@")===0&&stampSeen(life.small[k],st)){
+      life.small[ck]=stampMark(life.small[ck],st);
+      return true;   /* 旧存档房间键认账 */
     }
   }
   return false;
 }
 function smallGain(key){
   if(smallDone(key))return false;
-  life.small[smallKey(key)]=lifeStamp(); return true;
+  var ck=smallKey(key);
+  life.small[ck]=stampMark(life.small[ck],lifeStamp()); return true;
 }
 function smallSub(key,tx,doneTx){
   return smallDone(key)?(doneTx||
@@ -699,6 +813,42 @@ function relFor(name){
   if(!life.rel[name])life.rel[name]={pts:0,talks:0,last:""};
   return life.rel[name];
 }
+/*__relRenamePureStart*/
+/* 改名认人 (A569): 熟悉度按名字记账, 名册改名旧版只换显示名,
+   熟悉度/每日认真聊额度/表白认的本人熟悉度全留在旧名下,
+   新名从陌生人重新算, 朋友数还把同一个人算两遍。现在改名
+   把账迁到新名: 熟悉度取高不相加 (改成和别人同名不白嫖),
+   说话次数相加, 双戳取并集 (今天聊过改完名也不能再刷)。 */
+function relRenameMerge(rel,oldName,newName){
+  if(!rel||typeof rel!=="object"||!oldName||!newName||
+     oldName===newName||!rel[oldName])return rel;
+  var src=rel[oldName], dst=rel[newName];
+  if(!dst){rel[newName]=src;delete rel[oldName];return rel}
+  dst.pts=Math.max(dst.pts||0,src.pts||0);
+  dst.talks=(dst.talks||0)+(src.talks||0);
+  var stamps={};
+  [dst.last,src.last].forEach(function(s){
+    String(s||"").split("|").forEach(function(x){if(x)stamps[x]=1});
+  });
+  dst.last=Object.keys(stamps).join("|");
+  delete rel[oldName];
+  return rel;
+}
+/*__relRenamePureEnd*/
+window.__relRename=function(oldName,newName){
+  if(!oldName||!newName||oldName===newName)return;
+  ensureLife();
+  relRenameMerge(life.rel,oldName,newName);
+  var names=life.progress&&life.progress.talkNames;
+  if(Array.isArray(names)){
+    var seen={},out=[];
+    names.forEach(function(n){
+      var v=n===oldName?newName:n;
+      if(!seen[v]){seen[v]=1;out.push(v)}
+    });
+    life.progress.talkNames=out;
+  }
+};
 function friendCount(){
   ensureLife();
   return Object.keys(life.rel).filter(function(k){return life.rel[k].pts>=45}).length;
@@ -923,7 +1073,7 @@ function canteenHtml(){
     (life.allowance?" · 家里累计给了 ¥"+life.allowance:"")+
     " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
     (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
-    "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和人缘涨；省下来，高考后创业、打工都是本钱。"+
+    "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和圈子好感涨；省下来，高考后创业、打工都是本钱。"+
     (gate.ok?"<br><b style='color:#7ee2ae'>现在是饭点，窗口开着，排到你了。</b>":
      gate.why==="closed"?"<br><b style='color:#e8a13a'>现在窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点到食堂窗口再买。</b>":
      "<br><b style='color:#e8a13a'>饭点到了，但你不在食堂——加餐得去西南角学生食堂窗口排队，扫脸支付。</b>")+

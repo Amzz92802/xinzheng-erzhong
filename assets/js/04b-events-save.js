@@ -16,14 +16,24 @@ function flushQueuedEvents(){
   if(ev.mode!==mode||mode==="menu"){flushQueuedEvents();return}   /* 上一局的事件不串局 */
   showEvent(ev.title,ev.html,ev.choices,true);
 }
+/*__eventQueuePureStart*/
+/* 事件面板该立刻弹还是排队 (A546): 拍照/白模排队是 A209;
+   面板已经开着时旧版直接覆盖——和赵天骄说话的当口主线结算
+   弹窗盖掉对话选项, 跑腿交差/赔不是全没了, 玩家只能点
+   「继续」。现在开着就排队, 当前面板做完选择后
+   flushQueuedEvents 接着播; 同名同模式只排一件防连环弹。 */
+function showEventAction(held,overlayOpen,fromQueue){
+  if(fromQueue)return "show";
+  return (held||overlayOpen)?"queue":"show"}
+function eventQueueHas(queue,title,modeName){
+  for(var i=0;i<(queue||[]).length;i++)
+    if(queue[i].title===title&&queue[i].mode===modeName)return true;
+  return false}
+/*__eventQueuePureEnd*/
 function showEvent(title,html,choices,fromQueue){
-  /* 拍照/白模时自动事件先排队 (A209): 旧版作息/考试/跑操/夜巡/
-     计时跑冲线直接弹面板盖住取景, A206 只堵了按键和摸兜。
-     退出拍照/白模后 flushQueuedEvents 逐个播, 选择不丢。 */
-  if(!fromQueue&&__eventHeldNow()){
-    /* 同名事件只排一件 (夜巡每 25 秒逮一次, 长时间拍照不连环弹) */
-    for(var i=0;i<__eventQueue.length;i++)
-      if(__eventQueue[i].title===title&&__eventQueue[i].mode===mode)return;
+  if(showEventAction(__eventHeldNow(),
+      !$("eventOverlay").classList.contains("hidden"),fromQueue)==="queue"){
+    if(eventQueueHas(__eventQueue,title,mode))return;
     __eventQueue.push({title:title,html:html,choices:choices,mode:mode});
     return;
   }
@@ -94,6 +104,12 @@ function nearestHoop(x,z,hoops){
 function ballOutcome(r){
   return r<.34?"swish":r<.58?"rimIn":r<.82?"rimOut":r<.94?"boardOut":"airball";
 }
+/* 投进的心情递减 (A559): 旧版每投进一个心情 +6、58% 命中、
+   两秒一投, 站篮球场连点一分钟心情点满, A212「站着连点刷
+   心情」在投篮这儿漏了网 (当时按真出力豁免, 可投篮只是一
+   下点击加随机数)。现在跟小互动同一把锁: 今天第一次投进
+   +6, 之后投进 +1 意思一下, 连进计数和成就照常。 */
+function shootMoodGain(firstToday){return firstToday?6:1}
 /* 球物理段撞围网/墙/人 (A244): 以前 phys 段只有重力弹跳滚动,
    砸筐弹飞的球能穿过篮球场绿色围网滚到场外、穿过体育馆墙、
    从站着的人腿上穿过去。现在室外认围网四边 (北/南/东门洞
@@ -361,20 +377,27 @@ function shootOutdoor(){
   var hoop=nearestHoop(player.position.x,player.position.z,window.__hoops);
   var tx=hoop?hoop.x:-83, tz=hoop?hoop.z:(player.position.z<21?7.58:34.42);
   shootBall(player.position.x,player.position.z,tx,3.05,tz,function(score){
-    ensureLife(); life.shots++; if(typeof checkAch==="function")checkAch();
+    /* 投篮计数统一在 ballResult (A559): 旧版只在室外回调里
+       记, 体育馆里投的球不算「球场常客」也不进生活页统计 */
     if(recordLifeActivity("court"))
       delayedToast("自由活动完成","篮球场活动记上了，生活点 +1。",1400);   /* 同 A189/A196: 回菜单攒着补播 */
     renderStats();
   },{net:hoop?hoop.net:null});
 }
 function ballResult(a){
+  ensureLife(); life.shots++;   /* 室内外都算投篮 (A559) */
+  if(typeof checkAch==="function")checkAch();
   if(a.score){
     ballStreak++;
-    stats.mood=Math.min(100,stats.mood+6); renderStats();
+    var _first=typeof smallGain!=="function"||smallGain("shootmake");
+    var _gain=shootMoodGain(_first);
+    stats.mood=Math.min(100,stats.mood+_gain); renderStats();
     chime([784,1046]);
     toast(ballStreak>=3?"连进 "+ballStreak+" 个！":a.outcome==="swish"?"空心入网！":"磕筐进了！",
-      a.outcome==="swish"?"球穿网而过，篮网甩得老高。心情 +6"
-        :"球在筐沿上转了半圈，还是掉进去了。心情 +6");
+      (a.outcome==="swish"?"球穿网而过，篮网甩得老高。心情 +"
+        :"球在筐沿上转了半圈，还是掉进去了。心情 +")+_gain+
+      (_first?"":(typeof mode!=="undefined"&&mode==="gao"?
+        "（今天投进过，意思一下，明天再涨）":"（刚投进过，意思一下）")));
   }else{
     ballStreak=0;
     toast(a.outcome==="rimOut"?"砸筐弹飞":a.outcome==="boardOut"?"打板偏出":"三不沾",
@@ -601,8 +624,12 @@ var RACE_PTS=[[-83,-152],[-122,-80],[-83,-8],[-44,-80]];
 /*__racePureStart*/
 /* 计时跑放弃判定 (A185): 金圈相邻约 81 米, 正经跑离下一圈最远
    不过百米出头; 离当前金圈超过 140 米多半是传送走了/进楼了/
-   不想跑了, 这圈取消, 不让计时 HUD 一直挂在屏幕上。 */
-function raceAbandoned(dist){return dist>140}
+   不想跑了, 这圈取消, 不让计时 HUD 一直挂在屏幕上。
+   A559 补首圈: 大课间在立德楼选「计时跑一圈」, 人离第一个
+   金圈 145 米, 旧版表刚开下一帧就判放弃取消, 选项等于摆设。
+   还没穿过第一个金圈不判放弃 (表照走, HUD 明说先跑过去),
+   穿过之后再按 140 米算跑开。 */
+function raceAbandoned(dist,started){return !!started&&dist>140}
 /*__racePureEnd*/
 /* 计时跑不跨场景 (A245, A185 只靠距离放弃): 地图传送到下一
    金圈附近旧版表照走、能传送刷圈; 进楼靠室内坐标离金圈
@@ -614,6 +641,8 @@ function cancelRace(){
 }
 function startRace(){
   if(race){toast("计时跑进行中","先跑完这一圈，或者跑远一点取消。");return}
+  if(typeof __ride!=="undefined"&&__ride.bike){
+    toast("先下车再计时跑","骑车绕圈不算跑。车停好，脚落地再开表。");return}
   if((typeof indoor!=="undefined"&&indoor)||
      (typeof onRoof!=="undefined"&&onRoof)||
      (typeof flying!=="undefined"&&flying)||
@@ -623,22 +652,37 @@ function startRace(){
   raceRing.position.set(RACE_PTS[0][0],.3,RACE_PTS[0][1]);
   $("raceHud").classList.remove("hidden");
   chime([880,880,1318]);
-  toast("计时跑开始","绕红跑道一圈，依次穿过金圈。Shift / 奔跑键冲起来！");
+  var _d0=Math.hypot(player.position.x-RACE_PTS[0][0],
+    player.position.z-RACE_PTS[0][1]);
+  toast("计时跑开始",_d0>40?
+    "表已经在走了——先跑到操场北边第一个金圈，再依次穿过四个金圈。":
+    "绕红跑道一圈，依次穿过金圈。Shift / 奔跑键冲起来！");
 }
 function updateRace(dt){
   if(!race)return;
+  /* 骑车不算跑圈 (A559): 旧版开表后去骑自行车/老师电动车
+     绕金圈照样冲线, 还白拿疲劳 +8 的跑步账。现在上车就
+     取消这一圈, 明说原因。 */
+  if(typeof __ride!=="undefined"&&__ride.bike){
+    cancelRace();
+    toast("计时跑取消了","骑车绕圈不算跑。想计时，下车脚落地再开表。");
+    return;
+  }
   race.t+=dt;
   var p=RACE_PTS[race.i];
   var _rd=Math.hypot(player.position.x-p[0],player.position.z-p[1]);
   /* 跑远/传送/进楼就取消 (A185): 旧版 race 永不结束, 计时 HUD
-     一直挂着, 人在食堂里头顶还跑着操场的表。 */
-  if(raceAbandoned(_rd)){
+     一直挂着, 人在食堂里头顶还跑着操场的表。首圈未穿不判
+     (A559), 大课间从教学楼跑过去不会刚开表就被取消。 */
+  if(raceAbandoned(_rd,race.i>0)){
     cancelRace();
     toast("计时跑取消了","离金圈太远，这圈先不计了。回操场大课间再跑。");
     return;
   }
   /* 计时 HUD 只在十分之一秒真变了才写 DOM (A185, 同 A129) */
-  var _rt="计时 "+race.t.toFixed(1)+" 秒 · 第 "+(race.i+1)+"/4 个金圈";
+  var _rt="计时 "+race.t.toFixed(1)+" 秒 · "+
+    (race.i===0&&_rd>40?"先跑到北边第一个金圈 · 约 "+Math.round(_rd)+" 米":
+     "第 "+(race.i+1)+"/4 个金圈");
   var _rh=$("raceHud"); if(_rh.textContent!==_rt)_rh.textContent=_rt;
   raceRing.rotation.z=elapsed*1.5;
   if(_rd<5&&groundActOk(player.position.y)){   /* 飞过金圈不算穿圈 (A233), 落地跑过才算, 表照走 */
@@ -847,6 +891,9 @@ function currentAct(){
         .map(function(c){return {g:c.g,name:"查寝老师",teacher:true}}):[])
       .concat(yue.visible?[{g:yue,name:"岳主任",teacher:true,director:true}]:[]).concat(xiaoman.visible?[{g:xiaoman,name:"林小满",crush:true}]:[]).concat(typeof friends!=="undefined"?friends:[]).forEach(function(n){
     if(!n.g.visible)return;
+    /* A564 说话认同层: 站看台/台面上, 下面的人平面再近也
+       不是跟前 (旧版离地 3 米内全放行, 隔层搭话) */
+    if(Math.abs(n.g.position.y-player.position.y)>2.2)return;
     var d=Math.hypot(player.position.x-n.g.position.x,player.position.z-n.g.position.z);
     if(d<bdd){bdd=d;bn=n}
   });
@@ -860,6 +907,10 @@ function currentAct(){
   });
   if(bb)return {label:(TEACH_LINKS[bb.id]?"直接走进去 · ":"往前走 · 推门进 ")+bb.n,fn:function(){
     toast(bb.n,TEACH_LINKS[bb.id]?"教学楼没有楼门, 敞开走廊直接进。东西两头楼梯, 教室在北边一排。":"门已经开了——走进去，走廊楼梯每间房都自己逛。")}};
+  /* 走读生换装认现场 (A580): 出了校门才算到家, 校门里不原地变装 */
+  if(identity==="commuter"&&player.position.x>137.5&&
+     Math.abs(player.position.z-8)<7)
+    return {label:"回家换身衣服",fn:function(){openWardrobe("home")}};
   if(Math.hypot(player.position.x-132,player.position.z-8)<6)
     return {label:gateTarget>1.2?"打开伸缩门":"开关不锈钢伸缩门",fn:function(){
       gateTarget=gateTarget>1.2?.3:1.55; chime([440,554]);
@@ -888,6 +939,154 @@ var OUTFITS=[
  {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026,shoe:0xe8e2d2},
  {kind:"jacket",jacket:0x3d5a7a,inner:0xf2f0ea,pants:0x1d2026,packC:0xa03424,shoe:0xf0ece0},
  {kind:"hoodie",jacket:0xd8c9a8,pants:0x5a6a82,packC:0x3c5a3c,shoe:0xf4f0e6}];
+/*__outfitPureStart*/
+/* 换装认现场 (A580): 旧版捏人选了黑卫衣/牛仔/米色, 进游戏
+   绑骨主角默认开、模型焊死白T黑裤, 选的衣服只在坐下趴桌
+   露程序化人物时才看得见, 等于没选; 游戏里也没有换衣服的
+   地方 (恶霸鲁尼 P2 服装发型一直排队)。绑骨模型顶点色实测
+   只有六簇 (Node 解 GLB 数过: 白T 474/黑裤 200/头发 362/
+   鞋面 112/鞋底 112/皮肤 1382), 按簇换色衣服真上身, 发色
+   跟着换; 眼镜/书包/马尾/丸子头在 A581 挂到绑骨骨骼上,
+   短发/寸头/中分仍以模型本身发型为准, 界面明说。换装地点
+   认现实: 住宿生回自己宿舍衣柜, 走读生出
+   校门回家换, 不在教室走廊原地变装。圈子态度随风格走
+   一小步 (学霸不在乎穿什么), 一天只记一次防来回换刷。 */
+var OUTFIT_META=[
+ {n:"白T黑裤",sub:"最常见的那身",circle:"普通同学",
+  say:"白T黑裤，干净利落。普通同学看着顺眼。"},
+ {n:"黑色卫衣",sub:"帽子一扣谁也不爱",circle:"体育生",
+  say:"黑色卫衣套上，帽子一扣。体育生说这身跑起来带风。"},
+ {n:"牛仔外套",sub:"里面还是白T",circle:"班干部",
+  say:"牛仔外套穿整齐。班干部点头：看着就靠谱。"},
+ {n:"米色卫衣",sub:"配浅蓝牛仔裤",circle:"艺术生",
+  say:"米色卫衣配浅蓝牛仔裤。艺术生说这配色可以。"}];
+function rigPartForColor(r,g,b){
+  /* 簇心为 GLB 实测原色 (0-255); 只认贴着簇心的顶点,
+     皮肤/鞋底/认不出的原样保留, 不误染 */
+  var C=[["top",229,222,212],["pants",2,3,4],["hair",17,8,3],
+         ["shoe",222,218,192]];
+  var best=null,bd=1e9;
+  for(var i=0;i<C.length;i++){
+    var d=(r-C[i][1])*(r-C[i][1])+(g-C[i][2])*(g-C[i][2])+
+          (b-C[i][3])*(b-C[i][3]);
+    if(d<bd){bd=d;best=C[i][0]}
+  }
+  return bd<=64?best:null;   /* 每通道约 ±4 内才算同一簇 */
+}
+function wardrobeOk(identityName,buildingId){
+  if(buildingId==="boy1"||buildingId==="boy2")
+    return identityName!=="girl"&&identityName!=="commuter";
+  if(buildingId==="girl1"||buildingId==="girl2")
+    return identityName==="girl";
+  return false;
+}
+function outfitGainOk(from,to,alreadyToday){
+  return from!==to&&!alreadyToday;
+}
+/* 宿舍认身份 (A584): 女生宿舍房间表写死 visit=true, 女生
+   住校生出生在自己 203 却被当参观——床只能看、没室友
+   聊天, 和出生文案「这是你的宿舍」对不上; 反过来女生/
+   走读生进男生宿舍 visit=false, 能躺别人床上歇。参观与否
+   按身份与楼栋现算 (与衣柜同一把 wardrobeOk 尺): 自己
+   那栋是家, 别人那栋只看一眼, 教师公寓照旧不参观。 */
+function dormVisitFor(identityName,buildingId,teacher){
+  if(teacher)return false;
+  return !wardrobeOk(identityName,buildingId);
+}
+/* 衣柜照镜子 (A584): A580/A581 衣服眼镜书包马尾都上身了,
+   可捏人之后游戏里改不了——选了马尾一整年散不下来, 眼镜
+   摘不掉, 书包放不下。回自己宿舍/回家对着镜子能扎头发、
+   戴摘眼镜、背放书包; 寸头/中分是剪出来的, 宿舍里变不
+   出来, 不给假选项。返回要改的字段, 无效/没变回 null。 */
+function mirrorNext(c,action){
+  c=c||{};
+  if(action==="glasses")return {glasses:!c.glasses};
+  if(action==="pack")return {pack:c.pack===false};
+  if(action&&action.indexOf("hair:")===0){
+    var h=action.slice(5);
+    if(["short","pony","bun"].indexOf(c.hair)<0)return null;
+    if(["short","pony","bun"].indexOf(h)<0||h===c.hair)return null;
+    return {hair:h};
+  }
+  return null;
+}
+/* 绑骨附件认捏人选择 (A581): A580 把衣服/发色染上绑骨了,
+   可捏人页选的眼镜、书包、马尾、丸子头进游戏全没了——绑骨
+   默认开, 程序化人物藏着, 等于没选。附件挂 Head/Spine2
+   骨骼跟动画走 (06a rigSyncAccessories), 这里只算该露哪几样
+   和什么颜色: 书包色跟当前服装走, 发圈同书包色 (与捏人
+   外观同一规矩), 马尾判定与 lookFrom 一致 (没选发型时女生
+   默认马尾)。短发/寸头/中分是模型本身的头发, 挂附件改不
+   了, 不假装能换。 */
+function rigAccessoryPlan(c,outfit,id){
+  c=c||{}; outfit=outfit||{};
+  return {glasses:!!c.glasses,pack:c.pack!==false,
+    pony:c.hair==="pony"||(!c.hair&&id==="girl"),
+    bun:c.hair==="bun",
+    hairC:c.hairC||0x4a3220,packC:outfit.packC||0x22262c};
+}
+/*__outfitPureEnd*/
+function openWardrobe(where){
+  if(mode==="menu"||paused)return;
+  var choices=OUTFIT_META.map(function(m,i){
+    return {label:(i===outfitIdx?"身上这身 · ":"")+m.n,
+      sub:m.sub+(i===outfitIdx?"":" · "+m.circle+"好感 +2（一天一次）"),
+      fn:function(){
+        if(i===outfitIdx){toast("衣柜","这身已经穿在身上了。");return}
+        var from=outfitIdx; outfitIdx=i;
+        applyAppearance();
+        document.querySelectorAll("#outfitGrid .choice").forEach(
+          function(x){x.classList.toggle("sel",+x.dataset.o===i)});
+        var gained=outfitGainOk(from,i,
+          typeof smallDone==="function"&&smallDone("outfit"));
+        if(gained&&typeof smallGain==="function")smallGain("outfit");
+        if(gained&&window.__circleAdd)window.__circleAdd(m.circle,2);
+        if(gained){stats.mood=Math.min(100,stats.mood+3);renderStats()}
+        chime([659,880]);
+        toast("换好了 · "+m.n,m.say+(gained?"心情 +3。":""),true);
+        if(window.__autoSave)window.__autoSave();
+      }};
+  });
+  /* 镜子 (A584): 扎头发/眼镜/书包改完还留在这儿, 能连着
+     调几样再走; 衣服换完照旧关面板出门 */
+  var mirrorRows=[];
+  if(["short","pony","bun"].indexOf(custom.hair)>=0)
+    [["pony","扎马尾"],["bun","扎丸子头"],["short","散下来"]]
+    .forEach(function(h){
+      mirrorRows.push({label:(custom.hair===h[0]?"现在 · ":"镜子 · ")+h[1],
+        sub:custom.hair===h[0]?"已经是这样了":"对着镜子重新扎",
+        action:"hair:"+h[0]});
+    });
+  mirrorRows.push({label:"镜子 · "+(custom.glasses?"摘下眼镜":"戴上眼镜"),
+    sub:custom.glasses?"摘下来揉揉眼睛":"戴上，看得清了",
+    action:"glasses"});
+  mirrorRows.push({label:"镜子 · "+(custom.pack===false?"背上书包":
+      (where==="home"?"书包放家里":"书包放宿舍")),
+    sub:custom.pack===false?"背上出门":"放下，轻装出门",
+    action:"pack"});
+  mirrorRows.forEach(function(r){
+    choices.push({label:r.label,sub:r.sub,fn:function(){
+      var next=mirrorNext(custom,r.action);
+      if(next){
+        Object.keys(next).forEach(function(k){custom[k]=next[k]});
+        if(typeof syncCustomUI==="function")syncCustomUI();
+        applyAppearance();
+        chime([659]);   /* 反馈看面板里「现在 ·」那一行, 不攒 toast */
+        if(window.__autoSave)window.__autoSave();
+      }
+      openWardrobe(where);   /* 还站在镜子前,接着调 */
+    }});
+  });
+  choices.push({label:"先不换了",sub:"",fn:function(){}});
+  showEvent(where==="home"?"回家换身衣服":"宿舍衣柜",
+    (where==="home"?"推开家门，衣柜里就这几身。没有校服，各穿各的，换哪身出门自己定。"
+      :"衣柜里就这几身。没有校服，各穿各的，今天穿哪身自己定。")+
+    "<br><small>换上的颜色绑骨主角也跟着变，书包颜色也跟着这身走。"+
+    "衣柜边有镜子：扎头发、戴摘眼镜、背放书包都在这儿调"+
+    (["short","pony","bun"].indexOf(custom.hair)>=0?"。":
+      "；寸头/中分是剪出来的，宿舍里变不出来。")+"</small>",
+    choices);
+}
 /* 自创角色: 默认就是用户本人 174cm/65kg 棕发白T黑裤; 同学可捏自己的 */
 var custom={name:"",hair:"short",hairC:0x4a3220,glasses:false,pack:true,h:174};
 function lookFrom(c,outfit,id){
@@ -919,6 +1118,8 @@ function applyAppearance(){
   if(typeof rigTrial!=="undefined"&&rigTrial.group){
     moveRigGroup(player,rigTrial.group);
     if(typeof rigFitHeight==="function")rigFitHeight();   /* 身高可能刚改过 */
+    if(typeof rigRecolor==="function")rigRecolor();   /* A580 换的衣服/发色绑骨跟着变 */
+    if(typeof rigSyncAccessories==="function")rigSyncAccessories();   /* A581 眼镜/书包/马尾/丸子头跟着捏人选择 */
     if(rigTrial.on&&typeof __rigShowProcedural==="function")
       __rigShowProcedural(!!pose);   /* 姿势中程序化人物露面, 同 updateRigTrial */
   }
@@ -954,13 +1155,37 @@ document.querySelectorAll("#outfitGrid .choice").forEach(function(b){
   };
 });
 $("btnCharBack").onclick=function(){$("charOverlay").classList.add("hidden")};
+/* A268 新游戏真重置: 旧版点「新游戏」只换身份外观, 已有高三
+   进度时 startGao 直接续旧 campaign, 圈子/课程/主线/纪念章
+   全带进新一局, 和「继续上次」分不清。已有进度先确认防误触
+   清档, 确认后整局重置再开局并立刻自动存档盖掉旧继续点。 */
+function beginNewRun(){
+  $("charOverlay").classList.add("hidden");
+  applyAppearance();
+  if(window.__resetNewRun)window.__resetNewRun();
+  startGao();
+  if(window.__autoSave)window.__autoSave();
+}
 $("btnStartDay").onclick=function(){
   /* 藏起来的旧按钮不许再开局 (A230): 按住回车连发会把刚开的
      高三又重置一遍 */
   if($("charOverlay").classList.contains("hidden"))return;
   /* 主角默认通用高三学生: 不选班也直接睁眼, 班级只是可选的个人化设置 */
-  $("charOverlay").classList.add("hidden");
-  applyAppearance(); startGao();
+  if(window.__hasRunProgress&&window.__hasRunProgress()&&
+     typeof showEvent==="function"){
+    showEvent("开新游戏？",
+      "已经有上次的进度了，主菜单点「继续上次」能直接回去接着玩。<br><br>"+
+      "开新游戏会清掉这一世的主线、圈子好感、课程等级、跑腿、纪念章、"+
+      "小道具和生活档案，从高三开学重新来。结局收集、名场面相册、"+
+      "改过的同学名字、请进校园的同学和操作设置会保留。<br><br>"+
+      "<small>想留旧档，先回主菜单进「存档 · 同学」复制存档码或存进槽位。</small>",
+      [{label:"就开新游戏",sub:"这一世重新来，旧进度清掉",fn:beginNewRun},
+       {label:"先不开了",sub:"回去点「继续上次」接着玩",fn:function(){
+          $("charOverlay").classList.add("hidden");
+          if(mode==="menu")paused=false; }}]);
+    return;
+  }
+  beginNewRun();
 };
 /* ---------- 选自己的班: 作息/亮灯的窗/地图/纪念章/座位一起换 ---------- */
 function applyClass(n,quiet){
@@ -1080,6 +1305,48 @@ function applyClass(n,quiet){
    当日随机事件与状态警告记录、时间倍速 (A227/A228)。主菜单复制的码
    不带天空 (菜单黄昏是定格背景, 不是进度), 读回来漫游按入口走。 */
 var friends=[];
+/* 继续上次真回到原地 (A555): 旧版 pos 只存室外坐标, 人在楼里
+   时 pos 写 null, 自动存档每 10 秒把室外位置盖掉, 点「继续上次」
+   回出生点; 楼顶只存坐标不存 onRoof, 读回来从屋顶掉下去; 骑车
+   读回来车回停放点; 飞行/无人机读回来直接坠地。现在 place 一并
+   存场景种类 (室外/整栋楼/单间/楼顶/车上)、楼栋楼层房间、返回
+   走廊的门、局部坐标、视角/姿势与开放世界状态, 读档原样恢复。
+   building/room 的 x/y/z 是室内局部坐标 (相对 IN), 其余是世界坐标。 */
+function savePlaceState(){
+  if(mode==="menu"||typeof player==="undefined")return null;
+  function r2(v){return Math.round(v*100)/100}
+  var p={kind:"out",b:null,fi:0,room:null,direct:false,ret:null,bike:-1,
+    x:r2(player.position.x),y:r2(player.position.y),z:r2(player.position.z),
+    yaw:r2(typeof yaw!=="undefined"?yaw:0),
+    pitch:r2(typeof pitch!=="undefined"?pitch:.24),
+    camDist:r2(typeof camDist!=="undefined"?camDist:9.5),
+    camMode:typeof camMode!=="undefined"?camMode:0,
+    pose:pose||null,free:!!freeMode,fly:!!flying,drone:!!drone,
+    noclip:!!noclip,mul:moveMul||1};
+  if(typeof indoor!=="undefined"&&indoor&&indoor.b){
+    p.kind=indoor.mode==="room"?"room":"building";
+    p.b=indoor.b.id;
+    p.fi=Math.max(0,indoor.b.floors.indexOf(indoor.floor));
+    p.x=r2(player.position.x-IN.x); p.z=r2(player.position.z-IN.z);
+    if(p.kind==="room"){
+      var rm=indoor.room||{};
+      p.room={n:rm.n||"",type:rm.type||"",gender:rm.gender||null,
+        who:rm.who||null};
+      p.direct=!!indoor.direct;
+      if(indoor.ret)p.ret={fi:indoor.ret.fi||0,x:r2(indoor.ret.x||0),
+        z:indoor.ret.z==null?null:r2(indoor.ret.z),
+        bridge:!!indoor.ret.bridge,
+        xs:indoor.ret.xs?{front:indoor.ret.xs.front==null?null:r2(indoor.ret.xs.front),
+          back:indoor.ret.xs.back==null?null:r2(indoor.ret.xs.back)}:null};
+    }
+  }else if(typeof onRoof!=="undefined"&&onRoof){
+    p.kind="roof"; p.b=onRoof.id;
+  }else if(typeof __ride!=="undefined"&&__ride.bike&&
+           typeof __bikes!=="undefined"){
+    p.kind="bike"; p.bike=__bikes.indexOf(__ride.bike); p.pose=null;
+  }
+  return p;
+}
 function saveData(){
   return {v:1,c:custom,o:outfitIdx,id:identity,cls:myClass,
     md:medals.map(function(m){return m.got?1:0}).join(""),
@@ -1087,12 +1354,25 @@ function saveData(){
     task:taskIdx,done:doneCount,late:lateCount,board:boardState,campaign:campaign,mode:mode==="gao"?"gao":"roam",
     wx:mode==="menu"?null:weather,man:mode==="menu"?null:!!manualTime,
     leave:Math.round(leaveUntil||0),ev:dayEventCount||0,warn:dayWarned||{},
+    miss:(typeof dayMissed!=="undefined"?dayMissed:{})||{},
     spd:speedIdx,tp:!!timePaused,
     pos:(typeof player!=="undefined"&&mode!=="menu"&&
          !(typeof indoor!=="undefined"&&indoor))?
       [Math.round(player.position.x*10)/10,Math.round(player.position.y*10)/10,
        Math.round(player.position.z*10)/10,Math.round((typeof yaw!=="undefined"?yaw:0)*100)/100]:null,
-    bully:(typeof __bullyState==="function")?__bullyState():null};
+    place:savePlaceState(),
+    /* A570 请进校园的同学跟存档走: 旧版只活内存, 关页面/点
+       「继续上次」人就没了, 还得让同学把码再发一遍。外观参数
+       和站的位置一起存, 读档原样回来接着逛。橘猫摸过几次
+       同理 (新一局清零是 A566, 这一世里不该关页面就忘)。 */
+    fr:friends.map(function(f){var lk=f.look||{};
+      return {name:f.name,cls:f.cls||0,o:lk.o||0,id:lk.id||"boy",
+        c:lk.c||{name:f.name},
+        x:Math.round(f.g.position.x*10)/10,
+        z:Math.round(f.g.position.z*10)/10,idx:f.idx|0}}),
+    cat:(typeof __cat!=="undefined"&&__cat)?__cat.pets|0:0,
+    bully:(typeof __bullyState==="function")?__bullyState():null,
+    ui:(typeof __uiPrefsState==="function")?__uiPrefsState():null};
 }
 function encodeCode(d){
   var bytes=new TextEncoder().encode(JSON.stringify(d)), bin="";
@@ -1128,7 +1408,7 @@ function __svNumMap(v,lo,hi){
 function __svStrMap(v){
   var o={},src=__svObj(v),n=0;
   for(var k in src){ if(n++>=96)break; if(__svBadKey(k))continue;
-    if(typeof src[k]==="string")o[k.slice(0,40)]=src[k].slice(0,24); }
+    if(typeof src[k]==="string")o[k.slice(0,40)]=src[k].slice(0,32) /* A562 双戳 */; }
   return o;
 }
 function __svFlagMap(v){
@@ -1142,19 +1422,22 @@ function __svFlagMap(v){
 function __svActMap(v){
   var o={},src=__svObj(v),n=0;
   for(var k in src){ if(n++>=64)break; if(__svBadKey(k))continue;
-    if(typeof src[k]==="string"&&src[k])o[k]=src[k].slice(0,24);
+    if(typeof src[k]==="string"&&src[k])o[k]=src[k].slice(0,32) /* A562 双戳 */;
     else if(src[k])o[k]=1; }
   return o;
 }
 function sanitizeSaveData(d,goalIds){
   d=__svObj(d);
-  var c=__svObj(d.c), hairs=["short","buzz","middle","pony","bun"];
+  var hairs=["short","buzz","middle","pony","bun"];
+  /* A570 捏人参数一处清洗: 本人和请进校园的同学共用同一把尺 */
+  function __svCustom(x){x=__svObj(x);
+    return {name:__svStr(x.name,8).replace(/[<>&"']/g,"").trim(),
+      hair:hairs.indexOf(x.hair)>=0?x.hair:"short",
+      hairC:__svInt(x.hairC,0x4a3220,0,0xffffff),
+      glasses:!!x.glasses, pack:x.pack!==false,
+      h:__svInt(x.h,174,152,192)}}
   var out={v:1,
-    c:{name:__svStr(c.name,8).replace(/[<>&"']/g,"").trim(),
-       hair:hairs.indexOf(c.hair)>=0?c.hair:"short",
-       hairC:__svInt(c.hairC,0x4a3220,0,0xffffff),
-       glasses:!!c.glasses, pack:c.pack!==false,
-       h:__svInt(c.h,174,152,192)},
+    c:__svCustom(d.c),
     o:__svInt(d.o,0,0,3),
     id:["boy","girl","commuter"].indexOf(d.id)>=0?d.id:"boy",
     cls:__svInt(d.cls,0,0,20),
@@ -1169,16 +1452,22 @@ function sanitizeSaveData(d,goalIds){
     wx:["clear","dusk","rain","fog","snow"].indexOf(d.wx)>=0?d.wx:null,
     man:d.man===true?true:d.man===false?false:null,
     leave:__svInt(d.leave,0,0,1800), ev:__svInt(d.ev,0,0,2),
-    warn:{}, spd:__svInt(d.spd,1,0,5), tp:!!d.tp};
+    warn:{}, miss:{}, spd:__svInt(d.spd,1,0,5), tp:!!d.tp};
   var _warn=__svObj(d.warn);
   ["sleep","fatigue","hunger","mood"].forEach(function(k){
     if(_warn[k])out.warn[k]=1; });
-  if(d.stats&&typeof d.stats==="object"){
+  var _miss=__svObj(d.miss);
+  for(var _mk in _miss){var _mi=+_mk;
+    if(_miss[_mk]&&_mi>=0&&_mi<64&&Math.floor(_mi)===_mi)out.miss[_mi]=1;}
+  /* A569 没 stats 的旧码回默认, 不继承当前这一局的状态:
+     旧版清洗不给 stats, 读档只在有 stats 时才覆盖, 读个旧码
+     心情学力零花钱全是上一局的。 */
+  (function(){
     var s=__svObj(d.stats), defs={mood:72,sleep:76,fatigue:18,hunger:34,study:38,social:50};
     out.stats={};
     for(var k in defs)out.stats[k]=__svNum(s[k],defs[k],0,100);
     out.stats.money=__svNum(s.money,300,0,999999);
-  }
+  })();
   var b=__svObj(d.board); out.board={};
   var bn=0;
   for(var bk in b){ if(bn++>=40)break; if(__svBadKey(bk))continue;
@@ -1237,6 +1526,8 @@ function sanitizeSaveData(d,goalIds){
       goalsDone:__svInt(lf.goalsDone,0,0,99999),
       baseStudy:__svNum(lf.baseStudy,38,0,100),
       baseSocial:__svNum(lf.baseSocial,50,0,100),
+      /* A548 圈子小目标的早上总和跟码走, -1=旧存档没记 */
+      baseCircleSum:__svInt(lf.baseCircleSum,-1,-1,500),
       subj:__svNumMap(lf.subj,0,300), wrong:__svNumMap(lf.wrong,0,9999),
       fixed:__svInt(lf.fixed,0,0,99999), fixDay:__svNumMap(lf.fixDay,-1,30),
       ach:__svFlagMap(lf.ach), bestDay:__svInt(lf.bestDay,0,0,9999),
@@ -1265,19 +1556,58 @@ function sanitizeSaveData(d,goalIds){
         var w={},src=__svObj(ds.warn);
         ["sleep","fatigue","hunger","mood"].forEach(function(k){
           if(src[k])w[k]=1; });
+        var ms={},msrc=__svObj(ds.miss);
+        for(var mk in msrc){var mi=+mk;
+          if(msrc[mk]&&mi>=0&&mi<64&&Math.floor(mi)===mi)ms[mi]=1;}
         return {stamp:ds.stamp.slice(0,24),ev:__svInt(ds.ev,0,0,2),
-          warn:w,leave:__svInt(ds.leave,0,0,1800)};})()};
+          warn:w,leave:__svInt(ds.leave,0,0,1800),miss:ms};})()};
     var rel=__svObj(lf.rel), rn=0;
     for(var rk in rel){ if(rn++>=64)break; if(__svBadKey(rk))continue;
       var rv=__svObj(rel[rk]);
       out.life.rel[rk]={pts:__svNum(rv.pts,0,0,9999),
-        talks:__svInt(rv.talks,0,0,99999), last:__svStr(rv.last,24)}; }
+        talks:__svInt(rv.talks,0,0,99999), last:__svStr(rv.last,32) /* A562 双戳 */}; }
   }
   /* A254 pos+bully 白名单: 位置钳校园范围, 恶霸状态逐字段清洗 */
   if(Array.isArray(d.pos)&&d.pos.length>=3)
     out.pos=[__svNum(d.pos[0],129.5,-330,330),__svNum(d.pos[1],0,0,40),
              __svNum(d.pos[2],8,-300,300),__svNum(d.pos[3],0,-7,7)];
   else out.pos=null;
+  /* A555 place 白名单: 场景种类/楼栋/房间类型只认现有表, 坐标钳
+     范围, 手改码不能把人塞进不存在的楼或飞到天外。旧码没有
+     place 回 null, 读档走旧 pos/出生点。 */
+  out.place=(function(){
+    var p=__svObj(d.place);
+    if(["out","building","room","roof","bike"].indexOf(p.kind)<0)return null;
+    var bids=["lide","teach2","teach3","labW","lab","admin","annexA",
+      "art","gym","canteen","boy1","boy2","girl1","girl2","teacher",
+      "bath","guard"];
+    if((p.kind==="building"||p.kind==="room"||p.kind==="roof")&&
+       bids.indexOf(p.b)<0)return null;
+    var rm=__svObj(p.room), ret=__svObj(p.ret), xs=__svObj(ret.xs);
+    return {kind:p.kind,b:bids.indexOf(p.b)>=0?p.b:null,
+      fi:__svInt(p.fi,0,0,12),
+      room:p.kind==="room"?{n:__svStr(rm.n,24).replace(/[<>&"']/g,""),
+        type:["class","empty","office","lab","dorm","corridor","canteen",
+          "storage","wc","bath","lobby","art","gym","guard"].indexOf(rm.type)>=0?rm.type:"",
+        gender:["m","f"].indexOf(rm.gender)>=0?rm.gender:null,
+        who:["teacher","boy","girl"].indexOf(rm.who)>=0?rm.who:null}:null,
+      direct:!!p.direct,
+      ret:(p.kind==="room"&&p.ret&&typeof p.ret==="object")?
+        {fi:__svInt(ret.fi,0,0,12),x:__svNum(ret.x,0,-60,60),
+         z:ret.z==null?null:__svNum(ret.z,0,-60,60),bridge:!!ret.bridge,
+         xs:(ret.xs&&typeof ret.xs==="object")?
+           {front:xs.front==null?null:__svNum(xs.front,0,-60,60),
+            back:xs.back==null?null:__svNum(xs.back,0,-60,60)}:null}:null,
+      bike:__svInt(p.bike,-1,-1,20),
+      x:__svNum(p.x,129.5,-330,330),y:__svNum(p.y,0,0,80),
+      z:__svNum(p.z,8,-300,300),yaw:__svNum(p.yaw,0,-7,7),
+      pitch:__svNum(p.pitch,.24,-.7,1.4),
+      camDist:__svNum(p.camDist,9.5,1,30),
+      camMode:__svInt(p.camMode,0,0,3),
+      pose:["sit","nap","lie"].indexOf(p.pose)>=0?p.pose:null,
+      free:!!p.free,fly:!!p.fly,drone:!!p.drone,noclip:!!p.noclip,
+      mul:[1,2,3,5].indexOf(p.mul)>=0?p.mul:1};
+  })();
   var bl=__svObj(d.bully);
   function __svMap(o,lo,hi){var src=__svObj(o),r={},n=0;
     for(var k in src){if(n++>=16)break;if(__svBadKey(k))continue;
@@ -1285,20 +1615,104 @@ function sanitizeSaveData(d,goalIds){
   function __svFlags(o){var src=__svObj(o),r={},n=0;
     for(var k in src){if(n++>=16)break;if(__svBadKey(k))continue;
       r[k.slice(0,12)]=!!src[k]}return r}
+  /* A562 双模式账本白名单: 只认高三/漫游日期键, 最多留四本,
+     每本逐字段清洗; 不补这里新字段会被洗掉、读档又变单本。 */
+  function __svDayKey(k){
+    return /^(gao\d+-\d+|roam\d{4}-\d{1,2}-\d{1,2})$/.test(k)?k:null}
+  function __svDailyEntry(x,key){x=__svObj(x);
+    return {key:key||__svStr(x.key,24),mini:!!x.mini,talk:!!x.talk,
+      prop:!!x.prop,rewarded:!!x.rewarded,
+      apologyDay:__svStr(x.apologyDay,24)}}
+  function __svDailyBy(o){var src=__svObj(o),r={},n=0;
+    for(var k in src){if(n>=4)break;if(!__svDayKey(k))continue;
+      r[k]=__svDailyEntry(src[k],k);n++}return r}
+  function __svSubjDayBy(o){var src=__svObj(o),r={},n=0;
+    for(var k in src){if(n>=4)break;if(!__svDayKey(k))continue;
+      var v=__svObj(src[k]);
+      r[k]={key:k,counts:__svMap(v.counts,0,99)};n++}return r}
+  function __svErrandDayBy(o){var src=__svObj(o),r={},n=0;
+    for(var k in src){if(n>=4)break;if(!__svDayKey(k))continue;
+      var v=__svObj(src[k]);
+      r[k]={key:k,n:__svInt(v.n,0,0,99)};n++}return r}
   out.bully={circles:__svMap(bl.circles,0,100),subjLv:__svMap(bl.subjLv,0,5),
     trouble:__svInt(bl.trouble,0,0,5),trust:__svNum(bl.trust,60,0,100),
-    daily:(function(){var x=__svObj(bl.daily);
-      return {key:__svStr(x.key,24),mini:!!x.mini,talk:!!x.talk,
-        prop:!!x.prop,rewarded:!!x.rewarded}})(),
+    daily:__svDailyEntry(bl.daily),
+    dailyBy:__svDailyBy(bl.dailyBy),
     mile:__svFlags(bl.mile),endings:__svFlags(bl.endings),
+    /* A267 小道具收集白名单: 只认 0-7 号道具与手里物品名 */
+    props:(function(){var p=__svObj(bl.props),got=[];
+      (Array.isArray(p.got)?p.got:[]).forEach(function(i){
+        i=i|0; if(i>=0&&i<8&&got.indexOf(i)<0)got.push(i); });
+      return {got:got,holding:(typeof p.holding==="string"&&p.holding)?
+        __svStr(p.holding,12).replace(/[<>&"']/g,"")||null:null};})(),
     /* A255 主线/跑腿/课程防刷/完成度进存档白名单 */
     questCh:__svInt(bl.questCh,0,0,6),questStep:__svInt(bl.questStep,0,0,3),
     errands:__svInt(bl.errands,0,0,9999),questTalks:__svFlags(bl.questTalks),
     compMile:__svFlags(bl.compMile),
     subjDayKey:__svStr(bl.subjDayKey,24),subjDay:__svMap(bl.subjDay,0,99),
+    subjDayBy:__svSubjDayBy(bl.subjDayBy),
     errandDayKey:__svStr(bl.errandDayKey,24),errandDayN:__svInt(bl.errandDayN,0,0,99),
+    errandDayBy:__svErrandDayBy(bl.errandDayBy),
+    /* A266 进行中的跑腿单白名单: 目标 id/物品/报酬逐字段清洗 */
+    errand:(function(){var e=__svObj(bl.errand);
+      if(typeof e.toId!=="string"||!e.toId)return null;
+      return {toId:__svStr(e.toId,12),
+        item:__svStr(e.item,12).replace(/[<>&"']/g,"")||"东西",
+        pay:__svInt(e.pay,15,0,999),
+        fromCircle:typeof e.fromCircle==="string"?
+          __svStr(e.fromCircle,8):null};})(),
     roster:(Array.isArray(bl.roster)?bl.roster:[])
-      .map(function(x){return __svStr(x,8).replace(/[<>&"']/g,"")}).slice(0,20)};
+      .map(function(x){return __svStr(x,8).replace(/[<>&"']/g,"")}).slice(0,20),
+    /* A259 补白名单: A257 partner/albumMeta 进了存档码却被清洗洗掉,
+       读档恋爱对象照样丢; 现在按名字/清单清洗保留 */
+    partner:(typeof bl.partner==="string"&&bl.partner.trim())?
+      bl.partner.replace(/[<>&"']/g,"").trim().slice(0,12):null,
+    /* A569 对象认名册 id 不认名字: 改成和别人同名时按名字找
+       会认错人, 有 id 先按 id 找, 旧码没 id 才按名字。 */
+    partnerId:(typeof bl.partnerId==="string"&&bl.partnerId.trim())?
+      bl.partnerId.replace(/[<>&"']/g,"").trim().slice(0,12):null,
+    albumMeta:(Array.isArray(bl.albumMeta)?bl.albumMeta:[]).slice(0,12)
+      .map(function(a){a=__svObj(a);
+        return {place:__svStr(a.place,16)||"校园",when:__svStr(a.when,24)}})};
+  /* A259 设置与按钮布局白名单: 档位钳范围, 布局只认现有按钮 id,
+     偏移钳 ±240px 防码被改后按钮飞出屏幕找不回来 */
+  var ui=__svObj(d.ui), layout={}, layIds=["btnBino","btnRun","btnJump",
+    "btnWheel","btnDodge","btnSocialGood","btnSocialBad",
+    "btnGrab","btnTaunt","btnAtk","btnAct"];
+  var laySrc=__svObj(ui.layout);
+  layIds.forEach(function(id){var o=laySrc[id];
+    if(Array.isArray(o)&&isFinite(+o[0])&&isFinite(+o[1]))
+      layout[id]=[__svInt(o[0],0,-240,240),__svInt(o[1],0,-240,240)];});
+  out.ui={hudSize:__svInt(ui.hudSize,1,0,2),hudAlpha:__svInt(ui.hudAlpha,1,0,2),
+    leftHand:!!ui.leftHand,sens:__svInt(ui.sens,1,0,2),
+    sound:__svInt(ui.sound,0,0,2),
+    /* A269 PC 键位预设白名单: 只认 0-2 三套预设 */
+    keyPreset:__svInt(ui.keyPreset,0,0,2),
+    /* A570 建筑名牌开关进设置存档: 旧码没这字段默认开 */
+    labels:ui.labels!==false,
+    /* A571 暂停菜单剩下的偏好开关进设置存档: 绑骨默认开、
+       程序化行走/BGM 默认关, 旧码没字段回默认; 状态面板
+       收没收没选过就是 null, 按设备默认 (手机收桌面展) */
+    rig:ui.rig!==false, proc:!!ui.proc, bgm:!!ui.bgm,
+    statsOff:typeof ui.statsOff==="boolean"?ui.statsOff:null,
+    quality:["自动","流畅","均衡","精细"].indexOf(ui.quality)>=0?ui.quality:"自动",
+    layout:layout};
+  /* A570 同学名单白名单: 最多 12 位 (A218 上限), 同名只留
+     第一位, 外观/班级/位置逐字段清洗; 旧码没有 fr 回空表,
+     读档把当前校园里的同学清掉不串上一局 (A549 同规矩)。
+     橘猫次数钳范围, 旧码回 0。 */
+  out.fr=[]; var _frSeen={};
+  (Array.isArray(d.fr)?d.fr:[]).forEach(function(f){
+    if(out.fr.length>=12||!f||typeof f!=="object")return;
+    var nm=__svStr(f.name,8).replace(/[<>&"']/g,"").trim();
+    if(!nm||_frSeen[nm])return; _frSeen[nm]=1;
+    var fc=__svCustom(f.c); fc.name=nm;
+    out.fr.push({name:nm,cls:__svInt(f.cls,0,0,20),
+      o:__svInt(f.o,0,0,3),
+      id:["boy","girl","commuter"].indexOf(f.id)>=0?f.id:"boy",
+      c:fc,x:__svNum(f.x,124,-330,330),z:__svNum(f.z,12,-300,300),
+      idx:__svInt(f.idx,0,0,11)});});
+  out.cat=__svInt(d.cat,0,0,999);
   return out;
 }
 /* 读档恢复天空的判定 (A226): 旧码/主菜单码 wx 或 man 为 null 就
@@ -1343,10 +1757,167 @@ function syncCustomUI(){
   document.querySelectorAll("#idGrid .choice").forEach(function(b){b.classList.toggle("sel",b.dataset.id===identity)});
   document.querySelectorAll("#outfitGrid .choice").forEach(function(b){b.classList.toggle("sel",+b.dataset.o===outfitIdx)});
 }
+/* A262 多槽位存档: 三个本机槽互不覆盖(自动存档照旧单独一份),
+   槽里存同一段存档码+一句人话标签, 读取走现有读档全流程。
+   A573 槽位防误触: 旧版「存入」直接覆盖旧档、「读取」紧挨着
+   存入一点就换掉当前这一局, 还没有清空入口; 槽坏了又显示
+   「空着」且读取按钮还亮着。现在覆盖/读取/清空都先武装再
+   确认(5 秒不确认自动解除, 关面板也解除), 空槽存入照常
+   一点就存; 标签按码现解(关键日/主线章/地点/钟点/班级/
+   纪念章+存入时间), 旧槽也看得清, 坏槽明说读不出来。 */
+/*__slotPureStart*/
+function slotArmPlan(action,occupied,armed,slot,now){
+  if(action!=="save"&&action!=="load"&&action!=="clear")return "blocked";
+  if(!occupied)return action==="save"?"do":"blocked";
+  return armed&&armed.action===action&&armed.slot===slot&&
+    now<armed.until?"do":"arm";
+}
+function saveSummaryParts(d,days,buildings,fmtFn,compact){
+  var parts=[]; if(!d||typeof d!=="object")return parts;
+  if(d.mode==="gao"){
+    var day=d.campaign&&isFinite(+d.campaign.day)?
+      Math.max(0,d.campaign.day|0):0;
+    var cd=days&&days.length?days[Math.min(day,days.length-1)]:null;
+    if(cd&&cd.label)parts.push(cd.label+
+      (String(cd.label).indexOf("倒计时")<0&&isFinite(+cd.left)?
+        " · 倒计时 "+cd.left+" 天":""));
+    else parts.push("重回高三");
+    /* questCh 是 0 起的章号(6=主线走完), 旧继续摘要直接报
+       questCh 本身, 第二章说成第一章、走完还说第六章 */
+    var ch=d.bully&&isFinite(+d.bully.questCh)?
+      Math.max(0,Math.min(6,d.bully.questCh|0)):0;
+    parts.push(ch>=6?"主线已完成":"主线第 "+(ch+1)+" 章");
+  }else parts.push("漫游校园");
+  if(d.place&&(d.place.kind==="building"||d.place.kind==="room"||
+               d.place.kind==="roof"||d.place.kind==="bike")){
+    var pb=buildings?buildings.filter(function(q){
+      return q.id===d.place.b})[0]:null;
+    if(d.place.kind==="bike")parts.push("骑着车");
+    else if(pb)parts.push(pb.n+
+      (d.place.kind==="roof"?"楼顶":
+       d.place.room&&d.place.room.n?" · "+d.place.room.n:""));
+  }
+  if(isFinite(+d.t)&&fmtFn)parts.push(fmtFn(+d.t));
+  if(d.cls)parts.push("高三"+d.cls+"班");
+  else if(d.mode==="gao"&&!compact)parts.push("通用高三");
+  if(!compact||d.mode!=="gao")
+    parts.push("纪念章 "+(String(d.md||"").split("1").length-1)+"/14");
+  return parts;
+}
+/*__slotPureEnd*/
+function slotKey(i){return "xzez-slot"+i}
+var __slotArm=null,__slotArmTimer=0;
+function clearSlotArm(){
+  __slotArm=null;
+  if(__slotArmTimer){clearTimeout(__slotArmTimer);__slotArmTimer=0}
+}
+function slotSummary(d){
+  return saveSummaryParts(d,
+    typeof CAMPAIGN_DAYS!=="undefined"?CAMPAIGN_DAYS:null,
+    typeof BUILDINGS!=="undefined"?BUILDINGS:null,
+    typeof fmt==="function"?fmt:null).join(" · ");
+}
+function slotSavedAt(rec){
+  var ts=rec&&isFinite(+rec.ts)?+rec.ts:0;
+  if(ts>0)return new Date(ts).toLocaleString("zh-CN",
+    {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+  var meta=rec&&typeof rec.meta==="string"?rec.meta:"";
+  var m=meta.match(/\d+月\d+日[^·]*$/);
+  return m?m[0].trim():"";
+}
+function readSlot(i){
+  var raw=null; try{raw=localStorage.getItem(slotKey(i))}catch(e){}
+  var rec=null,data=null;
+  if(raw){try{rec=JSON.parse(raw)}catch(e){}}
+  if(rec&&typeof rec.code==="string"){
+    try{data=decodeCode(rec.code)}catch(e){}}
+  return {raw:raw,rec:rec,data:data,occupied:!!raw,readable:!!data,
+    label:data?slotSummary(data):"",savedAt:slotSavedAt(rec)};
+}
+function armSlot(i,action,label){
+  clearSlotArm();
+  __slotArm={slot:i,action:action,until:Date.now()+5000};
+  var note=$("saveNote");
+  if(note)note.textContent=
+    action==="save"?"槽 "+i+" 里已经有「"+label+"」。再点一次「确认覆盖」，旧的那份就换成现在这一局；不点就没事。":
+    action==="load"?"读取槽 "+i+"（"+label+"）会换掉当前这一局，自动存档也会跟着换。想留当前进度，先存到别的槽或复制存档码；确认就再点一次「确认读取」。":
+    "清空槽 "+i+"（"+label+"）后这份本机存档就没了。再点一次「确认清空」；不点就没事。";
+  __slotArmTimer=setTimeout(function(){
+    __slotArm=null; __slotArmTimer=0;
+    if(!$("saveOverlay").classList.contains("hidden")){
+      renderSlots();
+      if(note)note.textContent="刚才那一下没确认，存档没动。";
+    }
+  },5000);
+  renderSlots();
+}
+function slotAction(i,action){
+  if($("saveOverlay").classList.contains("hidden"))return;   /* 面板关了隐藏按钮不许隔层确认 */
+  var s=readSlot(i);
+  var plan=slotArmPlan(action,s.occupied,__slotArm,i,Date.now());
+  if(plan==="blocked")return;
+  if(plan==="arm"){
+    armSlot(i,action,s.readable?s.label:"读不出来的存档"); return;
+  }
+  clearSlotArm();
+  if(action==="save"){
+    var d=saveData(),now=new Date(),label=slotSummary(d);
+    try{localStorage.setItem(slotKey(i),
+      JSON.stringify({code:encodeCode(d),meta:label,ts:now.getTime()}));
+      $("saveNote").textContent="存进槽 "+i+" 了："+label;
+    }catch(e){$("saveNote").textContent="本机存不下了，复制存档码存备忘录更稳。"}
+    renderSlots();
+  }else if(action==="load"){
+    if(!s.readable||!s.rec||typeof s.rec.code!=="string"){
+      $("saveNote").textContent="这个槽读不出来，可以覆盖存入或清空。";
+      renderSlots(); return;
+    }
+    $("saveIn").value=s.rec.code;
+    window.__loadPreConfirmed=true;   /* A577 槽位已二次确认过 (A573), 不重复拦 */
+    $("btnLoadCode").click();
+  }else{
+    try{localStorage.removeItem(slotKey(i));
+      $("saveNote").textContent="槽 "+i+" 清空了。";
+    }catch(e){$("saveNote").textContent="这个槽没清掉，本机存储被拦了。"}
+    renderSlots();
+  }
+}
+function renderSlots(){
+  var box=$("slotList"); if(!box)return;
+  box.innerHTML="";
+  for(var i=1;i<=3;i++)(function(i){
+    var s=readSlot(i);
+    var row=document.createElement("div"); row.className="slotRow";
+    var info=document.createElement("div"); info.className="slotInfo";
+    info.textContent="槽 "+i+" · "+(!s.occupied?"空着":
+      s.readable?s.label+(s.savedAt?" · 存于 "+s.savedAt:""):
+      "这个槽读不出来（可覆盖存入或清空）");
+    function mkBtn(action,text,armedText,disabled){
+      var b=document.createElement("button");
+      var armed=__slotArm&&__slotArm.slot===i&&
+        __slotArm.action===action&&Date.now()<__slotArm.until;
+      b.textContent=armed?armedText:text;
+      if(armed)b.className="arm";
+      b.disabled=!!disabled;
+      b.setAttribute("aria-label",(armed?armedText:text)+"槽 "+i);
+      b.onclick=function(){slotAction(i,action)};
+      return b;
+    }
+    row.appendChild(info);
+    row.appendChild(mkBtn("save",s.occupied?"覆盖存入":"存入","确认覆盖",false));
+    row.appendChild(mkBtn("load","读取","确认读取",!s.readable));
+    row.appendChild(mkBtn("clear","清空","确认清空",!s.occupied));
+    box.appendChild(row);
+  })(i);
+}
 function openSave(){
   if($("customName"))custom.name=$("customName").value.trim().slice(0,8);
   $("saveOut").value=encodeCode(saveData());
-  $("saveNote").textContent=friends.length?("校园里已经有 "+friends.length+" 位同学："+friends.map(function(f){return f.name}).join("、")):"";
+  clearSlotArm();   /* A573 关掉再打开不带着上次的确认状态 */
+  clearLoadArm(); __friendArm=null;   /* A577 读档/送走同学的武装同理 */
+  renderSlots();
+  renderFriends();   /* A570 名单可看可送走, 不再只报一句名字 */
+  $("saveNote").textContent="";
   $("pauseOverlay").classList.add("hidden");
   $("saveOverlay").classList.remove("hidden"); paused=true;
 }
@@ -1438,7 +2009,7 @@ fail("没发出去——网络拦了一下，或者等太久了。");
 };
 })();
 $("btnSavePause").onclick=openSave;
-$("btnSaveClose").onclick=function(){$("saveOverlay").classList.add("hidden"); syncPausedAfterClose()};   /* A199 */
+$("btnSaveClose").onclick=function(){clearSlotArm();clearLoadArm();__friendArm=null;$("saveOverlay").classList.add("hidden"); syncPausedAfterClose()};   /* A199/A573/A577 关面板解除全部确认武装 */
 $("btnCopyCode").onclick=function(){
   var t=$("saveOut");
   function ok(){$("saveNote").textContent="复制好了。发微信给同学，或者存备忘录里，下次粘回来。"}
@@ -1456,10 +2027,144 @@ $("btnDlCode").onclick=function(){
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 };
+/* A555 读档恢复 exact place: 返回地点名 (室外回空串), 恢复不了
+   回 null 让读档走旧 pos/出生点。进楼/进房/上楼顶都走现有入口
+   建场景, 再把人写回存档那一刻的局部坐标; 坐标逐项钳进场景
+   范围, 手改码也塞不进墙里。 */
+function restorePlaceState(p){
+  if(!p||typeof player==="undefined")return null;
+  function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
+  var label="", b=null;
+  if(p.b&&typeof BUILDINGS!=="undefined")
+    b=BUILDINGS.filter(function(q){return q.id===p.b})[0]||null;
+  if(p.kind==="building"||p.kind==="room"){
+    if(!b)return null;
+    var fi=clamp(p.fi|0,0,b.floors.length-1), fl=b.floors[fi];
+    if(p.kind==="building"){
+      if(b.id==="guard"||typeof enterBuildingWalk!=="function")return null;
+      enterBuildingWalk(b,{msg:"回到上次站的地方，接着玩。"});
+      if(!bState)return null;
+      var zLo=-(bState.D/2+bState.roomDepth+.2), zHi=bState.D/2+1.4;
+      if(bState.teach){zLo=-(bState.teach.end+5);zHi=bState.teach.end+5}
+      player.position.set(IN.x+clamp(p.x,bState.xMin+.3,bState.xMax-.3),
+        clamp(p.y,0,b.floors.length*FLOOR_H),
+        IN.z+clamp(p.z,zLo,zHi));
+      indoor.floor=b.floors[currentLevel()];
+      var bay=typeof roomAt==="function"?
+        roomAt(player.position.x-IN.x,player.position.z-IN.z,currentLevel()):null;
+      indoor.room={n:bay?bay.room.n:indoor.floor.n+"走廊"};
+      label=b.n+" · "+indoor.floor.n+" · "+indoor.room.n;
+    }else{
+      if(typeof enterRoom!=="function")return null;
+      var want=p.room||{}, room=null;
+      var pool=(typeof buildingRooms==="function"?buildingRooms(b,fl):fl.rooms)
+        .concat(fl.rooms);
+      for(var i=0;i<pool.length;i++)
+        if(pool[i].n===want.n&&(!want.type||pool[i].type===want.type)){
+          room=pool[i]; break}
+      if(!room&&want.type==="wc")
+        room={n:want.n||fl.n+"卫生间",type:"wc",gender:want.gender};
+      if(!room)return null;
+      enterRoom(b,fl,room);
+      indoor.mode="room"; indoor.direct=!!p.direct;
+      indoor.ret=p.ret?{fi:clamp(p.ret.fi|0,0,b.floors.length-1),
+        x:p.ret.x,z:p.ret.z,bridge:!!p.ret.bridge,xs:p.ret.xs}:null;
+      player.position.set(
+        IN.x+clamp(p.x,-indoor.w/2+.35,indoor.w/2-.35),
+        clamp(p.y,0,3),
+        IN.z+clamp(p.z,-indoor.d/2+.35,indoor.d/2-.35));
+      label=b.n+" · "+fl.n+" · "+room.n;
+    }
+    $("place").textContent=label;
+    $("btnExitIndoor").classList.remove("hidden");
+  }else if(p.kind==="roof"){
+    if(!b||!b.roof||typeof goRoof!=="function")return null;
+    goRoof(b);
+    player.position.set(
+      clamp(p.x,b.roof.x-b.roof.w/2+.4,b.roof.x+b.roof.w/2-.4),
+      b.roof.y,
+      clamp(p.z,b.roof.z-b.roof.d/2+.4,b.roof.z+b.roof.d/2-.4));
+    label=b.roof.label||b.n+"楼顶";
+    $("btnExitIndoor").classList.remove("hidden");
+  }else if(p.kind==="bike"){
+    if(typeof __ride==="undefined"||typeof __bikes==="undefined"||
+       !__bikes[p.bike])return null;
+    player.position.set(p.x,Math.max(0,p.y),p.z);
+    var bk=__bikes[p.bike];
+    __ride.bike=bk; __ride.speed=0; __ride.steer=0;
+    bk.g.position.set(p.x,0,p.z); bk.g.rotation.z=0;
+    label=bk.ebike?"老师的电动车上":"自行车上";
+  }else{
+    player.position.set(p.x,Math.max(0,p.y),p.z);
+  }
+  yaw=p.yaw; pitch=p.pitch; camDist=p.camDist;
+  player.rotation.y=yaw+Math.PI;
+  if(p.kind==="bike"&&__ride.bike)__ride.bike.g.rotation.y=player.rotation.y;
+  if(typeof camMode!=="undefined"){
+    camMode=clamp(p.camMode|0,0,3); firstPerson=(camMode===2);
+    var vs=$("viewSt");
+    if(vs&&typeof CAM_MODES!=="undefined")vs.textContent=CAM_MODES[camMode];
+  }
+  pose=(p.kind!=="bike"&&!p.fly&&!p.drone)?p.pose:null;
+  freeMode=!!(p.free||p.fly||p.drone||p.noclip||p.mul>1);
+  flying=!!(p.fly||p.drone); drone=!!p.drone; noclip=!!p.noclip;
+  moveMul=p.mul||1; flyUp=false; flyDown=false;
+  if(typeof syncFreeStateUI==="function")syncFreeStateUI();
+  if(typeof renderTeleports==="function")renderTeleports();
+  if(typeof clearLandingMotion==="function")clearLandingMotion();
+  if(typeof airborne!=="undefined")airborne=false;
+  if(typeof velY!=="undefined")velY=0;
+  window.__enterCool=2.2;   /* 落点在门洞边也不立刻被进出判定拽走 */
+  if(typeof stopCamTour==="function")stopCamTour();
+  camera.position.set(player.position.x+Math.sin(yaw)*camDist,
+    player.position.y+1.6+Math.sin(pitch)*camDist,
+    player.position.z+Math.cos(yaw)*camDist);
+  if(typeof __zoneLOD==="function")__zoneLOD(true);
+  return label;
+}
+/* 粘码读档二次确认 (A577): 存档槽读取早有武装确认 (A573),
+   粘码这条路却一点就换掉当前这一局、自动存档跟着盖——想点
+   「这是同学」手偏一下, 这一世就没了。现在有当前进度可丢时
+   第一下只武装并报清要读的是哪份、会换掉什么, 同一段码再
+   点一次才真读; 改了码/超时/关面板解除。继续上次与槽位读
+   取是明示意图 (槽位已确认过), __loadPreConfirmed 直通;
+   主菜单且没自动存档时没什么可丢, 不拦。 */
+var __loadArm=null,__loadArmTimer=0;
+function clearLoadArm(){
+  __loadArm=null;
+  if(__loadArmTimer){clearTimeout(__loadArmTimer);__loadArmTimer=0}
+  var b=$("btnLoadCode");
+  if(b)b.textContent="这是我的存档 · 接着玩";
+}
+$("saveIn").addEventListener("input",function(){
+  if(__loadArm&&$("saveIn").value!==__loadArm.code)clearLoadArm();});
 $("btnLoadCode").onclick=function(){
   if($("saveOverlay").classList.contains("hidden"))return;   /* 连发不重读档 (A230) */
+  var pre=!!window.__loadPreConfirmed; window.__loadPreConfirmed=false;
   var d; try{d=decodeCode($("saveIn").value)}catch(e){
+    clearLoadArm();
     $("saveNote").textContent="这个码读不出来，检查一下有没有少粘一截。"; return}
+  if(!pre){
+    var hasProgress=(typeof mode!=="undefined"&&mode!=="menu");
+    if(!hasProgress){try{hasProgress=!!localStorage.getItem("xzez-auto")}catch(e){}}
+    if(hasProgress&&armConfirmPlan(__loadArm&&__loadArm.code,
+        $("saveIn").value,Date.now(),__loadArm&&__loadArm.until)!=="do"){
+      __loadArm={code:$("saveIn").value,until:Date.now()+5000};
+      $("btnLoadCode").textContent="确认读取 · 换掉当前进度";
+      $("saveNote").textContent="读这个码（"+slotSummary(d)+
+        "）会换掉当前这一局，自动存档也会跟着换。想留当前进度，先存到上面的槽里或复制存档码；确认就再点一次「确认读取」，不点就没事。";
+      if(__loadArmTimer)clearTimeout(__loadArmTimer);
+      __loadArmTimer=setTimeout(function(){
+        __loadArm=null; __loadArmTimer=0;
+        var b=$("btnLoadCode");
+        if(b)b.textContent="这是我的存档 · 接着玩";
+        if(!$("saveOverlay").classList.contains("hidden"))
+          $("saveNote").textContent="刚才那一下没确认，当前进度没动。";
+      },5000);
+      return;
+    }
+  }
+  clearLoadArm();
   custom=d.c; outfitIdx=d.o||0; identity=d.id||"boy";
   syncCustomUI(); applyClass(d.cls|0,true); applyAppearance();
   medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
@@ -1467,12 +2172,18 @@ $("btnLoadCode").onclick=function(){
   life=d.life||newLife(); ensureLife();   /* 旧存档没有校园生活时从零开始 */
   checkAch(true);   /* 旧存档已达成的成就静默补解锁, 不一进游戏弹一串 */
   if(d.stats)stats=d.stats; boardState=d.board||{};
+  /* A569 存档认整局不认模式: 漫游存的档里也带着高三这一世
+     (saveData 不分模式都写 campaign), 旧版只有读高三档才恢复,
+     读漫游档时 campaign 留着当前这一局的, 漫游自动存档再把
+     当前局盖回码里——码里那一世的考试/倒计时就这么没了,
+     切回高三接着玩的还是串过来的上一局。两种模式都恢复,
+     码里没有 campaign 就清掉不继承。 */
+  campaign=(d.campaign&&typeof d.campaign.day==="number")?d.campaign:null;
+  if(campaign)ensureCampaign();
   $("saveOverlay").classList.add("hidden");
   var sky=saveSkyPlan(d), skyNote="";
   var WXN={clear:"晴天",dusk:"粉紫黄昏",rain:"下雨",fog:"起雾",snow:"下雪"};
   if(d.mode==="gao"){
-    campaign=(d.campaign&&typeof d.campaign.day==="number")?d.campaign:null;
-    if(campaign)ensureCampaign();
     startGao();
     timeMin=Math.max(345,Math.min(1345,d.t||345));
     taskIdx=Math.max(0,Math.min(schedule.length-1,d.task||0));
@@ -1482,6 +2193,9 @@ $("btnLoadCode").onclick=function(){
        请了半天假存档读回来照样记迟到, 事件和警告也重来一遍。
        旧码没有这些字段, 清洗回的默认值正好是重置值。 */
     leaveUntil=d.leave||0; dayEventCount=d.ev||0; dayWarned=d.warn||{};
+    /* 错过节点账取顶层与 life.dayState 的并集 (A561): 旧码
+       没有顶层 miss 时 startGao 已从 life 里接上, 不许盖掉 */
+    dayMissed=Object.assign({},dayMissed||{},d.miss||{});
     syncDayState();   /* 读档的当日状态写回 life, 回菜单重进不丢 (A232) */
     speedIdx=d.spd; timePaused=!!d.tp;
     /* 手动改过的天气也跟码走 (A226): startGao 先按季节天气开局,
@@ -1498,6 +2212,16 @@ $("btnLoadCode").onclick=function(){
     crush.pts=d.crush||0;
   }else{
     $("btnRoam").onclick();
+    /* A569 高三当日账在漫游里先存着: 作息进度/请假/事件计数
+       跟码走, 漫游自动存档原样写回, 不被当前这一局的顶掉;
+       切回高三 startGao 按 life.dayState 接当日状态。 */
+    taskIdx=Math.max(0,Math.min(schedule.length-1,d.task||0));
+    doneCount=d.done||0; lateCount=d.late||0;
+    leaveUntil=d.leave||0; dayEventCount=d.ev||0; dayWarned=d.warn||{};
+    dayMissed=Object.assign({},
+      (life.dayState&&life.dayState.miss)||{},d.miss||{});
+    speedIdx=d.spd; timePaused=!!d.tp;
+    if(campaign)syncDayState();
     /* 漫游的天空跟码走 (A226): 旧版码里记了时间却不读, 雪夜
        20:25 存的档读回来是现实时间的晴天, 手动黄昏/晨雾/雨
        全丢。入口提示是按读档前的天空说的, 先清掉再报存档的。 */
@@ -1511,8 +2235,23 @@ $("btnLoadCode").onclick=function(){
     }
   }
   if(typeof window.__bullyRestore==="function")window.__bullyRestore(d.bully);
-  if(Array.isArray(d.pos)&&d.pos.length>=3&&isFinite(+d.pos[0])&&isFinite(+d.pos[2])){
+  if(typeof window.__uiPrefsRestore==="function")window.__uiPrefsRestore(d.ui);
+  /* A570 同学名单与橘猫认码: 请进校园的人读档原样回来,
+     旧码没名单清干净不串上一局; 猫摸过几次也回来,
+     跟随不自动续 (再摸一次它再跟)。 */
+  restoreFriends(d.fr||[]);
+  if(typeof __cat!=="undefined"&&__cat){
+    __cat.pets=d.cat|0; __cat.followLeft=0;
+    if(__cat.state==="follow")__cat.state="sit";
+  }
+  /* A555 有 place 先恢复 exact place (楼里/单间/楼顶/车上/飞行),
+     旧码没有才走旧 pos; 恢复成功清掉开局/进楼提示, 只报存档这一条 */
+  var placeLabel=restorePlaceState(d.place);
+  if(placeLabel!==null){
+    if(typeof clearToasts==="function")clearToasts();
+  }else if(Array.isArray(d.pos)&&d.pos.length>=3&&isFinite(+d.pos[0])&&isFinite(+d.pos[2])){
     player.position.set(+d.pos[0],Math.max(0,+d.pos[1]||0),+d.pos[2]);
+    if(typeof stopCamTour==="function")stopCamTour();   /* A553 读档回上次位置, 开场推镜别把镜头拽回校门 */
     if(isFinite(+d.pos[3])){yaw=+d.pos[3];player.rotation.y=yaw+Math.PI}
     if(typeof __zoneLOD==="function")__zoneLOD(true);
   }
@@ -1520,8 +2259,99 @@ $("btnLoadCode").onclick=function(){
   if(typeof syncTimeUI==="function")syncTimeUI();
   toast("存档回来了",(myClass?"高三"+myClass+"班":"通用高三学生")+" · 纪念章 "+medalCount()+"/14 · 林小满好感 "+crush.pts+
     " · 生活点 "+ensureLife().points+"。"+skyNote+
-    (Array.isArray(d.pos)?"人回到了上次站的地方。":"人回到了出生点，路都认得。"));
+    (placeLabel?"人回到了"+placeLabel+"。":
+     placeLabel!==null||Array.isArray(d.pos)?"人回到了上次站的地方。":
+     "人回到了出生点，路都认得。"));
 };
+/* A570 同学角色生成一处: 请人进来和读档恢复共用, 外观参数
+   留在 look 里跟存档走 (旧版只留模型, 关页面人就没了)。 */
+var __FRIEND_ROUTE=[[124,12],[84,12],[66,-20],[66,-44],[30,-49.5],
+  [8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]];
+  /* [28,-52] 是路灯杆本身, 路线点挪到杆边 (A298) */
+function spawnFriend(e){
+  var g=person(lookFrom(e.c,e.o||0,e.id||"boy"));
+  var n=friends.length;
+  g.position.set(isFinite(+e.x)?+e.x:124-n*2.2,0,
+    isFinite(+e.z)?+e.z:12+n*1.4);
+  var tag=nameSprite(e.cls?e.name+" · "+e.cls+"班":e.name,1.35,"#a8e0c8");
+  tag.position.y=2.0; g.add(tag);
+  var f={g:g,tag:tag,name:e.name,cls:e.cls||0,
+    idx:isFinite(+e.idx)?(+e.idx|0)%__FRIEND_ROUTE.length:n%6,wait:0,
+    route:__FRIEND_ROUTE,look:{c:e.c,o:e.o||0,id:e.id||"boy"}};
+  friends.push(f); return f;
+}
+function removeFriend(f){
+  var i=friends.indexOf(f); if(i<0)return;
+  friends.splice(i,1);
+  if(f.g.parent)f.g.parent.remove(f.g);
+  if(typeof disposeObjectTree==="function")disposeObjectTree(f.g);
+}
+/* 读档同学名单以码为准: 旧码没名单就清干净, 不串上一局 */
+function restoreFriends(list){
+  while(friends.length)removeFriend(friends[0]);
+  (list||[]).slice(0,12).forEach(function(e){spawnFriend(e)});
+}
+/* 名单变了立刻落盘: 游戏里走自动存档; 主菜单里改名单时
+   把 fr 合并写回自动存档那份码 (与设置合并同一规矩),
+   不然关页面名单又回到改之前。 */
+function persistFriends(){
+  try{
+    if(typeof mode!=="undefined"&&mode!=="menu"){
+      if(window.__autoSave)window.__autoSave(); return; }
+    var code=localStorage.getItem("xzez-auto");
+    if(!code||typeof decodeCode!=="function"||
+       typeof encodeCode!=="function")return;
+    var d=decodeCode(code); d.fr=saveData().fr;
+    localStorage.setItem("xzez-auto",encodeCode(d));
+    window.__autoSaveFailed=false;
+    if(window.__syncContinue)window.__syncContinue();
+  }catch(e){ window.__autoSaveFailed=true; }   /* A576 没落盘留标记, 继续摘要会警告 */
+}
+var __friendArm=null,__friendArmTimer=0;
+function renderFriends(){
+  var box=$("friendList"); if(!box)return;
+  box.innerHTML="";
+  if(!friends.length){
+    var empty=document.createElement("div"); empty.className="note";
+    empty.textContent="还没有请同学进来。把同学发你的码粘到下面，点「这是同学 · 请 TA 进校园」。请进来的人会记在存档里，关页面再回来还在。";
+    box.appendChild(empty); return;
+  }
+  friends.slice().forEach(function(f){
+    var row=document.createElement("div"); row.className="slotRow";
+    var info=document.createElement("div"); info.className="slotInfo";
+    info.textContent=f.name+(f.cls?" · 高三"+f.cls+"班":"")+" · 在校园里逛";
+    var bye=document.createElement("button");
+    var armed=__friendArm&&__friendArm.name===f.name&&
+      Date.now()<__friendArm.until;
+    bye.textContent=armed?"确认请 TA 回去？":"请 TA 回去";
+    if(armed)bye.className="arm";
+    bye.onclick=function(){
+      /* A577 送走同学二次确认: 一点人就走, 再请回来得重新
+         向同学要码粘一遍, 误点代价不小。第一下只武装。 */
+      if(armConfirmPlan(__friendArm&&__friendArm.name,f.name,
+          Date.now(),__friendArm&&__friendArm.until)!=="do"){
+        __friendArm={name:f.name,until:Date.now()+5000};
+        if(__friendArmTimer)clearTimeout(__friendArmTimer);
+        __friendArmTimer=setTimeout(function(){
+          __friendArm=null; __friendArmTimer=0;
+          if(!$("saveOverlay").classList.contains("hidden")){
+            renderFriends();
+            $("saveNote").textContent="刚才那一下没确认，人还在校园里。";
+          }},5000);
+        renderFriends();
+        $("saveNote").textContent=f.name+
+          " 还在校园里。再点一次「确认请 TA 回去」TA 才走；想再请回来得重新粘 TA 的码。不点就没事。";
+        return; }
+      __friendArm=null;
+      if(__friendArmTimer){clearTimeout(__friendArmTimer);
+        __friendArmTimer=0}
+      removeFriend(f); persistFriends(); renderFriends();
+      $("saveOut").value=encodeCode(saveData());
+      $("saveNote").textContent=f.name+" 回去了。想再请，把 TA 的码再粘一次就行。";
+    };
+    row.appendChild(info); row.appendChild(bye); box.appendChild(row);
+  });
+}
 $("btnFriendCode").onclick=function(){
   if($("saveOverlay").classList.contains("hidden"))return;   /* 连发不重复请人 (A230) */
   var d; try{d=decodeCode($("saveIn").value)}catch(e){
@@ -1532,17 +2362,16 @@ $("btnFriendCode").onclick=function(){
     $("saveNote").textContent=name+" 已经在校园里了。"; return}
   /* 同学角色上限 (A218): 以前能无限请, 每人一百多个部件,
      请几十个手机直接卡死, 出生点还一路排到广场中间。
-     12 位够一宿舍加一桌人, 满了明说不硬塞。 */
+     12 位够一宿舍加一桌人, 满了明说不硬塞。A570 名单进
+     存档后刷新不再清人, 满了先在上面请一位回去。 */
   if(friends.length>=12){
-    $("saveNote").textContent="校园里已经有 12 位同学角色了，再请手机要卡了。刷新页面能重新请。"; return}
-  var g=person(lookFrom(d.c,d.o||0,d.id||"boy"));
-  g.position.set(124-friends.length*2.2,0,12+friends.length*1.4);
-  var tag=nameSprite(d.cls?name+" · "+d.cls+"班":name,1.35,"#a8e0c8"); tag.position.y=2.0; g.add(tag);
-  friends.push({g:g,tag:tag,name:name,cls:d.cls,idx:friends.length%6,wait:0,
-    route:[[124,12],[84,12],[66,-20],[66,-44],[30,-49.5],[8,-44],[-18,-20],[-30,40],[-18,58],[30,58],[66,30],[100,14]]   /* [28,-52] 是路灯杆本身, 路线点挪到杆边 (A298) */});
-  $("saveNote").textContent=name+(d.cls?"（高三"+d.cls+"班）":"")+"到大门口了，会在校园里逛，凑近能跟 TA 说话。";
+    $("saveNote").textContent="校园里已经有 12 位同学了，再请手机要卡了。先在「校园里的同学」把一位请回去，再请新的。"; return}
+  d.c.name=name;
+  spawnFriend({name:name,cls:d.cls,o:d.o||0,id:d.id||"boy",c:d.c});
+  $("saveNote").textContent=name+(d.cls?"（高三"+d.cls+"班）":"")+"到大门口了，会在校园里逛，凑近能跟 TA 说话。已经记进存档，关页面再回来 TA 还在。";
   chime([659,880]);
   if(mode==="menu")$("btnRoam").onclick();
+  persistFriends();   /* A570 请完立刻落盘, 不等 10 秒自动存档 */
   $("saveOverlay").classList.add("hidden"); syncPausedAfterClose();   /* A199 */
   toast(name+" 来了","就在大门口附近，头顶挂着名牌。TA 按自己的路线逛校园——这是角色码，不是实时联机。");
 };
@@ -1571,17 +2400,17 @@ function updateFriends(dt){
    阴影档+同学密度/视距(__gfxScale 乘 LOD 距离)+远平面(__gfxFar)。
    自动档保留: 动态分辨率+P95降档+热降频锁30, 稳定优先于冲高帧。 */
 window.__gfxScale=1; window.__gfxFar=1;
-$("btnQuality").onclick=function(){
-  var cur=$("qSt").textContent;
-  if(cur==="自动"){            /* 流畅: 低渲染比例+关阴影+同学/视距收近, 稳30优先 */
+function applyQualityMode(name){
+  var cur=name;
+  if(cur==="流畅"){            /* 流畅: 低渲染比例+关阴影+同学/视距收近, 稳30优先 */
     __qManual=true; __qLevel=3; __prCur=IS_PHONE?.7:.8;
     window.__gfxScale=.72; window.__gfxFar=.78;
     $("qSt").textContent="流畅";
-  }else if(cur==="流畅"){      /* 均衡: 中渲染比例+中阴影+标准密度视距 */
+  }else if(cur==="均衡"){      /* 均衡: 中渲染比例+中阴影+标准密度视距 */
     __qManual=true; __qLevel=1; __prCur=IS_PHONE?1.0:IS_TOUCH?1.1:1.25;
     window.__gfxScale=1; window.__gfxFar=1;
     $("qSt").textContent="均衡";
-  }else if(cur==="均衡"){      /* 精细: 高像素比+全阴影+同学/视距放远 (手机封顶1.5) */
+  }else if(cur==="精细"){      /* 精细: 高像素比+全阴影+同学/视距放远 (手机封顶1.5) */
     __qManual=true; __qLevel=0; __prCur=IS_PHONE?1.5:IS_TOUCH?1.2:1.5;
     window.__gfxScale=1.25; window.__gfxFar=1.15;
     $("qSt").textContent="精细";
@@ -1592,10 +2421,17 @@ $("btnQuality").onclick=function(){
   }
   __applyPR(); __applyQuality(); __perfLabel();
   if(typeof __zoneLOD==="function")__zoneLOD(true);
+}
+$("btnQuality").onclick=function(){
+  var order=["自动","流畅","均衡","精细"],
+      i=order.indexOf($("qSt").textContent);
+  applyQualityMode(order[(i+1)%4]);
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged();
 };
 $("btnSound").onclick=function(){   /* 声音三档 (A127): 开→小→关, 切到小/开响一声确认档位 */
   setSoundLevel(nextSoundLevel(__soundLevel));
   if(__soundLevel!==2)chime([659,880]);
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged();
 };
 
 /* 黑板涂鸦 */
@@ -1626,13 +2462,60 @@ function syncFreeStateUI(){
   if(typeof player!=="undefined"&&player)
     player.visible=playerVisibleFor(drone,firstPerson);
 }
+/*__freeScenePureStart*/
+/* 开放世界认现场 (A578): 飞行高度钳制旧版室内一律 3.2 米——
+   在立德楼五楼走廊开飞行, 人从 14.8 米被钳到 3.2 米掉两层,
+   单间里又顶穿天花板; 开飞行还把人瞬移到 7 米/无人机 34 米,
+   室内第一帧再钳回来。现在钳制认场景: 整栋楼按楼高留头顶
+   余量, 单间按屋高 (大厅/球场高些), 室外 95 米; 室内开飞行
+   原地悬停不抬高。 */
+function flyCeilingFor(kind,floors,floorH,roomD){
+  if(kind==="building")return Math.max(1.5,(floors||1)*(floorH||3.7)-1.9);
+  if(kind==="room")return roomD>12?4.2:1.5;
+  return 95;
+}
+function flyStartY(kind,y,want){
+  return (kind==="building"||kind==="room")?y:Math.max(y,want);
+}
+/* 高空关飞行/无人机/开放世界旧版直接坠落: 无人机 34 米关掉
+   砸到地面扭脚 22 秒还扣心情, 飞到楼顶上方关掉还穿楼掉到
+   地面。离地超过扭脚线 (4.2 米, 与落地判定同一把尺) 就缓降,
+   落点在楼顶正上方就落在楼顶并认楼顶状态。 */
+function softLandNeeded(y,gy){return y-gy>4.2}
+function roofLandingFor(x,z,y,roofs){
+  for(var i=0;i<(roofs||[]).length;i++){var r=roofs[i]; if(!r)continue;
+    if(y>r.y&&Math.abs(x-r.x)<=r.w/2&&Math.abs(z-r.z)<=r.d/2)return i}
+  return -1;
+}
+/*__freeScenePureEnd*/
+function __flySceneKind(){
+  return indoor?(indoor.mode==="building"?"building":"room"):"outdoor";
+}
+function beginSoftLand(){
+  if(typeof player==="undefined"||!player)return false;
+  var gy=(typeof groundY==="function")?groundY():0;
+  if(!indoor&&typeof BUILDINGS!=="undefined"){
+    var roofs=BUILDINGS.map(function(b){return b.roof||null});
+    var ri=roofLandingFor(player.position.x,player.position.z,
+      player.position.y,roofs);
+    if(ri>=0){gy=BUILDINGS[ri].roof.y; onRoof=BUILDINGS[ri];
+      $("btnExitIndoor").classList.remove("hidden")}
+  }
+  if(!softLandNeeded(player.position.y,gy))return false;
+  __glide=true; airborne=true; velY=Math.min(velY,0);
+  window.__fallFromY=null;   /* 缓降不算摔, 落地不扭脚不扣心情 */
+  return true;
+}
 function stopFlightState(){
   flying=false; drone=false; flyUp=false; flyDown=false;
+  __glide=false;   /* 换场景 (进房/上楼顶/传送进楼) 缓降作废 */
   syncFreeStateUI();
 }
-function setFree(on){
+function setFree(on,softLand){
   freeMode=on;
-  if(!on){flying=false;drone=false;noclip=false;moveMul=1;
+  if(!on){var _wasFlying=flying||drone;
+    flying=false;drone=false;noclip=false;moveMul=1;
+    if(softLand&&_wasFlying)beginSoftLand();
     flyUp=false; flyDown=false;
     /* 关开放世界只在晴天无雪时把钟交回现实 (A123): 黄昏/晨雾/雪夜
        预设是暂停菜单里选的, 开关一次开放世界不该把钟跳走、天气还留着 */
@@ -1643,21 +2526,41 @@ function setFree(on){
   syncTimeUI(); renderTeleports();
 }
 $("btnFree").onclick=function(){
-  setFree(!freeMode);
+  setFree(!freeMode,true);   /* A578 手动关开放世界高空缓降, 回菜单/进游戏程序关不缓降 */
   toast(freeMode?"开放世界开启":"回到正常模式",
     freeMode?"飞行、穿墙、地图传送、时间天气、变速——校园和校外都归你。":"脚踏实地，从校门进出。");
 };
 $("btnFly").onclick=function(){
+  if(!flying&&typeof leaveBike==="function")leaveBike();   /* A552 先下车再飞, 车不跟着上天 */
+  var _wasFlying=flying||drone;
   flying=!flying; drone=false; flyUp=false; flyDown=false;
   syncFreeStateUI();
-  if(flying){onRoof=null;player.position.y=Math.max(player.position.y,7);velY=0;airborne=false;
-    toast("飞起来了","空格上升 · C 下降。红砖楼、蓝屋顶、凤台路，全在下面。")}
+  if(flying){var _kind=__flySceneKind();
+    if(!indoor)onRoof=null;
+    player.position.y=flyStartY(_kind,player.position.y,7);
+    velY=0;airborne=false;__glide=false;
+    toast(indoor?"屋里悬停":"飞起来了",indoor?
+      "空格上升 · C 下降。屋顶多高就飞多高，不穿天花板。":
+      "空格上升 · C 下降。红砖楼、蓝屋顶、凤台路，全在下面。")}
+  else if(_wasFlying&&beginSoftLand())
+    toast("缓降中","慢慢落下来，不会扭脚。");
 };
 $("btnDrone").onclick=function(){
+  /* A578 无人机在屋里飞不开: 旧版抬到 34 米再被钳回 3.2 米,
+     人还藏起来, 镜头挤在屋里。关无人机不受此限 (旧存档)。 */
+  if(!drone&&indoor){
+    toast("无人机在屋里飞不开","先出楼再放无人机；屋里想悬停，用上面那个飞行。");
+    return;
+  }
+  if(!drone&&typeof leaveBike==="function")leaveBike();   /* A552 同飞行 */
+  var _wasFlying=flying||drone;
   drone=!drone; flying=drone; flyUp=false; flyDown=false;
   syncFreeStateUI();
   if(drone){onRoof=null;player.position.y=Math.max(player.position.y,34);camDist=16;pitch=.62;
+    __glide=false;
     toast("无人机视角","航拍里的新校区，这次由你来飞。")}
+  else if(_wasFlying&&beginSoftLand())
+    toast("缓降中","慢慢落下来，不会扭脚。");
 };
 $("btnNoclip").onclick=function(){
   noclip=!noclip; syncFreeStateUI();
@@ -1669,8 +2572,13 @@ $("btnSpeedMul").onclick=function(){
 };
 function syncTaskToTime(){
   if(mode!=="gao")return;
+  /* A578 已结算的一天拖钟不复活: 旧版结算面板出来后拖回
+     早上, dayOver 被清掉, 这一天再走一遍再结一次账, 高考
+     那天还能改完状态重掷分数。结算后拖钟只换天空, 作息
+     账不动, 点「再过一天」才进下一天。 */
+  if(dayOver)return;
   var i=0; while(i<schedule.length&&schedule[i].e<=timeMin)i++;
-  taskIdx=Math.min(i,schedule.length-1); dayOver=false;
+  taskIdx=Math.min(i,schedule.length-1);
 }
 $("timeSlider").addEventListener("input",function(){
   manualTime=true; timeMin=+this.value; syncTaskToTime(); syncTimeUI(); applySky();
@@ -1758,6 +2666,7 @@ __resetFlyButtons=function(){
 /* 地图点选传送 */
 function teleportTo(x,z,label,yawVal,pitchVal,distVal){
   cancelBall(); cancelRace();   /* 球/计时跑不跟着传送结算 (A244/A245) */
+  var _leftBike=typeof leaveBike==="function"&&leaveBike();   /* A552 车不跟着传送穿校园 */
   indoor=null; onRoof=null; pose=null; interiorG.visible=false; clearInterior();
   clearLandingMotion();   /* 半空/冲刺中传送落地不砸不滑 (A207) */
   $("btnExitIndoor").classList.add("hidden");
@@ -1768,7 +2677,7 @@ function teleportTo(x,z,label,yawVal,pitchVal,distVal){
   $("pauseOverlay").classList.add("hidden");   /* 样板验收机位从暂停菜单传送, 不关层会挡画面 */
   syncPausedAfterClose();   /* A145/A199 */
   syncFreeStateUI();
-  toast(label,"到了。"); chime([784,1046]);
+  toast(label,_leftBike?"到了。车留在原地了，回去还能骑。":"到了。"); chime([784,1046]);
   if(typeof __zoneLOD==="function")__zoneLOD(true);   /* A161: 落地立刻按新位置剔, 不等 .5 秒节流 */
 }
 function renderTeleports(){
@@ -1786,7 +2695,7 @@ function renderTeleports(){
     ["轴线广场",function(){teleportTo(116,8,"轴线广场 · 正对行政楼",Math.PI/2,.08,15)}],
     ["立德楼前",function(){teleportTo(28,-40,"立德楼前 · 宣传栏红旗",0,.08,16)}],
     ["教室门口",function(){   /* 三楼教室前门外: 门开后是真课桌黑板, 步行连续进 */
-      enterBuildingWalk(lide); clearLandingMotion();   /* A207 */
+      enterBuildingWalk(lide); clearLandingMotion();   /* A207; 车留在门外 A552 */
       var dr=bState.doors[2].filter(function(d){return d.which==="front"})[2];
       player.position.set(IN.x+dr.x,2*FLOOR_H,IN.z-0.85);
       player.rotation.y=Math.PI; indoor.floor=lide.floors[2];
@@ -1979,6 +2888,11 @@ function resetWorld(){
      体育馆里投的球出楼后还悬在室内坐标。球回球场原位。
      A244/A245 起球与计时跑共用 cancel 入口, 换场景同规矩。 */
   cancelBall(); cancelRace();
+  if(typeof resetBikes==="function")resetBikes();   /* A552 新一局车回停放点, 不歪在弃车处 */
+  /* 赏景/同行/镜头漫游不串局 (A553): 旧版回菜单再开高三,
+     赏景还开着全校没人、主线找不到人; 同行同学瞬移到
+     出生点; 镜头漫游在菜单里冻住, 进走读生开局接着推。 */
+  if(typeof clearAmbientModes==="function")clearAmbientModes();
   if(ballMesh)ballMesh.position.set(-83,.12,21);
   if(typeof interiorG!=="undefined"){interiorG.visible=false; clearInterior();
     buildingG.visible=false; clearBuilding(); bState=null; bLight.intensity=0}

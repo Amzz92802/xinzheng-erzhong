@@ -1949,7 +1949,7 @@ function petCat(){
 function catAct(){
   var c=__cat;
   if(!c||typeof player==="undefined"||typeof indoor!=="undefined"&&indoor)return null;
-  if(player.position.y>3)return null;
+  if(Math.abs(player.position.y-c.g.position.y)>2.2)return null;   /* A564 站台上摸不着下面的猫 */
   if(c.grounded===false)return null;   /* 跃在半空摸不着 (A299) */
   var d=Math.hypot(player.position.x-c.x,player.position.z-c.z);
   if(d>2.3)return null;
@@ -2496,7 +2496,7 @@ function sweeperAct(){
   if(!s||!s.g.visible||typeof player==="undefined")return null;
   if(typeof indoor!=="undefined"&&indoor)return null;
   var d=Math.hypot(player.position.x-s.x,player.position.z-s.z);
-  if(d>3.0||player.position.y>3)return null;
+  if(d>3.0||Math.abs(player.position.y-s.g.position.y)>2.2)return null;   /* A564 */
   return {label:"和保洁大爷说话",fn:function(){
     toast("保洁大爷",__SWEEP_LINES[s.talkIdx%__SWEEP_LINES.length]);
     s.talkIdx++; s.state="rest"; s.t=Math.max(s.t,5);

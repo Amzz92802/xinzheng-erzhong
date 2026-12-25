@@ -94,10 +94,10 @@ var BUILDINGS=[
  {id:"boy2",n:"男生宿舍 · 二栋",x:92,z:138,note:"绿色车棚南边一栋，南环路边。",
   roof:{x:92,z:152,y:23.2,w:50,d:4.4,label:"男生宿舍二栋楼顶"},
   floors:mkFloors(6,function(f){return dormRooms(f,false,false)})},
- {id:"girl1",n:"女生宿舍 · 一栋",x:26,z:68,note:"行政楼南边，和食堂体育馆一线。参观模式：看一眼整齐的床铺就走，不翻东西。",
+ {id:"girl1",n:"女生宿舍 · 一栋",x:26,z:68,note:"行政楼南边，和食堂体育馆一线。八人间上下铺，粉紫窗帘，玻璃阳台门。",
   roof:{x:26,z:82,y:23.2,w:50,d:4.6,label:"女生宿舍楼顶"},
   floors:mkFloors(6,function(f){return dormRooms(f,true,false)})},
- {id:"girl2",n:"女生宿舍 · 二栋",x:26,z:104,note:"车棚南边一栋，参观模式。",
+ {id:"girl2",n:"女生宿舍 · 二栋",x:26,z:104,note:"车棚南边一栋。",
   roof:{x:26,z:118,y:23.2,w:50,d:4.4,label:"女生宿舍二栋楼顶"},
   floors:mkFloors(6,function(f){return dormRooms(f,true,false)})},
  {id:"teacher",n:"教师公寓",x:-36,z:104,note:"食堂东南。备课桌的灯常常亮到很晚。",
@@ -161,6 +161,11 @@ function clearInterior(){
 function enterRoom(b,floor,room){
   if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
   if(typeof cancelRace==="function")cancelRace();
+  /* 直达房间先下车 (A565): enterBuildingWalk A552 早就留车在
+     门外, 地图直达食堂/宿舍/办公室/我的班却走 enterRoom,
+     骑着车点传送, 车被 rideUpdate 拽进室内坐标跟着进屋。
+     屋里推门进房时车本来就不在身上, 这里是空转。 */
+  var _leftBike=typeof leaveBike==="function"&&leaveBike();
   clearInterior();
   if(typeof buildingG!=="undefined")buildingG.visible=false;   /* 房间与整栋楼室内互斥, 防叠场 */
   /* 室内锚点=楼栋真实坐标 (A225): 旧版自己班/食堂/实验楼写的是
@@ -205,11 +210,12 @@ function enterRoom(b,floor,room){
   camera.position.set(   /* 进门第一帧镜头在屋内, 且在 yaw 方向上, 不从墙角飘进来 */
     Math.max(IN.x-indoor.w/2+.5,Math.min(IN.x+indoor.w/2-.5,player.position.x+Math.sin(yaw)*3.2)),2.4,
     Math.max(IN.z-indoor.d/2+.5,Math.min(IN.z+indoor.d/2-.5,player.position.z+Math.cos(yaw)*3.2)));
-  $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
+  $("mapOverlay").classList.add("hidden");   /* A568 死面板 dirOverlay 已删 */
   $("btnExitIndoor").classList.remove("hidden");
   syncPausedAfterClose(); clearLandingMotion();   /* A207: 动量一并清, 不只竖直速度 */
   $("place").textContent=b.n+" · "+floor.n+" · "+room.n;
   chime([523,659]);
+  if(_leftBike)toast("车留在外面了","骑着车直达房间，车停在刚才的地方了，出去还能骑。");
 }
 function exitIndoor(){
   if(typeof cancelBall==="function")cancelBall();     /* 室内投的球出楼不结算 (A244) */
@@ -228,16 +234,21 @@ function exitIndoor(){
 function goRoof(b){
   if(typeof cancelBall==="function")cancelBall();
   if(typeof cancelRace==="function")cancelRace();
+  /* 直达楼顶先下车 (A565): 同 enterRoom, 地图点行政楼顶/
+     立德楼屋脊时骑着车, 车旧版跟着上楼顶。走楼梯上顶时
+     车不在身上, 空转。 */
+  var _leftBike=typeof leaveBike==="function"&&leaveBike();
   indoor=null; interiorG.visible=false; clearInterior();
   onRoof=b; pose=null;
   if(typeof stopFlightState==="function")stopFlightState();   /* A144: 无人机上楼顶也要把人物露回来 */
   player.position.set(b.roof.x-b.roof.w/4,b.roof.y,b.roof.z);
   yaw=2.4; pitch=.3; camDist=12;
   camera.position.set(b.roof.x-14,b.roof.y+6,b.roof.z+12);
-  $("dirOverlay").classList.add("hidden"); $("mapOverlay").classList.add("hidden");
+  $("mapOverlay").classList.add("hidden");   /* A568 死面板 dirOverlay 已删 */
   $("btnExitIndoor").classList.remove("hidden");
   syncPausedAfterClose(); clearLandingMotion();   /* A207 */
-  toast(b.roof.label,"爬梯上来，整个新校区都在脚下：蓝顶、红跑道、凤台路。互动下楼。");
+  toast(b.roof.label,"爬梯上来，整个新校区都在脚下：蓝顶、红跑道、凤台路。互动下楼。"+
+    (_leftBike?"车留在楼下了，回去还能骑。":""));
   chime([659,880,1108]);
 }
 
@@ -535,6 +546,15 @@ function updateNPCs(dt){
       n._nightHidden=false;n.g.visible=true;
     }
     var _skipAnim=n.present===false||!n.g.visible||(_div>1&&((__npcFrame+ni)%_div));
+    /* A262 受击倒地/踉跄期间站住挨打,不边倒边沿路线走 */
+    if(n.__hit){ if(n.g.visible&&!_skipAnim){animatePerson(n.g,0,_animDt);npcReact(n.g,_animDt,0)} continue; }
+    /* 同行同学只归 updateCompanion 驱动 (A553): 旧版作息/路线
+       和跟随两套一起推, 人在玩家和课表之间来回扯, 高三时
+       还会自己走进楼 present=false 又被跟随拽回身边。 */
+    if(typeof __companion!=="undefined"&&ni===__companion)continue;
+    /* 情侣/对象陪走只归 updateCouples 驱动 (A563): 同同行
+       一把尺, 作息路线不跟陪走抢人; 时间戳过期自动交回。 */
+    if(n.__driveUntil&&performance.now()<n.__driveUntil)continue;
     if(mode==="gao"){
       if(!n.path||!n.path.length){
         if(n.hub==="track"&&n.present!==false){          /* 操场上绕圈跑操 */
@@ -616,13 +636,14 @@ function crushAdd(n,msg){
      时段)只认真聊一次, 之后再聊只说话不涨好感; 说话计数也
      挪到真选了聊法才记, 打开就走不算认真说过话。 */
   var r=relFor("林小满"), stamp=lifeStamp();
-  if(r.last===stamp){
+  if(window.__dailyMark)window.__dailyMark("talk");   /* A551 选了聊法才记 */
+  if(stampSeen(r.last,stamp)){   /* A562 双戳, 切模式不重刷 */
     toast("林小满 · 好感 "+crush.pts,mode==="gao"?
       "今天已经认真聊过了。好感慢慢攒，明天再来找她。":
       "刚认真聊过，过一会儿再来。好感慢慢攒，不是一次聊满的。");
     return false;
   }
-  r.last=stamp; crush.talks++; recordLifeTalk("林小满");
+  r.last=stampMark(r.last,stamp); crush.talks++; recordLifeTalk("林小满");
   var before=crushStage(); crush.pts=Math.min(100,crush.pts+n);
   if(typeof checkAch==="function")setTimeout(checkAch,900);
   r.pts=Math.max(r.pts,crush.pts);
@@ -674,6 +695,8 @@ function talkNPC(n){
       sub:canGain?fxText(fx)+" · 熟悉度 +"+pts:
         (mode==="gao"?"今天已经认真聊过 · 明天再涨":"刚认真聊过 · 过一会儿再涨"),
       fn:function(){
+        /* A551 真选了聊法才算认真说一次话 (每日任务链/第一小时) */
+        if(window.__dailyMark)window.__dailyMark("talk");
         if(canGainRel(n.name)){
           applyFx(fx);
           if(helped)ensureLife().helped++;
@@ -995,6 +1018,26 @@ function nightEventPendingAction(s){
   if(s.paused||s.held)return "wait";
   return "fire";
 }
+/* 白天大事件延迟触发复核 (A565): 深夜池 A489 早就认同一晚,
+   白天池却只认菜单/暂停——roll 中停水后 20-90 秒内回菜单开
+   新局、切漫游、拖钟到深夜、开赏景, 事件照样在新局/深夜/
+   赏景里突然发生, 集合的人凭空出现。现在与深夜同一把尺:
+   同一天、还在游戏、没开赏景、还在白天/查寝时段才触发;
+   暂停/拍照/白模先等, 其余取消 (今天已经 roll 过)。 */
+function dayEventPendingAction(s){
+  if(!s.sameKey||!s.modeOk||s.scenic||s.dayOver||!s.inWindow)
+    return "cancel";
+  if(s.paused||s.held)return "wait";
+  return "fire";
+}
+/* 暴雨/大雪事件的天气恢复 (A565): 事件中途回菜单/开赏景/
+   开新局旧版不清天气, 雨雪带进下一局; 自然结束又无条件恢复
+   事件前天气, 玩家事件中途手动换的天气被盖掉。现在只在当前
+   天气还是事件自己设的那档时才恢复, 手动换过就尊重手动。 */
+function eventWeatherRestore(prev,current,setByEvent){
+  if(!prev||current!==setByEvent)return null;
+  return prev==="snow"?"clear":prev;
+}
 /*__nightPureEnd*/
 var __checkTeachers=[];
 (function(){
@@ -1169,7 +1212,11 @@ function __ensureSmokeFx(x,z,withFire){
 }
 function triggerNightEvent(kind,manual){
   __clearPendingNightEvent();   /* 手动触发后随机那件不再排队补发 */
-  if(__nightEv||mode==="menu"||dayOver)return false;
+  __clearPendingDayEvents();    /* A565 白天池排队的同样不再补发 */
+  /* 赏景模式说关随机事件就真关 (A565): 旧版 roll 认赏景,
+     手动测试入口不认, 赏景里触发集合的人被藏着还照常走流程 */
+  if(__nightEv||mode==="menu"||dayOver||
+     (typeof __scenic!=="undefined"&&__scenic))return false;
   __nightEv={kind:kind,t:0,phase:0,manual:!!manual};
   window.__evPatrol=true;
   if(!manual)__lastNightEvOrdinal=__nightOrdinal();   /* A491 冷却起算 */
@@ -1253,6 +1300,15 @@ window.__triggerNightEvent=function(kind){return triggerNightEvent(kind,true)};
    __powerF 还压着 0, 下一局白天路灯窗灯也跟着灭。 */
 window.__clearNightEvent=function(){
   __clearPendingNightEvent();
+  __clearPendingDayEvents();   /* A565 白天池排队的一并清, 不串局 */
+  /* 暴雨/大雪中途退出恢复天气 (A565): 旧版只在自然结束时
+     恢复, 回菜单/开赏景/开新局雨雪带进下一局。玩家中途手动
+     换过天气就不盖 (eventWeatherRestore 同一把尺)。 */
+  if(__nightEv&&__nightEv.prevWeather&&typeof setWeather==="function"){
+    var _rw=eventWeatherRestore(__nightEv.prevWeather,weather,
+      __nightEv.kind==="storm"?"rain":"snow");
+    if(_rw)setWeather(_rw,true);
+  }
   __nightEv=null; window.__powerF=1; window.__evPatrol=false;
   window.__smokeClassroom=false;
   __evReleaseNpcs();
@@ -1265,15 +1321,38 @@ function __seasonGNow(){
   return ["winter","winter","spring","spring","spring","summer",
     "summer","summer","autumn","autumn","autumn","winter"][new Date().getMonth()];
 }
-function __scheduleDayEvent(kind,tries){
-  setTimeout(function(){
-    if(__nightEv||mode==="menu"||dayOver)return;
-    if(paused||document.body.classList.contains("photo")||
-       (typeof massing!=="undefined"&&massing)){
-      if((tries||0)<40)__scheduleDayEvent(kind,(tries||0)+1);
+/* 白天池排队认发起局 (A565): 旧版裸 setTimeout 只认菜单/
+   暂停, roll 中后回菜单开新局、切模式、拖钟到深夜、开赏景,
+   20-90 秒后事件照样在新局发生; 暂停重试还每轮重掷 20-90
+   秒, 最多挂一小时。现在与深夜池同一套: 记发起那天的键,
+   到点 dayEventPendingAction 复核, 等待重试只等 700ms,
+   回菜单/开赏景/手动触发一并清掉排队。 */
+var __dayEvPendings=[];
+function __clearPendingDayEvents(){
+  __dayEvPendings.forEach(function(p){clearTimeout(p.timer)});
+  __dayEvPendings=[];
+}
+function __scheduleDayEvent(kind,key){
+  var pending={kind:kind,key:key,tries:0,timer:null};
+  __dayEvPendings.push(pending);
+  pending.timer=setTimeout(function __fireDayPending(){
+    if(__dayEvPendings.indexOf(pending)<0)return;
+    var action=dayEventPendingAction({
+      sameKey:pending.key===__nightEventKey(),
+      modeOk:mode==="roam"||mode==="gao",
+      scenic:typeof __scenic!=="undefined"&&!!__scenic,
+      dayOver:!!dayOver,
+      inWindow:pending.kind==="contraband"?dormCheckWindow(timeMin):
+        (timeMin>=420&&timeMin<1385),
+      paused:!!paused,
+      held:document.body.classList.contains("photo")||
+        (typeof massing!=="undefined"&&!!massing)});
+    if(action==="wait"&&++pending.tries<=40){
+      pending.timer=setTimeout(__fireDayPending,700);
       return;
     }
-    if(triggerNightEvent(kind,false))
+    __dayEvPendings.splice(__dayEvPendings.indexOf(pending),1);
+    if(action==="fire"&&!__nightEv&&triggerNightEvent(pending.kind,false))
       __lastNightEvOrdinal=__nightOrdinal();
   },20000+Math.random()*70000);
 }
@@ -1287,14 +1366,14 @@ function updateNightEvent(dt){
       __dayEvRolledKey=_dk;
       if(!nightEventCooldown(__lastNightEvOrdinal,__nightOrdinal())){
         var _k=dayEventRoll(Math.random(),__seasonGNow());
-        if(_k)__scheduleDayEvent(_k,0);
+        if(_k)__scheduleDayEvent(_k,_dk);
       }
     }
     if(dormCheckWindow(timeMin)&&_dk!==__contraRolledKey){
       __contraRolledKey=_dk;
       if(!nightEventCooldown(__lastNightEvOrdinal,__nightOrdinal())){
         var _c=contrabandRoll(Math.random());
-        if(_c)__scheduleDayEvent(_c,0);
+        if(_c)__scheduleDayEvent(_c,_dk);
       }
     }
   }
@@ -1344,8 +1423,12 @@ function updateNightEvent(dt){
     if(ev.t>26&&ev.phase===0){ev.phase=1;toast(ev.def.t,ev.def.mid)}
     if(ev.t>52&&ev.phase===1){ev.phase=2;toast(ev.def.t,ev.def.end);chime([523,659,784])}
     if(ev.t>58){
-      if(ev.prevWeather&&typeof setWeather==="function")
-        setWeather(ev.prevWeather==="snow"?"clear":ev.prevWeather,true);
+      if(ev.prevWeather&&typeof setWeather==="function"){
+        /* A565 玩家事件中途手动换过天气, 结束不盖回去 */
+        var _rw2=eventWeatherRestore(ev.prevWeather,weather,
+          ev.kind==="storm"?"rain":"snow");
+        if(_rw2)setWeather(_rw2,true);
+      }
       __evReleaseNpcs(); window.__evPatrol=false; __nightEv=null;
     }
   }else{

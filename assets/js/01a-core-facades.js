@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.25 · a257";
+var GAME_VERSION="2026.12.25 · a308";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -299,6 +299,10 @@ function VW(){return fakeLand?innerHeight:innerWidth}
 function VH(){return fakeLand?innerWidth:innerHeight}
 function layoutViewport(){
   if(fakeLand&&innerWidth>innerHeight)fakeLand=false;   /* 宿主真转过来了, 别转两次 */
+  /* A262 取消竖版: 只做横屏。触屏竖着打开直接整屏转横,
+     不再适配竖版 UI, 也没有回竖屏的入口。电脑窗口不动。 */
+  if(!fakeLand&&innerWidth<=innerHeight&&
+     document.body.classList.contains("touch"))fakeLand=true;
   var app=$("app");
   if(fakeLand){
     app.style.width=innerHeight+"px"; app.style.height=innerWidth+"px";
@@ -311,9 +315,8 @@ function layoutViewport(){
   document.body.classList.toggle("fakeLand",fakeLand);
   document.body.classList.toggle("land",VW()>VH()&&VH()<=560);
   var isLand=VW()>VH();
-  if($("btnLand"))$("btnLand").textContent=fakeLand?"竖":"横";
-  if($("landSt"))$("landSt").textContent=fakeLand?"回竖屏":isLand?"已横屏":"横屏";
-  if($("btnLandMenu"))$("btnLandMenu").textContent=fakeLand?"回竖屏":"横屏玩";
+  if($("btnLand"))$("btnLand").textContent="横";
+  
   if(typeof renderer!=="undefined"&&renderer&&typeof camera!=="undefined"&&camera){
     camera.aspect=VW()/VH(); camera.fov=camera.aspect<0.8?74:58; camera.updateProjectionMatrix();
     renderer.setSize(VW(),VH());
@@ -322,16 +325,16 @@ function layoutViewport(){
 function setFakeLand(on){
   fakeLand=!!on; layoutViewport();
   if(on&&typeof toast==="function"&&typeof mode!=="undefined"&&mode!=="menu")
-    toast("横屏了","把手机横过来。摇杆在左手、互动在右手，再点右上「竖」能转回去。");
+    toast("横屏了","把手机横过来玩，摇杆在左手、互动在右手。");
 }
 var __landUserOff=false;   /* A518 用户手动回竖屏后本局不再自动转 */
 function toggleLandscape(){
   var req=++__landReq;
-  if(fakeLand){__landUserOff=true; setFakeLand(false); return}
+  if(fakeLand){layoutViewport(); return}   /* 取消竖版: 不转回去 */
   __landUserOff=false;
   if(innerWidth>innerHeight){
     if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
-    else if(typeof toast==="function")toast("已经是横屏","校园宽敞了。想竖着玩把手机转回来就行。");
+    else if(typeof toast==="function")toast("已经是横屏","校园宽敞了，横着玩。");
     return;
   }
   var done=false;
@@ -364,6 +367,11 @@ function autoLandscape(){
   if(innerWidth>innerHeight)return;
   toggleLandscape();
 }
+/* A265 取消竖版要从第一帧算: 以前 layoutViewport 等 06b 全部脚本
+   加载完才调用, 手机竖着打开先看好几秒竖版加载页、主菜单也可能
+   先竖着闪一下。首个脚本就定横屏, 加载页/菜单/HUD 全程横着;
+   renderer/camera 还没建时 layoutViewport 内部有 typeof 守卫。 */
+layoutViewport();
 
 /* ============ renderer / scene ============ */
 /* 弱 GPU / 软件渲染自动降档 (真机保持全效果) */
@@ -3775,21 +3783,6 @@ function __cluster(B,R,p,size,opts){
       (R()-.5)*.8,(R()*4)|0,tint*(.9+R()*.2));
   }
 }
-/* 一根枝: 分段弯折生长, 末端回调 (长叶/再分叉) */
-function __grow(B,R,from,dir,len,r0,r1,segs,bend,up){
-  var p=from.clone(), d=dir.clone().normalize(), pts=[p.clone()];
-  for(var s=0;s<segs;s++){
-    var q=p.clone().addScaledVector(d,len/segs);
-    if(!(LOWGPU&&r0<.02))__tube(B,p,q,r0+(r1-r0)*s/segs,r0+(r1-r0)*(s+1)/segs,r0>.09?7:r0>.02?5:4,.82+R()*.2);
-    p=q; pts.push(p.clone());
-    d.x+=(R()-.5)*bend; d.z+=(R()-.5)*bend; d.y+=(R()-.5)*bend*.6+(up||0);
-    d.normalize();
-  }
-  return {end:p,dir:d,pts:pts};
-}
-
-
-
 /* ============ 风场 (2026-12-23 继续做 A36) ============
    以前树冠焊死、国旗自顾自飘、落叶匀速斜落、雨雪直上直下, 各演各的。
    现在全校一个风: 强度按天气定基数 (晴微风/黄昏更静/雪夜有风/下雨最劲),

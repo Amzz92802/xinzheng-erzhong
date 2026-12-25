@@ -210,9 +210,11 @@ function setStatsOff(off){
   $("statsToggle").setAttribute("aria-expanded",off?"false":"true");
 }
 $("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
-  setStatsOff(!$("statsWrap").classList.contains("off"))});
+  setStatsOff(!$("statsWrap").classList.contains("off"));
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged()});   /* A571 收没收下次打开也记得 */
 $("statsToggle").onclick=function(e){   /* 键盘回车/空格 (A181): 指针的 click 已在 pointerdown 切过, 不重复切 */
-  if(e.detail===0)setStatsOff(!$("statsWrap").classList.contains("off"))};
+  if(e.detail===0){setStatsOff(!$("statsWrap").classList.contains("off"));
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged()}};
 $("lifeBtn").onclick=openLife;
 $("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats()};
 $("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats()};
@@ -632,8 +634,18 @@ function pointerPoint(e){
   }catch(_e){}
   return e;
 }
-/* 动作键连发判定 (A107): 按住不放只触发一次, 移动键/空格蓄力不受影响 */
-function isActionKey(k){return k==="e"||k==="v"||k==="m"||k==="p"||k==="n"||k==="h"}
+/* 动作键连发判定 (A107/A550): 按住不放只触发一次, 移动键/空格
+   蓄力不受影响。PC 键位预设的互动/地图/轮盘/攻击/躲闪/望远
+   也算动作键——旧版只认默认 E/M, 换左手预设后 U/I 按住连发、
+   暂停和拍照时还能隔层触发, 预设等于半套假的。 */
+function keyMapAction(k,map){
+  if(!map)return null;
+  var names=["interact","map","wheel","attack","dodge","bino"];
+  for(var i=0;i<names.length;i++)if(map[names[i]]===k)return names[i];
+  return null}
+function isActionKey(k,map){
+  return k==="v"||k==="p"||k==="n"||k==="h"||k==="r"||k==="t"||
+    !!keyMapAction(k,map)||(!map&&(k==="e"||k==="m"))}
 /* 焦点收尾 (A114): 鼠标/手指点过的按钮不留焦点, 免得回游戏按空格跳跃时
    把刚才的暂停/地图/模式按钮又触发一遍; 键盘 Tab+Enter 的点击 detail=0,
    不动焦点, 键盘导航照常。面板关掉后藏起来的输入框/按钮若还占着焦点,
@@ -648,8 +660,8 @@ function isHiddenFocusable(tag,hidden){
    P 从暂停菜单进/出拍照, 其余动作键不隔着面板生效 (N 不能在事件面板后快进作息);
    滚轮只在真游戏中缩放镜头, 面板里滚动列表不顺带改机位, 白模有自己的滚轮。 */
 function hasShortcutModifier(ctrl,meta,alt){return !!(ctrl||meta||alt)}
-function pausedActionAllowed(k,mapOpen,pauseOpen,photoOn){
-  if(k==="m")return !!mapOpen;
+function pausedActionAllowed(k,mapOpen,pauseOpen,photoOn,map){
+  if(k===((map&&map.map)||"m"))return !!mapOpen;
   if(k==="p")return !!(pauseOpen||photoOn);
   return false;
 }
@@ -688,6 +700,19 @@ function trapFocusIndex(count,idx,shift){
   if(shift&&idx===0)return count-1;
   if(!shift&&idx===count-1)return 0;
   return -1;
+}
+/* Tab 归谁 (A579): 旧版两处各判各的——这里面板开着就陷焦点,
+   06b 那边地图开着就关地图, 地图开着按 Tab 两边都响, 焦点先
+   跳进马上要藏起来的地图面板; 地图上再叠一层面板时 06b 还会
+   把全部面板一起关掉。现在一把尺: 有别的面板开着归焦点陷阱,
+   只开地图或真游戏中归地图开关, 菜单/拍照/白模不动作 (菜单
+   Tab 走浏览器自然顺序选按钮)。 */
+function tabKeyAction(mapOpen,otherOverlayOpen,photoOn,massingOn,modeName){
+  if(otherOverlayOpen)return "trap";
+  if(modeName==="menu")return "none";
+  if(mapOpen)return "map";
+  if(photoOn||massingOn)return "none";
+  return "map";
 }
 /* 状态同步 (A144-A146): 人物显隐只由无人机/第一人称决定, 切视角、
    进楼、回菜单再进游戏都走同一判定; 关掉地图/暂停/生活后只要还有
@@ -734,9 +759,13 @@ function mouseBinoReleased(pointerType,buttons,binoPointerId){
    也不复活, 必须真抬起再按。游戏里先按住 W 再开地图、关地图还按着
    照常接着走 (登记在先, 不抑制)。失焦收尾清抑制表, 免得 keyup 丢在
    窗口外抑制表永久锁死这个键。 */
-function isMovementKey(k){
-  return k==="w"||k==="a"||k==="s"||k==="d"||k==="c"||k==="shift"||k===" "||
-    (typeof k==="string"&&k.indexOf("arrow")===0)}
+function isMovementKey(k,map){
+  if(k==="c"||k==="shift"||k===" "||
+     (typeof k==="string"&&k.indexOf("arrow")===0))return true;
+  var mv=(map&&map.move)||{up:"w",left:"a",down:"s",right:"d"};
+  return k===mv.up||k===mv.left||k===mv.down||k===mv.right||
+    k==="w"||k==="a"||k==="s"||k==="d"||
+    k==="i"||k==="j"||k==="k"||k==="l"}
 function movementKeysAllowed(modeName,pausedNow,overlayOpen,massingNow){
   return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
 /* 鼠标/拖动视角跳变钳制 (A204): 指针锁定刚接上或系统卡顿后, 第一记
@@ -773,6 +802,12 @@ addEventListener("keydown",function(e){
   if(ghost)ghost.blur();
   if(e.key==="Escape"){
     e.preventDefault(); resetTransientInput();
+    /* A265 标记本次 Esc 已被面板/拍照消费: PC 监听在后面, 不标记
+       它看到面板刚关、paused 已复位, 会立刻把暂停菜单再打开,
+       地图/轮盘/暂停全都 Esc 关不掉。 */
+    e.__escConsumed=__anyOverlayOpen()||
+      document.body.classList.contains("photo")||
+      (typeof massing!=="undefined"&&massing);
     if(typeof massing!=="undefined"&&massing&&typeof toggleMassing==="function"){
       toggleMassing(false); return;
     }
@@ -783,7 +818,14 @@ addEventListener("keydown",function(e){
   }
   if(e.key==="Tab"){
     var ovs=document.querySelectorAll(".overlay:not(.hidden)");
-    if(ovs.length){
+    var _mapOpen=!$("mapOverlay").classList.contains("hidden"),
+        _otherOv=false;
+    for(var _oi=0;_oi<ovs.length;_oi++)
+      if(ovs[_oi].id!=="mapOverlay")_otherOv=true;
+    /* A579 Tab 一把尺: 归地图时这里不陷焦点, 06b 那边开关地图 */
+    if(ovs.length&&tabKeyAction(_mapOpen,_otherOv,
+        document.body.classList.contains("photo"),
+        typeof massing!=="undefined"&&massing,mode)==="trap"){
       var top=ovs[ovs.length-1];
       var els=Array.prototype.filter.call(
         top.querySelectorAll("button,input,textarea,select,[tabindex]"),
@@ -796,21 +838,22 @@ addEventListener("keydown",function(e){
   }
   var act=document.activeElement;
   var __k=(e.key||"").toLowerCase();   /* 个别虚拟键盘 e.key 缺失, 不抛错带停处理 (A203) */
+  var __km=window.__keyMap||null;
   if(act&&isTypingTarget(act.tagName,!!(act.closest&&act.closest(".hidden")))){
-    if(isMovementKey(__k))__keySuppress[__k]=true;   /* 打字时按住的 W 点出输入框不带人走 (A203) */
+    if(isMovementKey(__k,__km))__keySuppress[__k]=true;   /* 打字时按住的 W 点出输入框不带人走 (A203) */
     return; /* 留言/粘码打字时别走路 */
   }
   if(hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey)){
-    if(isMovementKey(__k))__keySuppress[__k]=true;
+    if(isMovementKey(__k,__km))__keySuppress[__k]=true;
     return;
   }
   if(typeof massing!=="undefined"&&massing){
-    if(isMovementKey(__k))__keySuppress[__k]=true;   /* 退白模还按着不带人走 (A203) */
+    if(isMovementKey(__k,__km))__keySuppress[__k]=true;   /* 退白模还按着不带人走 (A203) */
     return; /* 白模只转机位, 不隔层操作游戏 */
   }
   /* 移动键只在真游戏中登记 (A203): 菜单/暂停/面板里按下的记抑制,
      关面板后 repeat 不复活; 先登记后开面板的照常接着走。 */
-  if(isMovementKey(__k)){
+  if(isMovementKey(__k,__km)){
     if(__keySuppress[__k]){ /* 抑制中: 等真抬起 */ }
     else if(movementKeysAllowed(mode,paused,__anyOverlayOpen(),false))
       keys[__k]=true;
@@ -830,26 +873,27 @@ addEventListener("keydown",function(e){
      旧版暂停/地图里方向键也被 preventDefault, 长面板键盘滚不动。 */
   if(k.indexOf("arrow")===0&&movementKeysAllowed(mode,paused,__anyOverlayOpen(),false))
     e.preventDefault();
-  if(e.repeat&&isActionKey(k))return; /* 按住 M/V/E 不连发: 地图不闪、视角不狂切、互动不刷屏 */
-  if(paused&&isActionKey(k)&&!pausedActionAllowed(k,
+  if(e.repeat&&isActionKey(k,__km))return; /* 按住动作键不连发: 地图不闪、视角不狂切、互动不刷屏 */
+  if(paused&&isActionKey(k,__km)&&!pausedActionAllowed(k,
       !$("mapOverlay").classList.contains("hidden"),
       !$("pauseOverlay").classList.contains("hidden"),
-      document.body.classList.contains("photo")))return;
-  if(isActionKey(k)&&!photoActionAllowed(k,
+      document.body.classList.contains("photo"),__km))return;
+  if(isActionKey(k,__km)&&!photoActionAllowed(k,
       document.body.classList.contains("photo")))return;   /* 拍照不盲互动/开地图/快进 (A206) */
-  if(k==="e")interact();
+  if(k===(window.__keyMap?window.__keyMap.interact:"e"))interact();
   if(k==="v")toggleView();
-  if(k==="m")toggleMap();
+  if(k===(window.__keyMap?window.__keyMap.map:"m"))toggleMap();
   if(k==="p")togglePhoto();
   if(k==="n")skipToNext();
-  if(k==="h"&&mode==="gao")setStatsOff(!$("statsWrap").classList.contains("off"));
+  if(k==="h"&&mode==="gao"){setStatsOff(!$("statsWrap").classList.contains("off"));
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged()}
 });
 addEventListener("keyup",function(e){
   var __k=(e.key||"").toLowerCase();
   keys[__k]=false; delete __keySuppress[__k];   /* 真抬起解除抑制 (A203) */
   if(e.key===" ")jumpRelease()});
 function startJump(){
-  pose=null;
+  pose=null; __glide=false;   /* A578 真起跳不带缓降, 跳跃弧线照常 */
   var spd=Math.hypot(_pv.x,_pv.z);                    /* 按起跳速度选动作套 */
   jumpAnim.kind=spd<1.3?"stand":(spd<4.6?"run":"sprint");
   /* 抽签袋轮换 (2026-12-23 用户反馈: 奔跑跳只有一套、总举同一只手):
@@ -922,6 +966,9 @@ function __refreshTouchAlive(minCount){
     __runAt=_now;
   if(__binoPos&&touchAliveNear(__liveTouches,__binoPos.x,__binoPos.y,36,minCount))
     __binoAt=_now;
+  if(typeof __atkPos!=="undefined"&&__atkPos&&
+     touchAliveNear(__liveTouches,__atkPos.x,__atkPos.y,36,minCount))
+    __atkAt=_now;
   if(typeof __flyBtnState!=="undefined")
     for(var _fk in __flyBtnState){
       var _fs=__flyBtnState[_fk];
@@ -934,9 +981,10 @@ function __refreshTouchAlive(minCount){
 var __joyMaybeZoneTakeover=null, __binoPointerId=null, __binoStandby={}, __binoAt=0;
 var __jumpPointerId=null, __jumpStandby={}, __jumpAt=0;
 var __actPointerId=null, __actAt=0, __runPointerId=null, __runAt=0;
+var __atkPointerId=null, __atkAt=0, __atkT0=0, __atkStart=null;
 /* 按钮主指位置 (A183): 活手指名单刷新活动时刻要认位置, 同摇杆
    lastPos/转视角 drag.x。备指登记也改 {t,x,y}, 接替资格查名单。 */
-var __jumpPos=null, __actPos=null, __runPos=null, __binoPos=null;
+var __jumpPos=null, __actPos=null, __runPos=null, __binoPos=null, __atkPos=null;
 var __runClickSuppressUntil=0;
 var __resetFlyButtons=null;
 /* 瞬时输入收尾 (A115): 失焦/切后台/按 Esc 时, 键盘、拖镜、摇杆、跳跃按住、
@@ -955,6 +1003,10 @@ function resetTransientInput(soft){
   __binoPointerId=null; __binoStandby={}; __binoAt=0; __binoPos=null;
   __jumpPointerId=null; __jumpStandby={}; __jumpAt=0; __jumpPos=null;
   __actPointerId=null; __actAt=0; __actPos=null; __runPos=null;
+  __atkPointerId=null; __atkAt=0; __atkT0=0; __atkPos=null; __atkStart=null;
+  window.__latchedActs=[];   /* A550 没消费的攻击锁存不带过失焦/面板 */
+  if(window.__blocking){window.__blocking=false;
+    if(window.__endActPose)window.__endActPose("block");}
   __liveTouches=null;   /* 名单是收尾前的旧账 (A183): 回来手指真还在, 下一记 touch 事件重建, 不拿旧名单判活 */
   if(__runPointerId!==null)
     __runClickSuppressUntil=performance.now()+600;
@@ -1007,6 +1059,10 @@ renderer.domElement.addEventListener("pointerdown",function(e){
   if(typeof massing!=="undefined"&&massing)return;
   /* GTA式PC手感: 第三人称点画面锁定鼠标, 移动鼠标直接转视角(Esc退出); 其他人称不锁, 保持拖动 */
   if(e.button===2){
+    /* A554 PC 右键是格挡 (06b 入口), 这里不再抢先举望远镜:
+       旧版两个 pointerdown 都响, observing 先置 true 再被格挡
+       清掉, B 键状态跟着串。非 PC 鼠标右键仍是举镜看风景。 */
+    if(window.__isPC)return;
     if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
        !document.body.classList.contains("photo")){ observing=true; lockMouse(); }
     return;
@@ -1113,7 +1169,7 @@ setInterval(function(){
     /* Esc 宽限内如实说稍等, 不让人以为点画面坏了 (A147) */
     var tx=performance.now()<__lockGraceUntil?
       "鼠标已释放 · 稍等一下再<b>点画面</b>重新锁定":
-      "<b>点画面</b>锁定鼠标转视角 · 按住<b>右键</b>望远镜 · <b>Esc</b> 释放鼠标";
+      "<b>点画面</b>锁定鼠标 · <b>左键</b>攻击 · <b>右键</b>格挡 · <b>B</b> 望远镜";
     if(hint.__tx!==tx){hint.__tx=tx;hint.innerHTML=tx}
   }
   if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo"))){
@@ -2032,6 +2088,7 @@ function interact(){
   var a=currentAct();
   if(a&&a.medal){
     var m=a.medal;
+    if(m.got)return;   /* A551 同一帧连点不重复结算心情/小目标 */
     m.got=true; m.g.visible=false; chime([784,988,1319]);
     $("medalN").textContent=medalCount()+"/14";
     if(medalCount()===14)toast("十四枚纪念章，集齐了","从东校门到西看台，从特快办公室到零食小山——这个校园你又走完了一遍。",true);
@@ -2090,9 +2147,11 @@ function tryTask(manual){
     ?taskGainOnce(life.taskDone,gaoStamp(campaign.repeat,campaign.day),taskIdx)
     :true;
   if(firstGain){
-  Object.keys(s.fx).forEach(function(k){
-    stats[k]=k==="money"?Math.max(0,(stats[k]||0)+s.fx[k]):Math.max(0,Math.min(100,(stats[k]||0)+s.fx[k]))});
-  if(campaign){campaign.social=stats.social;campaign.money=stats.money}
+  /* 作息 fx 走 applyFx 同一本账 (A549): 大课间/午饭/晚饭的
+     social 旧版直写 stats.social——人缘是五圈平均派生值
+     (A267/A548), 下一次圈子变化 syncSocial 就覆盖回来,
+     这三处「一起吃饭活动」的圈子好感从来没真记上。 */
+  applyFx(s.fx);
   stats.mood=Math.min(100,stats.mood+3);
   }
   var wrongNote=firstGain?"":"（这一项今天已经赶上过一遍了，数值不重复算。）";
@@ -2111,12 +2170,17 @@ function tryTask(manual){
   }
   doneCount++; taskIdx++; chime([659,880]);
   if(firstGain)recordLifeTask(s);   /* 小目标进度不重复记 (A231) */
-  toast(s.n+(s.subj?" · "+s.subj:"")+" · 完成",s.say+wrongNote); stateWarn();
+  toast(s.n+(s.subj?" · "+s.subj:"")+" · 完成",s.say+
+    (firstGain&&s.fx.social?" 圈子好感 +"+s.fx.social+"。":"")+wrongNote); stateWarn();
   renderStats();
-  if(s.exam)onExamDone(s);
+  if(s.exam)onExamDone(s,firstGain);
   if(taskIdx>=schedule.length){finishDay();return}
   if(s.exam){/* 考试事件已弹, 不再叠迟到/跑操 */}
-  else if(wasBreak){
+  /* 跑操/迟到的附带账同样只结一次 (A561): 旧版重过同一天
+     大课间选项的心情疲劳、迟到罚站的心情每遍照叠, 与作息
+     数值锁 (A231) 对不上。迟到次数照常按这一遍记 (日记与
+     单日评分以最新一遍为准), 只是不再重复弹罚站结算。 */
+  else if(wasBreak&&firstGain){
     showEvent("大课间跑操","各班方块已经集合，队前红底黄字的班旗举得老高，橙马甲的体育老师掐着表。<br><br>口号声从操场这头传到那头。",
       [{label:"跟着队伍跑完",sub:"疲劳 +7 · 心情 +8",fn:function(){
           stats.fatigue=Math.min(100,stats.fatigue+7);stats.mood=Math.min(100,stats.mood+8);
@@ -2131,7 +2195,7 @@ function tryTask(manual){
     /* 随机事件已弹 */
   }else if(late){
     lateCount++;
-    showEvent("迟到了","推门的时候全班都抬起头。老师看了眼挂钟：「"+fmt(timeMin)+"。走廊里站五分钟，清醒清醒。」",
+    if(firstGain)showEvent("迟到了","推门的时候全班都抬起头。老师看了眼挂钟：「"+fmt(timeMin)+"。走廊里站五分钟，清醒清醒。」",
       [{label:"走廊罚站五分钟",sub:"心情 -5 · 站着把题听了",fn:function(){
           stats.mood=Math.max(0,stats.mood-5);
           toast("罚站结束","白柱、栏板金字、院子里的树池——这五分钟看得格外清楚。");}},
@@ -2270,8 +2334,9 @@ var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ
    不清——半空开地图传送到地面, 落地先砸一下镜头下沉; 冲刺中
    传送/重进, 人物带着旧速度在新地点滑一截。统一一处清:
    竖直速度、腾空标记、水平动量、实测速度、落地缓冲全归零。 */
+var __glide=false;   /* A578 高空关飞行缓降: 下落速度封顶, 落地/换场景/起跳清掉 */
 function clearLandingMotion(){
-  velY=0; airborne=false; wasAirborne=false;
+  velY=0; airborne=false; wasAirborne=false; __glide=false;
   moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0;
   velS.x=0; velS.z=0; landDip=0; sprintAmt=0;
   if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
@@ -2295,7 +2360,7 @@ function toggleView(){
   $("viewSt").textContent=CAM_MODES[camMode];
   if(typeof toast==="function")toast("视角："+CAM_MODES[camMode],
     camMode===1?"贴近过肩，看清人物和前面。":camMode===2?"以你的眼睛看新郑二中。":
-    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：起步有加速、松手滑步停，跑久了镜头慢慢回到身后。点画面锁鼠标，按住右键举望远镜看风景，举镜时滚轮调倍率。",false,"view");   /* 连按 V 只留最新一条 (A187) */
+    camMode===3?"拉高俯瞰，认路和看全校布局用。":"越肩跟随：起步有加速、松手滑步停，跑久了镜头慢慢回到身后。点画面锁鼠标，左键攻击、右键格挡、B 举望远镜看风景，举镜时滚轮调倍率。",false,"view");   /* 连按 V 只留最新一条 (A187) */
 }
 /* 关面板后暂停状态统一重算 (A199): 以前各面板关闭按钮无条件
    paused=false (生活/存档/留言/黑板/班级/楼栋目录/摸兜/传送),
@@ -2308,9 +2373,34 @@ function syncPausedAfterClose(){
   paused=mode!=="menu"&&overlayPausedAfterClose(
     document.querySelectorAll(".overlay:not(.hidden)").length);
 }
+/*__miniClosePureStart*/
+/* 小游戏关面板不结算 (A574): 抢饭/骑车竞速是 5-6 秒超时结算,
+   旧版只有点「回校园」才清 miniBody, Esc 关面板时半局还留在
+   DOM 里, 人都回校园走动了超时照样发心情/过关; 放弃的确认
+   武装也不解除, 重开面板点一次「放弃」直接算逃课。现在关
+   面板一律清半局+解除武装+说明回默认, 超时结算再认一遍
+   「元素还在、面板还开着、上面没叠必须做决定的面板」;
+   武装记时刻不记布尔, 上一轮的 3 秒定时器不许提前解除
+   下一轮的确认。 */
+function miniTimerSettleOk(inBody,miniOpen,blockingOpen){
+  return !!inBody&&!!miniOpen&&!blockingOpen}
+function miniQuitArmValid(armedAt,now){
+  return armedAt>0&&now-armedAt<3000}
+/*__miniClosePureEnd*/
+function __miniBlockingOpen(){
+  return !$("eventOverlay").classList.contains("hidden")||
+    !$("snackOverlay").classList.contains("hidden")||
+    !$("endOverlay").classList.contains("hidden")}
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay","wheelOverlay","miniOverlay"].forEach(function(id){$(id).classList.add("hidden")}); /* A514 选完动作轮盘要关 */
   if(window.__wheelSlideCleanup)window.__wheelSlideCleanup();
+  /* A574 小游戏半局跟着面板一起关: 计时器见元素没了自己停,
+     超时结算不隔层发奖, 放弃确认不带到下次打开 */
+  var _mb=$("miniBody"); if(_mb&&_mb.innerHTML)_mb.innerHTML="";
+  var _mq=$("btnMiniQuit");
+  if(_mq){_mq.dataset.armAt="";_mq.textContent="放弃这节课"}
+  var _mn=$("miniNote");
+  if(_mn)_mn.textContent="选一科开玩，过关加学力和心情。课间五子棋、掰手腕在动作轮盘里。";
   /* A145/A199: 只要还有任一 overlay 没关就保持暂停。 */
   syncPausedAfterClose();
 }
@@ -2327,7 +2417,7 @@ function escapeOverlay(){
   if(blocking)return;
   var top=[["classOverlay","btnClassOk"],["saveOverlay","btnSaveClose"],
     ["msgOverlay","btnMsgClose"],["boardOverlay","btnBoardCancel"],
-    ["dirOverlay","btnDirClose"],["charOverlay","btnCharBack"]];
+    ["charOverlay","btnCharBack"]];   /* A568 dirOverlay 死面板已删 */
   for(var i=0;i<top.length;i++){
     var o=$(top[i][0]), b=$(top[i][1]);
     if(o&&!o.classList.contains("hidden")){if(b)b.click();return}
@@ -2355,6 +2445,7 @@ var labelsOn=true;
 $("btnLabels").onclick=function(){
   labelsOn=!labelsOn;
   labelSprites.forEach(function(s){s.visible=labelsOn}); $("labSt").textContent=labelsOn?"开":"关";
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged();   /* A570 关了名牌下次打开也记得 */
 };
 function setSnow(on,quiet,keepWeather){
   /* A143: 暂停菜单单独开雪以前只切雪景, weather 还停在下雨/晴天,
@@ -2411,65 +2502,137 @@ $("btnCompanion").onclick=function(){
   $("companionSt").textContent=__companion>=0?"同行中":"关";
 };
 $("btnBgm").onclick=function(){
-  setBgm(!__bgm.on);
+  setBgm(!__bgm.on,typeof mode!=="undefined"&&mode==="menu");   /* A572 菜单里改不弹看不见的提示 */
   $("bgmSt").textContent=__bgm.on?"开":"关";
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged();   /* A571 BGM 是声音偏好, 下次打开接着放 */
 };
 /* A514 动作按钮真机点不了: 以前只有 onclick, 手机上 click 被
    触摸手势/多指状态吃掉就没反应; 其他按钮全是 pointerdown 立刻触发,
    动作键同规矩。打开时暂停世界, 选完/关掉恢复 (closeOverlays 同步)。 */
-function openWheel(){
+var __wheelCat=0;
+function openWheel(origin){
   if(mode==="menu"||paused)return;
-  var g=$("wheelGrid"); g.innerHTML="";
-  WHEEL_ACTS.forEach(function(a){
-    var b=document.createElement("button");
-    b.className="choice"; b.textContent=a[1];
-    b.onclick=function(){
-      if(b.dataset.slidePick&&b.dataset.slideDone)return;
-      if(b.dataset.slidePick)b.dataset.slideDone="1";
-      doWheelAct(a[0])};
-    g.appendChild(b);
-  });
+  /* A262 动作轮盘 (恶霸鲁尼式, 用户真机: 全屏面板几十个按钮挡画面):
+     不做全屏大面板。右侧小轮盘 <=8 扇区, 一组一页(常用/歇会儿/
+     玩一玩/搞事情, 中心钮换组), 长按动作键滑到扇区松手即做,
+     滑回中心取消; 轻点打开后点扇区也行。画面中央不挡。 */
+  var g=$("wheelGrid"),dial=$("wheelDial"),center=$("wheelCenter");
+  function render(){
+    var cat=WHEEL_CATS[__wheelCat%WHEEL_CATS.length];
+    center.innerHTML=cat[0]+"<br><small>点我换一组</small>";
+    g.innerHTML="";
+    cat[1].slice(0,8).forEach(function(a,i,arr){
+      var ang=-Math.PI/2+i*(Math.PI*2/arr.length);
+      var b=document.createElement("button");
+      b.className="wheelSeg"; b.textContent=a[1]; b.dataset.act=a[0];
+      /* A263 扇区中心只到半径 70% 处: 旧版 73.8%+扇区半宽溢出盘外,
+         横屏小盘时右边扇区被屏幕边缘切掉一块 */
+      b.style.left=(50+Math.cos(ang)*35)+"%";
+      b.style.top=(50+Math.sin(ang)*35)+"%";
+      b.addEventListener("pointerdown",function(e){
+        e.preventDefault(); e.stopPropagation();
+        if(b.dataset.slideDone)return; b.dataset.slideDone="1";
+        doWheelAct(a[0])});
+      b.onclick=function(e){e.preventDefault()};
+      g.appendChild(b);
+    });
+  }
+  render();
+  center.onclick=function(e){e.preventDefault();e.stopPropagation();
+    __wheelCat=(__wheelCat+1)%WHEEL_CATS.length; render();};
+  /* A264 PC 轮盘: 数字键直选扇区、Q 换组、Esc 关 (escapeOverlay
+     已有); 提示文案按输入方式换, 手机仍是滑选说法 */
+  var _hint=$("wheelHint");
+  if(_hint)_hint.textContent=document.body.classList.contains("touch")
+    ?"滑到动作上松手就做 · 滑回中间取消 · 点外面关"
+    :"点动作或按数字键 1–8 · Q 换一组 · Esc 关";
+  var _wheelKey=function(e){
+    if($("wheelOverlay").classList.contains("hidden"))return;
+    if(e.key==="q"||e.key==="Q"){e.preventDefault();
+      __wheelCat=(__wheelCat+1)%WHEEL_CATS.length; render(); return}
+    var _n=+e.key;
+    if(_n>=1&&_n<=8){
+      var _segs=g.querySelectorAll(".wheelSeg");
+      if(_segs[_n-1]){e.preventDefault();
+        _segs[_n-1].dispatchEvent(new PointerEvent("pointerdown",
+          {bubbles:true,cancelable:true}));}
+    }
+  };
+  document.addEventListener("keydown",_wheelKey);
   paused=true;
   $("wheelOverlay").classList.remove("hidden");
-  /* A515 长按滑动选 (GTA 轮盘式): 按住动作键滑到选项上松手即选;
-     轻点打开再点选项的老路照常。 */
-  var _sx=null,_sy=null,_slid=false;
+  /* A550 滑选认准打开轮盘的那根手指: 旧版任意 pointermove/up
+     都算滑选, 左手摇杆手指松开会替右手选动作/取消; 起点还从
+     第一次移动算, 短滑到扇区松手不认。键盘打开没有滑选指,
+     只点选/数字键, 不劫持之后任意一次鼠标松手。 */
+  var _originId=origin&&origin.pointerId!=null?origin.pointerId:null;
+  var _sx=origin?origin.clientX:0,_sy=origin?origin.clientY:0;
+  var _slid=false,_slideDone=false;
+  function segAt(x,y){
+    var r=dial.getBoundingClientRect();
+    var dx=x-(r.left+r.width/2),dy=y-(r.top+r.height/2);
+    if(Math.hypot(dx,dy)<42)return null;   /* 中心区=取消 */
+    var el=document.elementFromPoint(x,y);
+    return el&&el.closest?el.closest(".wheelSeg"):null;
+  }
   var _slideMove=function(e){
-    if(_sx===null){_sx=e.clientX;_sy=e.clientY}
-    if(Math.hypot(e.clientX-_sx,e.clientY-_sy)>=28)_slid=true;
-    var el=document.elementFromPoint(e.clientX,e.clientY);
-    var ch=el&&el.closest?el.closest("#wheelGrid .choice"):null;
-    g.querySelectorAll(".choice").forEach(function(c){
+    if(e.pointerId!==_originId)return;
+    if(Math.hypot(e.clientX-_sx,e.clientY-_sy)>=24)_slid=true;
+    var ch=segAt(e.clientX,e.clientY);
+    g.querySelectorAll(".wheelSeg").forEach(function(c){
       c.classList.toggle("sel",c===ch)});
   };
-  var _slideDone=false;
   var _slideCleanup=function(){
     document.removeEventListener("pointermove",_slideMove);
     document.removeEventListener("pointerup",_slideUp);
     document.removeEventListener("pointercancel",_slideCancel);};
   var _slideUp=function(e){
-    if(_slideDone)return; _slideDone=true; _slideCleanup();
-    if(!_slid)return; /* 轻点松手不选, 面板保持打开等点选 */
-    var el=document.elementFromPoint(e.clientX,e.clientY);
-    var ch=el&&el.closest?el.closest("#wheelGrid .choice"):null;
-    if(ch){ch.dataset.slidePick="1";ch.click();
-      setTimeout(function(){delete ch.dataset.slidePick},350);}
+    if(e.pointerId!==_originId||_slideDone)return;
+    _slideDone=true; _slideCleanup();
+    if($("wheelOverlay").classList.contains("hidden"))return;
+    if(!_slid)return;   /* 轻点松手不选, 轮盘保持打开等点选 */
+    var ch=segAt(e.clientX,e.clientY);
+    if(ch)ch.dispatchEvent(new PointerEvent("pointerdown",
+      {bubbles:true,cancelable:true}));
+    else closeOverlays();   /* 滑回中心松手=取消 */
   };
-  var _slideCancel=function(){_slideDone=true;_slideCleanup()};
-  window.__wheelSlideCleanup=_slideCleanup;
-  document.addEventListener("pointermove",_slideMove);
-  document.addEventListener("pointerup",_slideUp);
-  document.addEventListener("pointercancel",_slideCancel);
+  var _slideCancel=function(e){
+    if(e.pointerId!==_originId||_slideDone)return;
+    _slideDone=true; _slideCleanup();
+    if(!$("wheelOverlay").classList.contains("hidden"))closeOverlays();};
+  /* closeOverlays 走这个总清理 (含键盘监听); 轻点松手只清滑选,
+     轮盘还开着时数字键不能被一起摘掉 */
+  window.__wheelSlideCleanup=function(){
+    _slideCleanup();
+    document.removeEventListener("keydown",_wheelKey);
+  };
+  if(_originId!==null){
+    document.addEventListener("pointermove",_slideMove);
+    document.addEventListener("pointerup",_slideUp);
+    document.addEventListener("pointercancel",_slideCancel);
+  }
 }
+$("wheelOverlay").addEventListener("pointerdown",function(e){
+  if(e.target===$("wheelOverlay"))closeOverlays();   /* 点面板外面关 */
+});
 $("btnWheel").addEventListener("pointerdown",function(e){
-  e.preventDefault(); e.stopPropagation(); openWheel();});
+  e.preventDefault(); e.stopPropagation(); openWheel(e);});
 $("btnWheel").onclick=function(e){if(e.detail===0)openWheel()}; /* 键盘回车 */
 addEventListener("keydown",function(e){
-  if(mode==="menu"||paused)return;
+  /* A550 攻击/躲闪/轮盘同主动作键守卫: 按住 F 不靠键盘 repeat
+     连打, 打字/组合键/拍照/白模/面板后不隔层出招。 */
+  if(mode==="menu"||paused||e.repeat||e.isComposing||
+     hasShortcutModifier(e.ctrlKey,e.metaKey,e.altKey))return;
+  var _actEl=document.activeElement;
+  if(_actEl&&isTypingTarget(_actEl.tagName,
+     !!(_actEl.closest&&_actEl.closest(".hidden"))))return;
+  if(__anyOverlayOpen()||document.body.classList.contains("photo")||
+     (typeof massing!=="undefined"&&massing))return;
   var k=(e.key||"").toLowerCase();
-  if(k==="x")openWheel();
-  else if(k==="f")fightAct("punch");
-  else if(k==="g")doWheelAct("dodge");
+  var _km=window.__keyMap||{wheel:"x",attack:"f",dodge:"g"};
+  if(k===_km.wheel)openWheel();
+  else if(k===_km.attack)fightAct("punch");
+  else if(k===_km.dodge)doWheelAct("dodge");
 });
 var __evTestKinds=["power","smoke","fire","water","leak","flu",
   "gatecheck","contraband","storm","snowday"];
@@ -2488,9 +2651,11 @@ $("btnNightEv").onclick=function(){   /* A486/A496 随机事件测试入口, 全
       storm:"暴雨积水：真下雨，操场东路水洼变大，躲连廊底下。",
       snowday:"大雪扫雪：真下雪，早读推迟先扫雪。"}[kind]);
     __evTestIdx++;
-  }else toast("随机事件","已经在进行中，或主菜单里不能触发——进漫游/高三再试。");
+  }else toast("随机事件","已经在进行中，或主菜单/赏景模式里不能触发——进漫游/高三、关掉赏景再试。");
 };
 function goMenu(){
+  if(window.__clearActPose)window.__clearActPose();   /* A263 动作姿势不带回菜单 */
+  window.__skipAutoContinue=true;   /* 主动回菜单, 本次不再自动续玩 */
   if(window.__autoSave)window.__autoSave();
   if(window.__syncContinue)window.__syncContinue();
   observing=false; binoAmt=0; binoProp.visible=false;
@@ -2504,6 +2669,7 @@ function goMenu(){
   if(typeof setFree==="function"&&typeof freeMode!=="undefined"&&freeMode)
     setFree(false);
   document.body.classList.remove("photo","flying");
+  if(window.__stopLayoutDrag)window.__stopLayoutDrag();   /* A572 布局拖动不带回菜单/下一局, 不然进游戏按钮全被拖动吞掉 */
   resetTransientInput();
   runToggle=false; syncRunToggle();
   player.visible=true;   /* 主菜单背景里能看见人物; 进游戏再按视角同步 */
@@ -2537,8 +2703,14 @@ $("btnAgain").onclick=function(e){
   if(endChoiceBlocked(e))return;
   if(campaign&&campaign.postStage==="choose"){postGaokao();return}
   $("endOverlay").classList.add("hidden");
-  if(campaign&&campaign.postStage==="done"){campaign=newCampaign();life=newLife();startGao();return}
-  if(campaign&&campaign.finished){campaign=newCampaign();life=newLife();startGao();return}
+  /* A268 结局后重新开始同样整局重置 (结局/相册等跨周目收集保留),
+     不再带着上一世的主线圈子课程进新一局 */
+  if(campaign&&(campaign.postStage==="done"||campaign.finished)){
+    if(window.__resetNewRun)window.__resetNewRun();
+    else{campaign=newCampaign();life=newLife();}
+    startGao();
+    if(window.__autoSave)window.__autoSave();
+    return}
   if(campaign&&campaign.day<CAMPAIGN_DAYS.length-1){
     var next=CAMPAIGN_DAYS[campaign.day+1];
     stageChoice(next,function(){
@@ -2616,6 +2788,25 @@ function drawMap(){
     g.strokeStyle="#7a5200";g.lineWidth=2;g.stroke()});
   if(mode==="gao"&&taskIdx<schedule.length){var s=schedule[taskIdx];
     g.strokeStyle="#5ec8e8";g.lineWidth=4;g.beginPath();g.arc(X(s.x),Z(s.z),17,0,7);g.stroke()}
+  /* 跑腿/主线目标也上大地图 (A583): 旧版只有小地图紫点红点,
+     打开大地图想看送给谁在哪儿, 图上什么都没有, 只能关图
+     回小地图钳边缘的点猜方向。颜色与小地图/任务条同一套,
+     圈边带名字, 人在楼里也照样标出他进的那栋楼附近。 */
+  var __qt=(typeof window!=="undefined"&&window.__questTarget)?
+    window.__questTarget():null;
+  if(__qt){
+    var __qc=__qt.kind==="errand"?"#c792ff":
+      __qt.kind==="story"?"#ff6a5c":"#ffd76a";
+    g.strokeStyle=__qc;g.lineWidth=4.5;
+    g.beginPath();g.arc(X(__qt.x),Z(__qt.z),15,0,7);g.stroke();
+    g.fillStyle=__qc;g.beginPath();g.arc(X(__qt.x),Z(__qt.z),5.5,0,7);g.fill();
+    g.font="700 17px 'PingFang SC',sans-serif";g.textAlign="center";
+    var __ql=__qt.name+(__qt.inside?"（在楼里）":"");
+    var __qw=g.measureText(__ql).width+14;
+    g.fillStyle="rgba(8,14,26,.82)";
+    __rr(g,X(__qt.x)-__qw/2,Z(__qt.z)-46,__qw,28,7);g.fill();
+    g.fillStyle=__qc;g.fillText(__ql,X(__qt.x),Z(__qt.z)-26);
+  }
   var __ep=(typeof effPos==="function")?effPos():player.position;
   var __fc=mapFacing(player.rotation.y),__fa=Math.atan2(__fc.z,__fc.x);
   g.fillStyle="rgba(232,64,44,.35)";g.beginPath();g.moveTo(X(__ep.x),Z(__ep.z));
@@ -2726,13 +2917,19 @@ $("btnSnackHide").onclick=function(e){
 var __hudSizeI=1,__hudAlphaI=1;
 (function(){
   var sizes=[["小",.85],["中",1],["大",1.18]],alphas=[["淡",.55],["中",.82],["浓",1]];
-  var bs=$("btnHudSize"),ba=$("btnHudAlpha");
-  if(bs)bs.addEventListener("click",function(){__hudSizeI=(__hudSizeI+1)%3;
+  window.__applyHudSize=function(i){__hudSizeI=Math.max(0,Math.min(2,i|0));
     document.documentElement.style.setProperty("--hudScale",sizes[__hudSizeI][1]);
-    $("hudSizeSt").textContent=sizes[__hudSizeI][0];});
-  if(ba)ba.addEventListener("click",function(){__hudAlphaI=(__hudAlphaI+1)%3;
+    $("hudSizeSt").textContent=sizes[__hudSizeI][0];};
+  window.__applyHudAlpha=function(i){__hudAlphaI=Math.max(0,Math.min(2,i|0));
     document.documentElement.style.setProperty("--hudAlpha",alphas[__hudAlphaI][1]);
-    $("hudAlphaSt").textContent=alphas[__hudAlphaI][0];});
+    $("hudAlphaSt").textContent=alphas[__hudAlphaI][0];};
+  var bs=$("btnHudSize"),ba=$("btnHudAlpha");
+  if(bs)bs.addEventListener("click",function(){
+    window.__applyHudSize((__hudSizeI+1)%3);
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
+  if(ba)ba.addEventListener("click",function(){
+    window.__applyHudAlpha((__hudAlphaI+1)%3);
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   var mm=$("minimap");
   if(mm){mm.style.pointerEvents="auto";mm.style.cursor="pointer";
     mm.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
@@ -2744,28 +2941,50 @@ var __hudSizeI=1,__hudAlphaI=1;
    躲闪键打架情境浮现; 油门滑条骑车时出现。打架后果见 fightAct。 */
 (function(){
   var atk=$("btnAtk"),dodge=$("btnDodge"),thr=$("thrSlider");
-  if(atk){var t0=0,combo=0,lastTap=0,atkId=null;
-    /* A256 每指分工+一帧锁存(触控清单): 认第一根手指, 第二根落攻击键不抢不连发;
-       松手/被系统取消都把动作锁存进队列, 下一帧 tick 开头补触发——
-       快速轻点、滑出按钮、通知栏打断都不丢按。长按>420ms 仍是蓄力推人。 */
+  function inputBlocked(){
+    return mode==="menu"||paused||__anyOverlayOpen()||
+      document.body.classList.contains("photo")||
+      (typeof massing!=="undefined"&&massing)}
+  if(atk){
+    /* A265 按下即出招: 旧版等松手才判定点按/长按, 拳头总慢半拍,
+       手感发拖。现在落指立刻锁存一拳(下一帧 tick 消费, 连点走
+       fightAct 的右拳→左拳→双掌推连招链), 按住超过 420ms 松手
+       再补一记蓄力重推。A550 同其他按钮补主指收尾: 抬手事件
+       丢了 900ms 后新指接管不锁死; 长按滑出按钮 72px 松手
+       取消重推; 面板/拍照期间松手不隔层补招。 */
     function atkEnd(e){
-      if(e.pointerId!==atkId)return;
-      atkId=null;
-      var held=performance.now()-t0; t0=0;
-      window.__latchedActs=window.__latchedActs||[];
-      if(held>420){window.__latchedActs.push("push");combo=0;return}
-      var now=performance.now();
-      combo=(now-lastTap<650)?combo+1:1; lastTap=now;    /* 连按连招 */
-      window.__latchedActs.push(combo%3===0?"push":"punch");
+      if(e.pointerId!==__atkPointerId)return;
+      var held=performance.now()-__atkT0;
+      var slid=__atkStart?Math.hypot(e.clientX-__atkStart.x,
+        e.clientY-__atkStart.y):0;
+      __atkPointerId=null; __atkAt=0; __atkT0=0;
+      __atkPos=null; __atkStart=null;
+      if(held>420&&slid<=72&&e.type==="pointerup"&&!inputBlocked()){
+        window.__latchedActs=window.__latchedActs||[];
+        window.__latchedActs.push("push");
+      }
     }
     atk.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
-      if(atkId!==null)return;
-      atkId=e.pointerId; t0=performance.now();
+      if(inputBlocked())return;
+      var _now=performance.now();
+      __refreshTouchAlive(1);
+      if(__atkPointerId!==null&&e.pointerId!==__atkPointerId&&
+         !touchStaleTakeover(_now-__atkAt,900))return;
+      __atkPointerId=e.pointerId; __atkAt=_now; __atkT0=_now;
+      __atkPos={x:e.clientX,y:e.clientY};
+      __atkStart={x:e.clientX,y:e.clientY};
+      window.__latchedActs=window.__latchedActs||[];
+      window.__latchedActs.push("punch");
       try{atk.setPointerCapture(e.pointerId)}catch(_e){}
       if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
+    atk.addEventListener("pointermove",function(e){
+      if(e.pointerId!==__atkPointerId)return;
+      __atkAt=performance.now();
+      __atkPos={x:e.clientX,y:e.clientY};});
     atk.addEventListener("pointerup",function(e){e.preventDefault();e.stopPropagation();atkEnd(e)});
     atk.addEventListener("pointercancel",atkEnd);}
   if(dodge)dodge.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    if(inputBlocked())return;
     if(typeof doWheelAct==="function")doWheelAct("dodge");
     if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
   if(thr){window.__thrSlider=0;
@@ -2776,44 +2995,120 @@ var __hudSizeI=1,__hudAlphaI=1;
 
 /* A521 左手模式/灵敏度 + A522 麻烦值 (恶霸鲁尼手法中国高中化) */
 (function(){
-  var lh=$("btnLeftHand"),se=$("btnSens"),si=1;
+  var lh=$("btnLeftHand"),se=$("btnSens");
+  window.__sensI=1;
+  window.__applyLeftHand=function(on){
+    document.body.classList.toggle("lefthand",!!on);
+    $("leftHandSt").textContent=on?"开":"关";};
   if(lh)lh.addEventListener("click",function(){
-    var on=document.body.classList.toggle("lefthand");
-    $("leftHandSt").textContent=on?"开":"关";});
+    window.__applyLeftHand(!document.body.classList.contains("lefthand"));
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   var levels=[["稳",.16,.75],["中",.12,1],["灵",.07,1.35]];
-  if(se)se.addEventListener("click",function(){si=(si+1)%3;
-    window.__joyDz=levels[si][1]; window.__camSens=levels[si][2];
-    $("sensSt").textContent=levels[si][0];});
+  window.__applySens=function(i){window.__sensI=Math.max(0,Math.min(2,i|0));
+    window.__joyDz=levels[window.__sensI][1];
+    window.__camSens=levels[window.__sensI][2];
+    $("sensSt").textContent=levels[window.__sensI][0];};
+  if(se)se.addEventListener("click",function(){
+    window.__applySens((window.__sensI+1)%3);
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
 })();
 var __trouble={v:0,cool:0};
+/* 麻烦值标签一处渲染 (A269): 以前 addTrouble/衰减/被抓/道歉/躲藏
+   各写一份, 读档恢复 v 却没人刷标签——「继续上次」带着麻烦值 3
+   进游戏, 顶部不显示, 打架键却冒出来, 玩家不知道自己被盯着。 */
+function renderTroubleTag(){
+  var tag=$("troubleTag"); if(!tag)return;
+  tag.textContent="麻烦值 "+"●".repeat(__trouble.v)+"○".repeat(5-__trouble.v);
+  tag.classList.toggle("hidden",__trouble.v<=0);
+}
+window.__renderTroubleTag=renderTroubleTag;
+/*__troublePureStart*/
+/* 麻烦值衰减 (A269, 按恶霸鲁尼: 没人看见才消): cool>0 是被抓后
+   的宽限(老师走开, 期间不再抓), cool<0 是衰减倒数, -45 消 1 点。
+   老师在 11 米内盯着时倒数暂停(已等的时间保留), 进楼躲藏走
+   06b 的快速衰减不受此限。旧版站老师面前也照样消, v=1 时
+   更是当面清零。 */
+function troubleDecayStep(v,cool,dt,teacherNear){
+  if(v<=0)return [v,cool,false];
+  if(cool>0||!teacherNear)cool-=dt;
+  if(cool<-45)return [Math.max(0,v-1),0,true];
+  return [v,cool,false];
+}
+/* 老师抓人认现场 (A557): 旧版只量平面距离——人在楼顶/飞行/
+   无人机时, 楼下老师走过正下方 4 米内照样把你逮去抄课文,
+   衰减也停。老师和你得在同一层地面才算看见: 室内(偏移场景
+   本就量不到)、楼顶、高差超过一层楼都不抓不盯。 */
+function teacherCatchState(v,dist,dy,indoor,onRoof,cool){
+  if(v<1||cool>0||indoor||onRoof||Math.abs(dy)>2.2)return "safe";
+  if(v>=2&&dist<(v>=4?7:4))return "caught";
+  if(dist<11)return "warn";
+  return "safe";
+}
+/* 道歉一天只听一次 (A557): 旧版道歉失败零成本, 关掉对话
+   重开再掷一次, 成功率再低也能连点掷到成功, 概率是摆设。 */
+function apologyAllowed(lastDay,today){return lastDay!==today}
+/*__troublePureEnd*/
 function addTrouble(n,why){
   /* A255 道歉脱身/打架扣被打者圈子统一在 06b 整改层最外层结算:
      旧版道歉在这里 return, 外层信任包装却已先扣 3 点, 道歉成功
      也掉信任; 打架无条件扣普通同学, 世界不认被打的是谁。 */
   __trouble.v=Math.min(5,__trouble.v+n);
-  var tag=$("troubleTag");
-  if(tag){tag.textContent="麻烦值 "+"●".repeat(__trouble.v)+"○".repeat(5-__trouble.v);
-    tag.classList.toggle("hidden",__trouble.v<=0);}
+  /* A269 新犯事重置衰减倒数: 旧版倒数快到 -45 时再打一架,
+     麻烦值 1 秒后照样自己消 1 点, 等于白打。被抓宽限(cool>0)
+     不动, 刚被训完老师还没走远。 */
+  if(__trouble.cool<0)__trouble.cool=0;
+  renderTroubleTag();
 }
 function updateTrouble(dt){
   if(__trouble.v<=0)return;
-  __trouble.cool-=dt;
-  if(__trouble.cool<-45){__trouble.v=Math.max(0,__trouble.v-1);__trouble.cool=0;
-    var tag=$("troubleTag");
-    if(tag){tag.textContent="麻烦值 "+"●".repeat(__trouble.v)+"○".repeat(5-__trouble.v);
-      tag.classList.toggle("hidden",__trouble.v<=0);} return;}
-  if(__trouble.v>=2&&typeof npcs!=="undefined"){
-    for(var i=0;i<npcs.length;i++){var n=npcs[i];
-      if(!n.teacher||!n.g.visible)continue;
-      var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
-      if(d<(__trouble.v>=4?7:4)&&__trouble.cool<=0){__trouble.cool=20;
-        if(window.__onCaught)window.__onCaught(n); /* A255 被抓后果链 */
-        if(typeof toast==="function")toast("被老师逮住了",
-          "「刚才的事我都看见了。跟我去办公室，把课文抄一遍再说。」麻烦值清零，下次躲着点老师。",true);
-        __trouble.v=0; var t2=$("troubleTag"); if(t2)t2.classList.add("hidden");
-        if(typeof stats!=="undefined"){stats.mood=Math.max(0,stats.mood-6);
-          if(typeof renderStats==="function")renderStats();}
-        break;}}}
+  var nearTea=null,nearD=1e9,nearDy=0;
+  /* A557 先筛同层再选最近: 旧版先按平面距离选最近老师再看
+     高差——最近的在楼下、另一名同层老师也在抓捕范围内时,
+     会因楼下那名高差超限判 safe, 同层老师既不抓也不盯。 */
+  if(typeof npcs!=="undefined")for(var i=0;i<npcs.length;i++){var n=npcs[i];
+    if(!n.teacher||!n.g.visible)continue;
+    var dy=n.g.position.y-player.position.y;
+    if(Math.abs(dy)>2.2)continue;
+    var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
+    if(d<nearD){nearD=d;nearTea=n;nearDy=dy}}
+  var catchState=teacherCatchState(__trouble.v,nearD,nearDy,
+    typeof indoor!=="undefined"&&!!indoor,
+    typeof onRoof!=="undefined"&&!!onRoof,__trouble.cool);
+  var step=troubleDecayStep(__trouble.v,__trouble.cool,dt,catchState!=="safe");
+  __trouble.v=step[0]; __trouble.cool=step[1];
+  if(step[2]){renderTroubleTag(); return;}
+  if(catchState==="caught"&&nearTea){
+    __trouble.cool=20;
+    if(window.__onCaught)window.__onCaught(nearTea); /* A255 被抓后果链 */
+    if(typeof toast==="function")toast("被老师逮住了",
+      "「刚才的事我都看见了。跟我去办公室，把课文抄一遍再说。」麻烦值清零，下次躲着点老师。",true);
+    __trouble.v=0; renderTroubleTag();
+    if(typeof stats!=="undefined"){stats.mood=Math.max(0,stats.mood-6);
+      if(typeof renderStats==="function")renderStats();}
+  }
+}
+
+/*__miniPureStart*/
+/* 小游戏奖励闸门 (A269): 学力全游戏是 0-100 的尺子(考试算法/
+   HUD/存档清洗都按 100), 旧版小游戏封顶写 999, 刷速算能把
+   学力刷到三位数, 读档又被清洗钳回 100, 前后对不上。同科
+   当日过关满 2 次(capped, 判定在 06b 防刷层)后学力不再涨、
+   心情只给 2 点意思一下——旧版防刷只回滚等级, 学力/圈子/
+   信任照发, 防了个寂寞。输了的扣心情不受闸门影响。 */
+function miniRewardGate(study,mood,capped){
+  var win=study>0||mood>=5;
+  if(capped&&win)return {study:0,mood:Math.min(mood,2),win:true,capped:true};
+  return {study:study,mood:mood,win:win,capped:false};
+}
+/*__miniPureEnd*/
+function miniRewardApply(study,mood){
+  var g=miniRewardGate(study,mood,
+    !!(window.__miniCappedNow&&window.__miniCappedNow()));
+  if(typeof stats!=="undefined"){
+    stats.study=Math.max(0,Math.min(100,(stats.study||0)+g.study));
+    stats.mood=Math.max(0,Math.min(100,(stats.mood||50)+g.mood));
+    if(typeof renderStats==="function")renderStats();}
+  return g;
 }
 
 /* A523 课程/课间小游戏 + A524 趣味随机小事件 (恶霸鲁尼手法中国高中化) */
@@ -2821,11 +3116,10 @@ function updateTrouble(dt){
   var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote");
   if(!grid)return;
   function reward(study,mood,msg){
-    if(typeof stats!=="undefined"){stats.study=Math.min(999,(stats.study||0)+study);
-      stats.mood=Math.min(100,(stats.mood||50)+mood);
-      if(typeof renderStats==="function")renderStats();}
-    note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
-    if(typeof chime==="function")chime(study>0?[659,784,988]:[330,262]);
+    var g=miniRewardApply(study,mood);
+    note.textContent=msg+(g.capped?"（今天这科练够了，学力不再涨，换一科试试）":"");
+    if(window.__miniWin)window.__miniWin(g.win);
+    if(typeof chime==="function")chime(g.win?[659,784,988]:[330,262]);
   }
   function choices(list,answer,okMsg,badMsg){
     body.innerHTML="";
@@ -2858,14 +3152,18 @@ function updateTrouble(dt){
    ["音乐节奏",function(){note.textContent="跟着节拍点：等圆圈变金色的一瞬间点它！";
      body.innerHTML='<button class="rowbtn" id="beatBtn" style="justify-content:center;font-size:22px">●</button>';
      var btn=$("beatBtn"),gold=false,t0=performance.now();
-     var iv=setInterval(function(){gold=!gold;btn.style.color=gold?"#ffd76a":"#8a94a8";},520);
+     var iv=setInterval(function(){
+       if(!document.body.contains(btn)){clearInterval(iv);return}   /* A551 关面板/换游戏不留空转计时器 */
+       gold=!gold;btn.style.color=gold?"#ffd76a":"#8a94a8";},520);
      btn.onclick=function(){clearInterval(iv);
        reward(gold?1:0,gold?5:0,gold?"卡上拍了！音乐老师说你节奏感不错。":"差一点，拍子溜走了。再来一次。");
        body.innerHTML="";};}],
    ["投篮",function(){note.textContent="力量条来回摆，停在中间金色区出手！";
      body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 40%,#ffd76a 45%,#ffd76a 55%,#3a4a6a 60%);border-radius:8px;position:relative"><i id="shotMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="shotBtn" style="justify-content:center;margin-top:10px">出手！</button>';
      var mark=$("shotMark"),pos=0,dir=1;
-     var iv=setInterval(function(){pos+=dir*2.4;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%";},16);
+     var iv=setInterval(function(){
+       if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
+       pos+=dir*2.4;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%";},16);
      $("shotBtn").onclick=function(){clearInterval(iv);
        var hit=pos>43&&pos<57;
        reward(0,hit?8:1,hit?"空心入网！操场边同学喊了声好球。":"砸筐弹出，差一点。捡球再投。");
@@ -2876,6 +3174,22 @@ function updateTrouble(dt){
     b.onclick=function(){window.__curMini=g[0];g[1]()};grid.appendChild(b);});
   var open=$("btnMini"),close=$("btnMiniClose");
   if(open)open.addEventListener("click",function(){
+    /* A551 面板不是传送门续: 旧版熄灯后宿舍都睡了、考试卷子
+       还没交, 暂停菜单里课程小游戏照样开, 学力/等级/圈子/信任
+       照涨 (A492-A494 只堵了加餐/活动/订正, 漏了小游戏)。
+       与订正错题同一把尺 fixWrongGate: 深夜与考试那节课不开,
+       上课时段照常 (课程小游戏本来就是上课玩的)。 */
+    var fg=(typeof fixWrongGate==="function")?
+      fixWrongGate(mode,timeMin,mode==="gao"&&campaign?campaignDay().exam:null)
+      :{ok:true};
+    if(!fg.ok){
+      if(typeof showEvent==="function")showEvent(
+        fg.why==="exam"?"正在考试":"熄灯了",
+        fg.why==="exam"?"卷子还没交，课程小游戏等考完再玩。先把会做的分保住。"
+          :"22:20 熄灯，宿舍都睡了。课程小游戏明天上课再玩，今晚先睡。",
+        [{label:"知道了",fn:function(){}}]);
+      return;
+    }
     $("pauseOverlay").classList.add("hidden");
     $("miniOverlay").classList.remove("hidden");paused=true;});
   if(close)close.addEventListener("click",function(){
@@ -2885,7 +3199,11 @@ function updateTrouble(dt){
 /* 趣味随机小事件: 每分钟左右一件小事, 只报不催 */
 var __funT=35;
 function funTick(dt){
-  if(typeof mode==="undefined"||mode==="menu"||paused)return;
+  /* A582 拍照时 HUD 整层藏起, 趣闻字幕播了也看不见, 计时
+     还照烧——退拍照要再等一分多钟才有下一条。取景时冻住,
+     退出来接着算 (同 A195 提示冻结)。 */
+  if(typeof mode==="undefined"||mode==="menu"||paused||
+     document.body.classList.contains("photo"))return;
   __funT-=dt; if(__funT>0)return;
   __funT=45+Math.random()*40;
   var evs=[
@@ -2928,16 +3246,16 @@ window.__miniWin=function(win){
     toast(subj+" Lv"+window.__subjLv[subj],
       (__perkTx[subj]&&window.__subjLv[subj]===2)?__perkTx[subj]:
       m[1]+"圈子对你更亲近了（"+window.__circles[m[1]]+"）。");
-  if(subj==="数学"&&before>=2&&typeof stats!=="undefined"){stats.study=Math.min(999,(stats.study||0)+2);renderStats()}
-  if(subj==="语文"&&before>=2&&typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+4);renderStats()}
+  if(subj==="数学"&&before>=2&&typeof stats!=="undefined"){stats.study=Math.min(100,(stats.study||0)+2);renderStats()}
+  if(subj==="语文"&&before>=2&&typeof stats!=="undefined"){stats.mood=Math.max(0,Math.min(100,(stats.mood||50)+4));renderStats()}
 };
 (function(){
   var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote"); if(!grid)return;
-  function reward(study,mood,msg){ if(typeof stats!=="undefined"){
-      stats.study=Math.min(999,(stats.study||0)+study);
-      stats.mood=Math.min(100,(stats.mood||50)+mood); renderStats();}
-    note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
-    if(typeof chime==="function")chime(study>0||mood>=5?[659,784,988]:[330,262]); }
+  function reward(study,mood,msg){
+    var g=miniRewardApply(study,mood);
+    note.textContent=msg+(g.capped?"（今天这科练够了，学力不再涨，换一科试试）":"");
+    if(window.__miniWin)window.__miniWin(g.win);
+    if(typeof chime==="function")chime(g.win?[659,784,988]:[330,262]); }
   function choices(list,answer,ok,bad){ body.innerHTML="";
     list.forEach(function(c){var b=document.createElement("button");
       b.className="rowbtn";b.textContent=c;
@@ -2957,11 +3275,14 @@ window.__miniWin=function(win){
      btn.onclick=function(){n++;btn.textContent="冲！"+n+"/"+need;
        if(n>=need){var sec=((performance.now()-t0)/1000).toFixed(1);
          reward(0,8,"抢到了！"+sec+" 秒冲到窗口，鸡腿到手，排你后面的人直叹气。");body.innerHTML=""}};
-     setTimeout(function(){if(body.contains(btn)){reward(0,1,"慢了一步，鸡腿卖完了，只剩青菜。");body.innerHTML=""}},5000);}],
+     setTimeout(function(){if(miniTimerSettleOk(body.contains(btn),
+       !$("miniOverlay").classList.contains("hidden"),__miniBlockingOpen())){
+       reward(0,1,"慢了一步，鸡腿卖完了，只剩青菜。");body.innerHTML=""}},5000);}],
    ["起跑反应",function(){note.textContent="各就位……预备……等按钮变金色写「跑！」再点，抢跑犯规！";
      body.innerHTML='<button class="rowbtn" id="startBtn" style="justify-content:center;font-size:18px">预备……</button>';
      var btn=$("startBtn"),go=false,t0=0;
-     var timer=setTimeout(function(){go=true;t0=performance.now();
+     var timer=setTimeout(function(){if(!document.body.contains(btn))return;   /* A574 关面板/换游戏不隔层喊跑 */
+       go=true;t0=performance.now();
        btn.textContent="跑！";btn.style.color="#ffd76a"},1200+Math.random()*2200);
      btn.onclick=function(){clearTimeout(timer);
        if(!go){reward(0,-2,"抢跑了！体育老师吹哨：「回来重跑。」");}
@@ -2991,15 +3312,28 @@ window.__miniWin=function(win){
     $("pauseOverlay").classList.add("hidden");
     if(typeof showEvent==="function")showEvent("操作速览",
       "<b>步行</b>：左下摇杆推多少走多快、推满自动跑；右半屏滑动转视角。<br>"+
-      "<b>攻击</b>：右侧大键点按出拳、连按连招、长按蓄力推人；同学近身浮现躲闪键。打架涨麻烦值，老师近身会逮你去办公室抄课文，躲开老师过一会儿自己消。<br>"+
+      "<b>攻击</b>：右侧大键按下立刻出拳、连按连招、按住松手补一记重推；同学近身浮现躲闪键。打架涨麻烦值，老师近身会逮你去办公室抄课文，躲开老师过一会儿自己消。<br>"+
       "<b>骑车</b>：靠近自行车/电动车点「骑车」，摇杆上下油门刹车、左右转向，右侧竖条也能推油门，跳键变铃铛，互动键下车。<br>"+
       "<b>动作</b>：点「动作」开轮盘，挥手比心蹲坐躺、掰手腕五子棋、贴纸条整蛊都在里面；长按滑动松手即选。<br>"+
-      "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。",
+      "<b>社交</b>：走近同学浮现「夸一句/挑衅」两键（电脑 R/T），夸人涨人缘、挑衅连着来会被反推；打架三连收尾能把人推倒，他爬起来可能反击，格挡躲闪能挡。<br>"+
+      "<b>手势</b>：按钮那半屏快速下滑蹲下、上滑起身，车在身边上滑直接上车（电脑 C 蹲）。<br>"+
+      "<b>换装</b>：回自己宿舍衣柜换衣服（走读生出校门回家换），四身轮着穿，风格对的圈子好感涨一点，一天记一次；衣柜边镜子还能扎头发、戴摘眼镜、背放书包。<br>"+
+      "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。存档有三个本机槽，在存档面板里。",
       [{label:"知道了",fn:function(){}}]);
   });
   /* 布局拖动: 开后拖右侧按钮, 偏移记在 dataset, 双击回原位 */
   var dragOn=false,bl=$("btnLayoutDrag");
+  function stopLayoutDrag(){
+    if(!dragOn)return;
+    dragOn=false; document.body.classList.remove("layoutdrag");
+    $("layoutDragSt").textContent="关";
+  }
+  window.__stopLayoutDrag=stopLayoutDrag;
   if(bl)bl.addEventListener("click",function(){
+    /* 主菜单里 HUD 藏着摆不了按钮 (A572): 旧版在菜单设置里
+       点它照样武装拖动, 进游戏右侧按钮全变成拖的、点不动。
+       菜单里只许关掉已开的, 开要进游戏暂停菜单里开。 */
+    if(typeof mode!=="undefined"&&mode==="menu"){stopLayoutDrag();return}
     dragOn=!dragOn; document.body.classList.toggle("layoutdrag",dragOn);
     $("layoutDragSt").textContent=dragOn?"开":"关";
     if(dragOn){$("pauseOverlay").classList.add("hidden");
@@ -3015,46 +3349,138 @@ window.__miniWin=function(win){
       try{b.setPointerCapture(e.pointerId)}catch(_e){}},true);
     b.addEventListener("pointermove",function(e){
       if(!dragging)return; e.preventDefault();e.stopPropagation();
-      var dx=ox+e.clientX-sx,dy=oy+e.clientY-sy;
+      /* A263 整屏转横时 translate 是转屏后坐标: 物理位移要换轴,
+         不然手指往右拖按钮往下跑。本地 +x=物理向下, +y=物理向左 */
+      var _px=e.clientX-sx,_py=e.clientY-sy;
+      var dx=ox+((typeof fakeLand!=="undefined"&&fakeLand)?_py:_px),
+          dy=oy+((typeof fakeLand!=="undefined"&&fakeLand)?-_px:_py);
       b.dataset.dx=dx;b.dataset.dy=dy;
       b.style.translate=dx+"px "+dy+"px";},true);
-    var end=function(e){if(dragging){dragging=false;e.preventDefault();e.stopPropagation()}};
+    var end=function(e){if(dragging){dragging=false;e.preventDefault();e.stopPropagation();
+      if(window.__uiPrefsChanged)window.__uiPrefsChanged();}};
     b.addEventListener("pointerup",end,true);
     b.addEventListener("pointercancel",end,true);
     b.addEventListener("dblclick",function(){if(!dragOn)return;
-      b.dataset.dx=0;b.dataset.dy=0;b.style.translate=""});
+      b.dataset.dx=0;b.dataset.dy=0;b.style.translate="";
+      if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   });
 })();
 
 /* A526 恶霸鲁尼手机版融合: 敌人名字血条/抓握嘲讽/NPC状态光圈/
    场景道具拾取/任务计数HUD/指北针/化学时机/骑车竞速/放弃课程/六章故事 */
 (function(){
-  var foe=null,foeHp=100,collect=0,holding=null;
-  window.__foeHit=function(heavy){ if(!foe)return;
-    foeHp=Math.max(0,foeHp-(heavy?26:14));
-    if(foeHp<=0){ if(typeof landmarkCaption==="function")
-      landmarkCaption("",(foe.name||"同学")+"摆摆手：「行行行，不打了。」围观的人散了——赢了也涨麻烦值，关系还僵了。");
-      foeHp=100; } };
-  var _addT=addTrouble;
-  addTrouble=function(n,why){ if(why==="打架")window.__foeHit(false); _addT(n,why); };
+  var foe=null,foeHp=100,foeLastHitAt=0,collect=0,holding=null;
+  /* A267 敌人血条认人: 旧版每 220ms 按最近同学换 foe 并回满血,
+     旁边有人走近一点血条就换人回满; 重推也永远按轻拳扣。
+     现在只有真命中才由 fightAct/抓握明确报目标与轻重, 血量
+     挂在同一个人身上, 认输后一段时间不再当攻击目标。 */
+  window.__foeYielded=function(n){
+    return !!(n&&n.__yieldUntil&&performance.now()<n.__yieldUntil); };
+  window.__foeHit=function(n,heavy,knock){
+    if(!n||window.__foeYielded(n))return false;
+    if(foe!==n){foe=n;foeHp=100}
+    foeLastHitAt=performance.now();
+    foeHp=Math.max(0,foeHp-((heavy?30:18)+(knock?8:0)));
+    if(foeHp<=0){
+      n.__yieldUntil=performance.now()+45000;
+      if(n.__hit)n.__hit.counter=false;   /* 认输了不再爬起来反击 */
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("",(n.name||"同学")+"摆摆手：「行行行，不打了。」围观的人散了——赢了也涨麻烦值，关系还僵了。");
+      foe=null;foeHp=100;
+    }
+    return true;
+  };
+  /* A268 新游戏清敌人血条: 旧一局打到一半的人, 新一局不带伤 */
+  window.__foeReset=function(){foe=null;foeHp=100;foeLastHitAt=0;
+    var fb=$("foeBar"); if(fb)fb.classList.add("hidden");};
   function nearestNpc(maxD,studentsOnly){ if(typeof npcs==="undefined")return null;
+    /* A564 抓握嘲讽认同层: 楼顶/屋里/天上不拽楼下墙外人的
+       袖子 (旧版只量平面, 情境键还跟着冒出来) */
+    if(typeof nearActSceneOk==="function"&&
+       !nearActSceneOk(typeof indoor!=="undefined"&&!!indoor,
+         typeof onRoof!=="undefined"&&!!onRoof,
+         typeof flying!=="undefined"&&!!flying))return null;
     var best=null,bd=maxD;
-    npcs.forEach(function(n){ if(!n.g.visible||(studentsOnly&&n.teacher))return;
+    npcs.forEach(function(n){
+      /* A547 倒地/认输的人不进抓握嘲讽目标: 旧版人躺平了
+         还能反复拽袖子扣圈子涨麻烦, 认输了还能嘲讽刷心情。 */
+      if(!n.g.visible||(studentsOnly&&n.teacher)||
+         (n.__hit&&n.__hit.kind==="down")||
+         Math.abs(n.g.position.y-player.position.y)>2.2||
+         (window.__foeYielded&&window.__foeYielded(n)))return;
       var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
       if(d<bd){bd=d;best=n} }); return best; }
   /* 抓握 / 嘲讽 (打架情境键) */
-  var gb=$("btnGrab"),tb=$("btnTaunt");
+  var gb=$("btnGrab"),tb=$("btnTaunt"),grabAt=0,tauntAt=0;
   if(gb)gb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    if(typeof __ride!=="undefined"&&__ride.bike)return;   /* A564 骑车不拽袖子 */
+    if(mode==="menu"||paused||__anyOverlayOpen()||
+       document.body.classList.contains("photo"))return;
+    /* A547 抓握冷却: 连点不一抓一笔账往下扣 */
+    if(performance.now()-grabAt<1000)return;
     var n=nearestNpc(3.2,true); if(!n)return;
+    grabAt=performance.now();
+    /* A265 抓握要有动作: 面朝对方伸手拽袖子(绑骨/程序化双叠 grab 姿势),
+       旧版只有一行字幕, 人站着不动像没点上。 */
+    player.rotation.y=Math.atan2(n.g.position.x-player.position.x,
+      n.g.position.z-player.position.z);
+    if(window.__setActAnim)window.__setActAnim("grab",1.4);
     if(typeof landmarkCaption==="function")
       landmarkCaption("","你一把拽住"+(n.name||"同学")+"的袖子，他挣了两下没挣开：「松手！有话好好说！」");
-    if(window.__circleAdd)window.__circleAdd("普通同学",-2);
-    addTrouble(1,"打架");});
+    /* A267 结算认本人圈子: 旧版抓谁都扣普通同学, 再经 addTrouble
+       包装扣一次被打者圈子, 一抓两笔账。现在只扣本人圈子一笔,
+       抓握也进同一条敌人血条(轻伤)。 */
+    if(window.__circleAdd)window.__circleAdd(n.circle||"普通同学",-3);
+    if(window.__foeHit)window.__foeHit(n,false,false);
+    addTrouble(1,"抓握");});
   if(tb)tb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+    if(typeof __ride!=="undefined"&&__ride.bike)return;   /* A564 */
+    if(mode==="menu"||paused||__anyOverlayOpen()||
+       document.body.classList.contains("photo"))return;
+    /* A547 嘲讽认人+冷却: 旧版对着空气也心情 +2, 连点刷满;
+       现在没人只做动作不结算, 有人也 5 秒才结算一次。 */
     var n=nearestNpc(4,true);
+    if(n)player.rotation.y=Math.atan2(n.g.position.x-player.position.x,
+      n.g.position.z-player.position.z);
+    if(window.__setActAnim)window.__setActAnim("point",1.2);
+    if(!n){
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("","你冲空气勾勾手指：「就这？」没人理你。");
+      return;
+    }
+    if(performance.now()-tauntAt<5000){
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("",(n.name||"同学")+"瞪着你：「你有完没完？」");
+      return;
+    }
+    tauntAt=performance.now();
     if(typeof landmarkCaption==="function")
-      landmarkCaption("","你冲"+(n?(n.name||"同学"):"空气")+"勾勾手指：「就这？」对方脸涨得通红，周围人起哄。");
+      landmarkCaption("","你冲"+(n.name||"同学")+"勾勾手指：「就这？」对方脸涨得通红，周围人起哄。");
+    if(window.__circleAdd)window.__circleAdd(n.circle||"普通同学",-2);
     if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+2);renderStats()}});
+  /*__collectPureStart*/
+  /* 收集计数条一处拼 (A558): 旧版 220ms 定时器写「收集 x/8」,
+     另一个 900ms 定时器往前面拼高考倒计时, 倒计时刚拼上就被
+     下一轮覆盖, A527 说的「常显」实际只闪一下; 没收集时还
+     硬挂「收集 0/8」。现在一处拼完: 倒计时/收集/麻烦值谁有
+     谁上, 全没有就空串藏起来。left 为 null 是漫游不显示。 */
+  function taskCountText(collect,total,holding,trouble,left){
+    var parts=[];
+    if(typeof left==="number")parts.push("高考倒计时 "+left+" 天");
+    if(collect>0||holding)parts.push("收集 "+collect+"/"+total+
+      (holding?" · 手里："+holding:""));
+    if(trouble>0)parts.push("麻烦值 "+trouble+"/5");
+    return parts.join(" · ");
+  }
+  /* 道具拾取认现场 (A558): 旧版只看平面距离+|y|<3, 人在楼里
+     隔着墙能把门外纸团捡走, 骑车全速碾过去也自动进手里,
+     低空飞行掠过同样拾。现在室内/楼顶/飞行不拾, 骑车快过
+     2.2 米/秒 (下车线同一把尺) 不弯腰, 慢下来才捡得着。 */
+  function propPickupOk(dist,y,indoorNow,onRoofNow,flyingNow,rideSpeed){
+    return dist<1.4&&!(y>3)&&!indoorNow&&!onRoofNow&&!flyingNow&&
+      !(Math.abs(rideSpeed||0)>2.2);
+  }
+  /*__collectPureEnd*/
   /* 场景道具: 纸团/矿泉水瓶/粉笔头/橘子, 走近拾取计入收集 */
   var props=[];
   try{
@@ -3066,6 +3492,29 @@ window.__miniWin=function(win){
       m.position.set(sp[0],sp[2]==="篮球"?.24:.11,sp[1]); scene.add(m);
       props.push({m:m,name:sp[2],got:false});});
   }catch(_e){}
+  /* A267 小道具收集进存档: 旧版 collect/holding 只活在这个闭包,
+     关页面完成度清零; 被老师没收只清 window 变量, HUD 还写着
+     手里有东西。现在状态/恢复/没收走同一处, 存档码带 got 清单。 */
+  function syncProps(){
+    collect=props.filter(function(p){return p.got}).length;
+    window.__propCount=collect;window.__propsTotal=props.length;
+    window.__holdingProp=holding;
+  }
+  window.__propState=function(){
+    return {got:props.map(function(p,i){return p.got?i:-1})
+      .filter(function(i){return i>=0}),holding:holding};
+  };
+  window.__propRestore=function(s){
+    var got=(s&&Array.isArray(s.got))?s.got:[];
+    props.forEach(function(p,i){
+      p.got=got.indexOf(i)>=0; p.m.visible=!p.got; });
+    holding=(s&&typeof s.holding==="string"&&s.holding)?s.holding:null;
+    syncProps();
+  };
+  window.__propConfiscate=function(){
+    var h=holding; holding=null; syncProps(); return h;
+  };
+  syncProps();
   /* NPC 脚下状态光圈: 同学绿/老师红/对手黄, 池化 14 个 */
   var rings=[];
   try{ for(var i=0;i<14;i++){
@@ -3077,55 +3526,97 @@ window.__miniWin=function(win){
     /* 指北针随视角转 */
     var cn=$("compassN");
     if(cn&&typeof yaw!=="undefined")cn.style.transform="rotate("+(-yaw*180/Math.PI)+"deg)";
-    /* 敌人血条 */
-    var n=nearestNpc(3.5,true),bar=$("foeBar");
-    if(n!==foe){foe=n;foeHp=100}
-    if(bar){bar.classList.toggle("hidden",!foe);
-      if(foe){$("foeName").textContent=foe.name||"同学";
+    /* 敌人血条 (A265/A267): 只认真被打中的那个人, 麻烦值>0 且
+       还在近处才显示; 走远/麻烦消了/认输就收起, 不因旁边同学
+       换位而换人回满。脱战 25 秒后血量才重置。 */
+    var bar=$("foeBar");
+    var _fighting=typeof __trouble!=="undefined"&&__trouble.v>0;
+    var _foeD=foe?Math.hypot(foe.g.position.x-player.position.x,
+      foe.g.position.z-player.position.z):1e9;
+    /* A564 血条认同层: 人上楼顶/进楼, 楼下对手的血条不再挂着 */
+    if(foe&&Math.abs(foe.g.position.y-player.position.y)>2.2)_foeD=1e9;
+    if(foe&&(!foe.g.visible||_foeD>9||performance.now()-foeLastHitAt>25000)){
+      foe=null;foeHp=100;_foeD=1e9;
+    }
+    var _showFoe=!!(foe&&_fighting&&_foeD<6.5);
+    if(bar){bar.classList.toggle("hidden",!_showFoe);
+      if(_showFoe){$("foeName").textContent=(foe.name||"同学")+
+          (foe.circle?" · "+foe.circle:"");
         $("foeHp").style.width=foeHp+"%";}}
-    /* 任务计数 HUD */
+    /* 任务计数 HUD (A558 一处渲染, 倒计时不再被覆盖闪没;
+       文字没变不写 DOM) */
     var tc=$("taskCount");
-    if(tc){var tx="收集 "+collect+"/"+props.length+(holding?" · 手里："+holding:"")+
-        (typeof __trouble!=="undefined"&&__trouble.v>0?" · 麻烦值 "+__trouble.v+"/5":"");
-      tc.textContent=tx; tc.classList.toggle("hidden",collect===0&&!holding&&
-        !(typeof __trouble!=="undefined"&&__trouble.v>0));}
-    /* 道具拾取 */
+    if(tc){
+      var _left=null;
+      if(mode==="gao"&&typeof campaignDay==="function"){
+        var _cd=campaignDay();
+        if(_cd&&typeof _cd.left==="number")_left=_cd.left;
+      }
+      var tx=taskCountText(collect,props.length,holding,
+        (typeof __trouble!=="undefined")?__trouble.v:0,_left);
+      if(tc.__tx!==tx){tc.__tx=tx;tc.textContent=tx;
+        tc.classList.toggle("hidden",!tx);}
+    }
+    /* 道具拾取 (A551 暂停/拍照不隔层拾; A558 室内隔墙/楼顶/
+       飞行/骑车全速不拾, 切后台/白模同样不偷拾) */
+    if(!paused&&!document.hidden&&
+       !document.body.classList.contains("photo")&&
+       !(typeof massing!=="undefined"&&massing))
     props.forEach(function(p){ if(p.got)return;
-      if(Math.hypot(p.m.position.x-player.position.x,p.m.position.z-player.position.z)<1.4&&
-         Math.abs(player.position.y)<3){
-        p.got=true;p.m.visible=false;collect++;holding=p.name;
-        window.__propCount=collect;window.__propsTotal=props.length;window.__holdingProp=holding;
+      if(propPickupOk(
+           Math.hypot(p.m.position.x-player.position.x,p.m.position.z-player.position.z),
+           player.position.y,
+           typeof indoor!=="undefined"&&!!indoor,
+           typeof onRoof!=="undefined"&&!!onRoof,
+           typeof flying!=="undefined"&&!!flying,
+           (typeof __ride!=="undefined"&&__ride.bike)?__ride.speed:0)){
+        p.got=true;p.m.visible=false;holding=p.name;syncProps();
         if(window.__dailyMark)window.__dailyMark("prop");
         if(typeof toast==="function")toast("捡到"+p.name,
           "收集 "+collect+"/"+props.length+"。校园小道具，拿着玩别乱扔——砸到人涨麻烦值。");
         if(collect>=props.length&&typeof toast==="function")
           setTimeout(function(){toast("收集齐了","八个小道具全找到，校园边边角角你都摸熟了。",true)},900);
       }});
-    /* 光圈跟随最近 NPC */
+    /* 状态光圈 (A265 低打扰): 只标最近的同学(社交/打架对象)和
+       麻烦值>0 时最近的老师(要躲的人)。旧版最近 14 人脚下全是
+       绿圈红圈, 校园像开了调试模式; 顺带省掉每 220ms 全员排序。 */
     if(typeof npcs!=="undefined"&&rings.length){
-      var near=npcs.filter(function(x){return x.g.visible}).sort(function(a,b){
-        return Math.hypot(a.g.position.x-player.position.x,a.g.position.z-player.position.z)-
-               Math.hypot(b.g.position.x-player.position.x,b.g.position.z-player.position.z)}).slice(0,rings.length);
-      rings.forEach(function(r,i){ var x=near[i];
-        if(!x||Math.hypot(x.g.position.x-player.position.x,x.g.position.z-player.position.z)>26){r.visible=false;return}
-        r.visible=true; r.position.x=x.g.position.x; r.position.z=x.g.position.z;
-        r.material.color.setHex(x===foe?0xffd76a:(x.teacher?0xe8402c:0x53d769)); });
+      var nearStu=null,nearTea=null,ds=1e9,dt2=1e9;
+      for(var _ri=0;_ri<npcs.length;_ri++){var x=npcs[_ri];
+        if(!x.g.visible)continue;
+        if(Math.abs(x.g.position.y-player.position.y)>2.2)continue;   /* A564 光圈不标隔层的人 */
+        var dd=Math.hypot(x.g.position.x-player.position.x,
+          x.g.position.z-player.position.z);
+        if(x.teacher){if(dd<dt2){dt2=dd;nearTea=x}}
+        else if(dd<ds){ds=dd;nearStu=x}}
+      var marks=[];
+      /* A267 黄圈跟真对手走, 不是跟最近同学走 */
+      if(_showFoe)marks.push([foe,0xffd76a]);
+      else if(nearStu&&ds<7)marks.push([nearStu,0x53d769]);
+      if(_fighting&&nearTea&&dt2<26)marks.push([nearTea,0xe8402c]);
+      rings.forEach(function(r,i){ var mk=marks[i];
+        if(!mk){r.visible=false;return}
+        r.visible=true; r.position.x=mk[0].g.position.x;
+        r.position.z=mk[0].g.position.z;
+        r.material.color.setHex(mk[1]); });
     }
   },220);
   /* 化学时机 + 骑车竞速小游戏 */
   var grid=$("miniGrid"),body=$("miniBody"),note=$("miniNote");
   if(grid&&body&&note){
-    function reward(study,mood,msg){ if(typeof stats!=="undefined"){
-        stats.study=Math.min(999,(stats.study||0)+study);
-        stats.mood=Math.min(100,(stats.mood||50)+mood); renderStats();}
-      note.textContent=msg; if(window.__miniWin)window.__miniWin(study>0||mood>=5);
-      if(typeof chime==="function")chime(study>0||mood>=5?[659,784,988]:[330,262]); }
+    function reward(study,mood,msg){
+      var g=miniRewardApply(study,mood);
+      note.textContent=msg+(g.capped?"（今天这科练够了，学力不再涨，换一科试试）":"");
+      if(window.__miniWin)window.__miniWin(g.win);
+      if(typeof chime==="function")chime(g.win?[659,784,988]:[330,262]); }
     var MORE=[
      ["化学时机",function(){window.__curMini="化学实验";
        note.textContent="滴定管一滴一滴落，溶液变粉的瞬间点「停」！停在金色区最准。";
        body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 38%,#ffd76a 46%,#ffd76a 54%,#3a4a6a 62%);border-radius:8px;position:relative"><i id="chemMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="chemBtn" style="justify-content:center;margin-top:10px">停！</button>';
        var mark=$("chemMark"),pos=0,dir=1;
-       var iv=setInterval(function(){pos+=dir*1.9;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%"},16);
+       var iv=setInterval(function(){
+         if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
+         pos+=dir*1.9;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%"},16);
        $("chemBtn").onclick=function(){clearInterval(iv);
          var hit=pos>44&&pos<56;
          reward(hit?2:0,hit?5:-1,hit?"刚好变粉，滴定终点！化学老师说这手稳。":"过头了，溶液颜色太深，重新滴。");
@@ -3140,7 +3631,15 @@ window.__miniWin=function(win){
            reward(0,8,"冲线！"+sec+" 秒绕完一圈，体育生在旁边喊：「可以啊！」");body.innerHTML=""} }
        $("pedL").onclick=function(){pedal("L")};
        $("pedR").onclick=function(){pedal("R")};
-       setTimeout(function(){if($("pedN")){reward(0,1,"差一截，腿先酸了。慢慢骑也到终点。");body.innerHTML=""}},6000);}]
+       var pedEl=$("pedN");
+       setTimeout(function(){
+         /* A551 旧版只查 pedN 还在不在: 关面板重开一局骑车竞速,
+            上一局的超时会把新局结算掉并清空。认自己那局的元素。
+            A574 再认面板还开着、上面没叠事件面板。 */
+         if(miniTimerSettleOk(pedEl&&document.body.contains(pedEl),
+           !$("miniOverlay").classList.contains("hidden"),
+           __miniBlockingOpen())){
+           reward(0,1,"差一截，腿先酸了。慢慢骑也到终点。");body.innerHTML=""}},6000);}]
     ];
     MORE.forEach(function(g){var b=document.createElement("button");
       b.className="choice";b.textContent=g[0];b.onclick=g[1];grid.appendChild(b)});
@@ -3148,12 +3647,25 @@ window.__miniWin=function(win){
   /* 放弃课程: 二次确认弹窗 */
   var q=$("btnMiniQuit");
   if(q)q.addEventListener("click",function(){
-    if(q.dataset.arm){q.dataset.arm="";q.textContent="放弃这节课";
+    /* A551 没选科/这节已结算时 body 是空的, 旧版照样能「放弃」,
+       还 40% 涨麻烦值——没上课也算逃课。现在没在上的课不放弃。 */
+    if(!body||!body.children.length){
+      q.dataset.armAt="";q.textContent="放弃这节课";
+      note.textContent="还没开始上课。先选一科，或者点「回校园」。";
+      return;
+    }
+    /* A574 武装记时刻: 确认完立刻开新局再武装, 上一轮的
+       3 秒定时器不许把这一轮的确认提前解除 */
+    var _now=performance.now();
+    if(miniQuitArmValid(+(q.dataset.armAt||0),_now)){
+      q.dataset.armAt="";q.textContent="放弃这节课";
       if(body)body.innerHTML="";
       note.textContent="这节课先放弃了。老师没说什么，下节课再来——逃课多了麻烦值会涨。";
       if(typeof addTrouble==="function"&&Math.random()<.4)addTrouble(1,"逃课");
-    }else{q.dataset.arm="1";q.textContent="真放弃？再点一次确认";
-      setTimeout(function(){q.dataset.arm="";q.textContent="放弃这节课"},3000);} });
+    }else{q.dataset.armAt=String(_now);q.textContent="真放弃？再点一次确认";
+      setTimeout(function(){
+        if(+(q.dataset.armAt||0)===_now){
+          q.dataset.armAt="";q.textContent="放弃这节课"}},3000);} });
   /* 六章故事 (结构借鉴, 人物情节原创) */
   var bs=$("btnStory");
   if(bs)bs.addEventListener("click",function(){
@@ -3186,15 +3698,9 @@ window.__miniWin=function(win){
       "<small>主线：高三开学倒计时 280 天 → 月考模考 → 百日 → 高考 → 查分填志愿 → 录取通知书 → 暑假 → 大一开学离校。自由探索与主线并行，不强制；结局按高考成绩分填志愿/复读/打工/创业。</small>",
       [{label:"知道了",fn:function(){}}]);
   });
-  /* 倒计时牌进任务计数 HUD: 高三模式显示距高考天数(280天主线) */
-  setInterval(function(){
-    var tc=$("taskCount"); if(!tc||typeof mode==="undefined"||mode!=="gao")return;
-    try{ if(typeof campaign!=="undefined"&&campaign&&typeof CAMPAIGN_DAYS!=="undefined"){
-      var d=CAMPAIGN_DAYS[campaign.day];
-      if(d&&typeof d.left==="number"&&tc.textContent.indexOf("倒计时")<0){
-        tc.textContent="高考倒计时 "+d.left+" 天 · "+tc.textContent;
-        tc.classList.remove("hidden"); } } }catch(_e){}
-  },900);
+  /* 倒计时牌进任务计数 HUD (A527): A558 起由收集计数条一处
+     渲染 (taskCountText), 旧版这里 900ms 往前拼、那边 220ms
+     覆盖, 倒计时只闪一下, 且 campaign.day 越界时直接不显示。 */
 })();
 
 /* A528 方案v2: 章节骨架/偏科抉择/三系统联动/老师信任双轨/成长档案/高考策略 */
@@ -3244,10 +3750,10 @@ window.__trust=60;
        ["死磕到底，不做出来不走",false,"时间全耗在这道题上，前面粗心的分也没检查回来。"],
        ["空着交卷",false,"步骤分也是分，写几步就有几分。"]].forEach(function(o){
         var x=document.createElement("button");x.className="rowbtn";x.textContent=o[0];
-        x.onclick=function(){ if(typeof stats!=="undefined"){
-            stats.study=Math.min(999,(stats.study||0)+(o[1]?2:0));
-            stats.mood=Math.min(100,(stats.mood||50)+(o[1]?4:-2)); renderStats();}
-          note.textContent=o[2]; if(window.__miniWin)window.__miniWin(o[1]); body.innerHTML=""; };
+        x.onclick=function(){
+          var g=miniRewardApply(o[1]?2:0,o[1]?4:-2);
+          note.textContent=o[2]+(g.capped?"（今天数学练够了，学力不再涨）":"");
+          if(window.__miniWin)window.__miniWin(o[1]); body.innerHTML=""; };
         body.appendChild(x);});};
     grid.appendChild(b);
   }
@@ -3271,44 +3777,40 @@ window.__roster=[
 ];
 window.__rosterName=function(id){var r=window.__roster.filter(function(x){return x.id===id})[0];
   return r?r.name:id;};
-(function(){
-  var br=$("btnRoster");
-  function showRoster(){
-    $("pauseOverlay").classList.add("hidden");
-    var html=window.__roster.map(function(r){
-      return "<b>"+r.name+"</b>（"+r.circle+"·"+r.role+"）"+r.trait+"<br><small>「"+r.line+"」日程："+r.day+"；恩怨："+r.grudge+"</small>"}).join("<br><br>")+
-      "<br><small>名字都是占位生成名，点下面选人改名，改完名册/对话/档案同步。</small>";
-    var choices=window.__roster.slice(0,6).map(function(r){
-      return {label:"改名："+r.name,fn:function(){rename(r)}}});
-    choices.push({label:"知道了",fn:function(){}});
-    if(typeof showEvent==="function")showEvent("校园人物名册",html,choices);
-  }
-  function rename(r){
-    if(typeof showEvent!=="function")return;
-    showEvent("改名 · "+r.name,
-      "新名字：<input class='txtin' id='renameIn' maxlength='8' value='"+r.name+"'>",
-      [{label:"就叫这个",fn:function(){
-          var v=($("renameIn")||{}).value;
-          if(v&&v.trim()){r.name=v.trim().slice(0,8);
-            if(typeof toast==="function")toast("改名完成","以后就叫「"+r.name+"」，名册和档案已同步。");}
-          showRoster();}},
-       {label:"不改了",fn:function(){showRoster()}}]);
-  }
-  if(br)br.addEventListener("click",showRoster);
-})();
+/* 名册面板与改名在 06b (全员可改+名牌同步, A574 删掉这里
+   只给前 6 人、名字不转义的旧入口, 免得两套逻辑各改各的) */
 
 /* A531 方案v3落地: 每日任务链真追踪/第一小时里程碑/名场面相册真存图/
    结局收集真记录 (a252 只有面板文案, 这轮全部做成机制) */
-window.__daily={key:"",mini:false,talk:false,prop:false,rewarded:false};
+window.__daily={key:"",mini:false,talk:false,prop:false,rewarded:false,apologyDay:""};
+window.__dailyBy={};   /* A562 高三/漫游两本账同存, 切模式不顶掉 */
 window.__mile={talk:false,mini:false,prop:false,photo:false,trouble:false,bike:false};
 window.__album=[]; window.__endings={};
+/*__dailyKeyPureStart*/
+/* 每日任务链的日期键 (A546): 高三键旧版只认 campaign.day,
+   不带复读轮次——复读第一天和上一世同一天撞键, 任务链
+   沿用上一世的完成状态不刷新、奖励也领不了; 跑腿/课程
+   防刷的 dayKey 早就带 repeat, 这里对齐同一把尺。 */
+function dailyKeyFor(modeName,repeat,day,roamDate){
+  return modeName==="gao"?"gao"+(repeat||0)+"-"+day:"roam"+roamDate}
+/*__dailyKeyPureEnd*/
 function __dailyKey(){
+  var d=new Date();
   try{ if(typeof mode!=="undefined"&&mode==="gao"&&typeof campaign!=="undefined"&&campaign)
-    return "gao"+campaign.day; }catch(_e){}
-  var d=new Date(); return "roam"+d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+    return dailyKeyFor("gao",campaign.repeat,campaign.day,""); }catch(_e){}
+  return dailyKeyFor("roam",0,0,
+    d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate());
 }
 function __dailySync(){ var k=__dailyKey();
-  if(window.__daily.key!==k)window.__daily={key:k,mini:false,talk:false,prop:false,rewarded:false}; }
+  if(!window.__dailyBy||typeof window.__dailyBy!=="object")window.__dailyBy={};
+  if(window.__daily&&window.__daily.key&&
+     !window.__dailyBy[window.__daily.key])
+    window.__dailyBy[window.__daily.key]=window.__daily;
+  window.__daily=ledgerEntry(window.__dailyBy,k,
+    {key:k,mini:false,talk:false,prop:false,rewarded:false,apologyDay:""});
+  window.__daily.key=k;
+}
+window.__dailySync=__dailySync;   /* A562 道歉判定先同步再读账 */
 window.__dailyMark=function(kind){
   __dailySync();
   var labels={mini:"上课小游戏过关一科",talk:"和同学认真说一次话",prop:"收集一个校园小道具"};
@@ -3318,13 +3820,44 @@ window.__dailyMark=function(kind){
   var n=(window.__daily.mini?1:0)+(window.__daily.talk?1:0)+(window.__daily.prop?1:0);
   if(n>=3&&!window.__daily.rewarded){ window.__daily.rewarded=true;
     if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+6);
-      stats.social=Math.min(999,(stats.social||50)+3); if(typeof renderStats==="function")renderStats();}
+      /* A267 人缘是五圈派生值: 五圈各 +3, 平均正好 +3, 不再直写被覆盖 */
+      if(window.__circleAdd)["学霸","体育生","艺术生","班干部","普通同学"]
+        .forEach(function(c){window.__circleAdd(c,3)});
+      if(typeof renderStats==="function")renderStats();}
     window.__trust=Math.min(100,(window.__trust||60)+2);
     if(typeof chime==="function")chime([659,784,988,1319]);
     if(typeof toast==="function")toast("今日任务链完成 3/3","心情 +6 · 人缘 +3 · 老师信任 +2。这一天没白过。",true);
   }else if(typeof toast==="function")
     toast("今日任务 "+n+"/3","✓ "+labels[kind]+"。还差 "+(3-n)+" 件，暂停菜单「第一小时」能看进度。");
 };
+/*__albumPureStart*/
+/* 名场面相册认实话 (A575): 相册满 12 张再拍, 旧版 unshift 后
+   直接截断, 最旧一张静默没了、按钮还只报「已存入（12 张）」,
+   面板里也没有删照片的入口, 想腾地方只能等它被顶掉。现在
+   顶掉明说、面板里每张能删; 本机恢复的图片只认自己截的
+   data:image base64 (旧版只验前缀, 带引号的字符串能拼进
+   缩略图 src 的 innerHTML); 下载文件名里的斜杠等字符洗掉,
+   不然地点名带 / 时浏览器把文件名截成目录。 */
+function albumEvictNote(lenBefore,cap){
+  return lenBefore>=cap?"，最旧一张被顶掉了":""}
+function albumImgOk(s){
+  return typeof s==="string"&&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)}
+function albumFileName(place){
+  var clean=String(place||"").replace(/[\\/:*?"<>|\s]+/g,"-")
+    .replace(/^-+|-+$/g,"").slice(0,24);
+  return "新郑二中名场面-"+(clean||"校园")+".jpg"}
+/* 不可逆操作二次确认 (A577): 存档槽覆盖/读取/清空早有武装
+   确认 (A573), 可粘码读档一点就换掉当前这一局、相册「删掉」
+   紧贴缩略图一点照片就没了、请进校园的同学一点就送走 (再请
+   回来得重新粘码)——三处都是误点不可逆。现在同一把尺: 第一
+   下只武装 (按钮变「确认…」), 同一个目标在时限内再点才真做,
+   换目标/超时/关面板都解除。 */
+function armConfirmPlan(armedKey,key,now,until){
+  return armedKey!==null&&armedKey!==undefined&&
+    armedKey===key&&isFinite(+now)&&isFinite(+until)&&
+    +now<+until?"do":"arm"}
+/*__albumPureEnd*/
 (function(){
   /* 小游戏过关 -> 任务链 (在 A528 信任包装之后再包一层) */
   var _mw2=window.__miniWin;
@@ -3343,21 +3876,20 @@ window.__dailyMark=function(kind){
           toast("结局收集 "+got+"/4","解锁「"+pair[1]+"」"+(got>=4?"，四种人生都过了一遍。":"，多周目把剩下 "+(4-got)+" 种也过一遍。"),true);},600);}
       return orig.apply(this,arguments); };
   });
-  /* 说话 -> 任务链: talkNPC 在 04a 定义 (后加载), 懒包装等它出现 */
-  var talkWrapped=false;
-  var iv=setInterval(function(){
-    if(talkWrapped){clearInterval(iv);return}
-    if(typeof talkNPC==="function"){ talkWrapped=true; clearInterval(iv);
-      var _talk=talkNPC;
-      talkNPC=function(n){ window.__dailyMark("talk"); return _talk(n); }; }
-  },800);
+  /* 说话 -> 任务链 (A551): 旧版 talkNPC 一打开就记「认真说一次
+     话」, 点开对话选「先走了」也算, 和 A211「打开就走不算认真
+     说过话」自相矛盾。现在记账挪到真选了聊法那一刻: 普通对话
+     选项 (04a choice)、林小满 (crushAdd)、名册选项与老师道歉
+     (06b) 各自在选择结算时 __dailyMark("talk")。 */
   /* 名场面相册: 拍照模式里多一个「存入相册」键, 真截当前画面存缩略图 */
   var capBtn=document.createElement("button");
   capBtn.id="albumCap"; capBtn.textContent="存入名场面相册";
-  capBtn.style.cssText="position:fixed;z-index:40;left:14px;top:calc(12px + env(safe-area-inset-top,0px));"+
+  /* A567: 挂进 #app 跟画面一起转 (旧版挂 body, 假横屏时它还竖着
+     躺在物理左上角, 跟转过来的画面对不上); 位置认 --sa-* 四边。 */
+  capBtn.style.cssText="position:fixed;z-index:40;left:calc(14px + var(--sa-l));top:calc(12px + var(--sa-t));"+
     "background:rgba(10,18,34,.55);border:1px solid rgba(232,192,122,.65);color:#e8c07a;"+
     "border-radius:18px;padding:7px 14px;font-size:12px;display:none;touch-action:none";
-  document.body.appendChild(capBtn);
+  ($("app")||document.body).appendChild(capBtn);
   new MutationObserver(function(){
     capBtn.style.display=document.body.classList.contains("photo")?"block":"none";
   }).observe(document.body,{attributes:true,attributeFilter:["class"]});
@@ -3369,11 +3901,23 @@ window.__dailyMark=function(kind){
       cv.width=w; cv.height=h;
       cv.getContext("2d").drawImage(src,0,0,w,h);
       var place=(($("place")||{}).textContent||"").trim()||"校园";
+      var _evict=albumEvictNote(window.__album.length,12);
       window.__album.unshift({img:cv.toDataURL("image/jpeg",.82),place:place,
         when:new Date().toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})});
       if(window.__album.length>12)window.__album.length=12;
       window.__mile.photo=true;
-      capBtn.textContent="已存入相册（"+window.__album.length+" 张）";
+      /* A575 拍完立刻落盘, 不等 10 秒自动存档 (关页面/切后台
+         的 pagehide 也会存, 这里先存一份更稳); 满了顶掉最旧
+         一张明说, 不静默丢照片。 */
+      var _sv=window.__autoSave?window.__autoSave():null;
+      /* A576 本机存不下就如实说: 旧版照片只活在内存也报
+         「已存入」, 关页面才发现没了 */
+      capBtn.textContent=_sv===false?
+        "这张没存上，本机存储满了":
+        (typeof window.__albumStored==="number"&&
+         window.__albumStored<window.__album.length)?
+        "已拍下，本机只存住最新 "+window.__albumStored+" 张":
+        "已存入相册（"+window.__album.length+" 张"+_evict+"）";
       setTimeout(function(){capBtn.textContent="存入名场面相册"},1600);
     }catch(_e){ capBtn.textContent="这张没存上，再点一次"; }
   });
@@ -3395,13 +3939,8 @@ window.__dailyMark=function(kind){
       ck(d.mini)+"①上课小游戏过关一科　"+ck(d.talk)+"②和同学认真说一次话　"+ck(d.prop)+"③收集一个校园小道具<br>"+
       "<small>周五 17:00 放假离校、周日 17:00 返校；任务链按游戏日刷新。</small><br>"+
       "<b>当前章节</b>："+ch[0]+"——"+ch[1]+"<br>"+
-      "<b>名场面相册</b>（"+window.__album.length+"/12）：拍照模式（P）左上角点「存入名场面相册」真截屏存图，点下面缩略图下载原图发同学。<br>"+
-      (window.__album.length?window.__album.map(function(a,i){
-        /* A257 换设备粘码只有清单没图片: 显示地点字牌不挂破图 */
-        if(!a.img)return "<span style='display:inline-block;width:31%;margin:2px 1%;padding:14px 0;text-align:center;border:1px dashed rgba(232,192,122,.5);border-radius:8px;vertical-align:top;font-size:12px'>"+escHtml(a.place)+"<br><small>"+escHtml(a.when)+" · 图在原设备</small></span>";
-        return "<img src='"+a.img+"' data-album='"+i+"' title='"+escHtml(a.place)+" "+escHtml(a.when)+
-          "' style='width:31%;border-radius:8px;margin:2px 1%;vertical-align:top;cursor:pointer'>";}).join("")+"<br>"
-        :"<small>相册还空着——雪夜、晚霞、跑操方阵，先去拍一张。</small><br>")+
+      "<b>名场面相册</b>（<span id='albumCount'>"+window.__album.length+"</span>/12）：拍照模式（P）左上角点「存入名场面相册」真截屏存图，点缩略图下载原图发同学，不想要的点「删掉这张」再确认一次腾地方（满 12 张再拍会顶掉最旧一张）。<br>"+
+      "<span id='albumGrid'></span>"+
       "<b>结局收集 "+Object.keys(window.__endings).length+"/4</b>："+
       ends.map(function(e){return ck(!!window.__endings[e])+e}).join("　")+
       "<br><small>高考查分后真选了哪条路才点亮哪格，多周目集齐四种人生。留言箱的意见会变成课桌上的纸条，作者汇总后改。</small>";
@@ -3412,53 +3951,282 @@ window.__dailyMark=function(kind){
           " · 老师信任 "+(window.__trust||60)+
           " · 圈子 "+Object.keys(window.__circles||{}).map(function(k){return k+window.__circles[k]}).join("/")+
           " · 课程 "+Object.keys(window.__subjLv||{}).map(function(k){return k+"Lv"+window.__subjLv[k]}).join(" ");
-        if(navigator.clipboard)navigator.clipboard.writeText(tx).catch(function(){});
-        if(typeof toast==="function")toast("分享卡已复制","粘贴发给同学，角色码在存档面板里能互访。");}},
+        /* A575 分享卡复制认实话: 旧版剪贴板被拦 (微信内嵌/
+           沙箱) 也照报「已复制」, 粘出来是上一段旧文字。
+           与存档码/留言同一条路: API -> 临时框兜底 -> 都
+           不行就把原文摆出来长按手动复制, 不假报成功。 */
+        function _done(){if(typeof toast==="function")
+          toast("分享卡已复制","粘贴发给同学，角色码在存档面板里能互访。")}
+        function _fail(){
+          if(typeof showEvent==="function")showEvent("分享卡没复制上",
+            "浏览器拦了自动复制，长按下面这段手动复制也一样：<br>"+
+            "<textarea class='txtin' rows='4' readonly>"+
+            escHtml(tx)+"</textarea>",
+            [{label:"知道了",fn:function(){}}]);
+          else if(typeof toast==="function")
+            toast("分享卡没复制上","浏览器拦了自动复制。");}
+        if(navigator.clipboard&&navigator.clipboard.writeText)
+          navigator.clipboard.writeText(tx).then(_done,function(){
+            if(typeof copyTextFallback==="function"&&
+               copyTextFallback(tx))_done(); else _fail();});
+        else if(typeof copyTextFallback==="function"&&
+                copyTextFallback(tx))_done();
+        else _fail();}},
       {label:"知道了",fn:function(){}}]);
-    /* 缩略图点击下载 */
-    setTimeout(function(){
-      document.querySelectorAll("[data-album]").forEach(function(im){
-        im.onclick=function(){ var a=window.__album[+im.dataset.album]; if(!a)return;
+    /* 相册格子一处渲染 (A575): 点图下载、点「删掉」删这一张
+       并立刻落盘, 删完重渲染下标不错位; 清单占位 (换设备
+       粘码只有地点没图片, A257) 同样能删。 */
+    var __albumDelArm=null,__albumDelTimer=0;
+    function renderAlbumGrid(){
+      var grid=$("albumGrid"); if(!grid)return;
+      var cnt=$("albumCount");
+      if(cnt)cnt.textContent=window.__album.length;
+      grid.innerHTML=window.__album.length?
+        window.__album.map(function(a,i){
+          /* A577 删图二次确认: 「删掉」紧贴缩略图, 想点图下载
+             手指偏一点照片就没了还找不回来。第一下只武装。 */
+          var armed=__albumDelArm&&__albumDelArm.i===i&&
+            Date.now()<__albumDelArm.until;
+          var del="<button data-album-del='"+i+"' style='display:block;width:100%;margin-top:3px;background:"+
+            (armed?"rgba(255,120,100,.18)":"none")+
+            ";border:1px solid "+(armed?"rgba(255,154,138,.8)":"rgba(232,192,122,.45)")+
+            ";color:"+(armed?"#ff9a8a":"#e8c07a")+
+            ";border-radius:6px;padding:3px 0;font-size:11px;cursor:pointer'>"+
+            (armed?"确认删掉？":"删掉这张")+"</button>";
+          if(!a.img)return "<span style='display:inline-block;width:31%;margin:2px 1%;vertical-align:top;font-size:12px'><span style='display:block;padding:14px 0;text-align:center;border:1px dashed rgba(232,192,122,.5);border-radius:8px'>"+escHtml(a.place)+"<br><small>"+escHtml(a.when)+" · 图在原设备</small></span>"+del+"</span>";
+          return "<span style='display:inline-block;width:31%;margin:2px 1%;vertical-align:top'>"+
+            "<img src='"+a.img+"' data-album='"+i+"' title='"+escHtml(a.place)+" "+escHtml(a.when)+
+            "' style='width:100%;border-radius:8px;cursor:pointer'>"+del+"</span>";
+        }).join("")+"<br>"
+        :"<small>相册还空着——雪夜、晚霞、跑操方阵，先去拍一张。</small><br>";
+      grid.querySelectorAll("[data-album]").forEach(function(im){
+        im.onclick=function(){ var a=window.__album[+im.dataset.album];
+          if(!a||!a.img)return;
           var lk=document.createElement("a"); lk.href=a.img;
-          lk.download="新郑二中名场面-"+a.place+".jpg"; lk.click(); }; });
-    },60);
+          lk.download=albumFileName(a.place); lk.click(); }; });
+      grid.querySelectorAll("[data-album-del]").forEach(function(b){
+        b.onclick=function(){
+          var i=+b.dataset.albumDel;
+          if(!(i>=0&&i<window.__album.length))return;
+          if(armConfirmPlan(__albumDelArm&&__albumDelArm.i,i,
+              Date.now(),__albumDelArm&&__albumDelArm.until)!=="do"){
+            __albumDelArm={i:i,until:Date.now()+3500};
+            if(__albumDelTimer)clearTimeout(__albumDelTimer);
+            __albumDelTimer=setTimeout(function(){
+              __albumDelArm=null; __albumDelTimer=0;
+              renderAlbumGrid(); },3500);
+            renderAlbumGrid(); return; }
+          __albumDelArm=null;
+          if(__albumDelTimer){clearTimeout(__albumDelTimer);
+            __albumDelTimer=0}
+          window.__album.splice(i,1);
+          if(window.__autoSave)window.__autoSave();
+          renderAlbumGrid(); }; });
+    }
+    setTimeout(renderAlbumGrid,60);
   });
 })();
 
 /* A254 恶霸鲁尼化系统进存档: 圈子/课程/麻烦/信任/每日/里程碑/结局/名册名
    以前只活内存, 刷新全清零; 现在进存档码 + localStorage 自动存档。 */
 window.__bullyState=function(){
+  if(window.__daily&&window.__daily.key){
+    if(!window.__dailyBy||typeof window.__dailyBy!=="object")window.__dailyBy={};
+    window.__dailyBy[window.__daily.key]=window.__daily;
+  }
   return {circles:window.__circles||null,subjLv:window.__subjLv||null,
     trouble:(typeof __trouble!=="undefined")?__trouble.v:0,
-    trust:window.__trust,daily:window.__daily||null,mile:window.__mile||null,
+    trust:window.__trust,daily:window.__daily||null,
+    dailyBy:window.__dailyBy||null,mile:window.__mile||null,
     endings:window.__endings||null,
+    props:window.__propState?window.__propState():null,
     roster:(window.__roster||[]).map(function(r){return r.name})};
 };
+/*__bullyRestorePureStart*/
+/* 读档不串上一局 (A549): 旧码没有 circles/subjLv 时清洗回
+   空表, 旧版恢复只覆盖码里有的键——上一局刷满的圈子和
+   课程等级原样留着, syncSocial 还把人缘改成上一局的平均,
+   读个旧档等于继承上一世。缺的键回默认 (圈子 50/课程 0),
+   码里多出的陌生键不认。结局/完成度是跨周目收集, 读档
+   取并集不清空 (与新游戏保留、相册保留同一规矩)。 */
+function bullyMapRestore(keys,def,saved,lo,hi,intOnly){
+  var out={},src=(saved&&typeof saved==="object")?saved:{};
+  (keys||[]).forEach(function(k){
+    var v=+src[k];
+    out[k]=isFinite(v)?Math.max(lo,Math.min(hi,intOnly?v|0:v)):def;
+  });
+  return out;
+}
+function flagUnion(cur,saved){
+  var out={},k;
+  [cur,saved].forEach(function(src){
+    if(!src||typeof src!=="object")return;
+    for(k in src)if(src[k])out[k]=true;
+  });
+  return out;
+}
+/*__bullyRestorePureEnd*/
 window.__bullyRestore=function(b){
   if(!b||typeof b!=="object")return;
-  function num(o,lo,hi){if(!o||typeof o!=="object")return null;var r={};
-    Object.keys(o).forEach(function(k){var v=+o[k];
-      if(isFinite(v))r[k]=Math.max(lo,Math.min(hi,v))});return r}
-  var c=num(b.circles,0,100); if(c&&window.__circles)
-    Object.keys(window.__circles).forEach(function(k){if(k in c)window.__circles[k]=c[k]});
-  var s=num(b.subjLv,0,5); if(s&&window.__subjLv)
-    Object.keys(window.__subjLv).forEach(function(k){if(k in s)window.__subjLv[k]=s[k]|0});
-  if(typeof __trouble!=="undefined")__trouble.v=Math.max(0,Math.min(5,b.trouble|0));
+  if(window.__circles)window.__circles=bullyMapRestore(
+    Object.keys(window.__circles),50,b.circles,0,100,false);
+  if(window.__subjLv)window.__subjLv=bullyMapRestore(
+    Object.keys(window.__subjLv),0,b.subjLv,0,5,true);
+  if(typeof __trouble!=="undefined"){
+    __trouble.v=Math.max(0,Math.min(5,b.trouble|0));
+    __trouble.cool=0;   /* A269 衰减倒数不带上一局的残值 */
+    renderTroubleTag(); /* A269 带着麻烦值读档, 顶部标签要露面 */
+  }
   if(isFinite(+b.trust))window.__trust=Math.max(0,Math.min(100,+b.trust));
-  if(b.daily&&typeof b.daily==="object")window.__daily=b.daily;
+  /* A562 双本账读档: 旧码只有 daily 一本, 播种进账本照常认;
+     新码两本都在, 当前本以账本里那份为准。 */
+  window.__dailyBy=(b.dailyBy&&typeof b.dailyBy==="object")?b.dailyBy:{};
+  if(b.daily&&typeof b.daily==="object"){
+    window.__daily=(b.daily.key&&window.__dailyBy[b.daily.key])||
+      b.daily;
+    if(window.__daily.key)
+      window.__dailyBy[window.__daily.key]=window.__daily;
+  }else window.__daily={key:"",mini:false,talk:false,prop:false,
+    rewarded:false,apologyDay:""};
   if(b.mile&&typeof b.mile==="object")window.__mile=b.mile;
-  if(b.endings&&typeof b.endings==="object")window.__endings=b.endings;
-  if(Array.isArray(b.roster)&&window.__roster)
-    b.roster.forEach(function(n,i){if(window.__roster[i]&&typeof n==="string"&&n.trim())
-      window.__roster[i].name=n.trim().slice(0,8)});
+  window.__endings=flagUnion(window.__endings,b.endings);
+  if(window.__propRestore)window.__propRestore(b.props||null);
+  if(Array.isArray(b.roster)&&window.__roster){
+    /* A569 旧存档改过名的熟悉度还在默认名下 (改名迁移是这批
+       才有的): 按名册顺序认出「默认名 -> 存档名」, 把账迁过去,
+       不然读档回来改过名的同学全变陌生人。 */
+    var _defNames=["沈一诺","顾子昂","高天宇","马小跳","苏晚晴","陆星野",
+      "程雨桐","何俊杰","王小满","刘子涵","赵天骄","岳主任","班主任"];
+    b.roster.forEach(function(n,i){
+      if(!window.__roster[i]||typeof n!=="string"||!n.trim())return;
+      /* A574 与改名同一把清洗尺: 存档清洗漏了哪条路, 名字里
+         的标记也不许进名册面板/选项标签的 innerHTML */
+      var _nm=(typeof rosterNameClean==="function")?
+        rosterNameClean(n):n.trim().slice(0,8);
+      if(!_nm)return;
+      if(window.__relRename&&_defNames[i]&&_defNames[i]!==_nm)
+        window.__relRename(_defNames[i],_nm);
+      window.__roster[i].name=_nm;
+    });
+  }
 };
-/* 自动存档: 玩着每10秒+切后台时存本机, 主菜单「继续」直接回上次位置 */
+/* A259 设置与按钮布局进存档: 画质/声音/按钮大小透明度/左手/灵敏度/
+   拖动偏移此前只活内存, 关页面全回默认(布局拖动保存是 A521 排队项)。
+   跟存档码与自动存档走, 不新增本机存储键; 主菜单里改设置时若已有
+   自动存档, 把 ui 合并写回那份码, 下次打开开机即恢复。 */
+window.__uiPrefsState=function(){
+  var layout={};
+  document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
+    var dx=Math.round(+(b.dataset.dx||0)),dy=Math.round(+(b.dataset.dy||0));
+    if(dx||dy)layout[b.id]=[dx,dy];});
+  var q=$("qSt");
+  return {hudSize:__hudSizeI,hudAlpha:__hudAlphaI,
+    leftHand:document.body.classList.contains("lefthand"),
+    sens:window.__sensI|0,sound:__soundLevel,
+    /* A269 PC 键位预设进存档: 旧版换了左手/极简预设关页面
+       就回默认 WASD, PC 端每次打开都要重切。 */
+    keyPreset:window.__keyPreset|0,
+    labels:typeof labelsOn!=="undefined"?!!labelsOn:true,
+    /* A571 绑骨记的是偏好不是加载状态: 菜单里模型还没上身
+       rigTrial.on 是 false, 照它存会把「开」写成「关」;
+       userOff 才是用户关没关过。程序化/BGM 的 on 本身就是
+       偏好; 状态面板没选过记 null 不写死设备默认。 */
+    rig:typeof rigTrial!=="undefined"?!rigTrial.userOff:true,
+    proc:typeof procLoco!=="undefined"?!!procLoco.on:false,
+    bgm:typeof __bgm!=="undefined"?!!__bgm.on:false,
+    statsOff:typeof statsPref!=="undefined"?statsPref:null,
+    quality:q?q.textContent:"自动",layout:layout};
+};
+window.__uiPrefsRestore=function(u,boot){
+  if(!u||typeof u!=="object")return;
+  if(isFinite(+u.hudSize)&&window.__applyHudSize)window.__applyHudSize(+u.hudSize);
+  if(isFinite(+u.hudAlpha)&&window.__applyHudAlpha)window.__applyHudAlpha(+u.hudAlpha);
+  if(typeof u.leftHand==="boolean"&&window.__applyLeftHand)
+    window.__applyLeftHand(u.leftHand);
+  if(isFinite(+u.sens)&&window.__applySens)window.__applySens(+u.sens);
+  if(isFinite(+u.keyPreset)&&window.__applyKeyPreset)
+    window.__applyKeyPreset(+u.keyPreset);
+  if(isFinite(+u.sound))setSoundLevel(Math.max(0,Math.min(2,u.sound|0)));
+  if(typeof u.labels==="boolean"&&typeof labelsOn!=="undefined"){
+    labelsOn=u.labels;
+    if(typeof labelSprites!=="undefined")
+      labelSprites.forEach(function(s){s.visible=labelsOn});
+    var _lab=$("labSt"); if(_lab)_lab.textContent=labelsOn?"开":"关";
+  }
+  /* A571 四个偏好开关恢复: 状态面板直接套 (startGao 认
+     statsPref, 开机套上进高三不被设备默认盖掉); 绑骨开机
+     只记偏好不加载模型 (菜单背景不用上身, 进游戏 enterGame
+     按 userOff 决定自动开不开), 读档时人在游戏里就当场
+     开/关; 程序化静默套不抢绑骨偏好 (proc 开+rig 关是
+     合法组合, setProcLoco 非静默会把绑骨强开); BGM 静默
+     开, 音频没解锁时 bgmChord 自己等, 不弹提示不攒和弦。 */
+  if(typeof u.statsOff==="boolean"&&typeof setStatsOff==="function")
+    setStatsOff(u.statsOff);
+  if(typeof u.rig==="boolean"&&typeof rigTrial!=="undefined"){
+    rigTrial.userOff=!u.rig;
+    if(!boot&&typeof setRigTrial==="function")setRigTrial(u.rig,true);
+    else{var _rig=$("rigSt"); if(_rig)_rig.textContent=u.rig?"开":"关";}
+  }
+  if(typeof u.proc==="boolean"&&typeof setProcLoco==="function")
+    setProcLoco(u.proc,true);
+  if(typeof u.bgm==="boolean"&&typeof setBgm==="function")
+    setBgm(u.bgm,true);
+  /* 开机恢复跳过「自动」: 自动档的起步像素比由 A505 清晰优先定,
+     applyQualityMode("自动") 会直接顶到上限, 菜单背景先热一截 */
+  if(typeof u.quality==="string"&&typeof applyQualityMode==="function"&&
+     !(boot&&u.quality==="自动"))
+    applyQualityMode(u.quality);
+  if(u.layout&&typeof u.layout==="object")
+    document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
+      var o=u.layout[b.id];
+      if(Array.isArray(o)&&isFinite(+o[0])&&isFinite(+o[1])){
+        var dx=Math.max(-240,Math.min(240,Math.round(+o[0]))),
+            dy=Math.max(-240,Math.min(240,Math.round(+o[1])));
+        b.dataset.dx=dx;b.dataset.dy=dy;
+        b.style.translate=(dx||dy)?dx+"px "+dy+"px":"";
+      }else{b.dataset.dx=0;b.dataset.dy=0;b.style.translate=""}
+    });
+};
+/*__savePureStart*/
+/* 本机存档认实话 (A576): 自动存档/偏好合并/相册落盘旧版全是
+   catch{} 静默吞掉——相册照片把本机配额占满后, 每 10 秒的
+   自动存档写不进去也没人知道, 「继续上次」停在旧进度, 关
+   页面才发现这一局没存上; 相册写不下时逐张丢最旧的也不
+   出声, 和 A575「顶掉明说」自相矛盾。现在写失败留标记
+   (__autoSaveFailed, 主菜单摘要跟着警告)、提醒 5 分钟内
+   不重复刷、相册实际存下几张如实报。 */
+function saveFailWarnDue(lastWarnAt,now){
+  return !(isFinite(+lastWarnAt)&&+lastWarnAt>0&&
+    isFinite(+now)&&+now-+lastWarnAt<300000)}
+function albumStoredNote(total,stored){
+  total=Math.max(0,Math.floor(+total)||0);
+  stored=Math.max(0,Math.min(total,Math.floor(+stored)||0));
+  return stored>=total?"":"本机只存下最新 "+stored+" 张，最旧 "+
+    (total-stored)+" 张关页面就没了——先点开下载，或删几张腾地方。"}
+/*__savePureEnd*/
+window.__uiPrefsChanged=function(){
+  try{
+    if(typeof mode!=="undefined"&&mode!=="menu"){
+      if(window.__autoSave)window.__autoSave(); return; }
+    var code=localStorage.getItem("xzez-auto");
+    if(!code||typeof decodeCode!=="function"||typeof encodeCode!=="function")return;
+    var d=decodeCode(code); d.ui=window.__uiPrefsState();
+    localStorage.setItem("xzez-auto",encodeCode(d));
+    window.__autoSaveFailed=false;
+  }catch(e){ window.__autoSaveFailed=true; }
+};
+/* 自动存档: 玩着每10秒+切后台时存本机, 主菜单「继续」直接回上次位置。
+   返回 true 存上了 / false 写失败 / null 没轮到存 (菜单里);
+   失败提醒由 06b 相册包装层统一发 (它能先让照片腾地方重试,
+   救回来就不必吓人), 这里只留标记。 */
 window.__autoSave=function(){
   try{
-    if(typeof mode==="undefined"||mode==="menu")return;
-    if(typeof saveData!=="function"||typeof encodeCode!=="function")return;
+    if(typeof mode==="undefined"||mode==="menu")return null;
+    if(typeof saveData!=="function"||typeof encodeCode!=="function")return null;
     localStorage.setItem("xzez-auto",encodeCode(saveData()));
-  }catch(e){}
+    window.__autoSaveFailed=false;
+    return true;
+  }catch(e){ window.__autoSaveFailed=true; return false; }
 };
 setInterval(function(){window.__autoSave()},10000);
 document.addEventListener("visibilitychange",function(){
@@ -3477,6 +4245,7 @@ addEventListener("pagehide",function(){window.__autoSave()});
     if(!c)return;
     $("saveIn").value=c;
     $("saveOverlay").classList.remove("hidden");
+    window.__loadPreConfirmed=true;   /* A577 继续上次是明示意图, 不再二次确认 */
     $("btnLoadCode").click();
   };
 })();

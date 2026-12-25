@@ -1741,7 +1741,9 @@ function syncTimeUI(){
   sl.value=Math.max(300,Math.min(1425,timeMin));
   var sp=sunPos(timeMin);
   $("timeLab").textContent=fmt(timeMin)+
-    (mode==="gao"?"（高三这一天）":manualTime?"（手动）":"（新郑现实）")+
+    (mode==="gao"?(typeof dayOver!=="undefined"&&dayOver?
+      "（这一天已结算 · 拖钟只换天空）":"（高三这一天）"):
+      manualTime?"（手动）":"（新郑现实）")+
     " · 太阳高度 "+Math.round(sp.el)+"°";
 }
 

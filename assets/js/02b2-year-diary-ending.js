@@ -103,7 +103,7 @@ var LIFE_GOAL_DEFS={
   medal:{label:"收下 1 枚校园纪念章",sub:"金色光圈散在校园各处，地图上能看",target:1},
   healthy:{label:"熄灯前状态别崩",sub:"睡眠、疲劳、饥饿都守在安全线里",target:1},
   study:{label:"学力比早上高 1 点",sub:"上课、问老师、背单词、订正错题都算",target:1},
-  social:{label:"人缘比早上高 4 点",sub:"聊天、帮忙、一起活动，慢慢就熟了",target:4}
+  social:{label:"圈子好感比早上高 10 点",sub:"聊天、帮忙、一起活动、跑腿都算，慢慢就熟了",target:10}
 };
 var LIFE_DAY_GOALS=[
   ["talk","act","medal"],["lesson","meal","talk"],["study","act","healthy"],
@@ -121,12 +121,20 @@ function setupLifeDay(){
   life.progress={talkNames:[],lesson:0,meal:0,medal:0,act:0,healthy:0};
   life.done={}; life.acts={}; life.daySpent=0;
   life.baseStudy=stats.study||38; life.baseSocial=stats.social||50;
+  life.baseCircleSum=(typeof circleSumNow==="function")?circleSumNow():-1;
 }
 function lifeGoalProgress(id){
   ensureLife();
   if(id==="talk")return life.progress.talkNames.length;
   if(id==="study")return Math.max(0,Math.floor((stats.study||0)-life.baseStudy));
-  if(id==="social")return Math.max(0,Math.floor((stats.social||0)-life.baseSocial));
+  if(id==="social"){
+    /* A548 按五圈总点数算: 旧口径看 stats.social, fx 直写一涨
+       目标就完成、syncSocial 一覆盖又掉回去, 完成与否看运气;
+       旧存档没记早上总和 (-1) 就从现在起算, 不白送也不倒扣。 */
+    var sum=(typeof circleSumNow==="function")?circleSumNow():0;
+    if(life.baseCircleSum==null||life.baseCircleSum<0)life.baseCircleSum=sum;
+    return Math.max(0,Math.floor(sum-life.baseCircleSum));
+  }
   return life.progress[id]||0;
 }
 function lifeGoalsDone(){
@@ -151,9 +159,8 @@ function checkLifeGoals(force){
   if(life.goals.length&&lifeGoalsDone()===life.goals.length&&life.bonusDay!==campaign.day){
     life.bonusDay=campaign.day; life.points+=3;
     stats.mood=Math.min(100,stats.mood+5);
-    stats.social=Math.min(100,(stats.social||50)+3);
-    if(campaign)campaign.social=stats.social;
-    delayedToast("今天过得很完整","三个小目标全完成：生活点 +3，人缘 +3。这一天不只是熬过去的。",1550,"gao");   /* 同 A196 */
+    if(typeof addSocialFx==="function")addSocialFx(3);   /* A548 不直写派生值 */
+    delayedToast("今天过得很完整","三个小目标全完成：生活点 +3，圈子好感 +3。这一天不只是熬过去的。",1550,"gao");   /* 同 A196 */
   }
   if(typeof renderStats==="function")renderStats();
 }
@@ -185,21 +192,27 @@ function recordLifeMedal(){
    过一阵能再活动 (旧存档的 1 在漫游不认账, 立刻能活动)。 */
 function actDone(id){
   ensureLife();
-  return mode==="gao"?!!life.acts[id]:life.acts[id]===lifeStamp();
+  /* A562 双戳: 旧存档的 1 在高三仍算今天做过, 漫游不认账;
+     高三/漫游各记各的, 切模式不互相顶掉重刷。 */
+  if(mode==="gao"&&(life.acts[id]===1||
+     (typeof life.acts[id]==="string"&&
+      life.acts[id].split("|").indexOf("1")>=0)))return true;
+  return stampSeen(life.acts[id],lifeStamp());
 }
 function recordLifeActivity(id){
   ensureLife();
   if(actDone(id))return false;
-  life.acts[id]=lifeStamp(); life.totalActs++; life.points++;
+  life.acts[id]=stampMark(life.acts[id],lifeStamp());
+  life.totalActs++; life.points++;
   if(mode==="gao"&&campaign&&life.day===campaign.day)life.progress.act=1;
   checkLifeGoals();
   return true;
 }
-function canGainRel(name){return relFor(name).last!==lifeStamp()}
+function canGainRel(name){return !stampSeen(relFor(name).last,lifeStamp())}
 function addRel(name,pts,msg){
   var r=relFor(name), before=relStage(r.pts), stamp=lifeStamp();
-  var gain=r.last===stamp?0:pts;
-  r.last=stamp; r.pts=Math.min(100,r.pts+gain);
+  var gain=stampSeen(r.last,stamp)?0:pts;   /* A562 双戳 */
+  r.last=stampMark(r.last,stamp); r.pts=Math.min(100,r.pts+gain);
   var after=relStage(r.pts);
   if(gain&&after!==before)
     toast(name+" · "+after,msg+" 熟悉度 "+r.pts+"，以后见面就不是陌生人了。");
@@ -510,10 +523,18 @@ function admission(risk,tiers){
     [{label:"暑假打工，攒学费和生活费",sub:"赚钱，也提前见见社会",fn:function(){workFlow("summer")}},
      {label:"摆摊创业，试试自己",sub:"手里 ¥"+Math.round(stats.money)+" · 人缘 "+Math.round(stats.social),
       fn:function(){bizFlow("summer")}},
-     {label:"陪家人，出去走走",sub:"心情 +10 · 人缘 +5 · 零花钱 -¥800",fn:function(){
-        applyFx({mood:10,social:5,money:-800});
-        uniEnding("这个夏天陪爸妈去了趟远门，在家吃了够本的饭。开学那天，行李箱里塞满了家里带的东西。");}},
-     {label:"学技能，为大一做准备",sub:"学力 +3 · 人缘 +3",fn:function(){
+     {label:"陪家人，出去走走",
+      /* 钱不够不白嫖 (A549): 手里不到 800 就明说爸妈添上,
+         自己这份出到兜空为止, 不假装扣了 800 */
+      sub:(typeof fxMoneyShort==="function"&&fxMoneyShort(stats.money,{money:-800}))
+        ?"心情 +10 · 圈子好感 +5 · 你出 ¥"+Math.round(stats.money||0)+"，差的爸妈添上"
+        :"心情 +10 · 圈子好感 +5 · 零花钱 -¥800",
+      fn:function(){
+        var pay=Math.min(800,Math.max(0,Math.round(stats.money||0)));
+        applyFx({mood:10,social:5,money:-pay});
+        uniEnding("这个夏天陪爸妈去了趟远门"+(pay<800?"，你把兜里攒的 ¥"+pay+" 全掏出来，差的爸妈笑着添上":"")+
+          "，在家吃了够本的饭。开学那天，行李箱里塞满了家里带的东西。");}},
+     {label:"学技能，为大一做准备",sub:"学力 +3 · 圈子好感 +3",fn:function(){
         applyFx({study:3,social:3});
         uniEnding("暑假没闲着：练了打字、学了点英语口语，还提前认识了几个同校的新生。报到那天，一点都不慌。");}}]);
 }
@@ -536,11 +557,11 @@ function workFlow(from){
       if(from==="summer")uniEnding(j.tx+"<br>暑假结束，手里攒下 ¥"+Math.round(stats.money)+"，学费不用全靠家里了。");
       else showEvent("打工告一段落",j.tx+"<br><br>手里现在 ¥"+Math.round(stats.money)+"。下一步呢？",
         [{label:"带着钱和经验，回来复读",sub:"这一年没白干，学力底子还在",fn:restartRepeat},
-         {label:"继续打工，攒钱创业",sub:"人缘 +4 · 零花钱 +¥3000",fn:function(){
+         {label:"继续打工，攒钱创业",sub:"圈子好感 +4 · 零花钱 +¥3000",fn:function(){
             applyFx({social:4,money:3000});
             showFinalEnding("打工创业 · 自己的路",
               endingSummary("没有走高考这条路，但路没有断：攒下的钱、认识的人、吃过的苦，都在往后的人生里派上用场。<br><b style='color:#f2c94c'>结局开放——这一世，还在继续。</b>"));}},
-         {label:"学一门手艺 / 考个证",sub:"学力 +4 · 人缘 +3",fn:function(){
+         {label:"学一门手艺 / 考个证",sub:"学力 +4 · 圈子好感 +3",fn:function(){
             applyFx({study:4,social:3});
             showFinalEnding("学手艺 · 自己的路",
               endingSummary("报了培训班，一门手艺从零学起。高三那年练出的坐得住、熬得住，在这里全用上了。<br><b style='color:#f2c94c'>结局开放——这一世，还在继续。</b>"));}}]);
@@ -568,7 +589,7 @@ function bizFlow(from){
         else showEvent("创业这一站",res+"<br><br>手里现在 ¥"+Math.round(stats.money)+"。下一步呢？",
           (campaign.gk>=400?[{label:"带着经验，填志愿去上大学",sub:"分数还在，路也还在",fn:volunteerFlow}]:[])
           .concat([{label:"回来复读，再战高考",sub:"学力底子还在",fn:restartRepeat},
-           {label:"继续创业，把摊子做大",sub:"人缘 +5",fn:function(){
+           {label:"继续创业，把摊子做大",sub:"圈子好感 +5",fn:function(){
               applyFx({social:5});
               showFinalEnding("创业 · 自己的路",
                 endingSummary("摊子越支越大，从校门口摆到夜市固定摊位。没走高考那条路，但走出了自己的路。<br><b style='color:#f2c94c'>结局开放——这一世，还在继续。</b>"));}}]));
