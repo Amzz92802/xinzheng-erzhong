@@ -68,10 +68,16 @@ function showEvent(title,html,choices,fromQueue){
   $("eventOverlay").classList.remove("hidden");
 }
 function setPose(type,x,z,ry){
+  /* A593 坐下/躺下先收长驻姿势: 旧版举镜/蹲/格挡标志带进
+     家具 pose, 坐着还限速免反击, 站起来镜子又突然变焦 */
+  if(typeof __clearBodyStance==="function")__clearBodyStance();
   pose=type; player.position.x=x; player.position.z=z;
   if(type!=="lie")player.position.y=0; else player.position.y=.62;
   if(ry!=null)player.rotation.y=ry;
-  velY=0; airborne=false;
+  /* A621 坐下/躺下打断这一跳: 蓄力到一半点座位, 旧版坐稳了
+     还窜起来; 下落高度也不留给站起来后的下一跳。 */
+  if(typeof clearLandingMotion==="function")clearLandingMotion();
+  else{velY=0; airborne=false}
 }
 function applyPose(){
   if(!pose)return;
@@ -384,7 +390,56 @@ function shootOutdoor(){
     renderStats();
   },{net:hoop?hoop.net:null});
 }
+/* 投篮结果认现场 (A612): 出手入口 A602 早拦了, 可球飞
+   这一秒里现场能起事——转身跟人动手、被老师盯上、开
+   计时跑, 球到筐口照样结心情/记生活活动/弹提示插进
+   现场。现在结果先攒着, 700ms 一轮等现场处理完补结
+   (同成就 A610); 回菜单不空转, 进场 flush 补结; 认准
+   这一世的 life, 读档/新一局换了账本旧结果不串局。
+   球的物理段照常滚, 只是账晚一点结。 */
+var __ballPending=[],__ballFlushRetry=null;
+function __ballSceneBusy(){
+  return typeof __autoSettleGateNow==="function"&&
+    !!__autoSettleGateNow("ball")}
+function __ballScheduleFlush(){
+  if(__ballFlushRetry)return;
+  __ballFlushRetry=setTimeout(function(){
+    __ballFlushRetry=null; flushBallPending();
+  },700);
+}
+function flushBallPending(){
+  if(typeof mode!=="undefined"&&mode==="menu")return;
+  if(!__ballPending.length)return;
+  /* A633 投篮补结认看得见: 现场刚处理完开地图/拍照/
+     切后台, 旧版重试在面板后/后台照样结心情响铃,
+     后台铃还唤醒音频图。现在被盖着同现场一档先等,
+     关面板/退拍照/回前台再结 (同成就 A632 一把尺)。 */
+  if(typeof __autoSettleWaitNow==="function"&&
+     __autoSettleWaitNow("ball")==="wait"){
+    __ballScheduleFlush();return}
+  var list=__ballPending; __ballPending=[];
+  list.forEach(function(p){
+    if(typeof life!=="undefined"&&life&&p.lifeRef&&
+       life!==p.lifeRef)return;   /* 换了一世, 旧球不结新账 */
+    ballResultNow(p);
+  });
+}
 function ballResult(a){
+  ensureLife();
+  var snap={score:a.score,outcome:a.outcome,cb:a.cb||null,
+    lifeRef:life};
+  a.cb=null;
+  if(typeof __autoSettleWaitNow==="function"&&
+     __autoSettleWaitNow("ball")!=="show"){
+     /* A633 菜单/现场/被盖着先攒着, 同 flush 一把尺 */
+    __ballPending.push(snap);
+    if(typeof mode==="undefined"||mode!=="menu")
+      __ballScheduleFlush();
+    return;
+  }
+  ballResultNow(snap);
+}
+function ballResultNow(a){
   ensureLife(); life.shots++;   /* 室内外都算投篮 (A559) */
   if(typeof checkAch==="function")checkAch();
   if(a.score){
@@ -658,6 +713,37 @@ function startRace(){
     "表已经在走了——先跑到操场北边第一个金圈，再依次穿过四个金圈。":
     "绕红跑道一圈，依次穿过金圈。Shift / 奔跑键冲起来！");
 }
+/* 冲线待结名单 (A612): 现场没处理完先攒着, 700ms 一轮
+   等处理完补结; 回菜单不空转, 进场 flush 补结。 */
+var __raceFinishPending=[],__raceFinishRetry=null;
+function flushRaceFinish(){
+  if(typeof mode!=="undefined"&&mode==="menu")return;
+  if(!__raceFinishPending.length)return;
+  /* A633 冲线补结认看得见: 现场刚处理完开地图, 旧版
+     700ms 重试把「冲线！」面板直接叠到地图上; 切后
+     台照样结疲劳心情弹面板。现在被盖着同现场一档先
+     等, 关面板/退拍照/回前台再结再弹。 */
+  if(typeof __autoSettleWaitNow==="function"&&
+     __autoSettleWaitNow("racefinish")==="wait"){
+    if(!__raceFinishRetry)__raceFinishRetry=setTimeout(
+      function(){__raceFinishRetry=null;flushRaceFinish()},700);
+    return;
+  }
+  var list=__raceFinishPending; __raceFinishPending=[];
+  list.forEach(function(p){
+    if(typeof life!=="undefined"&&life&&p.lifeRef&&
+       life!==p.lifeRef)return;   /* 换了一世, 旧成绩不结新账 */
+    var t=p.t;
+    stats.fatigue=Math.min(100,stats.fatigue+8);
+    stats.mood=Math.min(100,stats.mood+8);
+    recordLifeActivity("track"); renderStats();
+    showEvent("冲线！","红跑道一圈，<b style='color:#f2c94c'>"+t.toFixed(1)+" 秒</b>。<br><br>"+
+      (t<58?"体育老师掐着表抬头：「校队缺人，你来不来？」":
+       t<85?"不快不慢，正好是高三的配速——坚持到底。":
+       "跑完就是胜利。青蓝看台边有人给你递水。"),
+      [{label:"再跑一圈",fn:function(){startRace()}},{label:"歇会儿",fn:function(){}}]);
+  });
+}
 function updateRace(dt){
   if(!race)return;
   /* 骑车不算跑圈 (A559): 旧版开表后去骑自行车/老师电动车
@@ -689,13 +775,14 @@ function updateRace(dt){
     race.i++; chime([1046]);
     if(race.i>=RACE_PTS.length){
       var t=race.t; race=null; raceRing.visible=false; $("raceHud").classList.add("hidden");
-      stats.fatigue=Math.min(100,stats.fatigue+8); stats.mood=Math.min(100,stats.mood+8);
-      recordLifeActivity("track"); renderStats();
-      showEvent("冲线！","红跑道一圈，<b style='color:#f2c94c'>"+t.toFixed(1)+" 秒</b>。<br><br>"+
-        (t<58?"体育老师掐着表抬头：「校队缺人，你来不来？」":
-         t<85?"不快不慢，正好是高三的配速——坚持到底。":
-         "跑完就是胜利。青蓝看台边有人给你递水。"),
-        [{label:"再跑一圈",fn:function(){startRace()}},{label:"歇会儿",fn:function(){}}]);
+      /* 冲线结算认现场 (A612): 带着麻烦值/跟人动手冲线,
+         旧版「冲线！」面板当场弹出来冻住追捕打架、心情
+         先入账。现在成绩先攒着, 现场处理完再结再弹
+         (同投篮/成就一把尺); 又新开一圈也等新表跑完,
+         面板不冻新表。认准这一世 life, 换账本不串局。 */
+      ensureLife();
+      __raceFinishPending.push({t:t,lifeRef:life});
+      flushRaceFinish();
     }else raceRing.position.set(RACE_PTS[race.i][0],.3,RACE_PTS[race.i][1]);
   }
 }
@@ -779,6 +866,9 @@ function __gateBlocked(nextOpen){
   return false;
 }
 function updateGate(dt){
+  if(typeof ambientActorFrozen==="function"&&
+     ambientActorFrozen(typeof mode!=="undefined"?mode:"menu",
+       typeof paused!=="undefined"&&paused))return;   /* A587 暂停伸缩门不偷偷合拢 */
   /* 稳定后不再每帧写缩放 (A155); __gateApplied 记已写值, 开局
      gateOpen=gateTarget 时第一帧照样把 .42 写进去, 门不留全关 */
   if(Math.abs(gateTarget-gateOpen)<.0005&&__gateApplied===gateOpen)return;
@@ -857,7 +947,7 @@ function currentAct(){
       toast("楼梯间","双跑折返，水磨石踏步带防滑条，不锈钢扶手，休息平台有大窗。东西两头各一部，顶层再上一跑就到楼顶。")}};
     if(bState.teach&&Math.abs(lx2-bState.teach.bridgeX)<2.2&&
        Math.abs(Math.abs(lz2)-11.2)<1.6)
-      return {label:"热水房 · 接一杯热水",fn:function(){
+      return {label:"热水房 · 接一杯热水",kind:"settle",fn:function(){ /* A602 接水领心情认现场 */
         var _g=typeof smallGain==="function"?smallGain("hotwater"):false;
         if(_g)stats.mood=Math.min(100,stats.mood+3);
         chime([880]); renderStats();
@@ -874,7 +964,7 @@ function currentAct(){
     });
     return best;
   }
-  if(onRoof)return {label:"下楼 · 回到"+onRoof.n+"门口",fn:function(){exitIndoor()}};
+  if(onRoof)return {label:"下楼 · 回到"+onRoof.n+"门口",kind:"exit",fn:function(){exitIndoor()}}; /* A602 楼顶传送下楼同 A601 一把尺 */
   /* 天上没有互动 (A233): 飞行/无人机时旧版照样弹「和同学说话」
      「收纪念章」「校园生活」「推门进楼」「开关伸缩门」, 按 E
      隔空全办了。离地 3 米内才给目标, 落地自然回来。 */
@@ -882,7 +972,7 @@ function currentAct(){
      !(typeof __ride!=="undefined"&&__ride.bike))return null;
   if(typeof rideAct==="function"){var ra=rideAct(); if(ra)return ra}  /* A516 上车/下车/刹车情境键优先 */
   var m=nearMedal();
-  if(m)return {label:"收下纪念章 · "+m.def.n,medal:m};
+  if(m)return {label:"收下纪念章 · "+m.def.n,medal:m,kind:"settle"}; /* A602 收章结心情认现场 */
   if(typeof catAct==="function"){var ca=catAct(); if(ca)return ca}        /* 摸橘猫 (A46) */
   if(typeof sweeperAct==="function"){var sa=sweeperAct(); if(sa)return sa} /* 保洁大爷 (A48) */
   var bn=null,bdd=3.0;
@@ -897,9 +987,22 @@ function currentAct(){
     var d=Math.hypot(player.position.x-n.g.position.x,player.position.z-n.g.position.z);
     if(d<bdd){bdd=d;bn=n}
   });
-  if(bn)return {label:"和"+bn.name+"说话",fn:function(){talkNPC(bn)}};
-  var la=!race?lifeActAt():null;
-  if(la)return {label:la.label+(ensureLife().acts[la.id]?" · 今天做过":""),fn:function(){openLifeAct(la)}};
+  if(bn){
+    /* A600 提示同步改口: 现场没处理完不承诺「和 X 说话」,
+       先说要先干什么 (老师道歉/对手赔不是照常承诺) */
+    var _tg2=(typeof talkSceneGate==="function")?talkSceneGate(
+      typeof __trouble!=="undefined"?__trouble.v:0,
+      typeof race!=="undefined"&&!!race,
+      !!($("foeBar")&&!$("foeBar").classList.contains("hidden")),
+      !!(bn.teacher||bn.director),
+      !!(window.__foeIs&&window.__foeIs(bn))):"";
+    if(_tg2)return {label:_tg2==="race"?"计时跑中 · 先跑完这圈":
+      _tg2==="foe"?"正动手呢 · 先处理眼前":"老师盯着呢 · 先躲开或道歉",
+      fn:function(){toast("先别说话",talkSceneNote(_tg2,bn.name))}};
+    return {label:"和"+bn.name+"说话",fn:function(){talkNPC(bn)}};
+  }
+  var la=lifeActAt(); /* A602 计时跑也给目标, 提示改口先跑完, 不再凭空消失 */
+  if(la)return {label:la.label+(ensureLife().acts[la.id]?" · 今天做过":""),kind:"settle",fn:function(){openLifeAct(la)}};
   var bb=null,be=5.0;
   BUILDINGS.forEach(function(b){
     var d=Math.hypot(player.position.x-b.x,player.position.z-b.z);
@@ -910,7 +1013,7 @@ function currentAct(){
   /* 走读生换装认现场 (A580): 出了校门才算到家, 校门里不原地变装 */
   if(identity==="commuter"&&player.position.x>137.5&&
      Math.abs(player.position.z-8)<7)
-    return {label:"回家换身衣服",fn:function(){openWardrobe("home")}};
+    return {label:"回家换身衣服",kind:"settle",fn:function(){openWardrobe("home")}}; /* A602 换装领圈子好感认现场 */
   if(Math.hypot(player.position.x-132,player.position.z-8)<6)
     return {label:gateTarget>1.2?"打开伸缩门":"开关不锈钢伸缩门",fn:function(){
       gateTarget=gateTarget>1.2?.3:1.55; chime([440,554]);
@@ -928,8 +1031,16 @@ function currentAct(){
     }};
   if(mode==="gao"&&taskIdx<schedule.length&&!dayOver){
     var s=schedule[taskIdx];
-    if(Math.hypot(player.position.x-s.x,player.position.z-s.z)<8)
+    if(Math.hypot(player.position.x-s.x,player.position.z-s.z)<8){
+      /* A606 提示同步改口: 现场没处理完不承诺作息名,
+         先说要先干什么 (同对话 A600 一把尺) */
+      var _tsg=(typeof __taskSceneGateNow==="function")?
+        __taskSceneGateNow():"";
+      if(_tsg)return {label:_tsg==="race"?"计时跑中 · 先跑完这圈":
+        _tsg==="foe"?"正动手呢 · 先处理眼前":"老师盯着呢 · 先躲开或道歉",
+        fn:function(){toast(s.n+" · 还差一步",taskSceneNote(_tsg)+"。")}};
       return {label:s.n,fn:function(){tryTask(true)}};
+    }
   }
   return null;
 }
@@ -1154,12 +1265,52 @@ document.querySelectorAll("#outfitGrid .choice").forEach(function(b){
     chime([784]);
   };
 });
-$("btnCharBack").onclick=function(){$("charOverlay").classList.add("hidden")};
+/*__charDraftPureStart*/
+/* 捏人取消认草稿 (A618): 身份/衣服/发型/眼镜/书包/身高
+   点一下就改全局, 班级走 applyClass 当场搬作息目标——
+   旧版点「再想想」只关面板, 改动全留着: 男生住校生点成
+   女生再取消, 回菜单进漫游宿舍参观规则就变了, 自动存档
+   还把没确认的身份/衣服/班级写进存档码, 「继续上次」
+   那一世悄悄换了人。现在打开捏人页先拍快照, 取消
+   (再想想/Esc/手柄 B 都走 btnCharBack, 确认框「先不开
+   了」同理) 整套还原, 真开新局才提交。快照与还原都
+   拷一份, 草稿改动不串回快照。 */
+function charDraftSnap(id,o,cls,c){
+  var cp={}; if(c)Object.keys(c).forEach(function(k){cp[k]=c[k]});
+  return {id:id,o:o,cls:cls,c:cp};
+}
+function charDraftRestore(snap){
+  if(!snap)return null;
+  return charDraftSnap(snap.id,snap.o,snap.cls,snap.c);
+}
+/*__charDraftPureEnd*/
+var __charDraft=null;
+window.__charDraftBegin=function(){
+  if(__charDraft)return;   /* 已在捏人里, 第一份快照为准 */
+  if(typeof syncCustomUI==="function")syncCustomUI();
+  __charDraft=charDraftSnap(identity,outfitIdx,
+    typeof myClass!=="undefined"?myClass:0,custom);
+};
+function charDraftCancel(){
+  var r=charDraftRestore(__charDraft); __charDraft=null;
+  if(!r)return;
+  identity=r.id; outfitIdx=r.o;
+  Object.keys(custom).forEach(function(k){
+    if(!(k in r.c))delete custom[k]});
+  Object.keys(r.c).forEach(function(k){custom[k]=r.c[k]});
+  if(typeof myClass!=="undefined"&&myClass!==r.cls&&
+     typeof applyClass==="function")applyClass(r.cls,true);
+  if(typeof syncCustomUI==="function")syncCustomUI();
+}
+$("btnCharBack").onclick=function(){
+  charDraftCancel();   /* A618 再想想=没改过 */
+  $("charOverlay").classList.add("hidden")};
 /* A268 新游戏真重置: 旧版点「新游戏」只换身份外观, 已有高三
    进度时 startGao 直接续旧 campaign, 圈子/课程/主线/纪念章
    全带进新一局, 和「继续上次」分不清。已有进度先确认防误触
    清档, 确认后整局重置再开局并立刻自动存档盖掉旧继续点。 */
 function beginNewRun(){
+  __charDraft=null;   /* A618 真开新局, 草稿提交不再还原 */
   $("charOverlay").classList.add("hidden");
   applyAppearance();
   if(window.__resetNewRun)window.__resetNewRun();
@@ -1181,6 +1332,7 @@ $("btnStartDay").onclick=function(){
       "<small>想留旧档，先回主菜单进「存档 · 同学」复制存档码或存进槽位。</small>",
       [{label:"就开新游戏",sub:"这一世重新来，旧进度清掉",fn:beginNewRun},
        {label:"先不开了",sub:"回去点「继续上次」接着玩",fn:function(){
+          charDraftCancel();   /* A618 捏了一半不开了, 同样还原 */
           $("charOverlay").classList.add("hidden");
           if(mode==="menu")paused=false; }}]);
     return;
@@ -1190,6 +1342,17 @@ $("btnStartDay").onclick=function(){
 /* ---------- 选自己的班: 作息/亮灯的窗/地图/纪念章/座位一起换 ---------- */
 function applyClass(n,quiet){
   n=n|0;
+  /* A604 游戏里换班级认现场: 换班把作息目标/纪念章/亮灯窗
+     一起搬走, 被盯/打到一半/计时跑时站在新班门口换班等于
+     作息凭空赶上。菜单选班、读档 quiet 恢复、点回自己班
+     照常; 被拦时班级和选中态都不动, 面板留着明说先干什么。 */
+  if(!quiet&&mode!=="menu"&&typeof __sceneGateNow==="function"){
+    var _cg=classChangeSceneGate((n<1||n>20)?0:n,myClass,
+      typeof __trouble!=="undefined"?__trouble.v:0,
+      typeof race!=="undefined"&&!!race,
+      !!($("foeBar")&&!$("foeBar").classList.contains("hidden")));
+    if(_cg){toast("换班级",sceneGateNote(_cg,"换班级"));return}}
+
   if(n<1||n>20){ /* 通用高三学生: 哪个班都不特别标, 全走通用说法 */
     myClass=0;
     schedule.forEach(function(x){ if(x.cls){x.p="立德楼 · 高三教室"; x.x=28; x.z=-59} });
@@ -1268,7 +1431,7 @@ function applyClass(n,quiet){
     GAO3_FLOORS[fi].forEach(function(nm,ui){
       if(!/班$/.test(nm))return;
       var n=parseInt(nm,10);
-      html+='<button data-c="'+n+'"'+(n===myClass?' class="sel"':'')+'>'+nm+
+      html+='<button id="classPick'+n+'" data-c="'+n+'"'+(n===myClass?' class="sel"':'')+'>'+nm+
         '<small>'+(ui===1?"西头":ui===4?"东头":"&nbsp;")+'</small></button>';
     });
   });
@@ -1769,8 +1932,14 @@ function syncCustomUI(){
 function slotArmPlan(action,occupied,armed,slot,now){
   if(action!=="save"&&action!=="load"&&action!=="clear")return "blocked";
   if(!occupied)return action==="save"?"do":"blocked";
-  return armed&&armed.action===action&&armed.slot===slot&&
-    now<armed.until?"do":"arm";
+  if(!(armed&&armed.action===action&&armed.slot===slot&&
+    now<armed.until))return "arm";
+  /* A639 双击不算确认 (同 armConfirmPlan): 武装后 400ms 内
+     的第二下是同一次双击, 还没看清「确认覆盖」就点穿了 */
+  if(armed.at!==null&&armed.at!==undefined&&
+    isFinite(+armed.at)&&now-armed.at<400)
+    return "wait";
+  return "do";
 }
 function saveSummaryParts(d,days,buildings,fmtFn,compact){
   var parts=[]; if(!d||typeof d!=="object")return parts;
@@ -1836,7 +2005,8 @@ function readSlot(i){
 }
 function armSlot(i,action,label){
   clearSlotArm();
-  __slotArm={slot:i,action:action,until:Date.now()+5000};
+  var _armNow=Date.now();   /* A639 记武装时刻, 双击第二下不算确认 */
+  __slotArm={slot:i,action:action,at:_armNow,until:_armNow+5000};
   var note=$("saveNote");
   if(note)note.textContent=
     action==="save"?"槽 "+i+" 里已经有「"+label+"」。再点一次「确认覆盖」，旧的那份就换成现在这一局；不点就没事。":
@@ -1855,7 +2025,7 @@ function slotAction(i,action){
   if($("saveOverlay").classList.contains("hidden"))return;   /* 面板关了隐藏按钮不许隔层确认 */
   var s=readSlot(i);
   var plan=slotArmPlan(action,s.occupied,__slotArm,i,Date.now());
-  if(plan==="blocked")return;
+  if(plan==="blocked"||plan==="wait")return;   /* A639 双击第二下先等看清, 武装原样留着 */
   if(plan==="arm"){
     armSlot(i,action,s.readable?s.label:"读不出来的存档"); return;
   }
@@ -1881,6 +2051,21 @@ function slotAction(i,action){
     }catch(e){$("saveNote").textContent="这个槽没清掉，本机存储被拦了。"}
     renderSlots();
   }
+}
+/* 存档面板认连点 (A645): A642–A644 原地重渲染补了生活/
+   地图/小游戏, 存档还漏着——确认「请 TA 回去」整行消失,
+   下面同学行和粘码按钮顶上来, 双击第二下落在下一位同学
+   的「请 TA 回去」上替他武装、或落在「这是我的存档」上;
+   武装 5 秒过期定时器原地重画, 「确认覆盖」缩回「覆盖
+   存入」, 旁边读取/清空跟着挪, 正要点下去的手指落错钮。
+   面板露着时槽位/名单一重画就重新记账, 同一把 300ms
+   尺; openSave 是藏着先画再露面, 不记、等露面观察,
+   键盘回车/手柄确认照常不拦。 */
+function saveRestamp(){
+  if(typeof overlayRestampDue==="function"&&
+     overlayRestampDue(!$("saveOverlay").classList.contains("hidden"))&&
+     window.__overlayRestamp)
+    window.__overlayRestamp("saveOverlay");
 }
 function renderSlots(){
   var box=$("slotList"); if(!box)return;
@@ -1909,12 +2094,13 @@ function renderSlots(){
     row.appendChild(mkBtn("clear","清空","确认清空",!s.occupied));
     box.appendChild(row);
   })(i);
+  saveRestamp();   /* A645 露着重画重新记账 */
 }
 function openSave(){
   if($("customName"))custom.name=$("customName").value.trim().slice(0,8);
   $("saveOut").value=encodeCode(saveData());
   clearSlotArm();   /* A573 关掉再打开不带着上次的确认状态 */
-  clearLoadArm(); __friendArm=null;   /* A577 读档/送走同学的武装同理 */
+  clearLoadArm(); clearFriendArm();   /* A577/A635 读档/送走同学的武装同理, 定时器一并清 */
   renderSlots();
   renderFriends();   /* A570 名单可看可送走, 不再只报一句名字 */
   $("saveNote").textContent="";
@@ -1951,6 +2137,10 @@ $("btnMsgMenu").onclick=openMsg;
 $("btnMsgPause").onclick=function(){ $("pauseOverlay").classList.add("hidden"); openMsg()};
 $("btnMsgClose").onclick=function(){ $("msgOverlay").classList.add("hidden");
 syncPausedAfterClose()};   /* A199 */
+/* A630 昵称框回车跳到留言框接着写, 不用再点一下 */
+$("msgName").addEventListener("keydown",function(e){
+  if(e.key==="Enter"&&!e.isComposing){e.preventDefault();
+    $("msgText").focus()}});
 function msgBody(){
 var name=($("msgName").value||"").trim()||"没留名";
 var text=($("msgText").value||"").trim();
@@ -2009,7 +2199,7 @@ fail("没发出去——网络拦了一下，或者等太久了。");
 };
 })();
 $("btnSavePause").onclick=openSave;
-$("btnSaveClose").onclick=function(){clearSlotArm();clearLoadArm();__friendArm=null;$("saveOverlay").classList.add("hidden"); syncPausedAfterClose()};   /* A199/A573/A577 关面板解除全部确认武装 */
+$("btnSaveClose").onclick=function(){clearSlotArm();clearLoadArm();clearFriendArm();$("saveOverlay").classList.add("hidden"); syncPausedAfterClose()};   /* A199/A573/A577/A635 关面板解除全部确认武装 (含定时器) */
 $("btnCopyCode").onclick=function(){
   var t=$("saveOut");
   function ok(){$("saveNote").textContent="复制好了。发微信给同学，或者存备忘录里，下次粘回来。"}
@@ -2033,6 +2223,8 @@ $("btnDlCode").onclick=function(){
    范围, 手改码也塞不进墙里。 */
 function restorePlaceState(p){
   if(!p||typeof player==="undefined")return null;
+  if(typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 读档前躺着架着格挡不带进存档那一刻; 家具 pose 下面按存档恢复 */
   function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
   var label="", b=null;
   if(p.b&&typeof BUILDINGS!=="undefined")
@@ -2147,9 +2339,13 @@ $("btnLoadCode").onclick=function(){
   if(!pre){
     var hasProgress=(typeof mode!=="undefined"&&mode!=="menu");
     if(!hasProgress){try{hasProgress=!!localStorage.getItem("xzez-auto")}catch(e){}}
-    if(hasProgress&&armConfirmPlan(__loadArm&&__loadArm.code,
-        $("saveIn").value,Date.now(),__loadArm&&__loadArm.until)!=="do"){
-      __loadArm={code:$("saveIn").value,until:Date.now()+5000};
+    var _loadPlan=hasProgress?armConfirmPlan(__loadArm&&__loadArm.code,
+        $("saveIn").value,Date.now(),__loadArm&&__loadArm.until,
+        __loadArm&&__loadArm.at):"do";
+    if(_loadPlan==="wait")return;   /* A639 双击第二下先等看清 */
+    if(_loadPlan!=="do"){
+      var _loadNow=Date.now();
+      __loadArm={code:$("saveIn").value,at:_loadNow,until:_loadNow+5000};
       $("btnLoadCode").textContent="确认读取 · 换掉当前进度";
       $("saveNote").textContent="读这个码（"+slotSummary(d)+
         "）会换掉当前这一局，自动存档也会跟着换。想留当前进度，先存到上面的槽里或复制存档码；确认就再点一次「确认读取」，不点就没事。";
@@ -2308,13 +2504,44 @@ function persistFriends(){
   }catch(e){ window.__autoSaveFailed=true; }   /* A576 没落盘留标记, 继续摘要会警告 */
 }
 var __friendArm=null,__friendArmTimer=0;
+/* A635 送走同学武装的定时器以前关面板/重开都不清: 关掉
+   再打开, 旧定时器到点把「刚才那一下没确认，人还在校园
+   里」盖到新武装的存档提示上。现在与槽位/读档同一把尺
+   一处清 (函数声明提升, openSave 里也能调)。 */
+function clearFriendArm(){
+  __friendArm=null;
+  if(__friendArmTimer){clearTimeout(__friendArmTimer);
+    __friendArmTimer=0}
+}
+/* A635 二次确认认看得见: 武装「确认覆盖/确认读取/确认请
+   TA 回去」后切去微信, iOS 定时器停摆, 回来 5 秒早过按钮
+   还写着确认、点下去只是重新武装。回前台当场清过期武装、
+   标签刷回并明说没确认; 没过期的照常有效。面板关着不刷
+   (关面板早已解除全部武装)。 */
+window.__saveArmRefresh=function(){
+  if($("saveOverlay").classList.contains("hidden"))return;
+  if(typeof armStaleOnReturn!=="function")return;
+  var now=Date.now(),notes=[];
+  if(__slotArm&&armStaleOnReturn(__slotArm.until,now)){
+    clearSlotArm(); renderSlots();
+    notes.push("刚才那一下没确认，存档没动。");}
+  if(__loadArm&&armStaleOnReturn(__loadArm.until,now)){
+    clearLoadArm();
+    notes.push("刚才那一下没确认，当前进度没动。");}
+  if(__friendArm&&armStaleOnReturn(__friendArm.until,now)){
+    clearFriendArm(); renderFriends();
+    notes.push("刚才那一下没确认，人还在校园里。");}
+  if(notes.length)$("saveNote").textContent=
+    notes.length===1?notes[0]:
+    "刚才的确认都过期了，什么都没动。想好了再点一次。";
+};
 function renderFriends(){
   var box=$("friendList"); if(!box)return;
   box.innerHTML="";
   if(!friends.length){
     var empty=document.createElement("div"); empty.className="note";
     empty.textContent="还没有请同学进来。把同学发你的码粘到下面，点「这是同学 · 请 TA 进校园」。请进来的人会记在存档里，关页面再回来还在。";
-    box.appendChild(empty); return;
+    box.appendChild(empty); saveRestamp(); return;   /* A645 最后一位走后粘码区顶上来 */
   }
   friends.slice().forEach(function(f){
     var row=document.createElement("div"); row.className="slotRow";
@@ -2328,9 +2555,13 @@ function renderFriends(){
     bye.onclick=function(){
       /* A577 送走同学二次确认: 一点人就走, 再请回来得重新
          向同学要码粘一遍, 误点代价不小。第一下只武装。 */
-      if(armConfirmPlan(__friendArm&&__friendArm.name,f.name,
-          Date.now(),__friendArm&&__friendArm.until)!=="do"){
-        __friendArm={name:f.name,until:Date.now()+5000};
+      var _friendPlan=armConfirmPlan(__friendArm&&__friendArm.name,f.name,
+          Date.now(),__friendArm&&__friendArm.until,
+          __friendArm&&__friendArm.at);
+      if(_friendPlan==="wait")return;   /* A639 双击第二下先等看清 */
+      if(_friendPlan!=="do"){
+        var _friendNow=Date.now();
+        __friendArm={name:f.name,at:_friendNow,until:_friendNow+5000};
         if(__friendArmTimer)clearTimeout(__friendArmTimer);
         __friendArmTimer=setTimeout(function(){
           __friendArm=null; __friendArmTimer=0;
@@ -2351,6 +2582,7 @@ function renderFriends(){
     };
     row.appendChild(info); row.appendChild(bye); box.appendChild(row);
   });
+  saveRestamp();   /* A645 露着重画重新记账 */
 }
 $("btnFriendCode").onclick=function(){
   if($("saveOverlay").classList.contains("hidden"))return;   /* 连发不重复请人 (A230) */
@@ -2439,6 +2671,10 @@ document.querySelectorAll("#boardPresets button").forEach(function(b){
   b.onclick=function(){$("boardInput").value=b.textContent};
 });
 $("btnBoardCancel").onclick=function(){$("boardOverlay").classList.add("hidden");syncPausedAfterClose()};   /* A199 */
+/* A630 黑板字回车直接写上去 (同改名框), 组词中回车归输入法 */
+$("boardInput").addEventListener("keydown",function(e){
+  if(e.key==="Enter"&&!e.isComposing){e.preventDefault();
+    $("btnBoardOk").click()}});
 $("btnBoardOk").onclick=function(){
   if($("boardOverlay").classList.contains("hidden"))return;   /* 连发不重复写 (A230) */
   var v=$("boardInput").value.trim().slice(0,24);
@@ -2536,9 +2772,14 @@ $("btnFly").onclick=function(){
   flying=!flying; drone=false; flyUp=false; flyDown=false;
   syncFreeStateUI();
   if(flying){var _kind=__flySceneKind();
+    pose=null;   /* A596 坐家具/躺床/趴桌开飞行先站起来, 不坐着悬空 */
+    if(typeof __clearBodyForScene==="function")__clearBodyForScene();   /* A593/A596 不举镜蹲着格挡着躺着飞 */
     if(!indoor)onRoof=null;
     player.position.y=flyStartY(_kind,player.position.y,7);
-    velY=0;airborne=false;__glide=false;
+    /* A621 开飞行打断这一跳: 下落高度/蓄力清干净, 飞低关掉
+       后原地小跳不按开飞行前的高度扭脚。 */
+    if(typeof clearLandingMotion==="function")clearLandingMotion();
+    else{velY=0;airborne=false;__glide=false}
     toast(indoor?"屋里悬停":"飞起来了",indoor?
       "空格上升 · C 下降。屋顶多高就飞多高，不穿天花板。":
       "空格上升 · C 下降。红砖楼、蓝屋顶、凤台路，全在下面。")}
@@ -2557,7 +2798,11 @@ $("btnDrone").onclick=function(){
   drone=!drone; flying=drone; flyUp=false; flyDown=false;
   syncFreeStateUI();
   if(drone){onRoof=null;player.position.y=Math.max(player.position.y,34);camDist=16;pitch=.62;
-    __glide=false;
+    pose=null;   /* A596 同飞行: 不坐着躺着放无人机 */
+    if(typeof __clearBodyForScene==="function")__clearBodyForScene();   /* A593/A596 同飞行 */
+    /* A621 放无人机同开飞行: 这一跳的下落高度/蓄力不带上天 */
+    if(typeof clearLandingMotion==="function")clearLandingMotion();
+    else __glide=false;
     toast("无人机视角","航拍里的新校区，这次由你来飞。")}
   else if(_wasFlying&&beginSoftLand())
     toast("缓降中","慢慢落下来，不会扭脚。");
@@ -2587,13 +2832,39 @@ document.querySelectorAll("#weatherRow button").forEach(function(b){
   b.onclick=function(){setWeather(b.dataset.w)};
 });
 function togglePhoto(){
+  if(mode==="menu"||
+     (typeof massing!=="undefined"&&massing))return;   /* A588 菜单/白模不进拍照, 拍照中退出照常 */
+  /* A605 进拍照先认现场: 取景里抓捕/反击停算、人还能走路,
+     老师正盯/打到一半/计时跑表走着不许进取景躲开; 退出
+     拍照永远放行 (中途起事自动退出也走这里) */
+  if(!document.body.classList.contains("photo")&&
+     typeof __viewSceneGateNow==="function"){
+    var _sgPhoto=__viewSceneGateNow(true);
+    if(_sgPhoto){toast("拍照模式",
+      sceneGateNote(_sgPhoto,"进拍照取景"));return}}
   document.body.classList.toggle("photo");
   if(document.body.classList.contains("photo"))closeOverlays();
   else flushQueuedEvents();   /* 退出拍照, 排队的事件逐个播 (A209) */
 }
-$("btnPhoto").onclick=function(){closeOverlays();togglePhoto()};
+$("btnPhoto").onclick=function(){
+  /* A605 暂停菜单里被拦时面板留着不关, 不把人放回现场挨抓 */
+  if(!document.body.classList.contains("photo")&&
+     typeof __viewSceneGateNow==="function"){
+    var _sgPhotoBtn=__viewSceneGateNow(true);
+    if(_sgPhotoBtn){toast("拍照模式",
+      sceneGateNote(_sgPhotoBtn,"进拍照取景"));return}}
+  closeOverlays();togglePhoto()};
 $("photoExit").onclick=togglePhoto;
-$("btnExitIndoor").onclick=function(){exitIndoor();closeOverlays()};
+$("btnExitIndoor").onclick=function(){
+  /* A601 传送出楼先认现场: 这颗按钮是暂停菜单里直接把人送到
+     楼门口, 不是步行推门——麻烦值/打架/计时跑没处理完不许点,
+     面板留着不关, 明说先干什么 (步行出门照常, 不在这把尺里) */
+  if(typeof __sceneGateNow==="function"){
+    var _sgExit=__sceneGateNow();
+    if(_sgExit){toast("离开室内",exitSceneNote(_sgExit));return}}
+  if(typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 暂停菜单传送式出楼站直了到门口 */
+  exitIndoor();closeOverlays()};
 /* 飞行升降按手指认人 (A165, 同摇杆/望远): 第二根手指不抢主指、
    主指抬起备指接替、lostpointercapture 不当松手、松手听 window
    按 id 过滤; 失焦收尾时登记清掉, 免得旧手指占位新按不生效。
@@ -2665,6 +2936,8 @@ __resetFlyButtons=function(){
 
 /* 地图点选传送 */
 function teleportTo(x,z,label,yawVal,pitchVal,distVal){
+  if(typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 躺草坪/俯卧撑不跟着传送到新地点接着演 */
   cancelBall(); cancelRace();   /* 球/计时跑不跟着传送结算 (A244/A245) */
   var _leftBike=typeof leaveBike==="function"&&leaveBike();   /* A552 车不跟着传送穿校园 */
   indoor=null; onRoof=null; pose=null; interiorG.visible=false; clearInterior();
@@ -2682,12 +2955,26 @@ function teleportTo(x,z,label,yawVal,pitchVal,distVal){
 }
 function renderTeleports(){
   var grid=$("tpGrid"); if(!grid)return;
+  /* 地图传送认连点 (A643): A642 原地重渲染只补了生活面板,
+     地图里点「开启开放世界」setFree 当场把传送格原地换上
+     (面板没藏没露, A641 露面观察不记账), 双击第二下正好
+     落在顶替原位置的第一格「东校门正面」上, 还没看清格子
+     里写的是哪儿就被传送走、地图还关了。地图正露着时重画
+     完重新记账, 同一把 300ms 尺; 藏着重画 (暂停里开关开放
+     世界/读档) 不记, 等露面观察。开地图 drawMap 里那次
+     重画与露面记账同一时刻, 不多拦。 */
+  var _mapWasOpen=!$("mapOverlay").classList.contains("hidden");
+  function _restampMap(){
+    if(typeof overlayRestampDue==="function"&&
+       overlayRestampDue(_mapWasOpen)&&window.__overlayRestamp)
+      window.__overlayRestamp("mapOverlay");   /* A643 */
+  }
   grid.innerHTML="";
   if(!freeMode){
     var b=document.createElement("button");
     b.innerHTML="开启开放世界<small>飞行 · 传送 · 天气 · 时间</small>";
     b.onclick=function(){setFree(true)};
-    grid.appendChild(b); return;
+    grid.appendChild(b); _restampMap(); return;
   }
   var lide=BUILDINGS[0];
   var items=[
@@ -2695,7 +2982,7 @@ function renderTeleports(){
     ["轴线广场",function(){teleportTo(116,8,"轴线广场 · 正对行政楼",Math.PI/2,.08,15)}],
     ["立德楼前",function(){teleportTo(28,-40,"立德楼前 · 宣传栏红旗",0,.08,16)}],
     ["教室门口",function(){   /* 三楼教室前门外: 门开后是真课桌黑板, 步行连续进 */
-      enterBuildingWalk(lide); clearLandingMotion();   /* A207; 车留在门外 A552 */
+      enterBuildingWalk(lide,{jump:true}); clearLandingMotion();   /* A207; 车留在门外 A552 */
       var dr=bState.doors[2].filter(function(d){return d.which==="front"})[2];
       player.position.set(IN.x+dr.x,2*FLOOR_H,IN.z-0.85);
       player.rotation.y=Math.PI; indoor.floor=lide.floors[2];
@@ -2706,7 +2993,7 @@ function renderTeleports(){
     }],
     ["男生宿舍门口",function(){
       var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];
-      enterBuildingWalk(b); clearLandingMotion();   /* A207 */
+      enterBuildingWalk(b,{jump:true}); clearLandingMotion();   /* A207 */
       var dr=bState.doors[1][2];
       player.position.set(IN.x+dr.x,FLOOR_H,IN.z-0.85);
       player.rotation.y=Math.PI; indoor.floor=b.floors[1];
@@ -2717,7 +3004,7 @@ function renderTeleports(){
     }],
     ["食堂门口",function(){
       var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];
-      enterBuildingWalk(b); clearLandingMotion();   /* A207 */
+      enterBuildingWalk(b,{jump:true}); clearLandingMotion();   /* A207 */
       var dr=bState.doors[0][0];
       player.position.set(IN.x+dr.x,0,IN.z-0.85);
       player.rotation.y=Math.PI; indoor.floor=b.floors[0];
@@ -2727,10 +3014,10 @@ function renderTeleports(){
       toast("食堂门口","开门看得见餐桌和打饭窗口，走进去就是食堂大厅。");
     }],
     myClass?["高三"+myClass+"班（我的班）",function(){var ci=classInfo();
-      enterRoom(lide,lide.floors[ci.fi],lide.floors[ci.fi].rooms[ci.ui+1])}]
+      enterRoom(lide,lide.floors[ci.fi],lide.floors[ci.fi].rooms[ci.ui+1],true)}]
       :["选我的班（可选）",function(){if(window.__openClassPicker)window.__openClassPicker("mapOverlay")}],
     ["西侧连廊厕所",function(){          /* 立德楼三楼连廊: 落下朝北看洞口, 厕所在西边 (南男北女, 面朝厕所左男右女) */
-      enterBuildingWalk(lide); clearLandingMotion();   /* A207 */
+      enterBuildingWalk(lide,{jump:true}); clearLandingMotion();   /* A207 */
       player.position.set(IN.x+bState.teach.bridgeX+.4,2*FLOOR_H,IN.z-11.2);
       player.rotation.y=Math.PI;
       indoor.floor=lide.floors[2]; yaw=0; pitch=.1; camDist=5.4;
@@ -2739,18 +3026,18 @@ function renderTeleports(){
       toast("西侧连廊","厕所在西边：南边男厕所、北边女厕所。往北穿过洞口就到第二栋，中间没有墙。");
     }],
     ["操场",function(){teleportTo(-40,-58,"操场 · 红跑道青蓝看台",Math.PI/2,.16,16)}],
-    ["学生食堂一层",function(){var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
-    ["男生宿舍一间",function(){var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];enterRoom(b,b.floors[2],b.floors[2].rooms[1])}],
+    ["学生食堂一层",function(){var b=BUILDINGS.filter(function(q){return q.id==="canteen"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0],true)}],
+    ["男生宿舍一间",function(){var b=BUILDINGS.filter(function(q){return q.id==="boy1"})[0];enterRoom(b,b.floors[2],b.floors[2].rooms[1],true)}],
     ["宿舍区",function(){teleportTo(92,98,"男生宿舍",Math.PI,.1,15)}],
 ["浴室",function(){teleportTo(-35,88,"浴室 · 北墙与食堂齐平 · 三层",0,.1,15)}],
-    ["特快办公室",function(){enterRoom(lide,lide.floors[0],lide.floors[0].rooms[1])}],
-    ["行政楼大厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="admin"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
-    ["艺术馆报告厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="art"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
-    ["体育馆球场",function(){var b=BUILDINGS.filter(function(q){return q.id==="gym"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0])}],
+    ["特快办公室",function(){enterRoom(lide,lide.floors[0],lide.floors[0].rooms[1],true)}],
+    ["行政楼大厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="admin"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0],true)}],
+    ["艺术馆报告厅",function(){var b=BUILDINGS.filter(function(q){return q.id==="art"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0],true)}],
+    ["体育馆球场",function(){var b=BUILDINGS.filter(function(q){return q.id==="gym"})[0];enterRoom(b,b.floors[0],b.floors[0].rooms[0],true)}],
     ["校外凤台路",function(){teleportTo(150,26,"凤台路",Math.PI/2,.1,15)}],
     ["实验楼",function(){teleportTo(94,-90,"实验楼 · U型东侧相连",0,.1,15)}],
-    ["行政楼顶",function(){goRoof(BUILDINGS.filter(function(q){return q.id==="admin"})[0])}],
-    ["立德楼屋脊",function(){goRoof(lide)}],
+    ["行政楼顶",function(){goRoof(BUILDINGS.filter(function(q){return q.id==="admin"})[0],true)}],
+    ["立德楼屋脊",function(){goRoof(lide,true)}],
     ["篮球场",function(){teleportTo(-83,46,"篮球场 · 操场正南五块",0,.15,15)}],
     ["女生宿舍",function(){teleportTo(26,62,"女生宿舍",Math.PI,.1,15)}],
     ["保安亭 · 零食小山",function(){teleportTo(124,2,"保安亭")}],
@@ -2758,7 +3045,7 @@ function renderTeleports(){
   ];
   lide.floors.forEach(function(fl,i){
     items.splice(3+i,0,["立德楼"+fl.n+"走廊",function(){
-      enterBuildingWalk(lide); clearLandingMotion();   /* 真实叠层走廊, 楼梯可逐层走 (A207) */
+      enterBuildingWalk(lide,{jump:true}); clearLandingMotion();   /* 真实叠层走廊, 楼梯可逐层走 (A207) */
       player.position.set(IN.x-7,i*FLOOR_H,IN.z+.6);
       /* 镜头在走廊内东侧往西看 (旧版镜头退到栏板外柱子里, 半屏是墙看不见人) */
       indoor.floor=fl; yaw=1.25; pitch=.12; camDist=4.6;
@@ -2770,6 +3057,7 @@ function renderTeleports(){
     var b=document.createElement("button"); b.textContent=it[0];
     b.onclick=it[1]; grid.appendChild(b);
   });
+  _restampMap();   /* A643 传送格换上后重新记账, 双击不穿透 */
 }
 
 

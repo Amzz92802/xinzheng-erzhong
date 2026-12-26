@@ -368,6 +368,9 @@ body.fakeLand .sheet{max-height:94%}
 }
 /* 键盘操作看得见焦点 (电脑 Tab 选模式/面板) */
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #f2c94c;outline-offset:2px}
+/* A589/A590 手柄在面板里选到哪看得见: 程序化 focus 不一定触发
+   :focus-visible, padFocusMove 显式打标; 滑杆/输入框同框 */
+.overlay .padFocus{outline:2px solid #f2c94c;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.mode{transition:none}.mode:hover{transform:none}#loadBar i{transition:none}}
 
 /* ---- A513/A514 真机截图: 顶栏收小低打扰, 按钮不重叠可点 ---- */
@@ -907,3 +910,26 @@ body.fakeLand #wheelOverlay{padding-right:calc(4vh + var(--sa-r))}
 body.lefthand.fakeLand #wheelOverlay{padding-right:0;padding-left:calc(4vh + var(--sa-l))}
 body.fakeLand #wheelHint{left:calc(18px + var(--sa-l));right:auto}
 body.lefthand.fakeLand #wheelHint{left:auto;right:calc(18px + var(--sa-r))}
+
+/* A649 竖屏情境键不挤位: 竖屏按钮是两排网格, 夸一句/挑衅/
+   抓握/嘲讽/躲闪没 grid-area 靠自动排位, 一露面就把攻击键
+   顶到下一排, 连点攻击第二下正好落在刚冒出来的情境键上。
+   跟横屏一样浮到常驻键上方绝对定位, 网格里只留常驻键,
+   情境怎么切换攻击/互动/跳都不挪窝; 左手模式镜像到左边。 */
+@media (max-width:640px){
+ body:not(.land):not(.fakeLand) .tbtn.socialonly,
+ body:not(.land):not(.fakeLand) .tbtn.fightonly,
+ body:not(.land):not(.fakeLand) #btnDodge{
+  position:absolute;bottom:calc(100% + 10px);
+  width:52px;height:52px;font-size:12px}
+ body:not(.land):not(.fakeLand) #btnSocialGood,
+ body:not(.land):not(.fakeLand) #btnGrab{right:150px}
+ body:not(.land):not(.fakeLand) #btnSocialBad,
+ body:not(.land):not(.fakeLand) #btnTaunt{right:84px}
+ body:not(.land):not(.fakeLand) #btnDodge{right:216px}
+ body.lefthand:not(.land):not(.fakeLand) #btnSocialGood,
+ body.lefthand:not(.land):not(.fakeLand) #btnGrab{right:auto;left:150px}
+ body.lefthand:not(.land):not(.fakeLand) #btnSocialBad,
+ body.lefthand:not(.land):not(.fakeLand) #btnTaunt{right:auto;left:84px}
+ body.lefthand:not(.land):not(.fakeLand) #btnDodge{right:auto;left:216px}
+}

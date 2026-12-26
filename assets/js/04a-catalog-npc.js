@@ -158,7 +158,9 @@ function clearInterior(){
   }
   indoorActs=[]; indoorCols=[]; boardRedraw=null; window.__classClock=null;
 }
-function enterRoom(b,floor,room){
+function enterRoom(b,floor,room,jump){
+  if(jump&&typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 地图直达站直了进, 推门走进不传 jump */
   if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
   if(typeof cancelRace==="function")cancelRace();
   /* 直达房间先下车 (A565): enterBuildingWalk A552 早就留车在
@@ -231,7 +233,9 @@ function exitIndoor(){
   camera.position.set(b.x,5,b.z+10);
   $("btnExitIndoor").classList.add("hidden");
 }
-function goRoof(b){
+function goRoof(b,jump){
+  if(jump&&typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 地图直达楼顶站直了到, 走楼梯上去不传 */
   if(typeof cancelBall==="function")cancelBall();
   if(typeof cancelRace==="function")cancelRace();
   /* 直达楼顶先下车 (A565): 同 enterRoom, 地图点行政楼顶/
@@ -834,7 +838,8 @@ function updateYue(dt){
   var _deep=mode!=="menu"&&deepNightEmpty(timeMin);
   __setPersonAttached(yue,!_deep&&personNear(yue));
   if(mode==="menu"||paused||_deep)return;
-  yueCool-=dt;
+  var _photo=document.body.classList.contains("photo");
+  if(!_photo)yueCool-=dt;   /* A626 取景不烧查岗冷却 */
   if(yueWait>0){                                    /* 停下查岗: 左右扫视 */
     yueWait-=dt; if(yue.visible){animatePerson(yue,0,dt); npcReact(yue,dt,0)}
     yue.rotation.y=yueFace+Math.sin(elapsed*.9)*.38;
@@ -845,7 +850,7 @@ function updateYue(dt){
     yueIdx=(yueIdx+1)%YUE_ROUTE.length;
     if(pt[2]){
       yueWait=pt[2]; yueFace=pt[4]!=null?pt[4]:yue.rotation.y;
-      if(pt[3]&&yueCool<=0&&!indoor&&!onRoof&&groundActOk(player.position.y)&&   /* 天上听不见查岗 (A233) */
+      if(pt[3]&&yueCool<=0&&!_photo&&!indoor&&!onRoof&&groundActOk(player.position.y)&&   /* 天上听不见查岗 (A233); A626 取景时查岗话不进提示队列 */
          Math.hypot(player.position.x-yue.position.x,player.position.z-yue.position.z)<17){
         var ls=YUE_SPOTS[pt[3]];
         toast("岳主任 · 查岗",ls[Math.floor(Math.random()*ls.length)]);
@@ -910,8 +915,11 @@ function updatePatrol(dt){
   patrolCone.rotateY(Math.atan2(fx,fz));
   patrolCone.rotateX(-Math.PI/2+.12);
   /* 22:20 后在宿舍外被手电照到 */
-  patrolCool-=dt;
-  if(mode==="gao"&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&patrolCool<=0&&!dayOver){   /* 手电逮不着天上的人 (A233) */
+  var _photo=document.body.classList.contains("photo");
+  if(!_photo)patrolCool-=dt;   /* A626 取景不烧夜巡冷却, 退出来不立刻再逮 */
+  /* A609 现场没处理完不逮: 打架/被盯/计时跑时面板一弹世界
+     就冻住, 心情还先扣; 先等, 处理完还在光柱里照常逮 */
+  if(mode==="gao"&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&patrolCool<=0&&!dayOver&&!nightAutoHeld(_photo,__evSceneBusy())){   /* 手电逮不着天上的人 (A233); A626 取景时不逮不扣心情 */
     var pd=Math.hypot(player.position.x-patrol.position.x,player.position.z-patrol.position.z);
     if(pd<13){
       patrolCool=25; stats.mood=Math.max(0,stats.mood-9); renderStats(); chime([392,330]);
@@ -1012,10 +1020,17 @@ function nightKeyFor(mode,day,repeat,today,yesterday,timeMin){
    触发——拖时间到白天、回菜单再进、暂停/拍照/白模/结算面板
    后面都会突然停电火警。现在到点先复核: 同一晚、还在游戏里、
    还是深夜才触发; 暂停/拍照/白模先等一会儿, 其余直接取消
-   (这一晚已经 roll 过, 不重 roll)。 */
+   (这一晚已经 roll 过, 不重 roll)。
+   自然事件认现场 (A608): 手动测试触发 A601 早拦在现场外,
+   可自然排队到点只认暂停/拍照/白模——老师正盯着追、跟同学
+   打到一半、计时跑表走着, 事件照样发生, 集合的人被挪去
+   疏散点 (对手可能就在里面, 血条还挂着人没了), 暴雨大雪
+   说换就换。现在现场没处理完同暂停一档先等 (sceneBusy,
+   取数走 __sceneGateNow 同一把尺), 处理完还在窗口内照常
+   发生, 等满次数取消同暂停旧规矩, 不无限期挂着。 */
 function nightEventPendingAction(s){
   if(!s.sameKey||!s.modeOk||!s.deepNight||s.dayOver)return "cancel";
-  if(s.paused||s.held)return "wait";
+  if(s.paused||s.held||s.sceneBusy)return "wait";
   return "fire";
 }
 /* 白天大事件延迟触发复核 (A565): 深夜池 A489 早就认同一晚,
@@ -1023,11 +1038,12 @@ function nightEventPendingAction(s){
    新局、切漫游、拖钟到深夜、开赏景, 事件照样在新局/深夜/
    赏景里突然发生, 集合的人凭空出现。现在与深夜同一把尺:
    同一天、还在游戏、没开赏景、还在白天/查寝时段才触发;
-   暂停/拍照/白模先等, 其余取消 (今天已经 roll 过)。 */
+   暂停/拍照/白模先等, 其余取消 (今天已经 roll 过)。
+   现场没处理完同样先等 (A608, 同深夜池 sceneBusy)。 */
 function dayEventPendingAction(s){
   if(!s.sameKey||!s.modeOk||s.scenic||s.dayOver||!s.inWindow)
     return "cancel";
-  if(s.paused||s.held)return "wait";
+  if(s.paused||s.held||s.sceneBusy)return "wait";
   return "fire";
 }
 /* 暴雨/大雪事件的天气恢复 (A565): 事件中途回菜单/开赏景/
@@ -1037,6 +1053,35 @@ function dayEventPendingAction(s){
 function eventWeatherRestore(prev,current,setByEvent){
   if(!prev||current!==setByEvent)return null;
   return prev==="snow"?"clear":prev;
+}
+/* 查寝敲门认现场 (A609): 自然随机事件 A608 已经先等现场
+   处理完, 可夜里两个自己弹面板的没人管——熄灯后在外头
+   跟同学打到一半/被老师盯着追, 夜巡手电一照面板就弹出来
+   把世界冻住, 心情 -9 先扣、对手和追人的老师全按停;
+   在宿舍里正动手, 查寝老师敲门面板同样冻住现场, 每栋
+   每晚一次的标记还当场消耗掉。现在夜巡逮人现场没处理完
+   先不弹不扣账 (巡逻照常走, 处理完还在光柱里照常逮,
+   走远了就是真躲过去了); 查寝敲门先在门口等, 最多约
+   20 秒, 处理完照常敲、标记那时才消耗, 等太久老师去
+   下一栋, 今晚这栋的敲门不算用掉。判定取数走
+   __evSceneBusy 同一把尺 (麻烦值/打架/计时跑)。 */
+function dormKnockAction(sceneBusy,holdSec,photoOn){
+  /* A626 拍照取景同档: HUD 整层藏起, 敲门面板排队、每晚
+     一次的标记却当场消耗, 退出拍照才弹「查寝」早过点了。
+     取景时老师在门口等着不烧等待账 (同 A582 趣闻冻计时),
+     退出来还在门口照常敲; 等太久去下一栋只认现场那档。 */
+  if(photoOn)return "hold";
+  if(!sceneBusy)return "fire";
+  return (holdSec||0)<20?"hold":"giveup";
+}
+/* 夜里自动触发认拍照 (A626): 夜巡逮人/查寝提醒/岳主任
+   查岗旧版只认现场 (A609), 拍照取景时照样触发——手电
+   扫到心情 -9 先扣、面板进队列, 退出拍照才弹出来早过
+   点了; 三处冷却还在取景里照烧, 退出来立刻再逮再提醒。
+   与摸兜 A206/趣闻 A582 同一把尺: 取景时先等不结账,
+   巡逻查岗照常走, 退出来还在跟前照常触发。 */
+function nightAutoHeld(photoOn,sceneBusy){
+  return !!photoOn||!!sceneBusy;
 }
 /*__nightPureEnd*/
 var __checkTeachers=[];
@@ -1063,7 +1108,8 @@ function updateDormCheck(dt){
     if(!dormCheckWindow(timeMin))__checkAnnounced=false;
     return;
   }
-  if(!__checkAnnounced&&dormCheckWindow(timeMin)){
+  var _photo=document.body.classList.contains("photo");
+  if(!__checkAnnounced&&!_photo&&dormCheckWindow(timeMin)){   /* A626 取景时不报查寝来了, 标记不消耗, 退出来还在窗口照常报 */
     __checkAnnounced=true;
     if(Math.hypot(player.position.x-60,player.position.z-100)<95)
       toast("查寝老师来了","22:00 下晚自习，查寝老师往宿舍楼去了——男寝女寝各一位，逐栋敲门记人数。");
@@ -1095,7 +1141,16 @@ function updateDormCheck(dt){
     if(c.wait>0&&dormCheckWindow(timeMin)&&indoor&&indoor.b&&
        dormCheckStopBuilding(ci,c.idx)===indoor.b.id){
       var _night=__nightEventKey(),_kk=_night+"|"+indoor.b.id;
-      if(!__checkKnockKeys[_kk]){
+      /* A609 现场没处理完先在门口等 (最多约 20 秒): 不弹面板
+         冻住打架/追捕, 每晚一次的标记也不提前消耗; 处理完
+         照常敲, 等太久老师去下一栋、标记留着今晚还能敲 */
+      var _knockAct=__checkKnockKeys[_kk]?"done":
+        dormKnockAction(__evSceneBusy(),c.knockHold||0,_photo);
+      if(_knockAct==="hold"){
+        if(!_photo)c.knockHold=(c.knockHold||0)+dt;   /* A626 取景等待不烧 20 秒账 */
+        c.wait=Math.max(c.wait,.6);
+      }else if(_knockAct==="fire"){
+        c.knockHold=0;
         /* 每栋每晚一次要记集合: 只记最后一个键, 换栋再回来
            第一栋会重复敲。顺手清掉往夜的键不攒垃圾。 */
         Object.keys(__checkKnockKeys).forEach(function(k){
@@ -1107,11 +1162,11 @@ function updateDormCheck(dt){
            {label:"装睡不出声",sub:"",fn:function(){
               toast("查寝老师","门外停了两秒：「……睡得还挺快。」脚步声走远了。卧谈会可以开始了。");}}]);
       }
-    }
+    }else c.knockHold=0;   /* A609 不在这栋敲门就清等待账, 下一栋重新等 */
     /* 熄灯后在外头撞见查寝老师: 中性提醒, 不编处分。
        楼顶/天上不隔空提醒 (同夜巡 A233 一把尺)。 */
-    c.cool-=dt;
-    if(dormCheckWindow(timeMin)&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&c.cool<=0&&
+    if(!_photo)c.cool-=dt;   /* A626 取景不烧提醒冷却 */
+    if(!_photo&&dormCheckWindow(timeMin)&&timeMin>=1340&&!indoor&&!onRoof&&groundActOk(player.position.y)&&c.cool<=0&&
        Math.hypot(player.position.x-c.g.position.x,player.position.z-c.g.position.z)<7){
       c.cool=70;
       toast("查寝老师","「熄灯了，怎么还在外头？赶紧回宿舍，查到你那间没人不好交代。」");
@@ -1135,6 +1190,12 @@ function __nightOrdinal(){
   var d=new Date(); if(timeMin<350)d.setDate(d.getDate()-1);
   return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);
 }
+/* A608 自然事件现场判定一处取数: 与快进/手动触发同一把尺
+   (__sceneGateNow 在 02c1), 麻烦值/打架/计时跑没处理完,
+   排队的自然事件先等, 不把集合的人从现场挪走。 */
+function __evSceneBusy(){
+  return typeof __sceneGateNow==="function"&&!!__sceneGateNow();
+}
 function __clearPendingNightEvent(){
   if(__nightEvTimer){clearTimeout(__nightEvTimer);__nightEvTimer=null}
   __nightEvPending=null;
@@ -1150,12 +1211,18 @@ function __scheduleNightEvent(kind,key,delay){
       sameKey:pending.key===__nightEventKey(),
       modeOk:mode==="roam"||mode==="gao",
       deepNight:deepNightEmpty(timeMin),
-      dayOver:!!dayOver,paused:!!paused,
-      held:document.body.classList.contains("photo")||
+      dayOver:!!dayOver,paused:!!paused,sceneBusy:__evSceneBusy(),
+      /* A633 自然事件认切后台: 旧版 held 只认拍照/白模,
+         排队到点切去微信, 停电火警照样在后台发生, 人
+         被挪去疏散点、天气说换就换。现在同暂停一档先
+         等, 等满约 28 秒取消同旧规矩, 不在后台偷偷开始。 */
+      held:document.hidden||
+        document.body.classList.contains("photo")||
         (typeof massing!=="undefined"&&!!massing)});
     if(action==="wait"&&++pending.tries<=40){
-      /* 暂停/拍照/白模里先等, 最多约 28 秒; 还没回来就取消,
-         不在面板后面偷偷开始, 也不无限期挂着串到下一晚。 */
+      /* 暂停/拍照/白模/现场没处理完先等, 最多约 28 秒; 还没
+         回来就取消, 不在面板后面偷偷开始, 也不无限期挂着
+         串到下一晚。 */
       __nightEvTimer=setTimeout(__firePending,700);
       return;
     }
@@ -1344,8 +1411,9 @@ function __scheduleDayEvent(kind,key){
       dayOver:!!dayOver,
       inWindow:pending.kind==="contraband"?dormCheckWindow(timeMin):
         (timeMin>=420&&timeMin<1385),
-      paused:!!paused,
-      held:document.body.classList.contains("photo")||
+      paused:!!paused,sceneBusy:__evSceneBusy(),
+      held:document.hidden||   /* A633 同深夜池, 白天池切后台也先等 */
+        document.body.classList.contains("photo")||
         (typeof massing!=="undefined"&&!!massing)});
     if(action==="wait"&&++pending.tries<=40){
       pending.timer=setTimeout(__fireDayPending,700);
@@ -1625,14 +1693,30 @@ function __runDodgeStep(cur,baseX,baseZ,hx,hz,rx,rz,edge,dt){
   }
   return cur+((tgt==null?0:tgt)-cur)*Math.min(1,dt*(tgt==null?2.6:7));
 }
+/*__runGroupPureStart*/
+/* 跑操方阵认模式时钟 (A617): 时间流速/暂停是高三作息的
+   时钟 (状态面板 spPause/spPlus, startGao 每局重置), 漫游
+   的钟跟新郑现实时间或手动时间走 (06b 主循环), 根本不认
+   speedIdx/timePaused——唯独方阵速度公式没认模式: 高三里
+   按了时间暂停 (或极速) 回菜单进漫游, 上午 9:12–9:48
+   方阵冻在跑道上迈不开步 (或 14 米/秒狂奔), 漫游存档还
+   把 spd/tp 原样存下读回, 冻得更久。漫游方阵只认正常档,
+   高三照旧认流速与暂停。 */
+function runGroupSpeed(mode,timePaused,speedVal,normalVal){
+  if(mode!=="gao")return Math.min(14,3.1+normalVal*2.4);
+  return timePaused?0:Math.min(14,3.1+speedVal*2.4);
+}
+/*__runGroupPureEnd*/
 function updateRunGroup(dt){
+  if(typeof ambientActorFrozen==="function"&&
+     ambientActorFrozen(mode,paused))return;   /* A587 暂停方阵不推进、身体圈不挪 */
   var show=(mode==="gao"||mode==="roam")&&timeMin>=552&&timeMin<588&&
     !(typeof weather!=="undefined"&&weather==="rain")&&
     !(typeof snow!=="undefined"&&snow);   /* 雨雪大课间不跑操 (雾天照常, A50) */
   runGroup.visible=show;
   if(!show){__crowdRun.length=0; return}   /* 方阵不在场, 身体圈一并撤 (A239) */
   __crowdRun.length=104;                   /* 96 学生 + 4 班旗 + 4 教师 */
-  var spd=timePaused?0:Math.min(14,3.1+speeds[speedIdx]*2.4);
+  var spd=runGroupSpeed(mode,timePaused,speeds[speedIdx],speeds[1]);
   runDist+=spd*dt;
   var COLS=6, ROWS=4, idx=0, d=__runDummy;
   for(var ci=0;ci<4;ci++){
@@ -1890,6 +1974,9 @@ var __pickDummy=new THREE.Object3D();
 var __pickBallTmp={x:0,y:0,z:0};   /* A257 抢板球撞人复用, 不每帧分配 */
 function updatePickup(dt){
   if(!__pickParts)return;
+  if(typeof ambientActorFrozen==="function"&&
+     ambientActorFrozen(typeof mode!=="undefined"?mode:"menu",
+       typeof paused!=="undefined"&&paused))return;   /* A587 暂停 3v3 不偷打完 */
   var wx=(typeof weather!=="undefined")?weather:"clear";
   var on=pickupActive(typeof mode!=="undefined"?mode:"menu",
     typeof timeMin!=="undefined"?timeMin:0,wx,

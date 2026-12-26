@@ -65,7 +65,7 @@ function buildOffice(room){
     setPose("sit",IN.x-2.6,IN.z+d/2-.8,Math.PI);
     toast("办公室的沙发","来这儿坐着的，不是被谈话就是等签字。今天你是自愿的。")});
   if(special||indoor.b.id==="lide"){
-    act(-.4,-2.9,2.4,special?"开请假条（特快办公室）":"找老师开请假条",function(){
+    actS(-.4,-2.9,2.4,special?"开请假条（特快办公室）":"找老师开请假条",function(){
       if(mode!=="gao"){toast("请假条","漫游模式不用请假——整个校园都是你的。");return}
       if(!indoorAwake(timeMin)){toast("办公室没人","灯关着，老师都回去了。假条明天早读前再来开。");return} /* A482 */
       /* A213: 假条本身也一天只开一次——旧版只锁心情/睡眠加成,
@@ -192,7 +192,7 @@ function buildLab(room){
     var t2=inPerson(teacherLooks[2],4.6,4.0,Math.PI+.2,null);
     toast("考试进行中","平时安安静静的实验楼，今天灯全亮着。翻卷子的声音此起彼伏。");
   }else toast("实验楼考场","单人单桌、座位号还贴在桌角。平时没人，考试才来。");
-  act(-1.2,1.2,2.0,"在考场座位坐一会儿",function(){
+  actS(-1.2,1.2,2.0,"在考场座位坐一会儿",function(){
     /* 认现在 (A560): exam 是进门那一刻冻住的——开考前进来等,
        铃响了还说「空考场」; 考完待着不走还「开始答题」,
        疲劳 +5 还能连点连加。坐下时按现在的钟重判, 疲劳
@@ -349,7 +349,7 @@ function buildDorm(room){
   }else if(mode==="gao"&&indoorAwake(timeMin)&&(timeMin<400||timeMin>1300)){   /* A487 深夜室友睡了, 不站着聊到三点 */
     var r1=inPerson(npcLooks[2],3.1,.9,-Math.PI/2,"室友"); sitPose(r1);
     var r2=inPerson(npcLooks[5],-2.4,-2.6,.6,null);
-    act(.9,1.9,2.0,"和室友聊两句",function(){
+    actS(.9,1.9,2.0,"和室友聊两句",function(){
       /* 认现在 (A560): 室友是熄灯前建进来的, 待到熄灯后还
          能「聊到熄灯」领心情, 跟深夜室友睡了 (A487) 对不上。 */
       if(!indoorAwake(timeMin)){toast("室友睡了","熄灯了，屋里只剩呼吸声。卧谈会明天再开，今晚先睡。");return}
@@ -362,7 +362,7 @@ function buildDorm(room){
             if(smallGain("roommate@"+room.n))stats.sleep=Math.min(100,stats.sleep+9)}}]);
     });
   }
-  act(-2.6,-2.2,2.1,visit?"看看床铺":"躺下歇一会儿",function(){
+  actS(-2.6,-2.2,2.1,visit?"看看床铺":"躺下歇一会儿",function(){
     if(visit){toast("床铺","被子叠成豆腐块，床帘拉得严严实实。参观到此为止。");return}
     setPose("lie",IN.x-3.7,IN.z-2.2,0);
     var _g=smallGain("bed@"+room.n);
@@ -371,7 +371,7 @@ function buildDorm(room){
     renderStats();
     toast("躺下了","床板有点硬，可这是全校最踏实的地方。挪动摇杆起来。"+(_g?"":smallNote()));
   });
-  act(.2,1.5,1.8,"坐在床边写题",function(){
+  actS(.2,1.5,1.8,"坐在床边写题",function(){
     setPose("sit",IN.x+3.2,IN.z+.9,-Math.PI/2);
     stats.fatigue=Math.min(100,stats.fatigue+3);
     var _g=smallGain("bedstudy@"+room.n);
@@ -390,7 +390,7 @@ function buildDorm(room){
     mu.armR.rotation.x=-.9;
     box(.26,.34,.07,mat(0xe87e1e,.7),3.05,1.72,-1.45,g);        /* 床栏上的零食袋 */
     box(.20,.26,.06,mat(0xc0271c,.7),3.05,1.66,-2.95,g);
-    act(2.2,-2.2,2.2,"小猴子在上铺 · 喊他一声",function(){
+    actS(2.2,-2.2,2.2,"小猴子在上铺 · 喊他一声",function(){
       /* 认现在 (A560): 上课/熄灯后他不在上铺 (A482), 待在
          屋里跨过铃声还能喊他接零食, 现场对不上。 */
       if(!indoorAwake(timeMin)){toast("上铺没动静","熄灯了，小猴子睡得正香。零食袋还在床栏上，明天再喊他。");return}
@@ -418,10 +418,10 @@ function buildDorm(room){
      女生回自己宿舍能换, 走读生没宿舍衣柜 (回家换) */
   if(!teacher&&typeof wardrobeOk==="function"&&indoor.b&&
      wardrobeOk(identity,indoor.b.id))
-    act(-.2,d/2-1.35,1.9,"衣柜 · 换衣服照镜子",function(){
+    actS(-.2,d/2-1.35,1.9,"衣柜 · 换衣服照镜子",function(){
       if(typeof openWardrobe==="function")openWardrobe("dorm");
     });
-  act(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
+  actS(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
     var _g=smallGain("balcony@"+room.n);
     if(_g)stats.mood=Math.min(100,stats.mood+4);
     toast("阳台","黑栏杆外是整排宿舍楼的灯，晾的便服在晚风里晃。"+(_g?"":smallNote()));
@@ -725,7 +725,7 @@ function buildCanteen(room){
       p.userData.hips.rotation.x=.3;
     }
   }
-  act(-2.6,-d/2+3.1,2.6,"窗口点餐",function(){
+  actS(-2.6,-d/2+3.1,2.6,"窗口点餐",function(){
     /* 认现在不认进门那一刻 (A560): 房间是进门时建的, meal 闭包
        冻在那一刻——11:50 进来等到 12:00 窗口还说没开, 饭点进来
        待到窗口关了照样能打饭, 跟「食堂没有夜宵」对不上。点餐
@@ -888,7 +888,7 @@ function buildHall(room){
     }
     col(-14.5,8.6,1.6,1.0);   /* 球车实体 (A281) */
     if(indoorAwake(timeMin))for(var q=0;q<6;q++)inPerson(npcLooks[(q*3+3)%npcLooks.length],-6+q*2.4,(q%2?3.2:-2.4),q*1.2); /* A482 凌晨体育馆没人 */
-    act(8.6,0,3.0,"投一个篮",function(){
+    actS(8.6,0,3.0,"投一个篮",function(){
       shootBall(IN.x+8.6,IN.z,IN.x+12.425,3.05,IN.z,null,{net:window.__gymNetEast})});
     act(0,8.4,2.4,"在场边长凳坐一会儿",function(){
       setPose("sit",IN.x,IN.z+9.7,Math.PI);
@@ -1073,7 +1073,7 @@ function buildHall(room){
       box(1.5,.39,.62,mat(0x8a6a4a,.6),sx,.195,-4.95,g); col(sx,-4.95,1.5,.62,.39);
       box(1.5,.78,.62,mat(0x96754e,.6),sx,.39,-5.55,g);  col(sx,-5.55,1.5,.62,.78);
     });
-    act(0,-d2/2+6.4,2.6,"站上舞台",function(){
+    actS(0,-d2/2+6.4,2.6,"站上舞台",function(){
       player.position.set(IN.x,1.16,IN.z-d2/2+3.2); player.rotation.y=0; pose=null;
       var _g=smallGain("stage");
       if(_g)stats.mood=Math.min(100,stats.mood+6);
@@ -1130,7 +1130,7 @@ function buildHall(room){
     sitPose(guard);
     box(.23,.09,.25,mat(0x1d2636,.7),0,1.75,0,guard);              /* 大檐帽 */
     box(.2,.03,.13,mat(0x141a26,.6),0,1.71,.16,guard);
-    act(.6,.8,2.2,"和保安大叔聊两句",function(){
+    actS(.6,.8,2.2,"和保安大叔聊两句",function(){
       showEvent("保安亭","「又来啦？零食都在架子上，放学自己认领——写了名字的别拿错。」<br><br>监控墙上六个画面，校门、广场、操场都在眼皮底下。",
         [{label:"看看零食架",sub:smallSub("guard","心情 +4"),fn:function(){
             if(smallGain("guard"))stats.mood=Math.min(100,stats.mood+4);

@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.25 · a308";
+var GAME_VERSION="2026.12.26 · a395";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -328,7 +328,15 @@ function setFakeLand(on){
     toast("横屏了","把手机横过来玩，摇杆在左手、互动在右手。");
 }
 var __landUserOff=false;   /* A518 用户手动回竖屏后本局不再自动转 */
+var __landPending=false;   /* A660 全屏转横请求在途: 落定前不接第二下 */
 function toggleLandscape(){
+  /* A660 在途锁: 全屏+锁横屏是异步的 (380ms 复查/900ms 兜底),
+     落定前连点第二下旧版把 __landReq 顶掉, 第一下的链作废、
+     第二下重发 requestFullscreen 还可能被宿主拒了走整屏转横,
+     两条路打架。请求没落定就先等它, 落定 (真横/兜底转横/
+     超时) 才解锁; 300ms 内的连点另有守卫记账 (02c1 A660),
+     autoLandscape 在途时调用同样先等, 目标本来就一致。 */
+  if(__landPending)return;
   var req=++__landReq;
   if(fakeLand){layoutViewport(); return}   /* 取消竖版: 不转回去 */
   __landUserOff=false;
@@ -338,7 +346,9 @@ function toggleLandscape(){
     return;
   }
   var done=false;
-  function fallback(){ if(!done&&req===__landReq){done=true; setFakeLand(true)} }
+  __landPending=true;   /* A660 从发请求到落定全程上锁 */
+  function fallback(){ if(!done&&req===__landReq){done=true;
+    __landPending=false; setFakeLand(true)} }
   try{
     var el=document.documentElement;
     var fs=el.requestFullscreen?el.requestFullscreen():null;
@@ -349,10 +359,14 @@ function toggleLandscape(){
     }).then(function(){
       setTimeout(function(){
         if(req!==__landReq)return;
-        if(innerWidth>innerHeight){done=true; layoutViewport()} else fallback();
+        if(innerWidth>innerHeight){done=true;
+          __landPending=false; layoutViewport()} else fallback();
       },380);
     }).catch(fallback);
-    setTimeout(function(){ if(req===__landReq&&innerWidth<=innerHeight)fallback() },900);
+    setTimeout(function(){ if(req!==__landReq)return;
+      if(innerWidth<=innerHeight)fallback();
+      else __landPending=false;   /* A660 已真横, 解锁别把键锁死 */
+    },900);
   }catch(e){ fallback() }
 }
 ["btnLand","btnLandMenu","btnLandPause","rotateHint"].forEach(function(id){

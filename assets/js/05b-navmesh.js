@@ -424,6 +424,8 @@ function navPilotUpdate(dt){
   animatePerson(navPilotNPC,sp,dt);
 }
 function startNavPilot(){
+  if(typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 人被挪到西头走廊看网格, 站直了看 */
   navPilotOn=true;
   var st=$("navSt"); if(st)st.textContent="开";
   if(!(indoor&&indoor.mode==="building"&&bState)){
@@ -435,6 +437,9 @@ function startNavPilot(){
   if(navPilotNPC)navPilotNPC.visible=true;
   /* 站西头走廊往东看: 网格、黄线、试点 NPC 一眼全在画面里 */
   player.position.set(IN.x-bState.W/2+5.4,0,IN.z+.5);
+  /* A621 人被挪进走廊看网格, 这一跳作废: 半空/蓄力中开导航,
+     旧版落点在走廊地面, 人还带着下落高度与蓄力接着演。 */
+  if(typeof clearLandingMotion==="function")clearLandingMotion();
   player.rotation.y=Math.PI/2; yaw=-Math.PI/2; pitch=.34; camDist=5.2;
   camera.position.set(IN.x-bState.W/2+.4,3.1,IN.z+.5);
   var t=window.__navPilot;
@@ -456,6 +461,8 @@ function stopNavPilot(){
   if(navPilotNPC)navPilotNPC.visible=false;
 }
 function enterBuildingWalk(b,opt){
+  if(opt&&opt.jump&&typeof __clearBodyForScene==="function")
+    __clearBodyForScene();   /* A596 地图/机位直达站直了进, 推门走进不传 jump */
   if(typeof cancelBall==="function")cancelBall();     /* 球/计时跑不跨场景 (A244/A245) */
   if(typeof cancelRace==="function")cancelRace();
   if(typeof leaveBike==="function")leaveBike();   /* A552 车留在门外, 不骑进楼/不跟着机位传送进教室 */

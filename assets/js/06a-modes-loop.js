@@ -5,12 +5,14 @@
 /* ============ start modes ============ */
 function enterGame(){
   if(window.__clearActPose)window.__clearActPose();   /* A263 出生双臂自然下垂, 不带上一局动作 */
+  if(window.__clearFightScene)window.__clearFightScene();   /* A615 对手/倒地/认输/连招不串局, 麻烦值照存档恢复 */
   if(typeof __resetPerfWindow==="function")__resetPerfWindow();   /* 基线只算进游戏后的帧,不混主菜单 */
   labelSprites.forEach(function(s){s.visible=labelsOn});
   /* A144: 进游戏先把上一局的拍照/瞬时输入/奔跑开关收干净, 人物
      显隐按当前视角与无人机状态同步 (第一人称回菜单再进不再露模型)。 */
   document.body.classList.remove("photo");
   if(typeof clearToasts==="function")clearToasts();   /* 进场提示排第一, 上一局过期提示清掉 (A193) */
+  if(window.__clearLandmarkCaption)window.__clearLandmarkCaption();   /* A625 上一局字幕与地标冷却不串进新局 */
   if(typeof clearQueuedEvents==="function")clearQueuedEvents();   /* 上一局排队事件不串进新局 (A209) */
   /* 深夜大事件不串局 (A489): 以前只有回主菜单清, 高三结算后
      直接开下一天/读存档/重进漫游, 停电的灭灯、火警的烟和
@@ -27,6 +29,28 @@ function enterGame(){
     stopNavPilot();
   if(typeof setFree==="function"&&typeof freeMode!=="undefined"&&
      (freeMode||flying||drone||noclip||moveMul>1))setFree(false);
+  /* 按钮布局拖动不串局 (A619): A572 只在回主菜单时收, 可不经
+     菜单换局的路还有好几条——摆着按钮拖动开着, 高三时钟照走,
+     22:34 熄灯结算弹出来点「再过一天」, 或暂停里读个存档,
+     新一局右侧按钮全被拖动吞掉、点攻击互动没反应, 人还以为
+     按钮坏了。拖动是暂停菜单里的编辑态, 偏移松手就已存,
+     进任何一局先锁定, 与白模/导航/开放世界同一收口。 */
+  if(window.__stopLayoutDrag)window.__stopLayoutDrag();
+  /* 躲藏快消累计不串局 (A620): 麻烦值照存档恢复不清, 可
+     上一局躲了 10 秒的累计与老师警告冷却不能带进新局——
+     读个带麻烦值的档落在楼里, 2 秒就消 1 点等于白送。
+     新局从头躲满约 12 秒再消, 警告也重新报。 */
+  if(window.__clearHideDecay)window.__clearHideDecay();
+  /* 扭脚不串局 (A621): 摔伤减速 22 秒只认这一局——旧版扭了脚
+     立刻读档/过夜/回菜单进漫游, 出生点人还一瘸一拐速度砍半,
+     存档里又没记这笔伤, 没人告诉你为什么走不快。enterGame 是
+     读档/下一天/漫游/新游戏共同入口, 一处清; 同一局里传送/
+     进楼不走这里, 脚伤照常走完 22 秒。 */
+  window.__limpUntil=0;
+  /* 自动哈欠冷却不串局 (A622): 漫游/上一局把冷却烧到负数,
+     读个困档一进场就打哈欠、字幕盖住进场提示。进任何一局
+     从头算, 真困着闲站约 20 秒再打第一个。 */
+  if(window.__clearYawnCd)window.__clearYawnCd();
   if(typeof resetTransientInput==="function")resetTransientInput();
   runToggle=false;
   if(typeof syncRunToggle==="function")syncRunToggle();
@@ -42,6 +66,15 @@ function enterGame(){
   $("medalN").textContent=medalCount()+"/14"; chime([523,659,784]);
   if(typeof flushAchPending==="function")setTimeout(flushAchPending,900);   /* 菜单期间攒下的成就提示进场补播 (A192) */
   if(typeof flushToastPending==="function")setTimeout(flushToastPending,900);   /* 菜单期间攒下的延迟提示同样补播 (A196), 排在进场提示后面 */
+  if(typeof flushBallPending==="function")setTimeout(flushBallPending,900);   /* A612 菜单期间攒下的投篮结果进场补结 */
+  if(typeof flushRaceFinish==="function")setTimeout(flushRaceFinish,900);   /* A612 冲线成绩同理 */
+  /* A610 上次攒着的小目标/任务链奖励进场补结: 读档恢复在
+     enterGame 之后同步完成, 900ms 后账本与麻烦值都已是存档
+     那一刻的; 现场还没处理完就继续等, 不在进场瞬间发钱。 */
+  setTimeout(function(){
+    if(typeof checkLifeGoals==="function")checkLifeGoals();
+    if(window.__dailyRewardCheck)window.__dailyRewardCheck();
+  },900);
   /* 绑骨主角默认开: 进游戏就懒加载上身, 加载失败静默回捏人外观;
      用户在暂停菜单手动关过就尊重, 本次打开不再自动开 */
   if(typeof setRigTrial==="function"&&!rigTrial.on&&!rigTrial.userOff)setRigTrial(true,true);
@@ -165,9 +198,19 @@ function startGao(){
            campaign.introDay===_introDay)return;
         /* 拍照/白模里开场事件等退出再播且不记账 (A210): 旧版只等
            面板, 等满约 14 秒就叠到取景/白模上; 若走事件队列又会
-           先记 introDay, 回菜单清队列后整段故事丢失。 */
+           先记 introDay, 回菜单清队列后整段故事丢失。
+           A633 切后台同档: 旧版开局 700ms 内切去微信, 开场
+           面板在后台弹出来先记账, 面板开着时等待次数还在
+           后台烧完硬叠。现在后台先等不记账不烧次数, 回
+           前台还在这一天照常播。 */
         if(eventHeld(document.body.classList.contains("photo"),
-             typeof massing!=="undefined"&&massing)){_showIntro();return}
+             typeof massing!=="undefined"&&massing)||
+           document.hidden){_showIntro();return}
+        /* A610 开场事件认现场: 带着麻烦值读档/出生就跟人动手,
+           700ms 后开场面板旧版照样弹出来把追捕打架冻住。先等
+           现场处理完再播且不记账, 同拍照/白模不烧等待次数。 */
+        if(typeof __autoSettleGateNow==="function"&&
+           __autoSettleGateNow("intro")){_showIntro();return}
         if(typeof __anyOverlayOpen==="function"&&__anyOverlayOpen()&&
            ++_introTries<=20){_showIntro();return}
         campaign.introDay=_introDay;
@@ -180,7 +223,9 @@ function startGao(){
     })();
   }
 }
-$("btnGao").onclick=function(){$("charOverlay").classList.remove("hidden")};
+$("btnGao").onclick=function(){
+  if(window.__charDraftBegin)window.__charDraftBegin();   /* A618 先拍快照, 取消能还原 */
+  $("charOverlay").classList.remove("hidden")};
 $("btnSnowMenu").onclick=function(){
   $("btnRoam").onclick();
   if(typeof stopCamTour==="function")stopCamTour();   /* A553 雪夜出生在立德楼院落, 开场推镜别把镜头拽回校门 */
@@ -3630,7 +3675,7 @@ setLideSample(1,true);   /* 进游戏即三栋深度层, 不用先点开关 */
 var lideCams=[
   {n:"机位A · 南院落45°",fn:function(){teleportTo(52,-40,"机位A 南院落45°: 柱列/栏板/走廊凹进",Math.PI/4,.16,15)}},
   {n:"机位B · 三楼走廊45°",fn:function(){
-    var lide=BUILDINGS[0]; enterBuildingWalk(lide); clearLandingMotion();   /* A207 */
+    var lide=BUILDINGS[0]; enterBuildingWalk(lide,{jump:true}); clearLandingMotion();   /* A207/A596 机位直达站直了看 */
     player.position.set(IN.x+26,2*FLOOR_H,IN.z-0.85);
     player.rotation.y=-Math.PI/2; indoor.floor=lide.floors[2];
     yaw=Math.PI/2-.2; pitch=.08; camDist=5;
@@ -3650,6 +3695,11 @@ var lideCams=[
 ];
 var lideCamIdx=0;
 if($("btnLideCam"))$("btnLideCam").onclick=function(){
+  /* A599 验收机位认现场: 机位是传送, 老师正盯/打架/计时跑
+     时不许切走躲开; 被拦不推进机位序号, 处理完还从这台看 */
+  if(typeof __sceneGateNow==="function"){
+    var _sg=__sceneGateNow();
+    if(_sg){toast("深度层验收机位",sceneGateNote(_sg,"切机位"));return}}
   var c=lideCams[lideCamIdx%lideCams.length]; lideCamIdx++;
   if($("lideCamSt"))$("lideCamSt").textContent=c.n.split(" ")[0];
   c.fn();

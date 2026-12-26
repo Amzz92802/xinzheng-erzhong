@@ -7,28 +7,28 @@
 <meta name="theme-color" content="#101a2a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23101a2a'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23e8c07a' font-family='serif' font-weight='bold'%3E%E6%A0%A1%3C/text%3E%3C/svg%3E">
 <title>重生之我在新郑二中上高三</title>
-<link rel="stylesheet" href="assets/style.css?v=20261225a308">
+<link rel="stylesheet" href="assets/style.css?v=20261226a395">
 <!-- 18 个脚本并行预下载、仍按序执行, 首屏少等一串串行请求 -->
 <link rel="preload" as="script" href="assets/three.min.js">
-<link rel="preload" as="script" href="assets/js/meshopt_decoder.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261225a308">
-<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261225a308">
+<link rel="preload" as="script" href="assets/js/meshopt_decoder.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/01a-core-facades.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/01b-ground-buildings.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/01c-gate-trees-far.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/02a-people-state.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/02b1-year-core.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/02b2-year-diary-ending.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/02c1-sky-input.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/02c2-photo-sun.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/03a-params-stairs.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/03b-westend-streets.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/03c-rooms-classroom.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/03d-rooms-rest.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/04a-catalog-npc.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/04b-events-save.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/05a-walkin-rooms.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/05b-navmesh.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/06a-modes-loop.js?v=20261226a395">
+<link rel="preload" as="script" href="assets/js/06b-massing-boot.js?v=20261226a395">
 </head>
 <body>
 <div id="app">
@@ -107,10 +107,10 @@
   <div class="t">白模校准 · 全校体量</div>
   <div class="s">返工第一步：先不看外观，只核对骨架——每栋楼的位置、大小、高矮。拖动转视角，双指捏合或滚轮、按钮缩放。哪栋不对劲，记下来发留言箱。</div>
   <div class="row">
-    <button data-cam="top" class="sel">俯视全校</button>
-    <button data-cam="gate">东门轴线</button>
-    <button data-cam="teach">教学楼群</button>
-    <button data-cam="dorm">宿舍食堂</button>
+    <button id="massCamTop" data-cam="top" class="sel">俯视全校</button>
+    <button id="massCamGate" data-cam="gate">东门轴线</button>
+    <button id="massCamTeach" data-cam="teach">教学楼群</button>
+    <button id="massCamDorm" data-cam="dorm">宿舍食堂</button>
     <button id="massZoomIn">放大</button>
     <button id="massZoomOut">缩小</button>
     <button id="massExit">退出白模</button>
@@ -164,7 +164,7 @@
   <button class="rowbtn" id="btnSnow"><span>下雪版 · 雪夜校园<br><small>飘雪 · 屋顶树冠积雪 · 教学楼一排排亮窗 · 双头路灯</small></span><span class="st" id="snowSt">关</span></button>
   <div class="secTitle" style="font-size:14px">天气</div>
   <div class="chipRow" id="weatherRow">
-      <button data-w="clear">晴天</button><button data-w="dusk">粉紫黄昏</button><button data-w="snow">雪夜</button><button data-w="rain">下雨</button><button data-w="fog">晨雾</button>
+      <button id="wxClear" data-w="clear">晴天</button><button id="wxDusk" data-w="dusk">粉紫黄昏</button><button id="wxSnow" data-w="snow">雪夜</button><button id="wxRain" data-w="rain">下雨</button><button id="wxFog" data-w="fog">晨雾</button>
   </div>
   <button class="rowbtn" id="btnView"><span>切换视角<br><small>越肩跟随 / 近景过肩 / 第一人称 / 高空俯瞰（V 循环，四种都在）</small></span><span class="st" id="viewSt">越肩跟随</span></button>
   <button class="rowbtn" id="btnLabels"><span>建筑名牌<br><small>楼顶上方的小牌子</small></span><span class="st" id="labSt">开</span></button>
@@ -188,7 +188,7 @@
     <button class="rowbtn" id="btnMsgPause"><span>留言箱<br><small>哪儿不像、哪儿卡、想加什么梗——写下来直接发给作者</small></span><span class="st">言</span></button>
   <button class="rowbtn" id="btnMassPause"><span>白模校准<br><small>俯视全校白模，核对各楼位置大小高矮（官方确证/照片口述/推算未核实分开标注）</small></span><span class="st">模</span></button>
 <button class="rowbtn" id="btnHome"><span>回到主菜单<br><small>纪念章进度在本次打开期间保留</small></span><span class="st">→</span></button>
-  <button class="close" data-close="pauseOverlay">继续</button>
+  <button class="close" id="btnPauseClose" data-close="pauseOverlay">继续</button>
 </div></div>
 
 <div class="overlay hidden" id="miniOverlay"><div class="sheet" style="max-width:520px">
@@ -217,27 +217,27 @@
   <h2>这一世，你是谁</h2><div class="note">没有校服，各穿各的。选好身份、捏好自己，高三开学日 5:45 睁眼——住宿生在宿舍房间床边，走读生在校门外——这一年怎么过，高考多少分，考完去哪儿，都由你日常的选择决定。</div>
   <div class="secTitle">身份</div>
   <div class="choiceGrid" id="idGrid">
-    <button class="choice sel" data-id="boy">男生住校生<small>宿舍床边睁眼<br>家在东南角男生宿舍</small></button>
-    <button class="choice" data-id="girl">女生住校生<small>宿舍床边睁眼<br>家在行政楼南边女生宿舍</small></button>
-    <button class="choice" data-id="commuter">走读生<small>校门外睁眼<br>进门可能被摸兜，看运气</small></button>
+    <button class="choice sel" id="charIdBoy" data-id="boy">男生住校生<small>宿舍床边睁眼<br>家在东南角男生宿舍</small></button>
+    <button class="choice" id="charIdGirl" data-id="girl">女生住校生<small>宿舍床边睁眼<br>家在行政楼南边女生宿舍</small></button>
+    <button class="choice" id="charIdCommuter" data-id="commuter">走读生<small>校门外睁眼<br>进门可能被摸兜，看运气</small></button>
   </div>
   <div class="secTitle">班级（可选）</div>
   <button class="rowbtn" id="btnClassChar"><span><b id="classCharName">通用高三学生</b><br><small id="classCharSub">主角不预设班级，不选也能直接开始；想回自己班再选 1–20 班</small></span><span class="st">可选 →</span></button>
   <div class="secTitle">今天穿什么</div>
   <div class="choiceGrid four" id="outfitGrid">
-    <button class="choice sel" data-o="0"><span class="sw" style="background:linear-gradient(180deg,#f2f0ea 55%,#1d2026 55%)"></span>白T黑裤<small>最常见的那身</small></button>
-    <button class="choice" data-o="1"><span class="sw" style="background:linear-gradient(180deg,#2c3138 55%,#3a4048 55%)"></span>黑色卫衣<small>帽子一扣谁也不爱</small></button>
-    <button class="choice" data-o="2"><span class="sw" style="background:linear-gradient(180deg,#3d5a7a 55%,#1d2026 55%)"></span>牛仔外套<small>里面还是白T</small></button>
-    <button class="choice" data-o="3"><span class="sw" style="background:linear-gradient(180deg,#d8c9a8 55%,#5a6a82 55%)"></span>米色卫衣<small>配浅蓝牛仔裤</small></button>
+    <button class="choice sel" id="charOutfit0" data-o="0"><span class="sw" style="background:linear-gradient(180deg,#f2f0ea 55%,#1d2026 55%)"></span>白T黑裤<small>最常见的那身</small></button>
+    <button class="choice" id="charOutfit1" data-o="1"><span class="sw" style="background:linear-gradient(180deg,#2c3138 55%,#3a4048 55%)"></span>黑色卫衣<small>帽子一扣谁也不爱</small></button>
+    <button class="choice" id="charOutfit2" data-o="2"><span class="sw" style="background:linear-gradient(180deg,#3d5a7a 55%,#1d2026 55%)"></span>牛仔外套<small>里面还是白T</small></button>
+    <button class="choice" id="charOutfit3" data-o="3"><span class="sw" style="background:linear-gradient(180deg,#d8c9a8 55%,#5a6a82 55%)"></span>米色卫衣<small>配浅蓝牛仔裤</small></button>
   </div>
   <div class="note" style="margin-top:6px">选的衣服进游戏真穿上（绑骨主角跟着换色），回宿舍衣柜、走读生回家还能再换，衣柜边镜子能扎头发、戴摘眼镜、背放书包；眼镜、书包、马尾、丸子头也跟着上身，短发/寸头/中分以模型本身发型为准。</div>
   <div class="secTitle">捏你自己</div>
   <input class="txtin" id="customName" maxlength="8" placeholder="你的名字或外号（可不填，头顶会挂小名牌）">
   <div class="chipRow" id="hairRow">
-    <button data-h="short" class="sel">短发</button><button data-h="buzz">寸头</button><button data-h="middle">中分</button><button data-h="pony">马尾</button><button data-h="bun">丸子头</button>
+    <button id="charHairShort" data-h="short" class="sel">短发</button><button id="charHairBuzz" data-h="buzz">寸头</button><button id="charHairMiddle" data-h="middle">中分</button><button id="charHairPony" data-h="pony">马尾</button><button id="charHairBun" data-h="bun">丸子头</button>
   </div>
   <div class="chipRow" id="hairCRow">
-    <button data-c="4862496" class="sel">棕发</button><button data-c="1972760">黑发</button><button data-c="3154972">深棕</button><button data-c="7228976">浅棕</button>
+    <button id="charHairC0" data-c="4862496" class="sel">棕发</button><button id="charHairC1" data-c="1972760">黑发</button><button id="charHairC2" data-c="3154972">深棕</button><button id="charHairC3" data-c="7228976">浅棕</button>
   </div>
   <div class="chipRow">
     <button id="btnGlasses">眼镜：不戴</button><button id="btnPack" class="sel">书包：背着</button>
@@ -260,7 +260,7 @@
   <div style="height:12px"></div>
   <input class="txtin" id="boardInput" maxlength="24" placeholder="比如：高考加油 · 我们班必胜">
   <div class="chipRow" id="boardPresets">
-    <button>高考加油</button><button>我们班必胜</button><button>下课去食堂</button><button>这一世好好过</button>
+    <button id="boardPreset0">高考加油</button><button id="boardPreset1">我们班必胜</button><button id="boardPreset2">下课去食堂</button><button id="boardPreset3">这一世好好过</button>
   </div>
   <button class="close" id="btnBoardOk">写上去</button>
   <button class="rowbtn" id="btnBoardCancel" style="justify-content:center">算了</button>
@@ -342,24 +342,24 @@ setTimeout(function(){
 },30000);
 </script>
 <script defer src="assets/three.min.js" onload="__lp(0)" onerror="__lerr()"></script>
-<script defer src="assets/js/meshopt_decoder.js?v=20261225a308" onerror="__lerr()"></script>
-<script defer src="assets/js/01a-core-facades.js?v=20261225a308" onload="__lp(1)" onerror="__lerr()"></script>
-<script defer src="assets/js/01b-ground-buildings.js?v=20261225a308" onload="__lp(2)" onerror="__lerr()"></script>
-<script defer src="assets/js/01c-gate-trees-far.js?v=20261225a308" onload="__lp(3)" onerror="__lerr()"></script>
-<script defer src="assets/js/02a-people-state.js?v=20261225a308" onload="__lp(4)" onerror="__lerr()"></script>
-<script defer src="assets/js/02b1-year-core.js?v=20261225a308" onload="__lp(5)" onerror="__lerr()"></script>
-<script defer src="assets/js/02b2-year-diary-ending.js?v=20261225a308" onload="__lp(6)" onerror="__lerr()"></script>
-<script defer src="assets/js/02c1-sky-input.js?v=20261225a308" onload="__lp(7)" onerror="__lerr()"></script>
-<script defer src="assets/js/02c2-photo-sun.js?v=20261225a308" onload="__lp(8)" onerror="__lerr()"></script>
-<script defer src="assets/js/03a-params-stairs.js?v=20261225a308" onload="__lp(9)" onerror="__lerr()"></script>
-<script defer src="assets/js/03b-westend-streets.js?v=20261225a308" onload="__lp(10)" onerror="__lerr()"></script>
-<script defer src="assets/js/03c-rooms-classroom.js?v=20261225a308" onload="__lp(11)" onerror="__lerr()"></script>
-<script defer src="assets/js/03d-rooms-rest.js?v=20261225a308" onload="__lp(12)" onerror="__lerr()"></script>
-<script defer src="assets/js/04a-catalog-npc.js?v=20261225a308" onload="__lp(13)" onerror="__lerr()"></script>
-<script defer src="assets/js/04b-events-save.js?v=20261225a308" onload="__lp(14)" onerror="__lerr()"></script>
-<script defer src="assets/js/05a-walkin-rooms.js?v=20261225a308" onload="__lp(15)" onerror="__lerr()"></script>
-<script defer src="assets/js/05b-navmesh.js?v=20261225a308" onload="__lp(16)" onerror="__lerr()"></script>
-<script defer src="assets/js/06a-modes-loop.js?v=20261225a308" onload="__lp(17)" onerror="__lerr()"></script>
-<script defer src="assets/js/06b-massing-boot.js?v=20261225a308" onload="__lp(18)" onerror="__lerr()"></script>
+<script defer src="assets/js/meshopt_decoder.js?v=20261226a395" onerror="__lerr()"></script>
+<script defer src="assets/js/01a-core-facades.js?v=20261226a395" onload="__lp(1)" onerror="__lerr()"></script>
+<script defer src="assets/js/01b-ground-buildings.js?v=20261226a395" onload="__lp(2)" onerror="__lerr()"></script>
+<script defer src="assets/js/01c-gate-trees-far.js?v=20261226a395" onload="__lp(3)" onerror="__lerr()"></script>
+<script defer src="assets/js/02a-people-state.js?v=20261226a395" onload="__lp(4)" onerror="__lerr()"></script>
+<script defer src="assets/js/02b1-year-core.js?v=20261226a395" onload="__lp(5)" onerror="__lerr()"></script>
+<script defer src="assets/js/02b2-year-diary-ending.js?v=20261226a395" onload="__lp(6)" onerror="__lerr()"></script>
+<script defer src="assets/js/02c1-sky-input.js?v=20261226a395" onload="__lp(7)" onerror="__lerr()"></script>
+<script defer src="assets/js/02c2-photo-sun.js?v=20261226a395" onload="__lp(8)" onerror="__lerr()"></script>
+<script defer src="assets/js/03a-params-stairs.js?v=20261226a395" onload="__lp(9)" onerror="__lerr()"></script>
+<script defer src="assets/js/03b-westend-streets.js?v=20261226a395" onload="__lp(10)" onerror="__lerr()"></script>
+<script defer src="assets/js/03c-rooms-classroom.js?v=20261226a395" onload="__lp(11)" onerror="__lerr()"></script>
+<script defer src="assets/js/03d-rooms-rest.js?v=20261226a395" onload="__lp(12)" onerror="__lerr()"></script>
+<script defer src="assets/js/04a-catalog-npc.js?v=20261226a395" onload="__lp(13)" onerror="__lerr()"></script>
+<script defer src="assets/js/04b-events-save.js?v=20261226a395" onload="__lp(14)" onerror="__lerr()"></script>
+<script defer src="assets/js/05a-walkin-rooms.js?v=20261226a395" onload="__lp(15)" onerror="__lerr()"></script>
+<script defer src="assets/js/05b-navmesh.js?v=20261226a395" onload="__lp(16)" onerror="__lerr()"></script>
+<script defer src="assets/js/06a-modes-loop.js?v=20261226a395" onload="__lp(17)" onerror="__lerr()"></script>
+<script defer src="assets/js/06b-massing-boot.js?v=20261226a395" onload="__lp(18)" onerror="__lerr()"></script>
 </body>
 </html>

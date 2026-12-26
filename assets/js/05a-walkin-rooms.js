@@ -147,7 +147,7 @@ function buildWC(room){
   var mirror=new THREE.Mesh(new THREE.PlaneGeometry(3.4,1.0),
     __stdMat({color:0xbdd0de,roughness:.06,metalness:.7}));
   mirror.position.set(1.8,1.95,d/2-.16); mirror.rotation.y=Math.PI; g.add(mirror);
-  act(1.8,d/2-1.6,2.0,"洗把脸",function(){
+  actS(1.8,d/2-1.6,2.0,"洗把脸",function(){ /* A604 洗脸领睡眠心情认现场 */
     var _g=smallGain("wash@"+room.n);
     if(_g){stats.sleep=Math.min(100,stats.sleep+5);
       stats.mood=Math.min(100,stats.mood+3);}
@@ -183,7 +183,7 @@ function buildWC(room){
       "「课间十分钟，我等你们九分钟。」他看看表，「还挺准时，铃一响就集合。学习有这劲头，啊？」<br><br>"+
       "本子翻开，名字一个一个往上记，字写得工工整整。"];
     var sceneTx=scenes[Math.floor(Math.random()*scenes.length)];
-    act(.2,.2,3.4,"岳主任逮人现场 · 凑近听",function(){
+    actS(.2,.2,3.4,"岳主任逮人现场 · 凑近听",function(){ /* A604 开面板领心情认现场 */
       showEvent("岳主任逮人现场",sceneTx,
         [{label:"贴墙溜过去洗手",sub:smallSub("yuewc","水开到最大，证明清白 · 心情 +4"),fn:function(){
             if(smallGain("yuewc"))stats.mood=Math.min(100,stats.mood+4);
@@ -326,7 +326,7 @@ var who=room.who||"boy";
 act(0,-d/2+2.6,3.2,"拧一下花洒试试水温",function(){
 chime([880,1174]);
 toast("水是热的","先放十秒凉水，然后烫得直躲。洗发水的味儿混着水汽，整层楼都是这个味儿。")});
-act(1.2,2.4,2.6,"坐在长凳上歇会儿",function(){
+actS(1.2,2.4,2.6,"坐在长凳上歇会儿",function(){ /* A604 长凳领心情认现场 */
 var _g=smallGain("bath@"+room.n);
 if(_g)stats.mood=Math.min(100,stats.mood+4);
 renderStats();

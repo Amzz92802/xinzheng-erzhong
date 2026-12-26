@@ -77,7 +77,11 @@ function plateMesh(text,red){
       c.textAlign="center";c.textBaseline="middle";c.fillText(text,W/2,H/2+2);
     })}));
 }
-function act(x,z,r,label,fn){indoorActs.push({x:IN.x+x,z:IN.z+z,r:r||2.2,label:label,fn:fn})}
+function act(x,z,r,label,fn,kind){indoorActs.push({x:IN.x+x,z:IN.z+z,r:r||2.2,label:label,fn:fn,kind:kind||""})}
+/* 结算类互动 (A602): 结账/领心情/开面板办事的打标 settle,
+   现场没处理完 interact() 中央闸门不放行; 推门/回走廊/
+   按灯/看牌子走普通 act 照常。 */
+function actS(x,z,r,label,fn){act(x,z,r,label,fn,"settle")}
 /* col(x,z,w,d[,h]): 不带 h 是挡死的家具; 带 h 是能踩上去的真实表面
    (报告厅阶梯台/座椅/舞台), 地面高度和跨步规则与室外台阶同一套。
    2026-12-22 用户实测: 旧版室内地面恒为 0, 报告厅阶梯座席直接穿模走不上去。 */
@@ -347,7 +351,7 @@ function roomShell(w,d,opt){
             roughness:.1,metalness:.3,side:THREE.DoubleSide}));
         pane.position.x=.61; __winPane.add(pane);
         box(1.26,.07,.06,frameM,.61,.92,0,__winPane); box(1.26,.07,.06,frameM,.61,-.92,0,__winPane);
-        act(x,d/2-1.2,1.9,"开 / 关窗户",function(){
+        actS(x,d/2-1.2,1.9,"开 / 关窗户",function(){
           windowOpen=!windowOpen;
           if(__winPane)__winPane.rotation.y=windowOpen?-.95:0;
           var _wg=windowOpen&&smallGain("window@"+(opt.plate||""));
@@ -690,12 +694,12 @@ function buildClassroom(room,empty){
     var _fd=(window.__roomDoors||[]).filter(function(q){return q.which==="front"})[0];
     nosign.position.set(.6,1.02,-.06); nosign.rotation.y=Math.PI;
     if(_fd)_fd.g.add(nosign); else {nosign.position.set(4.8,1.6,d/2-.16); g.add(nosign)}
-    act(-w/2+1.6,-4.3,2.0,"看海报 · 2026考完就去看世界",function(){
+    actS(-w/2+1.6,-4.3,2.0,"看海报 · 2026考完就去看世界",function(){
       var _g=smallGain("poster@"+room.n);
       if(_g)stats.mood=Math.min(100,stats.mood+3);
       toast("2026 考完就去看世界","贴了一整年，边角都卷了。每次做不出来题就抬头看一眼。"+(_g?"":smallNote()));
       renderStats()});
-    act(-1.3,.8,2.0,"和同桌小声说话",function(){
+    actS(-1.3,.8,2.0,"和同桌小声说话",function(){
       /* 认现在 (A560): 熄灯后教室没人 (A482), 待在屋里跨过
          熄灯还能和同桌说话、岳主任还来班门口, 现场对不上。 */
       if(!indoorAwake(timeMin)){toast("教室空了","熄灯了，同桌回寝了。黑板上的字在月光里发白，明天早读见。");return}
@@ -802,7 +806,7 @@ function buildClassroom(room,empty){
     box(.3,.3,.07,mat(0xc4a06a,.95),.66,.14,-.15,dp);
     col(-w/2+.55,4.55,.45,.5);   /* 簸箕扫帚实体 (A282): 以前能从扫帚杆上穿过去;
        贴西墙小盒, 后门 (-3.9) 直线进出只被胶囊轻轻推开 .1 米不堵门 */
-    act(-w/2+1.6,0,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
+    actS(-w/2+1.6,0,2.6,mine?"看后黑板 · 金榜题名":"看后黑板",function(){
       var _g=smallGain("backboard@"+room.n);
       if(_g)stats.mood=Math.min(100,stats.mood+4);
       toast(mine?"金榜题名":"后黑板",(mine?
@@ -870,12 +874,12 @@ function buildClassroom(room,empty){
         __stdMat({color:0x46683c,roughness:1,flatShading:true}));
       crown.position.set(tx,GY+5.6,tz); g.add(crown);
     });
-    act(0,d/2-1.2,1.9,"趴走廊窗边看看",function(){
+    actS(0,d/2-1.2,1.9,"趴走廊窗边看看",function(){
       var _g=smallGain("winS@"+room.n);
       if(_g)stats.mood=Math.min(100,stats.mood+2);
       toast("走廊窗","窗外就是开敞走廊和栏板，对面楼的走廊也看得清。岳主任的脚步声先从这儿传进来。"+(_g?"":smallNote()));
       renderStats()});
-    act(-2.4,-d/2+1.3,1.9,"看北窗外",function(){
+    actS(-2.4,-d/2+1.3,1.9,"看北窗外",function(){
       var _g=smallGain("winN@"+room.n);
       if(_g)stats.mood=Math.min(100,stats.mood+2);
       toast("北窗","院落、对面教学楼的开敞走廊，还有栏板上的金字。雪天从这儿看出去最好看。"+(_g?"":smallNote()));
@@ -939,7 +943,7 @@ function buildClassroom(room,empty){
     var wp=inPerson(npcLooks[room.n.length%npcLooks.length],3.3,-d/2+1.25,Math.PI);
     wp.userData.armR.rotation.x=-.85;   /* 课间接水 */
   }
-  act(3.55,-d/2+1.4,1.7,"接一杯水",function(){
+  actS(3.55,-d/2+1.4,1.7,"接一杯水",function(){
     var _g=smallGain("water@"+room.n);
     if(_g)stats.mood=Math.min(100,stats.mood+3);
     chime([880]); renderStats();
@@ -1017,7 +1021,7 @@ function buildClassroom(room,empty){
       var tc=inPerson(teacherLooks[room.n.length%4],w/2-1.75,.9,-Math.PI/2+.25,
         isMyClass(room.n)?"班主任":"任课老师");               /* 站讲台边面朝全班 (西) */
       tc.userData.armR.rotation.x=-1.15;                       /* 指着黑板 */
-      act(w/2-2.4,.9,2.2,"和老师说话",function(){
+      actS(w/2-2.4,.9,2.2,"和老师说话",function(){
         /* 认现在 (A560): 老师是上课时建进讲台的, 下课/熄灯后
            待在教室里还能搭话领心情, 跟深夜老师不在讲台
            (A482) 对不上。高三模式课间老师回办公室了。 */
@@ -1049,13 +1053,13 @@ function buildClassroom(room,empty){
     }
   }
   /* 互动: 黑板涂鸦 / 自己的座位趴桌 */
-  act(w/2-1.9,-1.2,2.4,"在黑板角落写一句",function(){
+  actS(w/2-1.9,-1.2,2.4,"在黑板角落写一句",function(){
     paused=true; $("boardInput").value=boardState[key]||"";
     $("boardOverlay").classList.remove("hidden");
     window.__boardKey=key;
   });
   var mySeat=isMyClass(room.n)?[-.96,0]:[.46,1.6];
-  act(mySeat[0]-.7,mySeat[1],1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
+  actS(mySeat[0]-.7,mySeat[1],1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
     if(mode==="gao"&&isClassTime()&&!empty){
       showEvent("上课趴桌","眼皮沉得像挂了铅。书立起来挡着脸，趴五分钟——老师的脚步声在过道里来来回回。",
         [{label:"趴五分钟",sub:smallSub("nap@"+room.n,"睡眠 +11 · 可能被发现"),fn:function(){
@@ -1110,7 +1114,7 @@ function buildClassroom(room,empty){
     bag.position.set(bx,.93,bz); bag.rotation.set(-.32,.5,.08);
     if(eaten>=2){bag.scale.y=.72; bag.rotation.z+=.44}   /* 今天捏过了, 袋子瘪着 */
     bag.castShadow=true; g.add(bag);
-    act(bx-.5,bz,1.7,"偷吃同学的乐事薯片",function(){
+    actS(bx-.5,bz,1.7,"偷吃同学的乐事薯片",function(){
       if(mode==="gao"&&isClassTime()){
         toast("上课呢","袋子一响全班都得回头。等下课铃——它就躺在同桌书堆边上，跑不了。");
         return;

@@ -41,7 +41,13 @@ function setSoundLevel(level){
   var st=$("soundSt"); if(st)st.textContent=soundLevelName(level);
 }
 function chime(notes){
-  if(__soundLevel===2)return;   /* 静音不建/不唤醒音频图 (A224) */
+  /* 静音/切后台不建/不唤醒音频图 (A224/A633): 切后台时
+     visibilitychange 已把音频图 suspend, 旧版 chime 只认
+     静音档——后台延迟结算 (小游戏超时/投篮补结) 一响,
+     resume 把整张图唤醒, 风声虫鸣雨声跟着在后台播。
+     与 setSoundLevel 同一把尺 soundShouldRun, 后台的铃
+     直接不响, 结算提示本身有 toast 冻结/攒播兜底。 */
+  if(!soundShouldRun(__soundLevel,document.hidden))return;
   try{
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();
@@ -64,25 +70,74 @@ var __toastRemain=3400, __toastShownAt=0, __toastFrozen=false, __toastPending=[]
 /* 面板开着/暂停时提示被 overlay 盖住 (A194): 先排队, 关面板再播,
    不再播完 3.4 秒玩家什么都没看见。主菜单不拦 (HUD 本就藏着,
    回菜单/进游戏由 clearToasts 清掉, A193)。拍照时 HUD 整层藏起、
-   白模时 HUD 也藏起 (A195), 同样先排队, 退出再播。 */
-function toastHeld(mode,paused,overlayOpen,photoOn,massingOn){
-  return mode!=="menu"&&(!!paused||!!overlayOpen||!!photoOn||!!massingOn)}
+   白模时 HUD 也藏起 (A195), 同样先排队, 退出再播。切后台同理
+   (A627): 字幕 A625 已冻, 提示条旧版没认 hidden——切去微信十秒,
+   3.4 秒计时在后台照样到期, 排队的还一条条接着烧完, 回来什么
+   都没看见, 25 秒去重 (A625) 还压着不让同一条重播。 */
+function toastHeld(mode,paused,overlayOpen,photoOn,massingOn,hidden){
+  return mode!=="menu"&&(!!paused||!!overlayOpen||!!photoOn||
+    !!massingOn||!!hidden)}
 /* 正在播的提示被面板盖住时冻结剩余时长 (A195): 关面板后至少
    还留 900ms 够看清, 不多于整条 3400ms。 */
 function toastRemainAfterFreeze(remain,elapsed){
   return Math.max(900,Math.min(3400,(remain||3400)-(elapsed||0)))}
+/* 锁鼠提示同理 (A628): 进场 5.2 秒「点画面锁定」刚出来就开
+   暂停/地图/拍照/切后台, 旧版裸 setTimeout 在面板后照样到期,
+   回来什么都没看见、还以为点画面没用。与提示条同一把尺
+   (toastHeld) 冻结剩余时长, 看得见了接着播, 至少留 900ms。 */
+function lockToastRemainAfterFreeze(remain,elapsed,total){
+  var t=total||5200;
+  return Math.max(900,Math.min(t,(remain||t)-(elapsed||0)))}
+/* 镜头自动回正宽限认世界时钟 (A628): 手动转镜后 2.5/2.8 秒
+   不抢镜头, 旧版记 performance.now() 真实时钟——转头看侧面
+   开暂停/拍照/切后台挂一会儿, 回来一冲刺镜头立刻被拽回正
+   后方。manualAt/worldNow 都是世界时钟毫秒 (A623), 暂停/
+   菜单/拍照/白模/切后台全冻, 回到游戏接着算宽限。 */
+function camGraceOver(manualAt,worldNow,spanMs){
+  return worldNow-manualAt>spanMs}
 /* 延迟提示到点时该播还是攒着 (A196): 在菜单里、或只认高三的
    提示落在漫游里, 都攒到进对应模式再补播, 不静默吞掉。 */
 function toastPendingAction(mode,onlyMode){
   if(mode==="menu")return "stash";
   if(onlyMode&&mode!==onlyMode)return "stash";
   return "show"}
+/* 攒着的延迟提示入队 (A629): 按标题去重、最多四条顶最旧,
+   与旧版 delayedToast 内联逻辑逐条一致, 抽出来可测。 */
+function toastPendingPush(pending,entry){
+  var out=(pending||[]).slice();
+  for(var i=0;i<out.length;i++)if(out[i][0]===entry[0])return out;
+  if(out.length>=4)out.shift();
+  out.push(entry);
+  return out}
+/* 补播一次只放一条 (A629): 旧版 flush 把攒下的四条一口气
+   全塞进 toast 队列, 队列上限 2 条, 中间几条被 shift 顶掉
+   静默消失——新手引导三步在菜单里攒齐再进游戏, 第二步
+   就没了。现在一次放行一条、其余留队等下一轮, 认错模式
+   的原样留着等进对应模式。 */
+function toastFlushPlan(pending,mode){
+  var show=null,keep=[];
+  (pending||[]).forEach(function(p){
+    if(!show&&toastPendingAction(mode,p[2])==="show")show=p;
+    else keep.push(p);
+  });
+  return {show:show,keep:keep}}
 /*__toastPureEnd*/
 function __toastHeldNow(){
   return typeof mode!=="undefined"&&toastHeld(mode,paused,__anyOverlayOpen(),
     document.body.classList.contains("photo"),
-    typeof massing!=="undefined"&&massing)}
+    typeof massing!=="undefined"&&massing,document.hidden)}
+/* 冻结正在播的提示 (A195/A627 一处): 记下剩余时长停表,
+   关面板/退拍照/回前台由 __toastPump 接着播。 */
+function __toastFreeze(){
+  if(!__toastOn||__toastFrozen)return;
+  __toastFrozen=true; clearTimeout(toastTimer); toastTimer=null;
+  __toastRemain=toastRemainAfterFreeze(__toastRemain,
+    performance.now()-__toastShownAt);
+}
 function __toastExpire(){
+  /* 计时器抢在看门狗前面到期、这会儿正被盖着/在后台 (A627):
+     不过期, 转冻结等看得见再接着播, 排队的也不跟着烧。 */
+  if(__toastOn&&__toastHeldNow()){__toastFreeze();return}
   var t=$("toast"); if(t)t.classList.remove("on");
   __toastOn=false; __toastTitle=""; __toastKey=null; __toastFrozen=false;
   toastTimer=null;
@@ -98,11 +153,7 @@ function __toastPump(){
     /* 播到一半开面板/拍照/白模 (A195): 冻结计时, 关掉再接着播;
        旧版计时照走, 面板关掉提示已经过期消失。 */
     if(__toastHeldNow()){
-      if(!__toastFrozen){
-        __toastFrozen=true; clearTimeout(toastTimer); toastTimer=null;
-        __toastRemain=toastRemainAfterFreeze(__toastRemain,
-          performance.now()-__toastShownAt);
-      }
+      __toastFreeze();
     }else if(__toastFrozen){
       __toastFrozen=false; __toastArm(__toastRemain);
     }
@@ -117,7 +168,7 @@ function __toastPump(){
    还排在进场提示前面。__toastPending 是菜单期间攒的补播 (A196),
    不在这里清, 进游戏 flushToastPending 播。 */
 function clearToasts(){
-  __toastQ=[]; clearTimeout(toastTimer); toastTimer=null;
+  __toastQ=[]; __toastLastAt={}; clearTimeout(toastTimer); toastTimer=null;
   __toastOn=false; __toastTitle=""; __toastKey=null; __toastFrozen=false;
   var t=$("toast"); if(t)t.classList.remove("on");
 }
@@ -132,23 +183,38 @@ function __toastShow(title,sub,key){
    以前各自 setTimeout 加 mode 守卫, 期间回菜单就静默吞掉 (警告
    还已记 dayWarned, 当天不再提醒)。现在到点在菜单或错模式就
    攒进 __toastPending (按标题去重, 最多四条), 进对应模式补播。 */
-function delayedToast(title,sub,ms,onlyMode){
+/* A629 urgent/key 跟着一起攒: 收集齐了/结局收集是 urgent,
+   新手引导带 key 去重, 旧版裸 setTimeout 到点在菜单里直接
+   toast——HUD 藏着照样计时烧完, 回来什么都没看见。 */
+function delayedToast(title,sub,ms,onlyMode,urgent,key){
   setTimeout(function(){
-    if(toastPendingAction(mode,onlyMode)==="show"){toast(title,sub);return}
-    for(var i=0;i<__toastPending.length;i++)
-      if(__toastPending[i][0]===title)return;
-    if(__toastPending.length>=4)__toastPending.shift();
-    __toastPending.push([title,sub,onlyMode||null]);
+    if(toastPendingAction(mode,onlyMode)==="show"){
+      toast(title,sub,urgent,key);return}
+    __toastPending=toastPendingPush(__toastPending,
+      [title,sub,onlyMode||null,!!urgent,key||null]);
   },ms);
+}
+var __toastFlushTimer=null;
+function __toastFlushLater(ms){
+  if(__toastFlushTimer)return;
+  __toastFlushTimer=setTimeout(function(){
+    __toastFlushTimer=null;flushToastPending()},ms);
 }
 function flushToastPending(){
   if(mode==="menu"||!__toastPending.length)return;
-  var keep=[];
-  __toastPending.forEach(function(p){
-    if(toastPendingAction(mode,p[2])==="show")toast(p[0],p[1]);
-    else keep.push(p);
-  });
-  __toastPending=keep;
+  /* 面板/拍照/白模/后台盖着, 或队列里已经排了一条 (A629):
+     先等, 不把攒下的提示塞进队列被上限顶掉。 */
+  if(__toastHeldNow()||__toastQ.length>=1){
+    __toastFlushLater(700);return}
+  var plan=toastFlushPlan(__toastPending,mode);
+  __toastPending=plan.keep;
+  if(plan.show)toast(plan.show[0],plan.show[1],plan.show[3],plan.show[4]);
+  /* 还有认当前模式的等下一轮逐条放 (A629), 一条播 3.4 秒,
+     隔 3.6 秒再放下一条; 只剩认错模式的等进对应模式时
+     enterGame 再 flush, 不空转计时器。 */
+  for(var i=0;i<__toastPending.length;i++)
+    if(toastPendingAction(mode,__toastPending[i][2])==="show"){
+      __toastFlushLater(3600);break}
 }
 /* 同类提示只留最新一条 (A187): 连按 V 切视角以前排队四条
    「视角：…」逐条播十四秒, 播的全是过期状态。带 key 的提示
@@ -156,11 +222,16 @@ function flushToastPending(){
 var __toastLastAt={};
 function toast(title,sub,urgent,key){
   /* A506 低打扰: 同一提示 25 秒内不重复刷, 队列最多 2 条,
-     不一直弹提示让点击; urgent 大事不受限 */
+     不一直弹提示让点击; urgent 大事不受限。A625 这 25 秒
+     认世界时钟: 暂停/菜单/拍照/切后台挂半分钟回来, 同一条
+     不该立刻再刷; clearToasts 一并清账, 新一局不被上一局压住。 */
   if(!urgent){
-    var _now=performance.now();
-    if(_now-(__toastLastAt[title]||-99999)<25000)return;
-    __toastLastAt[title]=_now;
+    var _now=window.__cdNow?window.__cdNow():null;
+    if(_now!=null){
+      var _last=__toastLastAt[title];
+      if(_last!=null&&_now-_last<25000)return;
+      __toastLastAt[title]=_now;
+    }
     if(__toastQ.length>=2)return;
   }
   if(key){
@@ -209,26 +280,76 @@ function setStatsOff(off){
   $("statsToggle").textContent=off?"状态 ›":"收起 ‹";
   $("statsToggle").setAttribute("aria-expanded",off?"false":"true");
 }
-$("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+/* 状态面板收起键认连点 (A656): A653–A655 给快进/时间速度行/
+   加速键记账了, 状态面板顶上这颗收起键漏着——手机上以为
+   没点上连点两下, 第一下面板收起 (键面变「状态 ›」), 第二
+   下又展开挡回画面, 还以为断触; 展开时连点同理收回去。
+   真切了就给它记账, 300ms 内指针连点不算数, 同一把尺;
+   看清键面再点照常收放, 键盘回车 detail=0 与 H 键是有意
+   操作照常不拦。开机恢复偏好/进高三默认收放走 setStatsOff
+   不经这里, 不记账不误伤进游戏头一下。 */
+function toggleStats(){
   setStatsOff(!$("statsWrap").classList.contains("off"));
-  if(window.__uiPrefsChanged)window.__uiPrefsChanged()});   /* A571 收没收下次打开也记得 */
+  if(window.__uiPrefsChanged)window.__uiPrefsChanged();   /* A571 收没收下次打开也记得 */
+  /* A664 收起/展开整列记账: 收起后任务条露出来、展开后
+     快进/生活键顶上来, 连点第二下滑过去不接 */
+  if(window.__ctxRestamp)window.__ctxRestamp(hudTapIds());
+}
+$("statsToggle").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
+  toggleStats()});
 $("statsToggle").onclick=function(e){   /* 键盘回车/空格 (A181): 指针的 click 已在 pointerdown 切过, 不重复切 */
-  if(e.detail===0){setStatsOff(!$("statsWrap").classList.contains("off"));
-    if(window.__uiPrefsChanged)window.__uiPrefsChanged()}};
+  if(e.detail===0)toggleStats()};
 $("lifeBtn").onclick=openLife;
-$("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats()};
-$("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats()};
-$("spPause").onclick=function(){timePaused=!timePaused;renderStats()};
+/* 时间速度行认连点 (A654): A653 给同面板的快进键记账了,
+   紧挨着的减速/加速/暂停三键漏着——以为没点上连点两下
+   暂停, 第一下时间停住、第二下又放开, 人还以为停着,
+   作息照走可能错过课; 连点加速连跳两档, 暂停中连点
+   加速还顺手把暂停解了; 三键挤在一行, 第二下手指滑
+   到邻键 (暂停滑到加速) 同样把刚停的时间放开。任一键
+   真动了就整行记账, 300ms 内指针连点不算数, 同一把
+   尺; 看清档位再点照常连调, 键盘回车 detail=0 不拦。 */
+function speedRowRestamp(){
+  /* A664 速度行整列记账: 紧挨着的快进/生活键同组, 连点
+     暂停滑到快进不许把时间跳走 (见 hudTapIds) */
+  if(window.__ctxRestamp)
+    window.__ctxRestamp(hudTapIds())}
+$("spMinus").onclick=function(){speedIdx=Math.max(0,speedIdx-1);timePaused=false;renderStats();speedRowRestamp()};
+$("spPlus").onclick=function(){speedIdx=Math.min(speeds.length-1,speedIdx+1);timePaused=false;renderStats();speedRowRestamp()};
+$("spPause").onclick=function(){timePaused=!timePaused;renderStats();speedRowRestamp()};
 function skipToNext(){
+  if(paused||document.body.classList.contains("photo")||
+     (typeof massing!=="undefined"&&massing))return;   /* A588 面板/取景/白模后不快进作息 */
   if(mode!=="gao"||dayOver||taskIdx>=schedule.length){toast("没有下一项了","今天的作息已经走完，或者你不在重回高三模式里。");return}
   var s=schedule[taskIdx];
   if(timeMin>=s.t){toast("已经到点了",s.n+" · 去"+s.p+"，蓝光柱指着，地图按 M。");return}
-  var dm=s.t-timeMin; timeMin=s.t;
-  stats.hunger=Math.min(100,stats.hunger+dm*.05);
-  stats.fatigue=Math.min(100,stats.fatigue+dm*.02);
-  renderStats(); tryTask(false);
+  /* A597 快进认现场: 麻烦值/打架/计时跑没处理完不跳时间 */
+  var _skipGate=skipSceneGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")));
+  if(_skipGate){toast("先别快进",skipGateNote(_skipGate)+"。");return}
+  var _prevT=timeMin, dm=s.t-timeMin; timeMin=s.t;
+  var _sd=skipStatDelta(dm);   /* A597 状态账与真等同一本 */
+  stats.hunger=Math.min(100,stats.hunger+_sd.hunger);
+  stats.fatigue=Math.min(100,stats.fatigue+_sd.fatigue);
+  stats.sleep=Math.max(0,stats.sleep+_sd.sleep);
+  stats.mood=Math.max(0,Math.min(100,stats.mood+_sd.mood));
+  renderStats();
+  if(typeof bellCross==="function"&&typeof schoolBell==="function"){
+    var _bk=bellCross(_prevT,timeMin); if(_bk)schoolBell(_bk)}
+  tryTask(false);
   if(taskIdx<schedule.length&&schedule[taskIdx]===s)
     toast("快进到 "+fmt(s.t),s.n+" · 去"+s.p+"，蓝光柱指着，地图按 M。");
+  /* 快进键认连点 (A653): A649–A652 情境键/互动翻义/轮盘
+     换组/存图键都记账了, 状态面板这颗快进键漏着——站在
+     教室里以为没点上连点两下, 第一下跳到上课当场结算,
+     第二下又跳到下一节再结算一遍, 状态账跟着扣两遍,
+     一节课没上就过去了。真跳了时间就给它记账, 300ms 内
+     指针连点不算数, 同一把尺; 没跳成 (没有下一项/已经
+     到点/先别快进) 上面早返回不记账, 立刻重试照常;
+     键盘 N 是有意操作, 连按 N 逐节快进照旧不拦。 */
+  /* A664 快进整列记账: 滑回速度行/生活键同样不接连点 */
+  if(window.__ctxRestamp)window.__ctxRestamp(hudTapIds());
 }
 $("spSkip").onclick=skipToNext;
 
@@ -653,6 +774,50 @@ function isActionKey(k,map){
 function shouldBlurPointerButton(detail,tag){return detail>0&&tag==="BUTTON"}
 function isTypingTarget(tag,hidden){
   return /^(INPUT|TEXTAREA|SELECT)$/.test(tag||"")&&!hidden}
+/* Esc 认打字 (A630): 留言写一半/黑板字打一半按 Esc, 旧版直接
+   把面板关了 (草稿虽还在 DOM 里, 人却以为白写了); 改名框里
+   Esc 又被事件面板的必须做决定挡死、焦点还留在框里。现在
+   正在打字时第一下 Esc 只退出编辑 (blur), 第二下才关面板,
+   同手柄 A 键在文本框上的规矩。滑杆/按钮不算打字, Esc 照常
+   关面板不先 blur。 */
+function escBlurFirst(tag,type,hidden){
+  if(hidden)return false;
+  if(tag==="TEXTAREA")return true;
+  return tag==="INPUT"&&
+    !/^(range|checkbox|radio|button|submit|reset|file|hidden)$/
+      .test(type||"text");
+}
+/* Esc 认一次按下 (A637): 动作键 A107/A550 早就按住不连发,
+   Esc 漏了——长按 Esc 关地图, repeat 接着把底下每层面板
+   一层层关掉, 关完 06b 那边又当新按下把暂停菜单打开,
+   再 repeat 关掉、再打开, 暂停菜单按键盘 repeat 速率闪,
+   松手那一刻停在哪全看运气; 打字时第一下只退出编辑
+   (A630) 也被长按的 repeat 顺手关了面板。现在同动作键
+   一把尺: repeat 只吞掉并标记已消费, 松手再按才算下
+   一下。轮盘 Q/数字键、对话数字直选同理不连发 (方向键
+   选焦点照常 repeat)。 */
+function escPressSwallowed(repeat){return !!repeat}
+/* 回车认一次按下 (A638): Esc/动作键/数字直选都收口了
+   (A637), 唯独按钮上的回车走原生激活, 长按 keydown repeat
+   一下一下补 click——存档槽「覆盖」第一下武装、repeat 第二
+   下就「确认覆盖」真盖了, 二次确认 (A577/A635) 被一次长按
+   点穿; 粘码读档/相册删图/送走同学/放弃小游戏同理。暂停
+   菜单的画质/声音/视角长按回车按 repeat 速率连切, Tab 到
+   地图/暂停按钮长按回车面板闪开闪关 (同 A637 的 Esc)。
+   现在按钮上的回车 repeat 只吞 (preventDefault 拦原生
+   click), 松手再按才算下一下; 留言/黑板/改名框是 INPUT/
+   TEXTAREA 不吞, 长按回车换行、跳框照常, 组词中不碰。 */
+function enterRepeatSwallowed(key,repeat,tag){
+  return key==="Enter"&&!!repeat&&tag==="BUTTON"}
+/* 主菜单认一次按下 (A640): 轮盘/对话的数字直选 A637 防了
+   长按连发, 按钮回车 A638 防了, 唯独主菜单 1–7 直达和
+   焦点不在选中按钮时的回车确认没防——游戏里按住回车或
+   数字键, 另一只手点暂停「回到主菜单」, 键还按着 repeat
+   就替你把「继续上次」/对应那项点了, 人还没看清菜单。
+   现在主菜单的确认键 repeat 只吞, 松手再按才算下一下;
+   上下/W/S 选焦点照常 repeat (同面板方向键)。 */
+function menuActivateSwallowed(key,repeat){
+  return !!repeat&&(key==="Enter"||/^[1-7]$/.test(key||""))}
 function isHiddenFocusable(tag,hidden){
   return !!hidden&&/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag||"")}
 /* 快捷键/面板守卫 (A116): Ctrl/Meta/Alt 组合键归浏览器和系统 (Ctrl+P 打印、
@@ -725,9 +890,9 @@ function overlayPausedAfterClose(openCount){return openCount>0}
    面板开着就等关了再弹 (同开场事件 A197, 最多等约 14 秒, 超时
    照样叠——关闭路径已统一重算暂停, 不会放行); 回了主菜单/切了
    模式就不弹, 成绩日记已记账 (A186)。 */
-function endOverlayAction(modeName,overlayOpen,tries,held){
+function endOverlayAction(modeName,overlayOpen,tries,held,hidden){
   if(modeName!=="gao")return "drop";
-  if(held)return "wait";   /* 拍照/白模/事件排队中不等超时硬叠 (A210) */
+  if(held||hidden)return "wait";   /* 拍照/白模/事件排队/切后台不等超时硬叠 (A210/A633) */
   if(overlayOpen&&tries<20)return "wait";
   return "show"}
 function escapePhotoAllowed(photoOn,blockingOpen){
@@ -746,6 +911,20 @@ function shouldFocusTopOverlay(openCount,activeInsideTop){
    不许把手指举的镜子放下。 */
 function wheelDeltaPx(deltaY,deltaMode){
   return (deltaY||0)*(deltaMode===1?33:deltaMode===2?400:1)}
+/* 滚轮选动作认刻度 (A592): 旧版逐事件跳一格——鼠标一格一个
+   事件没事, 触控板一滑几十个小事件, 常用动作连跳十几格根本
+   停不在想要的那个上; 横向滑动 deltaY=0 还被判成往上跳一格。
+   现在大事件 (鼠标一格/Firefox 三行) 一步, 小事件累计满
+   50px 一步, 换方向或停 280ms 余量作废, 横向为主不跳。 */
+function wheelCycleStep(acc,dy,dx,now,lastAt){
+  if(!dy||!isFinite(dy)||Math.abs(dx||0)>Math.abs(dy))
+    return {steps:0,acc:acc||0};
+  if(Math.abs(dy)>=50)return {steps:dy>0?1:-1,acc:0};
+  if(now-(lastAt||0)>280||(acc&&((acc>0)!==(dy>0))))acc=0;
+  acc=(acc||0)+dy;
+  if(Math.abs(acc)>=50)return {steps:acc>0?1:-1,acc:0};
+  return {steps:0,acc:acc};
+}
 function mouseDragReleased(pointerType,buttons){
   return pointerType==="mouse"&&!(buttons&1)}
 function mouseBinoReleased(pointerType,buttons,binoPointerId){
@@ -783,6 +962,1037 @@ function clampLookDelta(d,max){
    是有意操作, 不拦), 看清了再点照常。 */
 function panelClickTooSoon(shownAt,now,detail){
   return detail>0&&now-(shownAt||0)<300}
+/*__overlayGuardPureStart*/
+/* 连点穿透认所有面板 (A641): A229 的 300ms 守卫只装在事件/
+   结算/摸兜三处, 其余面板全漏——主菜单双击「新游戏」第二下
+   落在捏人面板的身份/「睁眼」上, 双击暂停/地图图标第二下落
+   在暂停菜单行/地图传送格上, 双击「动作」第二下落在轮盘扇区
+   上当场做动作, 暂停里双击「回到主菜单」第二下落在菜单项上
+   直接进游戏 (键盘版 A640 早防了, 指针版没防)。现在一处收:
+   观察每个 .overlay 与主菜单从藏到露的时刻, 露面 300ms 内的
+   真人指针 click/pointerdown 不算数 (轮盘扇区认 pointerdown,
+   只拦 click 拦不住它); 键盘/手柄/程序派发的 detail=0 或
+   非 trusted 事件是有意操作, 不拦——滑选松手派发的扇区
+   pointerdown、数字键直选、手柄 A 键确认照常。 */
+function overlayTapSwallowed(shownAt,now,type,detail,isTrusted){
+  if(!isTrusted)return false;
+  /* 键盘回车/空格激活按钮的 click 也是 trusted, 但 detail=0,
+     是有意操作不拦; pointerdown 的 detail 本就可能为 0,
+     按指针事件照拦 (同 panelClickTooSoon 的 detail 规矩) */
+  if(type==="click"&&!(detail>0))return false;
+  return panelClickTooSoon(shownAt,now,detail>0?detail:1)}
+/* 原地重渲染认看清 (A642): A641 只观察 hidden 从有到无,
+   校园生活面板订正错题/买加餐/定目标后 openLife 原地重画
+   (面板没藏没露, 还滚回顶部报结果), 双击第二下正好落在
+   滚上来顶替原位置的订正/目标按钮上, 没看清就替你再结
+   一笔 (多花 15 分钟订正别科、多买一份)。重画前已经露着
+   的面板, 重画完重新记账, 同一把 300ms 尺; 本来藏着的
+   照旧等露面观察记账, 不提前。 */
+function overlayRestampDue(wasVisible){return !!wasVisible}
+/* 小游戏面板认连点 (A644): A642/A643 原地重渲染补了生活/
+   地图, 小游戏还漏着——选科后题目区在原地换上、答完/超时/
+   放弃后题目区原地清空, 面板没藏没露, 可 sheet 高度一变
+   居中位置跟着挪: 双击选科第二下可能落在顶上来的答案/
+   「跑！」上还没看清就答了或抢跑, 双击答案第二下可能
+   落在挪上来的「放弃这节课/回校园」上。题目区子节点一
+   变就重新记账, 同一把 300ms 尺。抢饭/骑车竞速例外:
+   连点本身就是玩法、计时已经在走, 拦 300ms 等于白扣
+   两下, 双击选科落上去也只多算一下, 不结账不闯祸。 */
+function miniTapExempt(id){
+  return id==="rushBtn"||id==="pedL"||id==="pedR"}
+/* 关面板连点认落点 (A647): A641–A646 只拦第二下落在新露面/
+   原地重画的面板里, 面板关掉后底下露出来的没人管——双击
+   轮盘扇区做完动作, 第二下落在右下攻击/跳/互动上; 双击
+   地图传送格, 传送完第二下落在 HUD 上; 双击事件选项/
+   「回到校园」/主菜单「漫游校园」, 第二下落在画面上锁
+   鼠标或摇杆上。关面板那一下的坐标记下来, 300ms 内同
+   位置 (48px 内) 的真人指针 down/click 不算数, 同一把
+   尺; 点别处是关面板后立刻操作, 照常放行, 键盘/手柄
+   detail=0 与程序派发照旧不拦。 */
+function overlayCloseTapSwallowed(closedAt,now,type,detail,
+    isTrusted,dx,dy){
+  return overlayTapSwallowed(closedAt,now,type,detail,isTrusted)&&
+    Math.hypot(dx||0,dy||0)<=48}
+/* 拍照/白模层退出认连点 (A648): A647 只观察 .overlay 与
+   主菜单的 hidden, 拍照 (body.photo) 与白模 (massBar.on)
+   两层不是 overlay, 没人管——「退出拍照」正压在顶栏
+   「停/横」上方, 双击退出第二下落在暂停/横屏按钮上;
+   「退出白模」双击第二下落在顶栏/HUD 上; 反过来刚进
+   拍照/白模 300ms 内连点第二下落在退出钮上又当场退
+   出去。这两层出现/消失同样记账, 同一把 300ms 尺。
+   关层坐标只认刚点在这一层里的那一下 (1 秒内), 按
+   P/Esc 键盘退出的落点对不上层, 不记账不误伤。 */
+function closeTapArmDue(lastHostId,hostId,ageMs){
+  return !!hostId&&lastHostId===hostId&&ageMs>=0&&ageMs<=1000}
+/* 情境键认连点 (A649): A641–A648 管面板与拍照/白模层, HUD
+   情境键原地出现没人管——点挑衅惹出麻烦值, fightctx 一开
+   夸一句/挑衅当场换成同位置的抓握/嘲讽, 双击挑衅第二下
+   正好落在嘲讽上; 打完 fightctx 一关社交键同位置回来,
+   连点抓握的第二下落在夸一句上; 上车油门滑条/加速键、
+   起飞升降键同理冒出来接连点。情境类一进一出就给新露面
+   的那组键记账, 露面 300ms 内点它们不算数, 同一把尺;
+   常驻的攻击/互动/跳不记账, 连招连跳照常。 */
+function ctxButtonsFor(cls){
+  if(cls==="socialctx")return ["btnSocialGood","btnSocialBad"];
+  if(cls==="fightctx")return ["btnGrab","btnTaunt","btnDodge"];
+  if(cls==="riding")return ["btnRun","thrSlider","btnAct","btnJump"];
+  if(cls==="flying")return ["btnUp","btnDown"];
+  return []}
+function ctxStampIds(cls,turnedOn,socialOn){
+  if(turnedOn)return ctxButtonsFor(cls);
+  if(cls==="fightctx"&&socialOn)return ctxButtonsFor("socialctx");
+  /* A650 下车步行键整组回来: 动作/攻击/望远重新露面还把
+     跳键顶回原位, 同样记账 (上车那侧见 ctxButtonsFor) */
+  if(cls==="riding")return ["btnAct","btnJump","btnWheel","btnAtk","btnBino"];
+  return []}
+/* 互动键换义认连点 (A650): A649 只给新露面的情境键记账,
+   常驻互动键原地翻义没人管——它贴在右下角不动, 上车后
+   键面当场从「骑车」变「下车」, 连点上车的第二下正好
+   把人又卸下来; 下车连点第二下又上车; 快骑时键面是
+   「刹车」, 一下刹到慢速键面变「下车」, 连刹的第二下
+   直接下车。riding 类还要等 hudTick (最迟 120ms) 才切,
+   光靠类观察记账, 第二下抢在切类前落下照样翻义。所以
+   互动结算完当场判: 这一下真把键面翻成反义 (上车成功/
+   下车成功/刹到能下车) 就给互动键和跳键 (跳↔铃铛同
+   时换义挪位) 记账, 300ms 内指针连点不算数, 同一把尺;
+   刹车还没刹慢、上下车被守卫挡下没真翻义, 不记账,
+   连刹照常; 键盘 E/手柄确认是有意操作, 照旧不拦。 */
+function rideFlipStamp(beforeLabel,ridingAfter,speedAfter){
+  var l=beforeLabel||"";
+  if(/骑|上车/.test(l))return !!ridingAfter;
+  if(/下车/.test(l)&&!/刹车/.test(l))return !ridingAfter;
+  if(/刹车/.test(l))
+    return !!ridingAfter&&Math.abs(speedAfter||0)<=2.2;
+  return false}
+/* 设置行认连点 (A657): A641 只拦面板刚露面那 300ms,
+   A653–A656 把 HUD 快进/速度行/加速/收起键记账了, 暂停
+   菜单里的开关与循环档位行还漏着——面板开稳后以为没点上
+   连点两下, 画质/声音/视角/灵敏度连跳两档, 名牌/BGM/
+   赏景/同行/雪夜/开放模式等开关当场切回去, 还以为断触;
+   行高或展开区一变, 第二下滑到邻行同样多改一处。真人
+   指针第一下 click 放行并给整组设置行记账, 300ms 内
+   第二下 pointerdown/click 不算数, 同一把尺; 看清状态字
+   再点照常连调。键盘回车 detail=0、手柄确认与主菜单
+   设置程序派发的 click 不记账不拦; 天气直选、关闭行
+   当时不在组里 (打开说明/面板的行 A665 并组、天气与
+   「继续」A666 并组, 见下)。 */
+function settingTapIds(){
+  return ["btnNavPilot","btnLide","btnQuality","btnSound",
+    "btnRig","btnProc","btnHudSize","btnHudAlpha",
+    "btnLayoutDrag","btnLeftHand","btnSens","btnSnow",
+    "btnView","btnLabels","btnFree","btnFly","btnDrone",
+    "btnNoclip","btnSpeedMul","btnScenic","btnCompanion",
+    "btnBgm","btnAdult","btnKeyPreset","btnNightEv",
+    "btnLideCam","btnCamTour","btnPhoto","btnExitIndoor",
+    /* A665 开面板/回菜单行并组 (见 hudTapIds 前注释) */
+    "btnClassPause","btnLifePause","btnCircles","btnStory",
+    "btnArchive","btnRoster","btnFirstHour","btnHenan",
+    "btnGuide","btnMini","btnSavePause","btnMsgPause",
+    "btnMassPause","btnHome",
+    /* A666 「继续」关闭行并组 (天气行在 tapGroupIds 并账) */
+    "btnPauseClose"]}
+function settingTapStampDue(id,type,detail,isTrusted){
+  return !!isTrusted&&type==="click"&&detail>0&&
+    settingTapIds().indexOf(id)>=0}
+/* 捏人/选班选择格认连点 (A658): A657 给暂停菜单设置行
+   记账了, 开局捏人页与选班页的选择格还漏着——眼镜/书包
+   是开关, 以为没点上连点两下当场切回去; 身份/衣服/发型/
+   发色/班级是直选格挤在一起, 第二下手指滑到邻格, 还没
+   看清选中框落在哪就换了人/换了班, 点「睁眼」才发现。
+   与设置行同一把尺: 真人指针第一下 click 放行并给整组
+   选择格记账, 300ms 内第二下 pointerdown/click 不算数;
+   看清选中态再点照常改, 键盘回车 detail=0 与程序派发
+   不记账不拦; 打开选班/确认/取消当时不在组里 (A667
+   并组, 见下), 身高滑杆当时不在组里 (A671 并组)。 */
+function charTapIds(){
+  var ids=["charIdBoy","charIdGirl","charIdCommuter",
+    "charOutfit0","charOutfit1","charOutfit2","charOutfit3",
+    "charHairShort","charHairBuzz","charHairMiddle",
+    "charHairPony","charHairBun",
+    "charHairC0","charHairC1","charHairC2","charHairC3",
+    "btnGlasses","btnPack","btnClassNone",
+    /* A667 打开选班/确认/取消并组 (见 hudTapIds 前注释) */
+    "btnClassChar","btnStartDay","btnCharBack","btnClassOk"];
+  for(var i=1;i<=20;i++)ids.push("classPick"+i);
+  return ids}
+/* 直选小格认连点 (A659): A657/A658 给设置行与捏人选班格
+   记账了, 还剩三组没 id 的直选小格漏着——暂停菜单天气行
+   (A657 当时明说不在组里) 五格挤一排, 双击「下雨」第二下
+   滑到「晨雾」, 天气和钟一起拨走还没看清选中态; 天气行
+   下面动态生成的「回到新郑现实时间」同理接连点。黑板预设
+   四格同病: 双击「高考加油」滑到邻格, 输入框里的字悄悄
+   换了, 点「写上去」才发现写错句。白模机位四格: 双击
+   「教学楼群」滑到「宿舍食堂」, 机位跳走还以为没点上。
+   三组当时各记各的账 (天气与暂停菜单同面板, A666 并账;
+   黑板/白模不同面板/层, 互不牵连), 同一把 300ms
+   尺; 放大/缩小与望远镜 +/− 是连点玩法, 不在组里照常
+   连按; 写上去/取消当时不在组里 (A667 并组, 见下),
+   退出白模当时不在组里 (A670 并组, 见下); 键盘回车
+   detail=0 与程序派发不记账不拦。 */
+function weatherTapIds(){
+  return ["wxClear","wxDusk","wxSnow","wxRain","wxFog",
+    "btnRealTime"]}
+function boardTapIds(){
+  /* A667 写上去/取消并组 (见 hudTapIds 前注释) */
+  return ["boardPreset0","boardPreset1","boardPreset2",
+    "boardPreset3","btnBoardOk","btnBoardCancel"]}
+/* 白模行认连点 (A670): A659 只给白模机位四格记账, 同一排
+   紧挨着的放大/缩小/退出白模划在组外——A667 当时明说
+   「白模退出/缩放连点玩法照旧不在组里」, 可 A665–A667
+   已把同一理由推翻三次: 同一排就是一本账。双击「宿舍
+   食堂」以为没点上, 第二下手指滑过放大缩小落到「退出
+   白模」, 白模当场退掉, 机位一眼没看上; 反过来连点放大
+   想看清一栋楼, 第二下滑到退出/机位, 层退了或机位跳走。
+   现在退出并进机位组同组记账, 同一把 300ms 尺; 放大/
+   缩小是连点玩法本身不进被拦名单 (连按照常缩放), 但它
+   第一下 click 给机位与退出记账 (tapGroupIds), 滑过去的
+   第二下不算数; 双击机位滑到放大只多缩一档、可逆, 照旧
+   放行。看清再点照常退出/换机位, 键盘回车 detail=0 与
+   Esc 程序派发不记账不拦。 */
+function massCamTapIds(){
+  return ["massCamTop","massCamGate","massCamTeach",
+    "massCamDorm","massExit"]}
+/* 横屏键认连点 (A660): A657–A659 给面板里的设置行/选择格/
+   直选小格记账了, HUD 顶栏「横」与竖屏提示条漏着——它俩
+   不在任何面板里, 守卫走到 hostOn 就返回、从不记账。全屏
+   转横要等一会儿才落定, 以为没点上连点两下: 还在竖屏时
+   第二下把第一下的请求作废重发 (01a 在途锁另管), 已经
+   横过来全屏时第二下正好把全屏退掉, 画面缩回去还以为
+   横屏坏了。四个横屏入口同组记账, 同一把 300ms 尺;
+   键盘回车 detail=0 与 autoLandscape 程序调用不记账不拦,
+   看清画面再点照常进出全屏。 */
+function landTapIds(){
+  /* A664 顶栏三键同组: 「图/横/停」三颗 42px 图标键紧挨着,
+     双击「横」第二下滑到「图/停」当场开地图/暂停, 还没看清
+     横过来没有; 反过来双击「图/停」第一下就开面板盖住顶栏,
+     第二下有露面守卫接着。横屏入口与顶栏邻键一本账, 同一
+     把 300ms 尺; 键盘 M/Tab/Esc 直调不开 click, 手柄程序
+     派发的 click 非 trusted, 都不记账不拦。 */
+  return ["btnLand","btnLandMenu","btnLandPause",
+    "rotateHint","btnMap","btnPause"]}
+/* 动作键认连点 (A661): A657–A660 给开关/循环/直选/横屏
+   记账了, 面板不关的动作键还漏三组——暂停菜单「随机事件
+   测试触发」点完面板还开着, 以为没点上连点两下, 第二下
+   撞上「已经在进行中」把事件字幕顶掉, 手指滑到邻行还多
+   改一处设置 (它与设置行同面板, 并进 settingTapIds 同组);
+   存档面板「复制我的码/存成文件」并排, 双击复制滑到下载
+   多存一份文件、双击下载滑回复制把剪贴板换掉; 留言箱
+   「发给作者/复制留言」并排最险: 只想复制的双击滑到发送,
+   留言当场发走收不回, 双击发送滑到复制又把「收到了」的
+   回执顶掉。存档/留言各记各的账 (存档内复制/粘码/关闭
+   A667 并账, 见下), 同一把 300ms 尺; 键盘回车
+   detail=0 与程序派发不记账不拦, 看清回执再点照常
+   (粘码双键见 A662)。 */
+function saveTapIds(){
+  /* A667 「好」关闭行并组 (见 hudTapIds 前注释) */
+  return ["btnCopyCode","btnDlCode","btnSaveClose"]}
+function msgTapIds(){
+  /* A667 「关上」并组 (见 hudTapIds 前注释) */
+  return ["btnMsgSend","btnMsgCopy","btnMsgClose"]}
+/* 粘码双键认连点 (A662): A661 把读档/请同学划在组外, 理由
+   是「有二次确认看清线」——可只有读档有武装确认, 请同学
+   一点就把人请进来关面板, 没有第二下。两键并排在粘码框
+   下: 双击读档第一下武装(键面变「确认读取」), 第二下手
+   指滑到「这是同学」, 同学当场进校园、面板关了, 还没看
+   清武装提示; 反过来双击请同学, 码读不出来/人已在校园/
+   名单满了面板没关, 第二下滑到读档替它武装, 下一下顺手
+   点下去就换掉当前这一局。武装只换键面和提示字, 面板不
+   重画, A645 的重画记账也接不住。现在两键同组记账, 同
+   一把 300ms 尺; 看清键面再点照常确认读档/请人, 键盘
+   回车 detail=0 与槽位读取程序派发的 click 不记账不拦
+   (与复制/下载/关闭同面板并账见 A667)。 */
+function codeTapIds(){
+  return ["btnLoadCode","btnFriendCode"]}
+/* 暂停菜单动作行认连点 (A663): A657/A661 把开关/循环档位
+   与随机事件行记账了, 同面板里一按就走、不开新面板看的
+   四行还漏着——「深度层验收机位」夹在深度层与画质两行
+   设置中间, 双击深度层第二下滑到它, 人当场传送到验收
+   机位、面板关了, 还没看清就换了地方; 它本身是十一
+   机位轮换, 被现场守卫拦下时面板留着, 双击第二下滑到
+   画质又多改一档。「预设镜头漫游」紧挨赏景行, 双击赏
+   景滑上去镜头自己逛起来; 「拍照模式」紧挨 BGM 行,
+   双击 BGM 滑下去当场进拍照层; 「离开室内」同理是
+   传送出楼。四行并进 settingTapIds 同组记账, 同一把
+   300ms 尺; 打开说明/面板的行与「回到主菜单」当时
+   不在组里 (A665 并组, 见下), 键盘回车 detail=0 与
+   程序派发不记账不拦。 */
+/* HUD 状态列认连点 (A664): A653–A656 给快进/速度行/收起键
+   各记各的账, 互不牵连——可它们竖排挤在同一列 (速度行、
+   快进、生活键只隔 6px, 任务条紧贴列下): 双击暂停第二下
+   滑到快进, 时间当场跳到下一项、状态账跟着扣, 还以为只
+   是停了时间; 双击快进滑到生活键/滑回速度行同理; 双击
+   收起键面板一收, 任务条露出来接第二下开主线面板。现在
+   整列七键同组记账, 同一把 300ms 尺: 守卫在非面板路径
+   给第一下指针 click 记账 (生活键/任务条靠这条, 它俩点完
+   开面板), 收起/速度/快进三处 handler 记账也扩到整列
+   (收起键认 pointerdown, click 被自己记的账拦在守卫里,
+   靠 handler 这条)。看清再点照常, 键盘 N/H、回车
+   detail=0 与程序派发不记账不拦 (handler 记账同旧规矩:
+   真动了才记, 没跳成的快进不记、立刻重试照常)。 */
+/* 暂停菜单开面板行认连点 (A665): A663 把打开说明/面板的
+   行与「回到主菜单」划在组外, 理由是开了有新面板露面
+   守卫接着——那只接得住第一下就点在开面板行上的双击,
+   接不住反过来的: 它们与设置行交错排在同一列 (生活行
+   贴着导航网格、圈子行贴着按钮透明度、小游戏贴着左手
+   模式、存档/留言/白模/回菜单贴着拍照与键位行), 双击
+   设置行以为没点上, 第二下手指滑到邻行, 当场开圈子/
+   生活/小游戏面板, 双击键位行滑上去更是直接回主菜单,
+   还没看清状态字就换了地方。A664 已把开面板的生活键/
+   任务条并进 HUD 列同组, 暂停菜单照同一把尺: 十四行
+   开面板/回菜单行并进 settingTapIds 整组记账, 300ms
+   内滑过去的第二下不算数; 看清再点照常开, 键盘回车
+   detail=0、手柄与程序派发 click 不记账不拦, 天气行
+   与「继续」关闭行当时不在组里 (A666 并组, 见下)。 */
+/* 暂停菜单天气行与「继续」认连点 (A666): A659 把天气行
+   单记一本账、A665 又把天气与「继续」划在设置组外, 理由
+   是点完设置立刻关菜单照常——可天气行就夹在设置行中间
+   (上贴下雪版行、下贴「回到新郑现实时间」与切换视角):
+   双击下雪版第二下滑进天气行, 天气和钟一起拨走; 双击
+   「下雨」第二下滑到切换视角/现实时间, 视角换了或钟拨
+   回现实, 还没看清选中态; 双击回主菜单上一行滑到「继
+   续」, 菜单当场关了, 状态字一眼没看上。A664/A665 同一
+   把尺: 同一列就一本账, tapGroupIds 把天气组与设置组
+   并账、「继续」并进 settingTapIds, 300ms 内滑过去的
+   第二下不算数; 看清再点照常切天气/关菜单, 键盘回车
+   detail=0、手柄与程序派发 click 不记账不拦, 黑板预设
+   与白模机位在别的面板/层, 账目不牵连。 */
+/* 确认/关闭键认连点 (A667): A658/A659 把捏人选班的打开
+   选班/确认/取消、黑板的写上去/取消划在组外, 理由是
+   选完立刻确认照常; A661/A662 又把存档的复制/下载与
+   粘码双键分记两本账、留言「关上」和存档「好」不在
+   任何组里。A665/A666 已把同一理由推翻两次: 同一面板
+   一列就是一本账, 露面守卫只接得住第一下就点在确认行
+   上的双击, 接不住反过来的——双击身份/衣服第二下滑到
+   「班级」行当场开选班、滑到「睁眼」没看清选中框就开
+   局; 双击班级格滑到「就这样」替你定班; 双击黑板预设
+   滑到「写上去」, 字还没看清就写上墙; 双击「发给作者」
+   滑到「关上」, 回执一眼没看上留言箱就关了; 双击请同
+   学报错面板没关, 第二下滑到「好」关掉, 武装提示同理
+   没看上。现在四处并账: 捏人选班组补打开选班/睁眼/
+   再想想/就这样, 黑板组补写上去/取消, 留言组补关上,
+   存档复制/下载/关闭与粘码双键 tapGroupIds 并账,
+   300ms 内滑过去的第二下不算数; 看清再点照常确认/
+   关闭, 键盘回车 detail=0、Esc 程序派发的关闭 click
+   与手柄确认不记账不拦, 缩放连点玩法照旧不在组里
+   (白模退出 A670 并组、身高滑杆 A671 并组, 见下)。 */
+/* A667 存档同面板并账在 tapGroupIds: 复制/下载/关闭与
+   粘码双键一本账 (同 A666 天气与设置并账) */
+/* 小游戏放弃/回校园认连点 (A668): A644 给题目区原地换题
+   记账、A667 把各面板确认/关闭并账, 小游戏底部两键还
+   漏着——选科/答题后题目区一变有重画记账接着, 可「放弃
+   这节课」第一下只武装成「真放弃？」(只换键面, miniBody
+   没变, A644 不记账), 以为没点上连点第二下手指滑到紧
+   挨着的「回校园」, 面板当场关了, 武装提示一眼没看上;
+   没选科时点放弃只报一句「还没开始上课」同理, 第二下
+   滑到回校园直接走人。现在两键同组记账, 同一把 300ms
+   尺; 看清键面再点照常确认放弃/回校园, 抢饭/骑车连点
+   豁免照旧, 键盘回车 detail=0 与程序派发不记账不拦。 */
+function miniTapIds(){
+  return ["btnMiniQuit","btnMiniClose"]}
+/* 小地图认连点 (A669): A664 把 HUD 左列七键同组记账, 可列
+   顶的小地图是 canvas 不是 button, 守卫只认按钮与油门滑条,
+   它一直漏在组外——双击状态收起键以为没点上, 第二下手指
+   滑上小地图当场开大地图, 还没看清面板收没收就换了地方;
+   速度/快进/生活/任务条同列记账也拦不住它。左手模式小地
+   图与状态列一起镜像到右边, 还是同一列。现在小地图并进
+   hudTapIds 同组记账, 同一把 300ms 尺; 它认 pointerdown
+   开地图 (不是 click), 第一下落指就给整列记账, 第二下滑
+   到收起键同样不接。键盘 M/Tab 与手柄程序派发不记账不
+   拦, 看清再点照常开地图, 攻击等常驻键不在组里照常。 */
+function hudTapIds(){
+  return ["minimap","statsToggle","spMinus","spPlus","spPause",
+    "spSkip","lifeBtn","questHud"]}
+/* 面板滑杆认连点 (A671): A658/A667 把身高滑杆划在捏人组
+   外、理由是拖动照常, 可它就夹在眼镜/书包行与「睁眼」
+   之间, 守卫只认按钮、滑杆一直漏着——双击眼镜以为没点
+   上, 第二下手指滑到滑杆上, 身高当场跳到落指处, 点
+   「睁眼」才发现人矮了一截; 反过来点滑杆定身高, 第二
+   下滑到「睁眼」没看清 cm 数就开局。暂停菜单开放世界
+   区的时间滑杆同病: 夹在移动速度行与镜头漫游行之间,
+   双击速度行第二下滑上滑杆, 钟当场拨走、作息目标跟着
+   跳; 点滑杆拨钟第二下滑到邻行, 镜头自己逛起来。同一
+   面板一列一本账: 身高滑杆并捏人组、时间滑杆并设置/
+   天气组, 同一把 300ms 尺。滑杆落指就改值, 认
+   pointerdown 记账 (同小地图), 拖满 300ms 松手再点
+   确认行照常、不多锁一截; 键盘方向键调值、回车确认
+   detail=0 与程序派发不记账不拦, 油门滑条是骑行玩法
+   本身不在此列 (上车记账见 A649)。 */
+function sliderTapIds(){
+  return ["hSlider","timeSlider"]}
+function tapGroupIds(id){
+  /* A666 天气行与设置行同在暂停菜单一列, 并账记账;
+     A671 时间滑杆同列并账 */
+  if(settingTapIds().indexOf(id)>=0||
+     weatherTapIds().indexOf(id)>=0||id==="timeSlider")
+    return settingTapIds().concat(weatherTapIds(),
+      ["timeSlider"]);
+  if(hudTapIds().indexOf(id)>=0)return hudTapIds();
+  /* A671 身高滑杆与捏人选择格同列并账 */
+  if(charTapIds().indexOf(id)>=0||id==="hSlider")
+    return charTapIds().concat(["hSlider"]);
+  if(boardTapIds().indexOf(id)>=0)return boardTapIds();
+  /* A670 白模放大/缩小不进被拦名单, 但给机位与退出记账 */
+  if(massCamTapIds().indexOf(id)>=0||
+     id==="massZoomIn"||id==="massZoomOut")
+    return massCamTapIds();
+  if(landTapIds().indexOf(id)>=0)return landTapIds();
+  if(saveTapIds().indexOf(id)>=0||
+     codeTapIds().indexOf(id)>=0)
+    return saveTapIds().concat(codeTapIds());
+  if(msgTapIds().indexOf(id)>=0)return msgTapIds();
+  if(miniTapIds().indexOf(id)>=0)return miniTapIds();
+  return null}
+function tapStampDue(id,type,detail,isTrusted){
+  if(!isTrusted||!tapGroupIds(id))return false;
+  /* A669 小地图落指就开地图, 只认 pointerdown 记账; 它随后
+     的 click 不再续账, 免得一次点按把整列多锁一截。
+     A671 面板滑杆落指就改值, 同样只认 pointerdown 记账,
+     拖完松手的 click 不续账 */
+  if(id==="minimap"||sliderTapIds().indexOf(id)>=0)
+    return type==="pointerdown";
+  return type==="click"&&detail>0}
+/*__overlayGuardPureEnd*/
+/* 相册面板认连点 (A646): A642–A645 原地重渲染补了生活/
+   地图/小游戏/存档, 名场面相册还漏着——它长在事件面板
+   正文里, 确认删掉一张格子当场收缩, 下面照片的「删掉
+   这张」和面板选项一起顶上来, 双击确认删图的第二下
+   正好落在下一张的删图键上替它武装、或落在顶上来的
+   「知道了」上把面板关了; 武装 3.5 秒过期定时器原地
+   重画「确认删掉？」缩回「删掉这张」同理。格子一重画
+   就重新记账, 同一把 300ms 尺; 面板藏着重画 (关掉后
+   定时器才到点) 不记、等露面观察, 键盘回车/手柄确认
+   照常不拦, 武装确认仍认 A639 的 400ms 看清线。 */
+function albumGridRestamp(){
+  if(typeof overlayRestampDue==="function"&&
+     overlayRestampDue(!$("eventOverlay").classList.contains("hidden"))&&
+     window.__overlayRestamp)
+    window.__overlayRestamp("eventOverlay");
+}
+(function(){
+  var shownAt={},lastTap=null,closeTap=null,ctxShownAt={};
+  /* A642 原地重渲染的记账口 (openLife 用); 没有
+     MutationObserver 时守卫不装, 记账也只是写个表无害 */
+  window.__overlayRestamp=function(id){
+    if(id)shownAt[id]=performance.now()};
+  /* A650 互动键翻义当场记账口 (interact 用, 不等 hudTick 切类) */
+  window.__ctxRestamp=function(ids){
+    (ids||[]).forEach(function(id){
+      ctxShownAt[id]=performance.now()})};
+  if(!window.MutationObserver)return;
+  function stamp(el){
+    if(el&&el.id)shownAt[el.id]=performance.now();
+  }
+  /* A647 面板/主菜单从露到藏: 若是刚点完那一下关的
+     (1 秒内真人指针落点就在刚关的这层面板/主菜单里,
+     同步处理再慢也够), 把落点记成关面板坐标, 连点
+     第二下同位置不穿透到 HUD/画面; 先点 HUD/画面、
+     面板再自己关的落点对不上这层, 不记账不误伤。 */
+  function armCloseTap(el){
+    if(!el||!lastTap)return;
+    var now=performance.now();
+    if(closeTapArmDue(lastTap.hostId,el.id,now-lastTap.at))
+      closeTap={at:now,x:lastTap.x,y:lastTap.y};
+  }
+  /* A648 拍照/白模两层露没露不认 hidden: 拍照认 body.photo
+     (记账记在退出钮上), 白模认 massBar.on */
+  function layerHostVisible(el){
+    if(el.id==="photoExit")
+      return document.body.classList.contains("photo");
+    if(el.id==="massBar")return el.classList.contains("on");
+    return !el.classList.contains("hidden");
+  }
+  function classHad(v,c){
+    return new RegExp("(^|\\s)"+c+"(\\s|$)").test(v||"")}
+  var obs=new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      var el=m.target;
+      if(el===document.body){   /* A648 拍照层进出 */
+        var wasPhoto=classHad(m.oldValue,"photo"),
+            nowPhoto=el.classList.contains("photo");
+        if(!wasPhoto&&nowPhoto)stamp($("photoExit"));
+        else if(wasPhoto&&!nowPhoto)armCloseTap($("photoExit"));
+        /* A649 情境键进出: 新露面的那组键记账, 300ms 内
+           连点第二下落上去不算数 (常驻键不记) */
+        ["socialctx","fightctx","riding","flying"].forEach(
+          function(cls){
+            var was=classHad(m.oldValue,cls),
+                nowOn=el.classList.contains(cls);
+            if(was===nowOn)return;
+            ctxStampIds(cls,nowOn,
+              el.classList.contains("socialctx")).forEach(
+              function(id){ctxShownAt[id]=performance.now()});
+          });
+        return;
+      }
+      if(el.id==="massBar"){   /* A648 白模层进出 */
+        var wasOn=classHad(m.oldValue,"on"),
+            nowOn=el.classList.contains("on");
+        if(!wasOn&&nowOn)stamp(el);
+        else if(wasOn&&!nowOn)armCloseTap(el);
+        return;
+      }
+      var wasHidden=classHad(m.oldValue,"hidden");
+      if(wasHidden&&!el.classList.contains("hidden"))stamp(el);
+      else if(!wasHidden&&el.classList.contains("hidden"))
+        armCloseTap(el);
+    });
+  });
+  document.querySelectorAll(".overlay,#menu").forEach(function(el){
+    obs.observe(el,{attributes:true,attributeFilter:["class"],
+      attributeOldValue:true});
+  });
+  obs.observe(document.body,{attributes:true,
+    attributeFilter:["class"],attributeOldValue:true});
+  var massBarEl=$("massBar");
+  if(massBarEl)obs.observe(massBarEl,{attributes:true,
+    attributeFilter:["class"],attributeOldValue:true});
+  /* A644 小游戏题目区原地换题/结算清空: 面板露着时子节点
+     一变就重新记账; 藏着清空 (关面板收尾) 不记, 等下次
+     露面观察。只认直接子节点, 抢饭计数/踩踏计数那种
+     按钮内部文字变化不触发。 */
+  var miniBody=$("miniBody"),miniOverlay=$("miniOverlay");
+  if(miniBody&&miniOverlay){
+    new MutationObserver(function(){
+      if(overlayRestampDue(!miniOverlay.classList.contains("hidden")))
+        stamp(miniOverlay);
+    }).observe(miniBody,{childList:true});
+  }
+  function guard(e){
+    if(!e.isTrusted||!e.target||!e.target.closest)return;
+    var btn=e.target.closest("button");
+    if(btn&&miniTapExempt(btn.id))return;   /* A644 连点玩法不拦 */
+    var now=performance.now();
+    /* A649 刚露面的情境键 (含油门滑条) 300ms 内不接连点;
+       滑条 pointerdown 也要 preventDefault, 不然值先被拖走。
+       A669 小地图是 canvas 不是按钮, 同样认 id 进守卫;
+       A671 身高/时间滑杆不是按钮, 同样认 id, 滑过去的
+       第二下不许把值跳走 */
+    var ctxId=btn?btn.id:
+      (e.target.id==="thrSlider"||e.target.id==="minimap"||
+       sliderTapIds().indexOf(e.target.id)>=0 ?
+        e.target.id:null);
+    if(ctxId&&ctxShownAt[ctxId]&&overlayTapSwallowed(
+        ctxShownAt[ctxId],now,e.type,e.detail,e.isTrusted)){
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    /* A647 关面板那一下的同位置连点: 不管第二下落在
+       HUD、画面还是底下另一层面板, 都不算数; 点别处
+       照常。被拦的这一下不记落点, 免得它又给下一次
+       关面板当坐标。 */
+    if(closeTap&&overlayCloseTapSwallowed(closeTap.at,now,
+        e.type,e.detail,e.isTrusted,
+        e.clientX-closeTap.x,e.clientY-closeTap.y)){
+      /* A671 滑杆落指就改值: 只截断不 preventDefault,
+         底下露出来的滑杆照样被这一指跳走 */
+      if(e.type==="click"||
+         sliderTapIds().indexOf(e.target.id)>=0)
+        e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    var host=e.target.closest(".overlay,#menu,#photoExit,#massBar");
+    var hostOn=!!host&&layerHostVisible(host);
+    lastTap={at:now,x:e.clientX,y:e.clientY,
+      hostId:hostOn?host.id:null};
+    if(!hostOn){
+      /* A660/A664 横屏/顶栏键与 HUD 状态列不在面板中: 第一
+         下指针 click 在这里给整组记账, 第二下走上面 ctx 守卫
+         拦下; 其余面板组不在露面时不记, 免得藏着的格子
+         带账露面。A669 小地图落指开地图, pointerdown 记账 */
+      var tapId=btn?btn.id:
+        (e.target.id==="minimap"?"minimap":null);
+      if(tapId&&(landTapIds().indexOf(tapId)>=0||
+          hudTapIds().indexOf(tapId)>=0)&&
+         tapStampDue(tapId,e.type,e.detail,e.isTrusted))
+        tapGroupIds(tapId).forEach(function(id){
+          ctxShownAt[id]=now});
+      return;
+    }
+    if(overlayTapSwallowed(shownAt[host.id],now,
+        e.type,e.detail,e.isTrusted)){
+      /* pointerdown 只截断不 preventDefault: 面板列表滚动、
+         输入框聚焦照常, 只是按钮/扇区不接这一下。
+         A671 滑杆例外: 落指就改值, 双击「新游戏」第二下
+         落在身高滑杆上不 preventDefault, 身高当场跳走 */
+      if(e.type==="click"||
+         sliderTapIds().indexOf(e.target.id)>=0)
+        e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    /* A657–A671 设置行/捏人选班/直选小格/横屏顶栏/动作/粘码/暂停动作行/HUD 状态列与小地图/暂停开面板行/天气与继续/确认关闭/小游戏放弃回校园/白模行/面板滑杆第一下
+       放行后整组记账: 上面 ctx 守卫拦第二下, 被面板露面
+       守卫挡下的这一下不记, 免得没改成的选择还要再等
+       一轮。按钮只在 click 记, 不在 pointerdown 记, 不然
+       第一下自己的 click 会被拦掉; 滑杆落指就改值,
+       pointerdown 记账、松手 click 不续账 (A671)。 */
+    var stampId=btn?btn.id:
+      (sliderTapIds().indexOf(e.target.id)>=0?
+        e.target.id:null);
+    if(stampId&&tapStampDue(stampId,e.type,e.detail,e.isTrusted))
+      tapGroupIds(stampId).forEach(function(id){
+        ctxShownAt[id]=now});
+  }
+  document.addEventListener("pointerdown",guard,true);
+  document.addEventListener("click",guard,true);
+})();
+/* 入口认白模/拍照/面板 (A588): 键盘/触屏/鼠标各入口早守了
+   白模, 唯独手柄轮询 padLoop 只认菜单/暂停——白模里 paused
+   是 false (closeOverlays 重算), 左摇杆照写 joyVec、右摇杆
+   照转 yaw/pitch、Y 互动隔层收纪念章跟同学说话开伸缩门、
+   B 躲闪在白模后面真挪人、LT 架格挡、Start 把暂停面板叠
+   到白模上、Back 把地图叠上去。interact/doWheelAct 本身也
+   没有中央守卫 (fightAct A586 早补了), 全靠各入口自觉。
+   现在手柄白模里只认 Start/Back 退出 (同 Esc), 其余按键
+   只记边沿不生效, 退出时还按着不补触发; 互动与轮盘动作
+   中央兜底, 轮盘自己那层不算隔层 (选完先关轮盘再做),
+   轮盘上再叠别的面板就不许选。 */
+function padMassingAction(startEdge,backEdge){
+  return (startEdge||backEdge)?"exit":"hold"}
+function interactBlocked(modeName,pausedNow,overlayOpen,photoOn,massingOn){
+  return modeName==="menu"||!!pausedNow||!!overlayOpen||
+    !!photoOn||!!massingOn}
+function wheelActBlocked(modeName,pausedNow,otherOverlayOpen,photoOn,massingOn,wheelOpen){
+  if(modeName==="menu"||photoOn||massingOn)return true;
+  if(wheelOpen)return !!otherOverlayOpen;
+  return !!pausedNow||!!otherOverlayOpen}
+/* 望远镜与蹲下认身体 (A593): 手柄 A590 早把举镜规矩定全了
+   (越肩视角/不格挡/不骑车/不飞行/没占家具), 可 B 键只认
+   格挡、触屏「望远」与非 PC 右键只认视角——第一人称按 B、
+   骑车/飞行/坐着/躺草坪举镜, observing 照样置位: 镜头不
+   推进 (binoAmt 只认越肩没占家具), 人却被限速、出不了拳、
+   俯仰范围变宽, 站起来/落地/切回越肩又突然变焦。蹲下同病:
+   C 键只认飞行、手势只认骑车、轮盘只认半空飞行家具, 骑车/
+   坐家具/躺着/举镜/格挡时按 C 都能蹲, 蹲标志还带上车带进
+   飞行。现在四入口共用一把尺: 举镜与蹲下都只在身体真空着
+   时开始 (蹲着举镜照旧, 躲闪那一下不举不蹲), 放下镜子与
+   站起来永远放行不看状态。 */
+function bodyBusyAct(actId){
+  return actId==="sit"||actId==="lie"||actId==="lean"||
+    actId==="pushup"||actId==="legpress"||actId==="dodge"}
+function binoRaiseOk(camModeNow,blocking,riding,flyingNow,posed,
+    airborneNow,actId){
+  return camModeNow===0&&!blocking&&!riding&&!flyingNow&&!posed&&
+    !airborneNow&&!bodyBusyAct(actId)}
+function binoToggleAction(observingNow,camModeNow,blocking,riding,
+    flyingNow,posed,airborneNow,actId){
+  if(observingNow)return "lower";
+  return binoRaiseOk(camModeNow,blocking,riding,flyingNow,posed,
+    airborneNow,actId)?"raise":"blocked"}
+function crouchStartOk(riding,flyingNow,posed,airborneNow,
+    observingNow,blocking,actId){
+  return !riding&&!flyingNow&&!posed&&!airborneNow&&
+    !observingNow&&!blocking&&!bodyBusyAct(actId)}
+/* 轮盘与社交认身体占着 (A594): 出拳/格挡/举镜/蹲下早认
+   身体了, 可轮盘其余动作与夸挑衅抓握嘲讽只认举镜骑车——
+   躺草坪/俯卧撑/压腿时表白抽烟掰手腕贴纸条照样结算,
+   躲闪躺着侧后滑一步, 翻墙逃课坐在家具上窜起来, 半空/
+   飞行中抽烟表白看手机照样滚风险结账; 架着格挡夸人抓
+   袖子, 动作顶掉格挡姿势 __blocking 还挂着照样免反击
+   (轮盘动作 A554 早守、社交漏网)。现在一把尺: 地面姿势
+   占着身体时非地面动作一律先站起来 (坐躺靠俯卧撑压腿
+   之间互换照旧, 出拳走 fightBodyOk 不变); 躲闪/翻墙/
+   逃课要脚踏实地没占家具; 结算类 (表白/贴纸条/抽烟/
+   传纸条/掰手腕/五子棋/看手机/撑伞) 半空飞行不结账,
+   躺床趴桌不做、坐着照旧 (考场坐着传纸条正是本分);
+   纯手势 (挥手点头比心等) 半空飞行照做不拦。社交同尺
+   另认格挡。返回 "" 放行, 其余是拦下原因。 */
+function groundPostureId(actId){
+  return actId==="sit"||actId==="lie"||actId==="lean"||
+    actId==="pushup"||actId==="legpress"}
+function wheelActBodyGate(id,poseKind,airborneNow,flyingNow,actId){
+  if(groundPostureId(id)||id==="crouch"||
+     id==="push"||id==="punch")return "";
+  if(groundPostureId(actId))return "busy";
+  if(id==="dodge"||id==="climb"||id==="skip"){
+    if(poseKind)return "posed";
+    if(airborneNow||flyingNow)return "air";
+    return "";
+  }
+  if(id==="confess"||id==="prank"||id==="smoke"||id==="cheat"||
+     id==="armwrestle"||id==="gomoku"||id==="phone"||
+     id==="umbrella"){
+    if(poseKind==="lie"||poseKind==="nap")return "posed";
+    if(airborneNow||flyingNow)return "air";
+  }
+  return "";
+}
+function socialBodyGate(poseKind,airborneNow,flyingNow,actId,blocking){
+  if(blocking)return "block";
+  if(groundPostureId(actId))return "busy";
+  if(poseKind==="lie"||poseKind==="nap")return "posed";
+  if(airborneNow||flyingNow)return "air";
+  return "";
+}
+/* 互动认身体占着 (A595): 出拳/格挡/举镜/蹲下/轮盘/社交
+   都认身体了, 唯独互动键 (E/互动钮/手柄 Y) 只认菜单面板
+   拍照白模——躺草坪/俯卧撑/压腿时按 E 照样和同学说话、
+   收纪念章、摸猫、开关伸缩门、翻围栏、上车、回家换装;
+   架着格挡/举着望远镜双手占着照样推门进教室、跟老师
+   说话 (对话开完格挡标志还挂着免反击); 跳到半空按 E
+   说话开门翻围栏 (翻围栏还重置竖直速度, 等于二段跳),
+   低空飞行掠过也能办; 躺床上趴桌上照样点衣柜窗口。
+   现在与社交同一把尺: 格挡/举镜先松手放下, 半空飞行
+   先落地, 躺靠俯卧撑压腿与躲闪那一下先站稳, 躺床趴
+   桌先起身; 坐着互动照旧 (坐课桌前跟同桌说话、食堂
+   坐着点餐、轮盘坐草坪上聊天收章正是本分, 家具 pose
+   与轮盘 sit 都不拦), 蹲着摸猫说话照旧, 跳起来够纪
+   念章照旧 (飞行悬停不算), 骑车时互动只有刹车/下车
+   照旧。返回 "" 放行, 其余是拦下原因。 */
+function interactBodyGate(kind,poseKind,airborneNow,flyingNow,
+    actId,blocking,observingNow,riding){
+  if(riding)return "";
+  if(blocking)return "block";
+  if(observingNow)return "bino";
+  if(flyingNow)return "air";
+  if(airborneNow&&kind!=="medal")return "air";
+  if((groundPostureId(actId)&&actId!=="sit")||actId==="dodge")
+    return "busy";
+  if(poseKind==="lie"||poseKind==="nap")return "posed";
+  return "";
+}
+function interactGateNote(reason){
+  if(reason==="block")return "双手架着格挡呢——松开再互动";
+  if(reason==="bino")return "双手举着望远镜呢——先放下再互动";
+  if(reason==="air")return "脚还没落地——站稳再互动";
+  if(reason==="busy"||reason==="posed")return "先站起来再互动";
+  return "";
+}
+/* 作息赶上认身体 (A597): 互动/轮盘/社交都认身体了, 可作息
+   完成判定 tryTask 只认平面距离和离地 3 米——骑车冲到立德
+   楼院落点位, 课照样算上完 (骑行高度 .5 米过得了地面判定);
+   躺草坪/俯卧撑/压腿/靠墙在点位上、架着格挡、举着望远镜、
+   跳在半空、低空飞行悬停, 全都自动赶上, 考试也能骑车赶上。
+   现在与互动同一把尺: 骑车先下车、飞行半空先落地、格挡望
+   远镜先松手、地面姿势先站起来, 才算赶上; 坐课桌/趴桌午
+   休/躺床熄灯是家具 pose 不进这把尺, 照常算到 (那正是本
+   分), 轮盘坐草坪、蹲着、挥手点头等手势照常。被拦不结算
+   也不记错过——站稳下车了还来得及, 拖到这一项结束才走
+   错过判定。返回 "" 放行, 其余是拦下原因。 */
+function taskBodyGate(actId,airborneNow,flyingNow,riding,
+    blocking,observingNow){
+  if(riding)return "ride";
+  if(flyingNow)return "fly";
+  if(airborneNow)return "air";
+  if(blocking)return "block";
+  if(observingNow)return "bino";
+  if(actId==="lie"||actId==="lean"||actId==="pushup"||
+     actId==="legpress"||actId==="dodge")return "busy";
+  return "";
+}
+function taskGateNote(reason){
+  if(reason==="ride")return "先下车停好，才算赶上";
+  if(reason==="fly"||reason==="air")return "先落地站稳，才算赶上";
+  if(reason==="block")return "双手架着格挡呢——松开才算赶上";
+  if(reason==="bino")return "双手举着望远镜呢——先放下才算赶上";
+  if(reason==="busy")return "先站起来，才算赶上";
+  return "";
+}
+/* 快进认现场 (A597): 快进到下一项旧版只认面板/拍照/白模——
+   麻烦值挂着老师正盯、跟同学打到一半、计时跑表还走着, 按
+   N/点快进时间直接跳到下一节, 老师同学按新作息瞬移, 追捕
+   和打架现场被时间跳没了; 跳过去的状态账还比真等少扣
+   (饥饿疲劳打折、睡眠心情不扣), 快进等于白捡状态。现在眼
+   前的事没处理完不许跳时间, 明说先干什么; 真跳时状态按
+   正常等待同一本账 (与 tick 每分钟扣法逐值一致), 到点铃
+   照常响。 */
+function skipSceneGate(troubleV,raceOn,foeOn){
+  if(troubleV>0)return "trouble";
+  if(foeOn)return "foe";
+  if(raceOn)return "race";
+  return "";
+}
+function skipGateNote(reason){
+  if(reason==="trouble")return "老师还盯着你呢——先躲开或道歉，再快进";
+  if(reason==="foe")return "正跟同学动手呢——先把眼前的事处理完，再快进";
+  if(reason==="race")return "计时跑的表还走着——先跑完这一圈，再快进";
+  return "";
+}
+/* 面板结算认现场 (A598): 快进 A597 已经认了麻烦值/打架/
+   计时跑, 可暂停菜单里的三处结算——课程小游戏、订正错题、
+   食堂加餐——只认考试/熄灯/饭点地点: 老师正盯着、跟同学
+   打到一半、计时跑表走着, 开暂停世界一冻, 小游戏照样涨
+   学力等级圈子、错题照样订正还推进 15 分钟、加餐照样扫脸
+   推进 10 分钟, 眼前的现场被面板跳过去了; 骑车冲到食堂
+   门口不下车就能买加餐, 飞行悬停/半空/躺草坪/俯卧撑/
+   架着格挡举着望远镜也能开小游戏订正错题。现在与快进
+   同一把尺再认身体: 现场没处理完、车上天上、双手占着、
+   躺床趴桌与地面姿势占着时不结算并明说先干什么; 坐课
+   桌订正、坐草坪玩小游戏、蹲着照常 (那正是本分), 生活
+   面板看目标日记不受影响, 只拦结算按钮。返回 "" 放行。 */
+function panelSettleGate(troubleV,raceOn,foeOn,riding,flyingNow,
+    airborneNow,poseKind,actId,blocking,observingNow){
+  if(troubleV>0)return "trouble";
+  if(foeOn)return "foe";
+  if(raceOn)return "race";
+  if(riding)return "ride";
+  if(flyingNow||airborneNow)return "air";
+  if(blocking)return "block";
+  if(observingNow)return "bino";
+  if(poseKind==="lie"||poseKind==="nap")return "posed";
+  if((groundPostureId(actId)&&actId!=="sit")||actId==="dodge")
+    return "busy";
+  return "";
+}
+function panelSettleNote(reason){
+  if(reason==="trouble")return "老师还盯着你呢——先躲开或道歉";
+  if(reason==="foe")return "正跟同学动手呢——先把眼前的事处理完";
+  if(reason==="race")return "计时跑的表还走着——先跑完这一圈";
+  if(reason==="ride")return "还在车上呢——先下车停好";
+  if(reason==="air")return "脚还没落地——先落地站稳";
+  if(reason==="block")return "双手架着格挡呢——先松开";
+  if(reason==="bino")return "双手举着望远镜呢——先放下";
+  if(reason==="posed"||reason==="busy")return "先站起来";
+  return "";
+}
+/* 逃逸口认现场 (A599): 快进/面板结算都认麻烦值/打架/计时跑
+   了, 可暂停菜单里还有四个不经开放模式就能跳出现场的入口
+   ——赏景模式一开全校人变不可见, 抓捕判定跳过不可见老师,
+   麻烦值还自己往下消, 打架对手也藏没了; 深度层验收机位
+   和导航网格直接把人传送到别处 (导航还顺手进楼躲藏加速
+   衰减); 预设镜头漫游把镜头带走六个机位慢慢推, 人站在
+   原地挨抓挨打看不见。开放模式里的传送/飞行是明说的作弊
+   面板, 不在这把尺里; 这四个是日常暂停项, 现场没处理完
+   不许开/不许跳, 明说先干什么。关赏景/停导航照常放行,
+   镜头漫游中途现场起事 (延迟结算添麻烦值) 也当场停。判
+   定复用 skipSceneGate 同一把尺, 这里只管把话说对。 */
+function sceneGateNote(reason,verb){
+  if(reason==="trouble")return "老师还盯着你呢——先躲开或道歉，再"+verb;
+  if(reason==="foe")return "正跟同学动手呢——先把眼前的事处理完，再"+verb;
+  if(reason==="race")return "计时跑的表还走着——先跑完这一圈，再"+verb;
+  return "";
+}
+/* 对话认现场 (A600): 面板结算 A598 把小游戏/订正/加餐都拦
+   在现场外了, 可跟同学说话这条结算路没人管——对话面板一开
+   世界冻结, 老师正盯着、跟人打到一半、计时跑表走着, 都能
+   转头跟第三个同学聊卷子借笔记接跑腿交差, 学力心情圈子
+   熟悉度跑腿钱照结, 计时跑的表还冻着等于中途歇脚。跟老师
+   说话是道歉闭环、跟对手本人说话是赔不是收场, 两条放行;
+   计时跑谁都不聊, 表走着就先跑完。麻烦值挂着时跟同学聊
+   天同面板结算一把尺, 先躲开或道歉。返回 "" 放行。 */
+function talkSceneGate(troubleV,raceOn,foeOn,isTeacher,isFoe){
+  if(raceOn)return "race";
+  if(isTeacher||isFoe)return "";
+  if(foeOn)return "foe";
+  if(troubleV>0)return "trouble";
+  return "";
+}
+function talkSceneNote(reason,name){
+  if(reason==="race")
+    return "计时跑的表还走着——先跑完这一圈，再跟"+name+"说话";
+  if(reason==="foe")
+    return "正跟同学动手呢——先把眼前的事处理完，再跟"+name+"说话";
+  if(reason==="trouble")
+    return "老师还盯着你呢——先躲开或道歉，再跟"+name+"说话";
+  return "";
+}
+/* 传送出楼与事件测试认现场 (A601): 逃逸口 A599 把赏景/机位/
+   导航/镜头漫游都拦在现场外了, 可暂停菜单里还有两个日常入口
+   没人管——「离开室内 / 下楼顶」一点, 人从五楼教室/楼顶直接
+   传送到楼门口, 老师正盯着不用走楼梯躲巡楼、跟同学打到一半
+   对手被甩在楼里; 「随机事件 · 测试触发」一点, 集合的人被
+   挪去疏散点 (对手可能就在里面)、暴雨大雪天气说换就换, 现场
+   被手动事件冲散。判定复用 skipSceneGate 同一把尺: 现场没处
+   理完不许传送出楼、不许手动触发, 且不推进事件轮换序号;
+   步行推门出楼、自然发生的随机事件、开放模式作弊面板不在
+   这把尺里。出楼文案单独说: 人在楼里躲着, 话不能说成「先
+   躲开再离开」。 */
+function exitSceneNote(reason){
+  if(reason==="trouble")
+    return "老师还盯着你呢——在楼里躲到麻烦值消了，或出去道歉，再点「离开室内」";
+  if(reason==="foe")
+    return "正跟同学动手呢——先把眼前的事处理完，再点「离开室内」";
+  if(reason==="race")
+    return "计时跑的表还走着——先跑完这一圈，再点「离开室内」";
+  return "";
+}
+/* 日常互动结算认现场 (A602): 面板结算/对话/逃逸口都认
+   麻烦值/打架/计时跑了, 可站在跟前按 E 的日常结算没人管
+   ——老师正盯着、跟同学打到一半, 转身进食堂窗口点餐
+   饥饿 -52、回宿舍躺床睡眠 +12、开请假条免迟到、偷吃
+   薯片、跟同桌室友小猴子聊天领心情, 校园生活活动面板
+   一开世界冻结还推进 5-12 分钟涨学力生活点 (旧版只躲
+   计时跑); 楼顶按 E「下楼回门口」还是传送, A601 只拦了
+   暂停菜单那颗按钮。现在结算类互动打标 kind:"settle"、
+   楼顶传送 kind:"exit", 与快进同一把尺: 现场没处理完
+   不结账不传送并明说先干什么, 提示条同步改口不承诺。
+   推门回走廊/上车下车/翻围栏/开关伸缩门/按灯开关/看
+   倒计时牌这类连续移动与观看不打标照常, 跟老师道歉
+   (对话 A600) 照常是收场路。返回 "" 放行。 */
+function actSettleGate(troubleV,raceOn,foeOn,kind){
+  if(kind!=="settle"&&kind!=="exit")return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+function actSettleNote(reason,kind){
+  if(kind==="exit")return exitSceneNote(reason);
+  if(reason==="trouble")
+    return "老师还盯着你呢——先躲开或道歉，再忙日常的事";
+  if(reason==="foe")
+    return "正跟同学动手呢——先把眼前的事处理完，再忙日常的事";
+  if(reason==="race")
+    return "计时跑的表还走着——先跑完这一圈，再忙日常的事";
+  return "";
+}
+/* 轮盘社交与天气时钟认现场 (A603): 面板/对话/日常互动结算
+   都认麻烦值/打架/计时跑了, 可不经面板的结算还漏着——
+   老师正盯着、跟同学打到一半、计时跑表走着, 轮盘里表白
+   定对象、贴纸条领心情、掰手腕五子棋涨圈子, 夸一句涨
+   圈子心情, 照样结账; 漫游里点天气/雪夜不只是换天空,
+   晴天拨到 10:20、黄昏拨到日落、雪夜拨到 20:25, 钟一
+   跳老师同学按新作息瞬移, 现场被拨没了 (与快进 A597 同
+   一回事, 只是入口藏在天气行里)。现在结算类轮盘动作与
+   夸一句走同一把尺; 挑衅/抓握/嘲讽/出拳是打架本身、
+   抽烟看手机传纸条是自担风险、翻墙逃课躲闪是逃跑,
+   都不在这把尺里照常。天气只拦漫游里真拨钟的那几档,
+   高三换天气不动钟表照常, 下雨不拨钟照常, 程序里事件
+   天气/雪夜入口 quiet 调用不拦。返回 "" 放行。 */
+function wheelSettleSceneGate(id,troubleV,raceOn,foeOn){
+  if(id!=="confess"&&id!=="prank"&&id!=="armwrestle"&&
+     id!=="gomoku")return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+function socialSceneGate(good,troubleV,raceOn,foeOn){
+  if(!good)return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+function weatherClockJump(modeName,w){
+  return modeName==="roam"&&(w==="clear"||w==="dusk"||
+    w==="fog"||w==="snow");
+}
+/* 漏标互动/自动摸兜/换班级认现场 (A604): A602 打标只扫了
+   03c/03d/室外, 05a 走进式房间三处结算漏了——厕所洗把脸
+   睡眠+5心情+3、岳主任逮人现场凑近听开面板领心情、浴室
+   长凳心情+4, 被盯/打到一半/计时跑照样结账; 保安亭摸兜
+   是走着走着自己弹的面板, 逃老师追到校门口反被摸兜面板
+   冻住世界还结心情账, 没查那档也白领心情+4; 暂停菜单换
+   班级把作息目标/纪念章/亮灯窗一起搬走, 站在新班门口换
+   班等于作息凭空赶上。现在三处互动补 actS 打标走中央闸门,
+   摸兜触发先认现场 (不弹不结账、今日额度不消耗, 处理完
+   还在校门口照常查), 游戏里换到别的班先处理现场 (菜单里
+   选班/读档 quiet 恢复/点回自己班照常)。返回 "" 放行。 */
+function snackSceneGate(troubleV,raceOn,foeOn){
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+function classChangeSceneGate(target,cur,troubleV,raceOn,foeOn){
+  if(target===cur)return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+/* 拍照/白模认现场 (A605): 逃逸口 A599 把赏景/机位/导航/镜头
+   漫游都拦在现场外了, 可拍照和白模没人管——拍照一开 HUD 整
+   层藏起, 抓捕判定与对手反击被拍照守卫停住, 世界却照常走,
+   人还能 WASD/手柄走路, 老师正盯着、跟同学打到一半都能进
+   取景里走开躲掉, 计时跑表走着 HUD 藏起看不见还照样冲线存
+   相册; 白模把镜头整台带到俯视全校, 同镜头漫游一样人站在
+   原地挨抓挨打看不见。现在进拍照/进白模与快进同一把尺:
+   现场没处理完不许进并明说先干什么, 退出永远放行; 拍照中
+   途延迟结算添了麻烦值等现场起事, 当场退回 HUD 处理 (同镜
+   头漫游 A599 中途停)。返回 "" 放行。 */
+function viewSceneGate(entering,troubleV,raceOn,foeOn){
+  if(!entering)return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+/* 作息赶上认现场 (A606): A597 给作息完成判定认了身体
+   (骑车/躺草坪/架格挡不算赶上), 可现场没认——老师正
+   盯着追、跟同学打到一半、计时跑表走着, 人站到作息
+   点位上课照样上完涨学力、考试照样考完、食堂饭照样
+   吃完、熄灯回寝照样结一整天, 面板小游戏/订正/加餐
+   早被 A598 拦在现场外, 自动赶上这条结算路反而没人
+   管。现在与快进同一把尺: 现场没处理完不结算也不记
+   错过 (同身体闸门), 处理完人还在点位上自动赶上, 拖
+   到这一项结束才走错过判定; 手动按/任务条/互动提示
+   同步明说先干什么。返回 "" 放行。 */
+function taskSceneGate(troubleV,raceOn,foeOn){
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+function taskSceneNote(reason){
+  if(reason==="trouble")
+    return "老师还盯着你呢——先躲开或道歉，才算赶上";
+  if(reason==="foe")
+    return "正跟同学动手呢——先把眼前的事处理完，才算赶上";
+  if(reason==="race")
+    return "计时跑的表还走着——先跑完这一圈，才算赶上";
+  return "";
+}
+/* 主线/完成度自动结算认现场 (A607): 作息赶上 A606 认了
+   现场, 可主线 checkQuest 每 1.2 秒自己结、完成度里程碑
+   每 4 秒自己发钱, 只认暂停/拍照/白模——跟对手赔不是
+   圈子 +6 顶满门槛、跟老师道歉班干部涨一截、收章交差
+   后 1.2 秒内惹上麻烦值, 章节完成弹窗照样弹出来把世界
+   冻住 (showEvent 置 paused), 追捕打架计时跑全被弹窗
+   按停, 心情零花钱先入账; 完成度跨档的钱也在现场里
+   到账。现在与快进同一把尺: 现场没处理完不结算不发钱,
+   也不记已领——步骤条件和完成度都还在, 定时器下一轮
+   处理完现场自动补结; 拖到圈子又跌回门槛下, 那就是
+   真没达到, 不结。直接调用 (对话选项/小游戏过关) 同样
+   先攒着, 不弹提示打扰现场。返回 "" 放行。 */
+function questSceneGate(troubleV,raceOn,foeOn){
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+/* 自动结算认现场 (A610): 主线/完成度 A607 已经先攒着, 可
+   另外几笔不用玩家点、自己到点就结的账还没人管——22:34
+   熄灯结算不管老师正追/跟同学打到一半/计时跑表还走着,
+   直接结一整天并弹结算面板把现场冻住; 开场事件 700ms 后
+   照样弹出来盖住刚惹上的麻烦; 小目标与每日任务链在赔不
+   是/道歉当口把生活点、心情、圈子、信任先发了; 成就提示
+   和铃声也在打架追捕时插进来。现在同一把尺: 熄灯结算与
+   开场事件先等, 小目标/任务链奖励处理完现场补结, 成就
+   照常记账解锁、只把提示排队。返回 "" 放行。
+   A612 补两笔延迟结算: 投篮出手时没事、球飞这一秒里
+   现场起事 (转身跟人动手/被老师盯上), 球到筐口照样
+   结心情、记生活活动、弹提示; 计时跑带着麻烦值/跟
+   人动手冲线, 「冲线！」面板照样弹出来冻住追捕打架、
+   心情先入账。现在 ball/racefinish 同一把尺先攒着,
+   处理完现场补结 (冲线那一刻表已停, raceOn 认的是
+   又新开的一圈——面板不能冻住新表)。 */
+function autoSettleSceneGate(kind,troubleV,raceOn,foeOn){
+  if(kind!=="finish"&&kind!=="intro"&&kind!=="goals"&&
+     kind!=="daily"&&kind!=="ach"&&kind!=="ball"&&
+     kind!=="racefinish")return "";
+  return skipSceneGate(troubleV,raceOn,foeOn);
+}
+/* 延迟结算认看得见 (A633): 成就提示 A632 已与提示条同
+   一把尺 (toastHeld), 可投篮/冲线/任务链三笔延迟结算
+   还只认现场——现场刚处理完立刻开地图, 700ms 重试在
+   地图后照样结: 冲线面板直接叠到地图上, 投篮/任务链
+   的铃在面板后/后台响 (chime 还把 suspend 的音频图
+   唤醒, 环境声跟着在后台播); 任务链第三件是小游戏
+   过关时, 奖励在小游戏面板还开着时就结了。现在与成
+   就同一把尺: 菜单攒着进场补结 (不空转计时器), 现
+   场没处理完或被暂停/面板/拍照/白模/切后台盖着先等,
+   看得见才结账发提示。返回 stash/wait/show。 */
+function autoSettleWait(menu,sceneBusy,held){
+  if(menu)return "stash";
+  if(sceneBusy||held)return "wait";
+  return "show";
+}
+/* 身边人/字幕/躲藏认现场 (A611): 入口 A600 早拦了被盯/打架/
+   计时跑时叫同行, 可现场是同行之后才起的——同行同学照样
+   贴在旁边陪逛, 对象照样陪走还提醒装作讨论题, 趣闻/地标/
+   身体感受字幕照样插进来烧冷却; 更要紧的是麻烦值衰减:
+   在人群里跟人动手、绕跑道计时跑, 躲藏快消和 45 秒慢消
+   照常走, 等于当众打架跑圈就能把麻烦值消掉。现在同一把
+   尺分两档: 同行/陪走/字幕三样现场没处理完先停 (字幕冻
+   计时不烧冷却, 处理完接着算); 躲藏/慢消/生物心情缓回只
+   认打架与计时跑——麻烦值本身正是要消的东西, 躲着喘口
+   气照常消。返回 "" 放行。 */
+function ambientSceneGate(kind,troubleV,raceOn,foeOn){
+  /* A614 橘猫跟随同档: 同行/对象/字幕都认现场了, 摸熟跟
+     50 秒的橘猫还贴脚边跟进打架追捕计时跑 (判定在 01c
+     catSceneAction, 这里只管同一把尺) */
+  if(kind==="companion"||kind==="partner"||kind==="caption"||
+     kind==="cat")
+    return skipSceneGate(troubleV,raceOn,foeOn);
+  if(kind==="hide"||kind==="decay"||kind==="bio")
+    return foeOn?"foe":raceOn?"race":"";
+  return "";
+}
+function skipStatDelta(dm){
+  dm=(typeof dm==="number"&&isFinite(dm)&&dm>0)?dm:0;
+  return {hunger:dm*.07,fatigue:dm*.034,
+    sleep:-dm*.03,mood:-dm*.007};
+}
 /*__inputPureEnd*/
 function playerHCm(){return (typeof custom!=="undefined"&&custom.h)?custom.h:174}
 function __activeHiddenFocusable(){
@@ -800,14 +2010,30 @@ addEventListener("keydown",function(e){
   if(e.isComposing)return; /* 中文输入法组词中, 按键归输入法不归游戏 */
   var ghost=__activeHiddenFocusable();
   if(ghost)ghost.blur();
+  /* A638 按钮上长按回车不连发 click: 二次确认不被一次
+     长按点穿, 设置不连切, 地图/暂停不闪 (纯函数在上面) */
+  var _aeEnter=document.activeElement;
+  if(enterRepeatSwallowed(e.key,e.repeat,_aeEnter&&_aeEnter.tagName)){
+    e.preventDefault(); return;
+  }
   if(e.key==="Escape"){
-    e.preventDefault(); resetTransientInput();
+    e.preventDefault();
+    /* A637 长按 Esc 的 repeat 只吞: 不逐层关面板、不让 06b
+       当新按下把暂停菜单闪开闪关, 松手再按才算下一下 */
+    if(escPressSwallowed(e.repeat)){e.__escConsumed=true;return}
+    resetTransientInput();
     /* A265 标记本次 Esc 已被面板/拍照消费: PC 监听在后面, 不标记
        它看到面板刚关、paused 已复位, 会立刻把暂停菜单再打开,
        地图/轮盘/暂停全都 Esc 关不掉。 */
     e.__escConsumed=__anyOverlayOpen()||
       document.body.classList.contains("photo")||
       (typeof massing!=="undefined"&&massing);
+    /* A630 正在打字第一下 Esc 只退出编辑, 不关面板丢现场 */
+    var _ae0=document.activeElement;
+    if(_ae0&&escBlurFirst(_ae0.tagName,_ae0.type,
+        !!(_ae0.closest&&_ae0.closest(".hidden")))){
+      e.__escConsumed=true; _ae0.blur(); return;
+    }
     if(typeof massing!=="undefined"&&massing&&typeof toggleMassing==="function"){
       toggleMassing(false); return;
     }
@@ -894,6 +2120,11 @@ addEventListener("keyup",function(e){
   if(e.key===" ")jumpRelease()});
 function startJump(){
   pose=null; __glide=false;   /* A578 真起跳不带缓降, 跳跃弧线照常 */
+  __clearBodyStance();   /* A593 起跳先放下望远镜/站直/松格挡, 不举镜蹲着飞 */
+  /* A585 躺着/坐着/俯卧撑起跳先收姿势, 不躺着窜上天 */
+  if(typeof __actAnim!=="undefined"&&__actAnim&&
+     typeof actMoveCancels==="function"&&actMoveCancels(__actAnim.id)&&
+     window.__endActPose)window.__endActPose(__actAnim.id);
   var spd=Math.hypot(_pv.x,_pv.z);                    /* 按起跳速度选动作套 */
   jumpAnim.kind=spd<1.3?"stand":(spd<4.6?"run":"sprint");
   /* 抽签袋轮换 (2026-12-23 用户反馈: 奔跑跳只有一套、总举同一只手):
@@ -940,6 +2171,152 @@ function jumpRelease(){
 }
 var drag=null, __dragStandby={}, __dragOrphan=null;   /* 转视角备指/失焦孤指 (A164/A165) */
 var observing=false;   /* 第三人称按住右键举望远镜看风景, 其他人称无此状态 */
+/* A593 举镜身体判定一处取数 (binoRaiseOk 纯函数在上面输入
+   纯逻辑块): B 键/触屏/非 PC 右键/手柄/看门狗全走这里,
+   不再各入口各判各的。__ride/__actAnim 在 06b 才声明,
+   typeof 守卫让本文件先加载时调用也不炸。 */
+function __binoBodyOk(){
+  return binoRaiseOk(
+    typeof camMode!=="undefined"?camMode:0,!!window.__blocking,
+    typeof __ride!=="undefined"&&!!__ride.bike,
+    typeof flying!=="undefined"&&!!flying,
+    typeof pose!=="undefined"&&!!pose,
+    typeof airborne!=="undefined"&&!!airborne,
+    typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null)}
+function __lowerBino(){
+  observing=false; __binoPointerId=null; __binoStandby={};
+  __binoAt=0; __binoPos=null;
+  var b=$("btnBino"); if(b)b.classList.remove("on")}
+/* A593 身体被别的事占走时收掉长驻姿势: 起跳/坐家具/上车/
+   开飞行旧版只清 pose, 举镜/蹲/格挡标志原样带过去——骑车
+   还变焦、坐着还免反击、飞着还蹲着, 落地/下车/站起来又
+   突然恢复。现在一处收干净, 平滑收招照旧。 */
+function __clearBodyStance(){
+  __lowerBino();
+  if(window.__crouchOn&&typeof toggleCrouch==="function")
+    toggleCrouch(false);
+  if(window.__blocking){window.__blocking=false;
+    if(window.__endActPose)window.__endActPose("block")}}
+/* A596 跳场景认身体: 传送/地图直达房间楼顶走廊/验收机位/
+   导航网格/读档/暂停离开室内/开飞行无人机, 旧版只清 pose
+   和车, 轮盘地面姿势 (躺草坪/俯卧撑/压腿/坐下/靠墙, 暂停
+   时冻结不走表) 原样带到新地点接着演——躺着进教室、俯卧
+   撑上楼顶、坐家具开飞行悬在半空; 抽烟看手机掰手腕的延
+   迟结算也跟着传送到新地点才结。跳场景一律站直了到: 长
+   驻姿势 + 动作姿势 + 伞 + 没结的延迟动作一处收干净
+   (__clearActPose 在 06b, 同回菜单/进游戏那套)。推门走进
+   走出/走楼梯/回走廊是连续移动, 不走这里——蹲着进门照
+   旧, 抽烟后走进教室该结的麻烦账也照结。 */
+function __clearBodyForScene(){
+  __clearBodyStance();
+  if(window.__clearActPose)window.__clearActPose()}
+/* A595 互动身体判定一处取数 (interactBodyGate 纯函数在
+   上面输入纯逻辑块): 互动键/提示条/情境键面/上滑上车
+   全走这里, 不再各入口各判各的。__ride/__actAnim/pose/
+   flying 在后面文件才声明, typeof 守卫同 __binoBodyOk。 */
+function __interactGateNow(kind){
+  return interactBodyGate(kind||"",
+    typeof pose!=="undefined"?pose:null,
+    typeof airborne!=="undefined"&&!!airborne,
+    typeof flying!=="undefined"&&!!flying,
+    typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null,
+    !!window.__blocking,!!observing,
+    typeof __ride!=="undefined"&&!!__ride.bike)}
+/* A597 作息身体判定一处取数 (taskBodyGate 纯函数在上面输入
+   纯逻辑块): tryTask 完成判定与任务条引导全走这里。家具
+   pose (坐课桌/趴桌/躺床) 不取——那正是赶上的样子。 */
+function __taskGateNow(){
+  return taskBodyGate(
+    typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null,
+    typeof airborne!=="undefined"&&!!airborne,
+    typeof flying!=="undefined"&&!!flying,
+    typeof __ride!=="undefined"&&!!__ride.bike,
+    !!window.__blocking,!!observing)}
+/* A606 作息现场判定一处取数 (taskSceneGate 纯函数在上面
+   输入纯逻辑块): tryTask 完成判定/任务条引导/互动提示
+   全走这里, 取数口径与 __sceneGateNow 逐项一致。 */
+function __taskSceneGateNow(){
+  return taskSceneGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A607 主线/完成度现场判定一处取数 (questSceneGate 纯函数
+   在上面输入纯逻辑块): checkQuest 与完成度里程碑全走
+   这里, 取数口径与 __sceneGateNow 逐项一致。 */
+function __questSceneGateNow(){
+  return questSceneGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A598 面板结算判定一处取数 (panelSettleGate 纯函数在上面
+   输入纯逻辑块): 小游戏入口/订正错题/食堂加餐全走这里,
+   打架认 foeBar 是否亮着 (同 A597 快进), 其余状态 typeof
+   守卫同 __interactGateNow。 */
+function __panelSettleGateNow(){
+  return panelSettleGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")),
+    typeof __ride!=="undefined"&&!!__ride.bike,
+    typeof flying!=="undefined"&&!!flying,
+    typeof airborne!=="undefined"&&!!airborne,
+    typeof pose!=="undefined"?pose:null,
+    typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null,
+    !!window.__blocking,!!observing)}
+/* A599 现场判定一处取数 (skipSceneGate 纯函数在上面输入纯
+   逻辑块): 赏景/验收机位/导航网格/镜头漫游四个逃逸口全
+   走这里, 取数口径与快进/面板结算逐项一致。 */
+function __sceneGateNow(){
+  return skipSceneGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A605 进拍照/进白模判定一处取数 (viewSceneGate 纯函数在
+   上面输入纯逻辑块): 取数口径与 __sceneGateNow 逐项一致,
+   退出拍照/退出白模永远放行。 */
+function __viewSceneGateNow(entering){
+  return viewSceneGate(entering,
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A602 日常互动结算判定一处取数 (actSettleGate 纯函数在
+   上面输入纯逻辑块): 互动键/提示条/校园生活活动全走
+   这里, 取数口径与 __sceneGateNow 逐项一致。 */
+function __actSettleGateNow(kind){
+  return actSettleGate(
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")),
+    kind)}
+/* A603 轮盘结算/夸一句判定一处取数 (纯函数在上面输入纯
+   逻辑块): 取数口径与 __sceneGateNow 逐项一致。 */
+function __wheelSettleGateNow(id){
+  return wheelSettleSceneGate(id,
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+function __socialSceneGateNow(good){
+  return socialSceneGate(good,
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A610 自动结算判定一处取数 (autoSettleSceneGate 纯函数在
+   上面输入纯逻辑块): 熄灯结算/开场事件/小目标/任务链/
+   成就提示全走这里, 取数口径与 __sceneGateNow 逐项一致。 */
+function __autoSettleGateNow(kind){
+  return autoSettleSceneGate(kind,
+    typeof __trouble!=="undefined"?__trouble.v:0,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")))}
+/* A633 延迟结算被盖着判定一处取数: 与提示条/成就同一
+   把尺 (__toastHeldNow, 暂停/面板/拍照/白模/切后台),
+   投篮/冲线/任务链的重试与初结全走这里。 */
+function __autoSettleHeldNow(){
+  return typeof __toastHeldNow==="function"&&!!__toastHeldNow()}
+function __autoSettleWaitNow(kind){
+  return autoSettleWait(
+    typeof mode!=="undefined"&&mode==="menu",
+    !!__autoSettleGateNow(kind),__autoSettleHeldNow())}
 var __resetJoystick=null, __joyTryResume=null, __joyFocusResume=null;
 var __joyTouchAlive=null, __liveTouches=null;   /* 活手指名单 (A180) */
 /*__touchAliveStart*/
@@ -1013,6 +2390,7 @@ function resetTransientInput(soft){
   __runPointerId=null; __runAt=0;
   joyVec.x=joyVec.y=0;
   if(__resetJoystick)__resetJoystick(!!soft);
+  if(window.__resetThrottle)window.__resetThrottle();   /* 油门滑条同收尾 (A636) */
   if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
   window.flyUp=false; window.flyDown=false;
   if(__resetFlyButtons)__resetFlyButtons();
@@ -1028,14 +2406,46 @@ function resetTransientInput(soft){
    (也正好盖住浏览器 Esc 后约1秒的重新锁定冷却)。面板打开的
    程序释放不设宽限, 关面板马上点画面就能锁。 */
 var __lockGraceUntil=0, __lockIntentional=false, __lockHinted=false, __lockToastTimer=null;
+var __lockToastOn=false, __lockToastFrozen=false,
+  __lockToastRemain=5200, __lockToastTotal=5200, __lockToastShownAt=0;
+function __lockToastArm(ms){
+  clearTimeout(__lockToastTimer);
+  __lockToastShownAt=performance.now();
+  __lockToastTimer=setTimeout(__lockToastExpire,ms);
+}
+function __lockToastFreeze(){
+  if(!__lockToastOn||__lockToastFrozen)return;
+  __lockToastFrozen=true; clearTimeout(__lockToastTimer);
+  __lockToastTimer=null;
+  __lockToastRemain=lockToastRemainAfterFreeze(__lockToastRemain,
+    performance.now()-__lockToastShownAt,__lockToastTotal);
+}
+function __lockToastExpire(){
+  /* 计时器抢先到期、这会儿正被面板盖着/在后台 (A628):
+     不过期, 转冻结等看得见再接着播 (同提示条 A627)。 */
+  if(__lockToastOn&&__toastHeldNow()){__lockToastFreeze();return}
+  hideLockToast();
+}
+/* 面板/拍照/白模/切后台期间冻结锁鼠提示, 回来接着播 (A628),
+   与 __toastPump 同一节奏: 看门狗 + visibilitychange 调用。 */
+function __lockToastPump(){
+  if(!__lockToastOn)return;
+  if(__toastHeldNow())__lockToastFreeze();
+  else if(__lockToastFrozen){
+    __lockToastFrozen=false; __lockToastArm(__lockToastRemain);
+  }
+}
 function showLockToast(html,ms){
   var el=$("lockToast"); if(!el||!matchMedia("(pointer:fine)").matches)return;
   el.innerHTML=html; el.classList.add("on");
-  if(__lockToastTimer)clearTimeout(__lockToastTimer);
-  __lockToastTimer=setTimeout(function(){el.classList.remove("on")},ms||4000);
+  __lockToastOn=true; __lockToastFrozen=false;
+  __lockToastTotal=__lockToastRemain=ms||4000;
+  __lockToastArm(__lockToastRemain);
+  __lockToastPump();   /* 刚出来就被盖着: 立刻冻结, 不在面板后过期 */
 }
 function hideLockToast(){ var el=$("lockToast");
   if(__lockToastTimer){clearTimeout(__lockToastTimer);__lockToastTimer=null}
+  __lockToastOn=false; __lockToastFrozen=false;
   if(el)el.classList.remove("on"); }
 function showLockEntryHint(){
   if(typeof camMode!=="undefined"&&camMode!==0)return;
@@ -1063,7 +2473,7 @@ renderer.domElement.addEventListener("pointerdown",function(e){
        旧版两个 pointerdown 都响, observing 先置 true 再被格挡
        清掉, B 键状态跟着串。非 PC 鼠标右键仍是举镜看风景。 */
     if(window.__isPC)return;
-    if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
+    if(mode!=="menu"&&!paused&&__binoBodyOk()&&   /* A593 骑车/飞行/坐着/躺着不举镜 */
        !document.body.classList.contains("photo")){ observing=true; lockMouse(); }
     return;
   }
@@ -1110,7 +2520,7 @@ addEventListener("mousemove",function(e){
   yaw-=clampLookDelta(e.movementX,120)*_sens;   /* 锁定接上/卡顿后首记大跳变钳住 (A204) */
   pitch=Math.max(observing?-.55:-.32,Math.min(observing?1.25:1.15,
     pitch+clampLookDelta(e.movementY,120)*(observing?.0022*_bf:.0022)));  /* 举镜时可仰看楼顶/俯看操场 */
-  if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
+  if(typeof camManualAt!=="undefined")camManualAt=window.__cdNow?window.__cdNow():0;
 });
 document.addEventListener("pointerlockchange",function(){
   if(document.pointerLockElement){
@@ -1137,6 +2547,16 @@ addEventListener("focus",function(){
 var __audioWasRunning=false;
 document.addEventListener("visibilitychange",function(){
   if(document.hidden)resetTransientInput(true);
+  __toastPump();   /* A627 切走当场冻结提示、回来接着播, 不等看门狗被后台节流 */
+  __lockToastPump();   /* A628 锁鼠提示同理 */
+  if(!document.hidden){
+    /* A635 二次确认武装过期标签当场刷回 (存档/相册/放弃小游戏
+       各自登记刷新口, 没登记的跳过) */
+    ["__saveArmRefresh","__albumArmRefresh","__miniQuitArmRefresh"]
+      .forEach(function(k){
+        if(typeof window[k]==="function"){
+          try{window[k]()}catch(e){}}});
+  }
   try{
     if(document.hidden){
       __audioWasRunning=!!(AC&&AC.state==="running");
@@ -1146,6 +2566,10 @@ document.addEventListener("visibilitychange",function(){
       if(typeof __qLast!=="undefined")__qLast=0;
       if(__audioWasRunning&&AC&&AC.state!=="running")AC.resume();
       __audioWasRunning=false;
+      /* A633 后台开始下的雨没建雨声 (setRainAudio 后台
+         不唤醒音频图), 回前台补上, 不等下一次点屏幕 */
+      if(typeof weather!=="undefined"&&weather==="rain"&&
+         typeof setRainAudio==="function")setRainAudio(true);
       /* 回前台续摇杆 (A182): 内嵌浏览器切回来不一定发 focus,
          只靠 focus 续接时拇指还按着不动人物也不走, 像断触。
          与 focus 同一判定: 快速回来才续, 拖太久只留移动续接。 */
@@ -1172,13 +2596,18 @@ setInterval(function(){
       "<b>点画面</b>锁定鼠标 · <b>左键</b>攻击 · <b>右键</b>格挡 · <b>B</b> 望远镜";
     if(hint.__tx!==tx){hint.__tx=tx;hint.innerHTML=tx}
   }
-  if(observing&&(!inGame||paused||camMode!==0||document.body.classList.contains("photo"))){
-    observing=false; __binoPointerId=null; __binoStandby={}; __binoAt=0; __binoPos=null;
-    var bb2=$("btnBino"); if(bb2)bb2.classList.remove("on");
-  }
+  /* A593 身体被占走也放下: 举镜时上车/坐下/躺下/开飞行/
+     格挡, 旧版看门狗只认菜单暂停视角拍照, 镜子一直举着
+     跟进新状态。__binoBodyOk 一把尺兜底 (起跳/上车/坐下/
+     开飞行另有当场收口, 这里防漏网路径)。 */
+  if(observing&&(!inGame||paused||camMode!==0||
+     document.body.classList.contains("photo")||!__binoBodyOk()))
+    __lowerBino();
   var bb=$("btnBino"); if(bb)bb.style.display=(inGame&&camMode===0)?"":"none";   /* 望远只给第三人称 */
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
   __toastPump();   /* 面板关掉后播排队的提示、恢复被盖住冻结的那条 (A194/A195) */
+  __lockToastPump();   /* A628 锁鼠提示被盖住冻结、关面板接着播 */
+  if(window.__thrWatchdog)window.__thrWatchdog();   /* A636 油门被面板盖住松手不粘住 */
 },160);
 /* 面板一开立刻放鼠标 (A147): 不等看门狗那 160ms, 事件/地图/暂停
    弹出来光标马上能点选项; 关掉面板后点画面重新锁定。 */
@@ -1247,7 +2676,7 @@ addEventListener("pointermove",function(e){
   yaw-=_dx*.0059*(window.__camSens||1)*_bs; /* A515/A521 视角跟手+可调 */
   pitch=Math.max(observing?-.55:(typeof camMode!=="undefined"&&camMode===0)?-.32:-.12,
     Math.min(observing?1.25:1.15,pitch+_dy*.004*_bs));   /* 举镜可仰看楼顶/俯看操场, 与鼠标锁定一致 */
-  if(typeof camManualAt!=="undefined")camManualAt=performance.now()/1000;
+  if(typeof camManualAt!=="undefined")camManualAt=window.__cdNow?window.__cdNow():0;
   drag.x=_p.clientX; drag.y=_p.clientY;
 });
 function __dragEnd(e){
@@ -1963,7 +3392,17 @@ function syncRunToggle(){
    现在 pointerdown 立刻切, 松手补来的 click 抑制掉不许切回去
    (按住多久都一样); 键盘 Enter/空格的 click 没有 pointerdown,
    照常走 onclick。 */
-function toggleRun(){runToggle=!runToggle;syncRunToggle()}
+function toggleRun(){runToggle=!runToggle;syncRunToggle();
+  /* 加速键认连点 (A655): A649 上车时给加速键记了账, 它自己
+     按下之后没人管——骑车时以为没点上连点两下, 第一下加速
+     开了 (键面亮金、极速抬一档), 第二下又关回去, 车速上不
+     去还以为断触。真切了就给它记账, 300ms 内指针连点不算
+     数, 同一把尺; 看清键面再点照常开关, 键盘回车 detail=0
+     照常不拦。布局拖动时不记账: 那一下是抓按钮摆位置, 记了
+     会把双击回原位的第二下挡掉。 */
+  if(window.__ctxRestamp&&
+     !document.body.classList.contains("layoutdrag"))
+    window.__ctxRestamp(["btnRun"])}
 $("btnRun").addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
   var _now=performance.now();
   __refreshTouchAlive(1);   /* 按住不动的主指名单里还在就不多切一次 (A183) */
@@ -1990,7 +3429,7 @@ syncRunToggle();
 (function(){
   var b=$("btnBino"); if(!b)return;
   function down(e){ e.preventDefault(); e.stopPropagation();
-    if(typeof camMode!=="undefined"&&camMode===0&&mode!=="menu"&&!paused&&
+    if(mode!=="menu"&&!paused&&__binoBodyOk()&&   /* A593 与 B 键/手柄同一把尺 */
        !document.body.classList.contains("photo")){
       /* 第二根手指落望远只登记备指 (A165), 不抢主指; 主指抬起
          备指还按着就接替, 镜子不放下。A179: 主指僵死 1.4 秒后
@@ -2084,8 +3523,41 @@ function nearMedal(){
 }
 function medalCount(){return medals.filter(function(m){return m.got}).length}
 function interact(){
-  if(mode==="menu"||paused||document.body.classList.contains("photo"))return;   /* 拍照不盲互动 (A206) */
+  /* 中央守卫 (A588): 菜单/暂停/面板/拍照/白模后不隔层互动,
+     手柄 Y 旧版在白模里照样收章说话开门 (同 fightAct A586) */
+  if(interactBlocked(mode,paused,__anyOverlayOpen(),
+      document.body.classList.contains("photo"),
+      typeof massing!=="undefined"&&massing))return;
   var a=currentAct();
+  /* A595 身体占着不互动 (interactBodyGate 一把尺): 躺草坪/
+     架格挡/举望远镜/半空时旧版照样说话收章推门翻围栏
+     上车, 作息点也照样赶上。被拦明说原因——但只在跟前
+     真有互动目标、或作息点就在跟前时说, 空地上躺着按
+     E 不刷屏。坐着/蹲着/骑车刹车下车/跳起够章照旧。 */
+  var _iGate=__interactGateNow(a&&a.medal?"medal":"");
+  if(_iGate){
+    var _nearTask=false;
+    if(!a&&mode==="gao"&&!dayOver&&taskIdx<schedule.length&&
+       typeof effPos==="function"){
+      var _s=schedule[taskIdx],_ep=effPos();
+      _nearTask=Math.hypot(_ep.x-_s.x,_ep.z-_s.z)<=8.5||
+        !!(_s.alt&&Math.hypot(_ep.x-_s.alt.x,_ep.z-_s.alt.z)<=8.5);
+    }
+    if((a||_nearTask)&&typeof landmarkCaption==="function")
+      landmarkCaption("",interactGateNote(_iGate));
+    return;
+  }
+  /* A602 结算类互动认现场: 点餐/躺床/请假条/生活活动/
+     纪念章这类结账的事, 麻烦值/打架/计时跑没处理完不
+     办; 楼顶传送下楼同 A601 一把尺。被拦明说先干什么,
+     推门上车翻围栏不打标照常走 a.fn。 */
+  var _sGate=(a&&typeof __actSettleGateNow==="function")?
+    __actSettleGateNow(a.kind):"";
+  if(_sGate){
+    if(typeof landmarkCaption==="function")
+      landmarkCaption("",actSettleNote(_sGate,a.kind));
+    return;
+  }
   if(a&&a.medal){
     var m=a.medal;
     if(m.got)return;   /* A551 同一帧连点不重复结算心情/小目标 */
@@ -2095,7 +3567,15 @@ function interact(){
     else toast("纪念章 · "+m.def.n,m.def.t+"（"+medalCount()+"/14）",true);
     stats.mood=Math.min(100,stats.mood+4); recordLifeMedal(); renderStats(); checkAch(); return;
   }
-  if(a&&a.fn){a.fn();return}
+  if(a&&a.fn){a.fn();
+    /* A650 这一下把互动键翻成反义 (骑车↔下车/刹车→下车),
+       当场给互动/跳键记账, 连点第二下不许替人反着办 */
+    if(window.__ctxRestamp&&typeof rideFlipStamp==="function"&&
+       rideFlipStamp(a.label,
+         typeof __ride!=="undefined"&&!!__ride.bike,
+         typeof __ride!=="undefined"?__ride.speed:0))
+      window.__ctxRestamp(["btnAct","btnJump"]);
+    return}
   if(mode==="gao")tryTask(true);
 }
 
@@ -2135,6 +3615,23 @@ function tryTask(manual){
   if(s.alt)d=Math.min(d,Math.hypot(ep.x-s.alt.x,ep.z-s.alt.z));
   if(indoor&&taskBuildingMatch(s,indoor.b.id))d=0;   /* 在对的楼里就算到 (A225) */
   if(d>8.5)return;
+  /* A597 赶上认身体: 骑车/躺草坪/架格挡/举镜/半空在点位上
+     不结算, 站稳下车了自动赶上; 手动按的明说原因, 自动判定
+     每帧跑不刷屏。拖到这一项结束还没站稳, 照常走错过判定。 */
+  var _tGate=typeof __taskGateNow==="function"?__taskGateNow():"";
+  if(_tGate){
+    if(manual)toast(s.n+" · 还差一步",taskGateNote(_tGate)+"。");
+    return;
+  }
+  /* A606 赶上认现场: 麻烦值/打架/计时跑没处理完, 站到
+     点位上也不结算 (上课考试吃饭熄灯结账同 A598 一把
+     尺); 不记错过, 处理完还在点位上自动赶上 */
+  var _tsGate=typeof __taskSceneGateNow==="function"?
+    __taskSceneGateNow():"";
+  if(_tsGate){
+    if(manual)toast(s.n+" · 还差一步",taskSceneNote(_tsGate)+"。");
+    return;
+  }
   if(timeMin<s.t-20){ if(manual)toast("还没到时间",fmt(s.t)+" 才"+s.n+"，可以先逛逛、进楼看看，或把时间调快。"); return; }
   var late=taskIdx>0&&timeMin>s.t+12&&/节|早读|周测/.test(s.n)&&timeMin>leaveUntil;   /* 第一天早读不记迟到, 新手先认路 */
   var wasBreak=s.n==="大课间";
@@ -2208,6 +3705,14 @@ function tryTask(manual){
 
 var __endShownAt=0;   /* 结算面板弹出时刻, 连点守卫用 (A230) */
 function finishDay(){
+  if(dayOver)return;
+  /* A610 熄灯结算认现场: 22:34 到点时老师正追/跟同学打到
+     一半/计时跑表还走着, 旧版直接结一整天、900ms 后结算
+     面板弹出来把现场冻住。现在先不结, tick 每一步都会再问,
+     处理完现场还在这一天就自动补结; 作息节点该错过照常错
+     过, 不因为等结算把课也补上。 */
+  if(typeof __autoSettleGateNow==="function"&&
+     __autoSettleGateNow("finish"))return;
   dayOver=true; marker.visible=false;
   ensureCampaign(); ensureStats(); ensureLife();
   if(life.day===campaign.day){
@@ -2289,12 +3794,18 @@ function finishDay(){
   var _endTries=0;
   (function _showEnd(){
     setTimeout(function(){
-      var act=endOverlayAction(mode,__anyOverlayOpen(),_endTries,
-        eventHeld(document.body.classList.contains("photo"),
+      var _held=eventHeld(document.body.classList.contains("photo"),
           typeof massing!=="undefined"&&massing)||
-        (typeof __eventQueue!=="undefined"&&__eventQueue.length>0));
+        (typeof __eventQueue!=="undefined"&&__eventQueue.length>0);
+      var act=endOverlayAction(mode,__anyOverlayOpen(),_endTries,
+        _held,document.hidden);
       if(act==="drop")return;
-      if(act==="wait"){_endTries++;_showEnd();return}
+      /* A633 等待次数只认面板叠着那一档: 旧版拍照/白模/
+         切后台等的时候也烧次数, 退出来面板还开着就直接
+         硬叠上去; 现在被盖着/在后台等多久都不烧。 */
+      if(act==="wait"){
+        if(!_held&&!document.hidden)_endTries++;
+        _showEnd();return}
       __endShownAt=performance.now();
       $("endOverlay").classList.remove("hidden");paused=true;
     },_endTries?700:900);
@@ -2306,7 +3817,7 @@ var CAM_MODES=["越肩跟随","近景过肩","第一人称","高空俯瞰"];
 /* GTA式镜头 rig: 朝向/俯仰平滑跟随(转身时镜头滞后半拍)、注视点平滑、
    奔跑摆动相位与幅度、景深暗角强度。传送/进室内时吸附, 不甩镜头。 */
 var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
-var camManualAt=-9, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
+var camManualAt=-9000, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻 (世界时钟毫秒, A628)/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
 var binoAmt=0;   /* 举望远镜的平滑量 0..1, 只给第三人称 */
 var binoFov=25;  /* 望远镜视场角, 滚轮调倍率 */
 var __binoEl=null,__binoZoomEl=null,__binoLast=-1,__binoZoomOn=null;
@@ -2335,11 +3846,39 @@ var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ
    传送/重进, 人物带着旧速度在新地点滑一截。统一一处清:
    竖直速度、腾空标记、水平动量、实测速度、落地缓冲全归零。 */
 var __glide=false;   /* A578 高空关飞行缓降: 下落速度封顶, 落地/换场景/起跳清掉 */
+/*__landingPureStart*/
+/* 下落/起跳认这一跳 (A621): __fallFromY 记的是这一跳的最高点,
+   缓降不是摔——beginSoftLand 把它清成 null, 可 tick 每帧见
+   airborne 又把当前高度记回去, 34 米缓降落地照样扭脚扣心情,
+   与「缓降不会扭脚」的提示对不上。现在缓降全程不记下落高度,
+   落地判定也认缓降; 真摔超过 4.2 米扭脚、超过 7.5 米老师
+   惊呼, 与旧尺逐值一致。 */
+function fallTrackStep(fallFromY,y,airborneNow,gliding){
+  if(!airborneNow||gliding)return null;
+  return Math.max(fallFromY||0,y||0);
+}
+function fallInjuryKind(fallFromY,groundYNow,gliding){
+  if(gliding||fallFromY==null)return "";
+  var drop=fallFromY-(groundYNow||0);
+  return drop>7.5?"severe":drop>4.2?"limp":"";
+}
+/* 被打断的那一跳整套作废: 蓄力/落地缓冲/滞空/土狼时间/预输入/
+   按住/收力全清, 抽签袋与上一套记录是动作轮换账, 不在这里动。 */
+function jumpResetFields(){
+  return {pre:0,land:0,airT:0,coyote:0,buffer:0,held:false,cut:false};
+}
+/*__landingPureEnd*/
 function clearLandingMotion(){
   velY=0; airborne=false; wasAirborne=false; __glide=false;
-  moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0;
+  moveVel.x=0; moveVel.z=0; actSpdS=0; turnLeanS=0; accelLeanS=0;
   velS.x=0; velS.z=0; landDip=0; sprintAmt=0;
-  if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
+  /* A621 这一跳被传送/读档/上车/坐下/开飞行打断, 下落高度与
+     起跳蓄力不许留给下一跳: 旧版只清速度与腾空标记, 从楼顶
+     传送走再原地小跳, 落地按楼顶高度扭脚扣心情; 蓄力到一半
+     换场景, 新地点人自己窜起来。 */
+  window.__fallFromY=null;
+  if(typeof jumpAnim!=="undefined"&&jumpAnim)
+    Object.assign(jumpAnim,jumpResetFields());
 }
 var jumpAnim={kind:"stand",variant:0,pre:0,preDur:.12,land:0,landDur:.3,landAmt:0,
   airT:0,coyote:0,buffer:0,held:false,cut:false};   /* 跳跃动作状态: 套别/变体/蓄力/落地/滞空/预输入 */  /* 第三人称移动惯性: 实际速度/实测速度/转弯侧倾/起停前倾/传送检测 */
@@ -2385,12 +3924,62 @@ function syncPausedAfterClose(){
 function miniTimerSettleOk(inBody,miniOpen,blockingOpen){
   return !!inBody&&!!miniOpen&&!blockingOpen}
 function miniQuitArmValid(armedAt,now){
-  return armedAt>0&&now-armedAt<3000}
+  /* A639 双击不算确认: 武装后 400ms 内的第二下多半是同一次
+     双击/连点, 人还没看清「真放弃？」, 不许点穿 (同存档槽/
+     删图/送走同学一把尺, 见 armConfirmPlan) */
+  return armedAt>0&&now-armedAt>=400&&now-armedAt<3000}
+/* 小游戏计时认看得见 (A634): 六个计时小游戏旧版全走
+   performance.now()/裸 setTimeout——抢饭 5 秒/骑车 6 秒
+   切去微信回来直接判慢 (超时还在后台结算清面板), 起跑
+   反应在后台喊「跑」, 回来点一下报几万毫秒, 音乐节奏/
+   投篮/化学时机的标记在后台照样摆, 必须做决定的面板
+   盖上来时超时被 miniTimerSettleOk 吞掉、之后不限时
+   点满也算赢。现在一把小游戏时钟 miniNow: 切后台或被
+   盖住的时间整段扣除、时钟冻住, 回来接着算; 截止改
+   轮询认这把时钟, 看不见不结算也不吞截止。 */
+function miniClockHeld(hidden,blockingOpen){
+  return !!hidden||!!blockingOpen}
+function miniClockNow(realNow,heldTotal,heldSince){
+  var held=heldTotal||0;
+  if(heldSince!==null&&heldSince!==undefined)
+    held+=Math.max(0,realNow-heldSince);
+  return realNow-held}
+function miniDeadlineDue(start,limit,clockNow){
+  return clockNow-start>=limit}
 /*__miniClosePureEnd*/
 function __miniBlockingOpen(){
   return !$("eventOverlay").classList.contains("hidden")||
     !$("snackOverlay").classList.contains("hidden")||
     !$("endOverlay").classList.contains("hidden")}
+var __miniHeldTotal=0,__miniHeldSince=null;
+function __miniClockSync(){
+  var held=miniClockHeld(document.hidden,__miniBlockingOpen());
+  var now=performance.now();
+  if(held&&__miniHeldSince===null)__miniHeldSince=now;
+  else if(!held&&__miniHeldSince!==null){
+    __miniHeldTotal+=now-__miniHeldSince;__miniHeldSince=null;}
+}
+function miniNow(){
+  __miniClockSync();
+  return miniClockNow(performance.now(),__miniHeldTotal,
+    __miniHeldSince);
+}
+function __miniHeldNow(){
+  __miniClockSync();return __miniHeldSince!==null}
+document.addEventListener("visibilitychange",__miniClockSync);
+/* 截止轮询 (A634): 元素没了 (关面板/换游戏) 自己停;
+   到点但看不见 (切后台/被盖住) 先等不吞, 时钟冻着
+   剩余时长原样保留, 回来看得见了再走完。 */
+function __miniDeadline(el,limit,canFire,fn){
+  var start=miniNow();
+  var iv=setInterval(function(){
+    if(!document.body.contains(el)){clearInterval(iv);return}
+    if(!miniDeadlineDue(start,limit,miniNow()))return;
+    if(canFire&&!canFire())return;
+    clearInterval(iv);fn();
+  },50);
+  return {start:start,cancel:function(){clearInterval(iv)}};
+}
 function closeOverlays(){
   ["mapOverlay","pauseOverlay","lifeOverlay","wheelOverlay","miniOverlay"].forEach(function(id){$(id).classList.add("hidden")}); /* A514 选完动作轮盘要关 */
   if(window.__wheelSlideCleanup)window.__wheelSlideCleanup();
@@ -2431,6 +4020,10 @@ $("mapOverlay").addEventListener("pointerdown",function(e){
   if(e.target===this)closeOverlays(); /* 点地图面板外直接关 */
 });
 $("btnPause").onclick=function(){
+  /* A588 菜单/白模/拍照里不叠暂停面板: 手柄 Start 拍照时
+     旧版把暂停叠到取景上, HUD 还藏着关不干净; 白模同理 */
+  if(mode==="menu"||document.body.classList.contains("photo")||
+     (typeof massing!=="undefined"&&massing))return;
   paused=true;
   /* A145: 时间在游戏里一直走, 暂停菜单的时间滑杆/天气选中态打开时
      先跟当前状态对齐, 不然一碰滑杆就跳回旧时刻。 */
@@ -2486,14 +4079,32 @@ function setSnow(on,quiet,keepWeather){
   }
   applySky();
 }
-$("btnSnow").onclick=function(){setSnow(!snow)};
+$("btnSnow").onclick=function(){
+  /* A603 漫游开雪夜会把钟拨到 20:25: 现场没处理完不许拨
+     (关雪不拨钟、高三开雪不动钟表, 照常) */
+  if(!snow&&typeof weatherClockJump==="function"&&
+     weatherClockJump(mode,"snow")){
+    var _sgSnow=__sceneGateNow();
+    if(_sgSnow){toast("雪夜",sceneGateNote(_sgSnow,"拨钟换天气"));return}
+  }
+  setSnow(!snow)};
 $("btnCamTour").onclick=function(){
+  /* A599 镜头带走前先认现场: 麻烦值/打架/计时跑没处理完,
+     镜头不许自己逛, 人站在原地挨抓挨打还看不见 */
+  var _sg=__sceneGateNow();
+  if(_sg){toast("预设镜头漫游",sceneGateNote(_sg,"让镜头自己逛"));return}
   closeOverlays();
   if(typeof startCamTour==="function"&&startCamTour(false))
     toast("预设镜头漫游","六个机位慢慢推——动一下摇杆或按键就退出，回到你手里。");
   else toast("预设镜头漫游","先到室外再看，楼里推不了。");
 };
 $("btnScenic").onclick=function(){
+  /* A599 开赏景先认现场: 全校人一藏, 盯你的老师和打架对手
+     都没了, 麻烦值还自己消; 关赏景照常放行 */
+  if(!__scenic){
+    var _sg2=__sceneGateNow();
+    if(_sg2){toast("赏景模式",sceneGateNote(_sg2,"开赏景"));return}
+  }
   setScenic(!__scenic);
   $("scenicSt").textContent=__scenic?"开":"关";
 };
@@ -2511,7 +4122,9 @@ $("btnBgm").onclick=function(){
    动作键同规矩。打开时暂停世界, 选完/关掉恢复 (closeOverlays 同步)。 */
 var __wheelCat=0;
 function openWheel(origin){
-  if(mode==="menu"||paused)return;
+  if(mode==="menu"||paused||__anyOverlayOpen()||
+     document.body.classList.contains("photo")||
+     (typeof massing!=="undefined"&&massing))return;   /* A588 */
   /* A262 动作轮盘 (恶霸鲁尼式, 用户真机: 全屏面板几十个按钮挡画面):
      不做全屏大面板。右侧小轮盘 <=8 扇区, 一组一页(常用/歇会儿/
      玩一玩/搞事情, 中心钮换组), 长按动作键滑到扇区松手即做,
@@ -2536,6 +4149,18 @@ function openWheel(origin){
       b.onclick=function(e){e.preventDefault()};
       g.appendChild(b);
     });
+    /* 轮盘换组认连点 (A651): A642–A650 原地重渲染补了生活/
+       地图/小游戏/存档/相册与情境键, 轮盘还漏着——点中心
+       (或按 Q) 换一组, 扇区同位置当场换成别的动作, 面板
+       没藏没露守卫不记账: 双击中心连跳两组, 换组后紧接着
+       点扇区还没看清新组写的是什么就把动作做了。露着重画
+       完重新记账, 同一把 300ms 尺; 打开轮盘那次 render
+       还藏着, 不记、等露面观察; 键盘数字/回车与滑选松手
+       派发的非 trusted 事件照常不拦。 */
+    if(typeof overlayRestampDue==="function"&&
+       overlayRestampDue(!$("wheelOverlay").classList.contains("hidden"))&&
+       window.__overlayRestamp)
+      window.__overlayRestamp("wheelOverlay");
   }
   render();
   center.onclick=function(e){e.preventDefault();e.stopPropagation();
@@ -2545,9 +4170,10 @@ function openWheel(origin){
   var _hint=$("wheelHint");
   if(_hint)_hint.textContent=document.body.classList.contains("touch")
     ?"滑到动作上松手就做 · 滑回中间取消 · 点外面关"
-    :"点动作或按数字键 1–8 · Q 换一组 · Esc 关";
+    :"点动作或按数字键 1–8 · 方向键选回车做 · Q 换一组 · Esc 关";
   var _wheelKey=function(e){
     if($("wheelOverlay").classList.contains("hidden"))return;
+    if(e.repeat)return;   /* A637 长按 Q 不连转组、数字不连选 */
     if(e.key==="q"||e.key==="Q"){e.preventDefault();
       __wheelCat=(__wheelCat+1)%WHEEL_CATS.length; render(); return}
     var _n=+e.key;
@@ -2638,6 +4264,10 @@ var __evTestKinds=["power","smoke","fire","water","leak","flu",
   "gatecheck","contraband","storm","snowday"];
 var __evTestIdx=0;
 $("btnNightEv").onclick=function(){   /* A486/A496 随机事件测试入口, 全部轮换预览 */
+  /* A601 手动触发先认现场: 集合挪人/换天气会把麻烦值、打架、
+     计时跑现场冲散; 被拦不推进轮换序号, 处理完再点还是这一件 */
+  var _sgEv=__sceneGateNow();
+  if(_sgEv){toast("随机事件",sceneGateNote(_sgEv,"手动触发随机事件"));return}
   var kind=__evTestKinds[__evTestIdx%__evTestKinds.length];
   if(typeof window.__triggerNightEvent==="function"&&window.__triggerNightEvent(kind)){
     toast("随机事件触发",{power:"停电：全校灯灭，宿舍楼下有人，查寝老师巡查。",
@@ -2724,7 +4354,8 @@ $("btnAgain").onclick=function(e){
 
 /* map */
 function toggleMap(){
-  if(mode==="menu")return;
+  if(mode==="menu"||document.body.classList.contains("photo")||
+     (typeof massing!=="undefined"&&massing))return;   /* A588 地图不叠白模/取景 */
   var o=$("mapOverlay");
   if(!o.classList.contains("hidden")){closeOverlays();return}
   paused=true; o.classList.remove("hidden"); drawMap();
@@ -2873,6 +4504,10 @@ function snackEvent(){
   var d=Math.hypot(player.position.x-130,player.position.z-8);
   if(d>20){snackArmed=true;return}
   if(!snackArmed||d>10.5)return;
+  /* A604 摸兜认现场: 被老师盯着/正动手/计时跑时不弹面板
+     不结账, 今日额度不消耗、armed 不动——处理完还站在校门
+     口照常查, 逃出校门走远了照常重新武装。 */
+  if(typeof __sceneGateNow==="function"&&__sceneGateNow())return;
   /* 摸兜一天只查一次 (A212): 旧版走远 20 米回来就重新武装,
      来回走赌零食能把心情和饱腹刷满。查过一次, 今天大叔就认你了。 */
   if(!smallGain("snack"))return;
@@ -2937,6 +4572,17 @@ var __hudSizeI=1,__hudAlphaI=1;
       else{var b=$("btnMap");if(b)b.click();}});}
 })();
 
+/* 油门滑条认收尾 (A636): 旧版只认滑条自己的 pointerup/cancel
+   回零——按住油门另一只手开暂停/地图、被逮人弹窗盖住、切
+   后台再松手, pointerup 落在面板上滑条收不到, 关面板车自己
+   窜出去; 下车时油门还留着, 再上车没碰滑条先冲一截。瞬时
+   输入收尾 A115 清了跳/望远/飞行/攻击, 唯独漏油门。现在与
+   它们同一把尺: 被盖住/切后台/不在车上, 油门当场回零,
+   回来重新推 (同跳/望远不续接)。 */
+/*__thrPureStart*/
+function throttleResetDue(blocked,hidden,riding,value){
+  return !!value&&(!!blocked||!!hidden||!riding)}
+/*__thrPureEnd*/
 /* A520 攻击键常驻右侧 (校园版 GTA): 点按出拳、连按连招、长按蓄力推人;
    躲闪键打架情境浮现; 油门滑条骑车时出现。打架后果见 fightAct。 */
 (function(){
@@ -2990,7 +4636,14 @@ var __hudSizeI=1,__hudAlphaI=1;
   if(thr){window.__thrSlider=0;
     thr.addEventListener("input",function(){window.__thrSlider=thr.value/100});
     var reset=function(){thr.value=0;window.__thrSlider=0};
-    thr.addEventListener("pointerup",reset);thr.addEventListener("pointercancel",reset);}
+    thr.addEventListener("pointerup",reset);thr.addEventListener("pointercancel",reset);
+    /* A636 收尾口: resetTransientInput (失焦/切后台/Esc/回菜单/
+       进游戏) 与 160ms 看门狗 (面板盖住松手/下车) 共用 */
+    window.__resetThrottle=reset;
+    window.__thrWatchdog=function(){
+      if(throttleResetDue(inputBlocked(),document.hidden,
+           document.body.classList.contains("riding"),
+           window.__thrSlider))reset()};}
 })();
 
 /* A521 左手模式/灵敏度 + A522 麻烦值 (恶霸鲁尼手法中国高中化) */
@@ -3034,6 +4687,21 @@ function troubleDecayStep(v,cool,dt,teacherNear){
   if(cool<-45)return [Math.max(0,v-1),0,true];
   return [v,cool,false];
 }
+/* 躲藏快消计时认这一阵 (A620): 06b 每 2 秒一档, 躲满 6 档
+   (约 12 秒) 消 1 点。旧版累计只在「没躲着」时清零, 麻烦值
+   本身归零 (道歉/被抓/慢消) 后累计还留着——下次再惹事进楼
+   2 秒就消 1 点, 等于上一阵的躲藏给这一阵抵了账; 反过来
+   在人群里动手/计时跑 (A611 快消暂停) 却把已躲的 10 秒
+   一笔勾销, 与慢消「已等时间保留」两把尺。现在: 现场忙
+   暂停保留, 没躲着清零, 躲满清零并报消点; 归零/新犯事/
+   换局另走 __clearHideDecay 一处清 (含老师警告冷却)。 */
+function hideDecayStep(tick,hiding,busy){
+  tick=Math.max(0,tick|0);
+  if(busy)return [tick,false];
+  if(!hiding)return [0,false];
+  tick++;
+  return tick>=6?[0,true]:[tick,false];
+}
 /* 老师抓人认现场 (A557): 旧版只量平面距离——人在楼顶/飞行/
    无人机时, 楼下老师走过正下方 4 米内照样把你逮去抄课文,
    衰减也停。老师和你得在同一层地面才算看见: 室内(偏移场景
@@ -3052,11 +4720,17 @@ function addTrouble(n,why){
   /* A255 道歉脱身/打架扣被打者圈子统一在 06b 整改层最外层结算:
      旧版道歉在这里 return, 外层信任包装却已先扣 3 点, 道歉成功
      也掉信任; 打架无条件扣普通同学, 世界不认被打的是谁。 */
+  var _wasClear=__trouble.v<=0;
   __trouble.v=Math.min(5,__trouble.v+n);
   /* A269 新犯事重置衰减倒数: 旧版倒数快到 -45 时再打一架,
      麻烦值 1 秒后照样自己消 1 点, 等于白打。被抓宽限(cool>0)
      不动, 刚被训完老师还没走远。 */
   if(__trouble.cool<0)__trouble.cool=0;
+  /* A620 从清零重新惹事是新的一阵: 上一阵躲藏累计与老师
+     警告冷却不抵这一阵的账 (道歉清零后立刻又动手, 06b
+     那 2 秒定时器还没来得及清)。已经在麻烦里再添, 躲藏
+     累计保留——人还在躲, 不因为又添一点从头躲。 */
+  if(_wasClear&&n>0&&window.__clearHideDecay)window.__clearHideDecay();
   renderTroubleTag();
 }
 function updateTrouble(dt){
@@ -3074,7 +4748,13 @@ function updateTrouble(dt){
   var catchState=teacherCatchState(__trouble.v,nearD,nearDy,
     typeof indoor!=="undefined"&&!!indoor,
     typeof onRoof!=="undefined"&&!!onRoof,__trouble.cool);
-  var step=troubleDecayStep(__trouble.v,__trouble.cool,dt,catchState!=="safe");
+  /* A611 当众动手/计时跑不算躲: 衰减倒数暂停 (已等的时间
+     保留, 同老师盯着那档), 处理完现场接着消 */
+  var _decayBusy=ambientSceneGate("decay",__trouble.v,
+    typeof race!=="undefined"&&!!race,
+    !!($("foeBar")&&!$("foeBar").classList.contains("hidden")));
+  var step=troubleDecayStep(__trouble.v,__trouble.cool,dt,
+    catchState!=="safe"||!!_decayBusy);
   __trouble.v=step[0]; __trouble.cool=step[1];
   if(step[2]){renderTroubleTag(); return;}
   if(catchState==="caught"&&nearTea){
@@ -3133,7 +4813,7 @@ function miniRewardApply(study,mood){
      note.textContent=a+" × "+b+" = ? 限时想，选对加学力";
      var ans=a*b;choices([ans,ans+a,ans-b,ans+10].sort(function(){return Math.random()-.5}).map(String),String(ans),
        "对了！"+a+"×"+b+"="+ans+"，数学老师路过点点头。","算错了，正确答案 "+ans+"。草稿纸上再练两道。");}],
-   ["英语拼词",function(){var ws=[["campus","校园"],["library","图书馆"],["homework","作业"],["teacher","老师"],["basketball","篮球"]];
+   ["英语拼词",function(){var ws=[["campus","校园"],["playground","操场"],["homework","作业"],["teacher","老师"],["basketball","篮球"]];
      var w=ws[Math.floor(Math.random()*ws.length)];
      var scrambled=w[0].split("").sort(function(){return Math.random()-.5}).join("");
      note.textContent="把字母拼成单词（"+w[1]+"）："+scrambled;
@@ -3151,9 +4831,10 @@ function miniRewardApply(study,mood){
        "对了，大门在东边凤台路。地理老师表示满意。","不对，大门朝东，凤台路在学校东边。");}],
    ["音乐节奏",function(){note.textContent="跟着节拍点：等圆圈变金色的一瞬间点它！";
      body.innerHTML='<button class="rowbtn" id="beatBtn" style="justify-content:center;font-size:22px">●</button>';
-     var btn=$("beatBtn"),gold=false,t0=performance.now();
+     var btn=$("beatBtn"),gold=false;
      var iv=setInterval(function(){
        if(!document.body.contains(btn)){clearInterval(iv);return}   /* A551 关面板/换游戏不留空转计时器 */
+       if(__miniHeldNow())return;   /* A634 看不见时拍子冻住, 回来接着打 */
        gold=!gold;btn.style.color=gold?"#ffd76a":"#8a94a8";},520);
      btn.onclick=function(){clearInterval(iv);
        reward(gold?1:0,gold?5:0,gold?"卡上拍了！音乐老师说你节奏感不错。":"差一点，拍子溜走了。再来一次。");
@@ -3163,6 +4844,7 @@ function miniRewardApply(study,mood){
      var mark=$("shotMark"),pos=0,dir=1;
      var iv=setInterval(function(){
        if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
+       if(__miniHeldNow())return;   /* A634 力量条看不见不摆 */
        pos+=dir*2.4;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%";},16);
      $("shotBtn").onclick=function(){clearInterval(iv);
        var hit=pos>43&&pos<57;
@@ -3190,6 +4872,16 @@ function miniRewardApply(study,mood){
         [{label:"知道了",fn:function(){}}]);
       return;
     }
+    /* A598 面板结算认现场: 被盯/打架/计时跑/骑车/飞行/躺着
+       时不开小游戏, 世界冻在暂停里结算等于跳过眼前的事 */
+    var sg=__panelSettleGateNow();
+    if(sg){
+      if(typeof showEvent==="function")showEvent(
+        "先把眼前的事处理完",
+        panelSettleNote(sg)+"，课程小游戏等站稳了再玩。",
+        [{label:"知道了",fn:function(){}}]);
+      return;
+    }
     $("pauseOverlay").classList.add("hidden");
     $("miniOverlay").classList.remove("hidden");paused=true;});
   if(close)close.addEventListener("click",function(){
@@ -3204,6 +4896,8 @@ function funTick(dt){
      退出来接着算 (同 A195 提示冻结)。 */
   if(typeof mode==="undefined"||mode==="menu"||paused||
      document.body.classList.contains("photo"))return;
+  /* A611 现场没处理完趣闻不插进来, 计时冻住不烧 (同拍照) */
+  if(typeof __sceneGateNow==="function"&&__sceneGateNow())return;
   __funT-=dt; if(__funT>0)return;
   __funT=45+Math.random()*40;
   var evs=[
@@ -3271,22 +4965,29 @@ window.__miniWin=function(win){
    ["食堂抢饭",function(){var need=(window.__subjLv["体育"]>=2)?16:22;
      note.textContent="下课铃响！5 秒内连点按钮冲到窗口，点满 "+need+" 下抢到鸡腿！";
      body.innerHTML='<button class="rowbtn" id="rushBtn" style="justify-content:center;font-size:18px">冲！0/'+need+'</button>';
-     var n=0,t0=performance.now(),btn=$("rushBtn");
+     var n=0,btn=$("rushBtn");
+     /* A634 5 秒认小游戏时钟: 切后台/被盖住冻住, 回来接着冲,
+        用时也不把后台那段算进去 */
+     var dl=__miniDeadline(btn,5000,function(){
+       return miniTimerSettleOk(body.contains(btn),
+         !$("miniOverlay").classList.contains("hidden"),
+         __miniBlockingOpen())},function(){
+       reward(0,1,"慢了一步，鸡腿卖完了，只剩青菜。");body.innerHTML=""});
      btn.onclick=function(){n++;btn.textContent="冲！"+n+"/"+need;
-       if(n>=need){var sec=((performance.now()-t0)/1000).toFixed(1);
-         reward(0,8,"抢到了！"+sec+" 秒冲到窗口，鸡腿到手，排你后面的人直叹气。");body.innerHTML=""}};
-     setTimeout(function(){if(miniTimerSettleOk(body.contains(btn),
-       !$("miniOverlay").classList.contains("hidden"),__miniBlockingOpen())){
-       reward(0,1,"慢了一步，鸡腿卖完了，只剩青菜。");body.innerHTML=""}},5000);}],
+       if(n>=need){dl.cancel();
+         var sec=((miniNow()-dl.start)/1000).toFixed(1);
+         reward(0,8,"抢到了！"+sec+" 秒冲到窗口，鸡腿到手，排你后面的人直叹气。");body.innerHTML=""}};}],
    ["起跑反应",function(){note.textContent="各就位……预备……等按钮变金色写「跑！」再点，抢跑犯规！";
      body.innerHTML='<button class="rowbtn" id="startBtn" style="justify-content:center;font-size:18px">预备……</button>';
      var btn=$("startBtn"),go=false,t0=0;
-     var timer=setTimeout(function(){if(!document.body.contains(btn))return;   /* A574 关面板/换游戏不隔层喊跑 */
-       go=true;t0=performance.now();
-       btn.textContent="跑！";btn.style.color="#ffd76a"},1200+Math.random()*2200);
-     btn.onclick=function(){clearTimeout(timer);
+     /* A634 等待与反应都认小游戏时钟: 后台不喊跑, 喊跑后
+        切走回来反应毫秒不把后台那段算进去 */
+     var dl=__miniDeadline(btn,1200+Math.random()*2200,null,function(){
+       go=true;t0=miniNow();
+       btn.textContent="跑！";btn.style.color="#ffd76a"});
+     btn.onclick=function(){dl.cancel();
        if(!go){reward(0,-2,"抢跑了！体育老师吹哨：「回来重跑。」");}
-       else{var ms=Math.round(performance.now()-t0);
+       else{var ms=Math.round(miniNow()-t0);
          reward(0,ms<380?8:4,"反应 "+ms+" 毫秒，"+(ms<380?"起跑像离弦的箭！":"还行，再练练爆发。"));}
        body.innerHTML=""};}]
   ];
@@ -3315,8 +5016,9 @@ window.__miniWin=function(win){
       "<b>攻击</b>：右侧大键按下立刻出拳、连按连招、按住松手补一记重推；同学近身浮现躲闪键。打架涨麻烦值，老师近身会逮你去办公室抄课文，躲开老师过一会儿自己消。<br>"+
       "<b>骑车</b>：靠近自行车/电动车点「骑车」，摇杆上下油门刹车、左右转向，右侧竖条也能推油门，跳键变铃铛，互动键下车。<br>"+
       "<b>动作</b>：点「动作」开轮盘，挥手比心蹲坐躺、掰手腕五子棋、贴纸条整蛊都在里面；长按滑动松手即选。<br>"+
-      "<b>社交</b>：走近同学浮现「夸一句/挑衅」两键（电脑 R/T），夸人涨人缘、挑衅连着来会被反推；打架三连收尾能把人推倒，他爬起来可能反击，格挡躲闪能挡。<br>"+
+      "<b>社交</b>：走近同学浮现「夸一句/挑衅」两键（电脑 R/T），夸人涨人缘、挑衅连着来会被反推；打架三连收尾能把人推倒，他爬起来可能反击，格挡架着胳膊只能慢慢挪、躲闪是侧后闪一步，时机对了才挡得住。<br>"+
       "<b>手势</b>：按钮那半屏快速下滑蹲下、上滑起身，车在身边上滑直接上车（电脑 C 蹲）。<br>"+
+      "<b>手柄</b>：左摇杆移动、右摇杆视角，X 攻击、Y 互动、B 躲闪、LT 格挡、RT 重推；十字键上开轮盘、下做 LB/RB 选的动作、左右近身夸/挑衅（麻烦值时抓握/嘲讽），左摇杆按下蹲、右摇杆按下望远镜（举镜 LB/RB 调倍率）；菜单面板十字键选、A 确认、B 返回，滑杆左右调、LB/RB 跳八项。<br>"+
       "<b>换装</b>：回自己宿舍衣柜换衣服（走读生出校门回家换），四身轮着穿，风格对的圈子好感涨一点，一天记一次；衣柜边镜子还能扎头发、戴摘眼镜、背放书包。<br>"+
       "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。存档有三个本机槽，在存档面板里。",
       [{label:"知道了",fn:function(){}}]);
@@ -3369,20 +5071,23 @@ window.__miniWin=function(win){
 /* A526 恶霸鲁尼手机版融合: 敌人名字血条/抓握嘲讽/NPC状态光圈/
    场景道具拾取/任务计数HUD/指北针/化学时机/骑车竞速/放弃课程/六章故事 */
 (function(){
-  var foe=null,foeHp=100,foeLastHitAt=0,collect=0,holding=null;
+  var foe=null,foeHp=100,foeLastHitAt=null,collect=0,holding=null;
   /* A267 敌人血条认人: 旧版每 220ms 按最近同学换 foe 并回满血,
      旁边有人走近一点血条就换人回满; 重推也永远按轻拳扣。
      现在只有真命中才由 fightAct/抓握明确报目标与轻重, 血量
      挂在同一个人身上, 认输后一段时间不再当攻击目标。 */
   window.__foeYielded=function(n){
-    return !!(n&&n.__yieldUntil&&performance.now()<n.__yieldUntil); };
+    return !!(n&&n.__yieldUntil&&(window.__cdNow?window.__cdNow():0)<n.__yieldUntil); };
+  /* A600 对手本人认人: 对话闸门放行跟对手赔不是收场,
+     同行选人不把刚打完的人叫来陪逛 */
+  window.__foeIs=function(n){return !!n&&foe===n};
   window.__foeHit=function(n,heavy,knock){
     if(!n||window.__foeYielded(n))return false;
     if(foe!==n){foe=n;foeHp=100}
-    foeLastHitAt=performance.now();
+    foeLastHitAt=window.__cdNow?window.__cdNow():0;   /* A624 脱战计时认世界时钟, 暂停不烧 */
     foeHp=Math.max(0,foeHp-((heavy?30:18)+(knock?8:0)));
     if(foeHp<=0){
-      n.__yieldUntil=performance.now()+45000;
+      n.__yieldUntil=(window.__cdNow?window.__cdNow():0)+45000;
       if(n.__hit)n.__hit.counter=false;   /* 认输了不再爬起来反击 */
       if(typeof landmarkCaption==="function")
         landmarkCaption("",(n.name||"同学")+"摆摆手：「行行行，不打了。」围观的人散了——赢了也涨麻烦值，关系还僵了。");
@@ -3391,7 +5096,7 @@ window.__miniWin=function(win){
     return true;
   };
   /* A268 新游戏清敌人血条: 旧一局打到一半的人, 新一局不带伤 */
-  window.__foeReset=function(){foe=null;foeHp=100;foeLastHitAt=0;
+  window.__foeReset=function(){foe=null;foeHp=100;foeLastHitAt=null;
     var fb=$("foeBar"); if(fb)fb.classList.add("hidden");};
   function nearestNpc(maxD,studentsOnly){ if(typeof npcs==="undefined")return null;
     /* A564 抓握嘲讽认同层: 楼顶/屋里/天上不拽楼下墙外人的
@@ -3411,15 +5116,30 @@ window.__miniWin=function(win){
       var d=Math.hypot(n.g.position.x-player.position.x,n.g.position.z-player.position.z);
       if(d<bd){bd=d;best=n} }); return best; }
   /* 抓握 / 嘲讽 (打架情境键) */
-  var gb=$("btnGrab"),tb=$("btnTaunt"),grabAt=0,tauntAt=0;
+  var gb=$("btnGrab"),tb=$("btnTaunt"),grabAt=null,tauntAt=null;
   if(gb)gb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
     if(typeof __ride!=="undefined"&&__ride.bike)return;   /* A564 骑车不拽袖子 */
     if(mode==="menu"||paused||__anyOverlayOpen()||
-       document.body.classList.contains("photo"))return;
-    /* A547 抓握冷却: 连点不一抓一笔账往下扣 */
-    if(performance.now()-grabAt<1000)return;
+       document.body.classList.contains("photo")||
+       (typeof massing!=="undefined"&&massing))return;
+    /* A586 举着望远镜不拽袖子: 双手占着 (同出拳一把尺) */
+    if(typeof observing!=="undefined"&&observing){
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("","双手举着望远镜呢——先放下再动手");return}
+    /* A594 躺着/坐家具/半空/架格挡不拽袖子 (同社交一把尺) */
+    var _gbGate=socialBodyGate(typeof pose!=="undefined"?pose:null,
+      typeof airborne!=="undefined"&&!!airborne,
+      typeof flying!=="undefined"&&!!flying,
+      typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null,
+      !!window.__blocking);
+    if(_gbGate){if(typeof landmarkCaption==="function")
+      landmarkCaption("",_gbGate==="block"?"双手架着格挡呢——松开再动手":
+        _gbGate==="air"?"先落地站稳，再动手":"先站起来，再动手");return}
+    /* A547 抓握冷却: 连点不一抓一笔账往下扣 (A624 认世界时钟, 暂停/菜单不烧) */
+    var _gNow=window.__cdNow?window.__cdNow():0;
+    if(grabAt!=null&&_gNow-grabAt<1000)return;
     var n=nearestNpc(3.2,true); if(!n)return;
-    grabAt=performance.now();
+    grabAt=_gNow;
     /* A265 抓握要有动作: 面朝对方伸手拽袖子(绑骨/程序化双叠 grab 姿势),
        旧版只有一行字幕, 人站着不动像没点上。 */
     player.rotation.y=Math.atan2(n.g.position.x-player.position.x,
@@ -3436,7 +5156,21 @@ window.__miniWin=function(win){
   if(tb)tb.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();
     if(typeof __ride!=="undefined"&&__ride.bike)return;   /* A564 */
     if(mode==="menu"||paused||__anyOverlayOpen()||
-       document.body.classList.contains("photo"))return;
+       document.body.classList.contains("photo")||
+       (typeof massing!=="undefined"&&massing))return;
+    /* A586 举着望远镜不勾手指 (同抓握一把尺) */
+    if(typeof observing!=="undefined"&&observing){
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("","双手举着望远镜呢——先放下再动手");return}
+    /* A594 躺着/坐家具/半空/架格挡不勾手指 (同抓握一把尺) */
+    var _tbGate=socialBodyGate(typeof pose!=="undefined"?pose:null,
+      typeof airborne!=="undefined"&&!!airborne,
+      typeof flying!=="undefined"&&!!flying,
+      typeof __actAnim!=="undefined"&&__actAnim?__actAnim.id:null,
+      !!window.__blocking);
+    if(_tbGate){if(typeof landmarkCaption==="function")
+      landmarkCaption("",_tbGate==="block"?"双手架着格挡呢——松开再动手":
+        _tbGate==="air"?"先落地站稳，再动手":"先站起来，再动手");return}
     /* A547 嘲讽认人+冷却: 旧版对着空气也心情 +2, 连点刷满;
        现在没人只做动作不结算, 有人也 5 秒才结算一次。 */
     var n=nearestNpc(4,true);
@@ -3448,12 +5182,13 @@ window.__miniWin=function(win){
         landmarkCaption("","你冲空气勾勾手指：「就这？」没人理你。");
       return;
     }
-    if(performance.now()-tauntAt<5000){
+    var _tNow=window.__cdNow?window.__cdNow():0;   /* A624 嘲讽冷却认世界时钟 */
+    if(tauntAt!=null&&_tNow-tauntAt<5000){
       if(typeof landmarkCaption==="function")
         landmarkCaption("",(n.name||"同学")+"瞪着你：「你有完没完？」");
       return;
     }
-    tauntAt=performance.now();
+    tauntAt=_tNow;
     if(typeof landmarkCaption==="function")
       landmarkCaption("","你冲"+(n.name||"同学")+"勾勾手指：「就这？」对方脸涨得通红，周围人起哄。");
     if(window.__circleAdd)window.__circleAdd(n.circle||"普通同学",-2);
@@ -3476,9 +5211,13 @@ window.__miniWin=function(win){
      隔着墙能把门外纸团捡走, 骑车全速碾过去也自动进手里,
      低空飞行掠过同样拾。现在室内/楼顶/飞行不拾, 骑车快过
      2.2 米/秒 (下车线同一把尺) 不弯腰, 慢下来才捡得着。 */
-  function propPickupOk(dist,y,indoorNow,onRoofNow,flyingNow,rideSpeed){
+  function propPickupOk(dist,y,indoorNow,onRoofNow,flyingNow,rideSpeed,
+      sceneReason){
+    /* A603 拾取也是结算: 麻烦值/打架/计时跑没处理完, 路过
+       纸团橘子不自动进手里 (纪念章 A602 早就这么认了),
+       现场处理完回来捡照常 */
     return dist<1.4&&!(y>3)&&!indoorNow&&!onRoofNow&&!flyingNow&&
-      !(Math.abs(rideSpeed||0)>2.2);
+      !(Math.abs(rideSpeed||0)>2.2)&&!sceneReason;
   }
   /*__collectPureEnd*/
   /* 场景道具: 纸团/矿泉水瓶/粉笔头/橘子, 走近拾取计入收集 */
@@ -3535,7 +5274,7 @@ window.__miniWin=function(win){
       foe.g.position.z-player.position.z):1e9;
     /* A564 血条认同层: 人上楼顶/进楼, 楼下对手的血条不再挂着 */
     if(foe&&Math.abs(foe.g.position.y-player.position.y)>2.2)_foeD=1e9;
-    if(foe&&(!foe.g.visible||_foeD>9||performance.now()-foeLastHitAt>25000)){
+    if(foe&&(!foe.g.visible||_foeD>9||(foeLastHitAt!=null&&(window.__cdNow?window.__cdNow():0)-foeLastHitAt>25000))){
       foe=null;foeHp=100;_foeD=1e9;
     }
     var _showFoe=!!(foe&&_fighting&&_foeD<6.5);
@@ -3558,10 +5297,12 @@ window.__miniWin=function(win){
         tc.classList.toggle("hidden",!tx);}
     }
     /* 道具拾取 (A551 暂停/拍照不隔层拾; A558 室内隔墙/楼顶/
-       飞行/骑车全速不拾, 切后台/白模同样不偷拾) */
+       飞行/骑车全速不拾, 切后台/白模同样不偷拾; A603 现场
+       没处理完不拾, 与纪念章同一把尺) */
     if(!paused&&!document.hidden&&
        !document.body.classList.contains("photo")&&
-       !(typeof massing!=="undefined"&&massing))
+       !(typeof massing!=="undefined"&&massing)){
+    var _propScene=__sceneGateNow();
     props.forEach(function(p){ if(p.got)return;
       if(propPickupOk(
            Math.hypot(p.m.position.x-player.position.x,p.m.position.z-player.position.z),
@@ -3569,14 +5310,15 @@ window.__miniWin=function(win){
            typeof indoor!=="undefined"&&!!indoor,
            typeof onRoof!=="undefined"&&!!onRoof,
            typeof flying!=="undefined"&&!!flying,
-           (typeof __ride!=="undefined"&&__ride.bike)?__ride.speed:0)){
+           (typeof __ride!=="undefined"&&__ride.bike)?__ride.speed:0,
+           _propScene)){
         p.got=true;p.m.visible=false;holding=p.name;syncProps();
         if(window.__dailyMark)window.__dailyMark("prop");
         if(typeof toast==="function")toast("捡到"+p.name,
           "收集 "+collect+"/"+props.length+"。校园小道具，拿着玩别乱扔——砸到人涨麻烦值。");
-        if(collect>=props.length&&typeof toast==="function")
-          setTimeout(function(){toast("收集齐了","八个小道具全找到，校园边边角角你都摸熟了。",true)},900);
-      }});
+        if(collect>=props.length)
+          delayedToast("收集齐了","八个小道具全找到，校园边边角角你都摸熟了。",900,null,true);   /* A629 回菜单攒着补播, 不在藏起的 HUD 里烧掉 */
+      }});}
     /* 状态光圈 (A265 低打扰): 只标最近的同学(社交/打架对象)和
        麻烦值>0 时最近的老师(要躲的人)。旧版最近 14 人脚下全是
        绿圈红圈, 校园像开了调试模式; 顺带省掉每 220ms 全员排序。 */
@@ -3616,6 +5358,7 @@ window.__miniWin=function(win){
        var mark=$("chemMark"),pos=0,dir=1;
        var iv=setInterval(function(){
          if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
+         if(__miniHeldNow())return;   /* A634 滴定标记看不见不走 */
          pos+=dir*1.9;if(pos>98||pos<0)dir*=-1;mark.style.left=pos+"%"},16);
        $("chemBtn").onclick=function(){clearInterval(iv);
          var hit=pos>44&&pos<56;
@@ -3624,22 +5367,23 @@ window.__miniWin=function(win){
      ["骑车竞速",function(){window.__curMini="投篮";
        note.textContent="绕操场一圈：左右脚交替踩！6 秒内左右交替点满 24 下，点错边不算。";
        body.innerHTML='<div style="display:flex;gap:10px"><button class="rowbtn" id="pedL" style="flex:1;justify-content:center;font-size:18px">左脚</button><button class="rowbtn" id="pedR" style="flex:1;justify-content:center;font-size:18px">右脚</button></div><div id="pedN" style="text-align:center;margin-top:8px">0/24</div>';
-       var n=0,side="L",t0=performance.now();
+       var n=0,side="L";
+       var pedEl=$("pedN");
+       /* A551 认自己那局的元素, A574 再认面板还开着、上面没叠
+          事件面板; A634 6 秒认小游戏时钟, 切后台/被盖住冻住
+          回来接着踩, 用时不算后台那段, 超时不被盖住吞掉 */
+       var dl=__miniDeadline(pedEl,6000,function(){
+         return miniTimerSettleOk(pedEl&&document.body.contains(pedEl),
+           !$("miniOverlay").classList.contains("hidden"),
+           __miniBlockingOpen())},function(){
+         reward(0,1,"差一截，腿先酸了。慢慢骑也到终点。");body.innerHTML=""});
        function pedal(s){ if(s!==side)return; side=(s==="L"?"R":"L"); n++;
          $("pedN").textContent=n+"/24";
-         if(n>=24){var sec=((performance.now()-t0)/1000).toFixed(1);
+         if(n>=24){dl.cancel();
+           var sec=((miniNow()-dl.start)/1000).toFixed(1);
            reward(0,8,"冲线！"+sec+" 秒绕完一圈，体育生在旁边喊：「可以啊！」");body.innerHTML=""} }
        $("pedL").onclick=function(){pedal("L")};
-       $("pedR").onclick=function(){pedal("R")};
-       var pedEl=$("pedN");
-       setTimeout(function(){
-         /* A551 旧版只查 pedN 还在不在: 关面板重开一局骑车竞速,
-            上一局的超时会把新局结算掉并清空。认自己那局的元素。
-            A574 再认面板还开着、上面没叠事件面板。 */
-         if(miniTimerSettleOk(pedEl&&document.body.contains(pedEl),
-           !$("miniOverlay").classList.contains("hidden"),
-           __miniBlockingOpen())){
-           reward(0,1,"差一截，腿先酸了。慢慢骑也到终点。");body.innerHTML=""}},6000);}]
+       $("pedR").onclick=function(){pedal("R")};}]
     ];
     MORE.forEach(function(g){var b=document.createElement("button");
       b.className="choice";b.textContent=g[0];b.onclick=g[1];grid.appendChild(b)});
@@ -3657,6 +5401,9 @@ window.__miniWin=function(win){
     /* A574 武装记时刻: 确认完立刻开新局再武装, 上一轮的
        3 秒定时器不许把这一轮的确认提前解除 */
     var _now=performance.now();
+    /* A639 双击第二下先等看清「真放弃？」: 不执行也不重新
+       武装, 原来的 3 秒时限照样走 */
+    if(+(q.dataset.armAt||0)>0&&_now-+(q.dataset.armAt||0)<400)return;
     if(miniQuitArmValid(+(q.dataset.armAt||0),_now)){
       q.dataset.armAt="";q.textContent="放弃这节课";
       if(body)body.innerHTML="";
@@ -3666,6 +5413,13 @@ window.__miniWin=function(win){
       setTimeout(function(){
         if(+(q.dataset.armAt||0)===_now){
           q.dataset.armAt="";q.textContent="放弃这节课"}},3000);} });
+  /* A635 武装后切后台回来, 3 秒早过、按钮还写「真放弃」:
+     回前台当场刷回, 点下去不再是假确认 */
+  if(q)window.__miniQuitArmRefresh=function(){
+    var at=+(q.dataset.armAt||0);
+    if(at&&typeof armStaleOnReturn==="function"&&
+       armStaleOnReturn(at+3000,performance.now())){
+      q.dataset.armAt="";q.textContent="放弃这节课"}};
   /* 六章故事 (结构借鉴, 人物情节原创) */
   var bs=$("btnStory");
   if(bs)bs.addEventListener("click",function(){
@@ -3811,23 +5565,65 @@ function __dailySync(){ var k=__dailyKey();
   window.__daily.key=k;
 }
 window.__dailySync=__dailySync;   /* A562 道歉判定先同步再读账 */
+/* A610 每日任务链奖励认现场: 第三件常是跟对手赔不是/跟
+   老师道歉那句认真话, 旧版心情+6/五圈各+3/信任+2 当场
+   就发, 人还被盯着、对手还没处理完。现在三件进度照记,
+   奖励先攒着, 处理完现场补发; rewarded 不提前写, 存档读
+   回来三件齐了没领奖也能在进场时补上。重试认准账本对象,
+   切模式两本账各自等、读档换账本旧重试不串局。 */
+var __dailyRewardRetries={};
+function __dailyRewardTry(ledger){
+  if(!ledger||window.__daily!==ledger)return;
+  var n=(ledger.mini?1:0)+(ledger.talk?1:0)+(ledger.prop?1:0);
+  if(n<3||ledger.rewarded)return;
+  /* A633 任务链奖励认看得见: 第三件常是小游戏过关,
+     旧版奖励在小游戏面板还开着时就结了, 铃在面板后
+     响、urgent 提示排进队列; 现场刚处理完开地图/切
+     后台同理, 后台铃还唤醒音频图。现在菜单攒着进场
+     补结 (enterGame 的 __dailyRewardCheck, 不空转),
+     被盖着先等, 关面板/退拍照/回前台再结。 */
+  var _wait=typeof __autoSettleWaitNow==="function"?
+    __autoSettleWaitNow("daily"):"show";
+  if(_wait==="stash")return;
+  if(_wait==="wait"){
+    var _retry=__dailyRewardRetries[ledger.key];
+    if(!_retry||_retry.ledger!==ledger){
+      if(_retry)clearTimeout(_retry.timer);
+      __dailyRewardRetries[ledger.key]={ledger:ledger,
+        timer:setTimeout(function(){
+          delete __dailyRewardRetries[ledger.key];
+          __dailyRewardTry(ledger);
+        },700)};
+    }
+    return;
+  }
+  ledger.rewarded=true;
+  if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+6);
+    /* A267 人缘是五圈派生值: 五圈各 +3, 平均正好 +3, 不再直写被覆盖 */
+    if(window.__circleAdd)["学霸","体育生","艺术生","班干部","普通同学"]
+      .forEach(function(c){window.__circleAdd(c,3)});
+    if(typeof renderStats==="function")renderStats();}
+  window.__trust=Math.min(100,(window.__trust||60)+2);
+  if(typeof chime==="function")chime([659,784,988,1319]);
+  if(typeof toast==="function")toast("今日任务链完成 3/3","心情 +6 · 人缘 +3 · 老师信任 +2。这一天没白过。",true);
+}
+window.__dailyRewardCheck=function(){
+  if(typeof mode==="undefined"||mode==="menu")return;
+  __dailySync(); __dailyRewardTry(window.__daily);
+};
 window.__dailyMark=function(kind){
   __dailySync();
   var labels={mini:"上课小游戏过关一科",talk:"和同学认真说一次话",prop:"收集一个校园小道具"};
   if(kind in window.__mile)window.__mile[kind]=true;
-  if(!(kind in labels)||window.__daily[kind])return;
+  if(!(kind in labels))return;
+  var was=!!window.__daily[kind];
   window.__daily[kind]=true;
   var n=(window.__daily.mini?1:0)+(window.__daily.talk?1:0)+(window.__daily.prop?1:0);
-  if(n>=3&&!window.__daily.rewarded){ window.__daily.rewarded=true;
-    if(typeof stats!=="undefined"){stats.mood=Math.min(100,(stats.mood||50)+6);
-      /* A267 人缘是五圈派生值: 五圈各 +3, 平均正好 +3, 不再直写被覆盖 */
-      if(window.__circleAdd)["学霸","体育生","艺术生","班干部","普通同学"]
-        .forEach(function(c){window.__circleAdd(c,3)});
-      if(typeof renderStats==="function")renderStats();}
-    window.__trust=Math.min(100,(window.__trust||60)+2);
-    if(typeof chime==="function")chime([659,784,988,1319]);
-    if(typeof toast==="function")toast("今日任务链完成 3/3","心情 +6 · 人缘 +3 · 老师信任 +2。这一天没白过。",true);
-  }else if(typeof toast==="function")
+  if(n>=3&&!window.__daily.rewarded){
+    __dailyRewardTry(window.__daily); return;
+  }
+  if(was||n>=3)return;
+  if(typeof toast==="function")
     toast("今日任务 "+n+"/3","✓ "+labels[kind]+"。还差 "+(3-n)+" 件，暂停菜单「第一小时」能看进度。");
 };
 /*__albumPureStart*/
@@ -3853,10 +5649,30 @@ function albumFileName(place){
    回来得重新粘码)——三处都是误点不可逆。现在同一把尺: 第一
    下只武装 (按钮变「确认…」), 同一个目标在时限内再点才真做,
    换目标/超时/关面板都解除。 */
-function armConfirmPlan(armedKey,key,now,until){
-  return armedKey!==null&&armedKey!==undefined&&
+function armConfirmPlan(armedKey,key,now,until,armedAt){
+  if(!(armedKey!==null&&armedKey!==undefined&&
     armedKey===key&&isFinite(+now)&&isFinite(+until)&&
-    +now<+until?"do":"arm"}
+    +now<+until))return "arm";
+  /* A639 二次确认认看清: 长按回车 A638 已不连发, 可双击/
+     连点还是两下 click——第一下武装、第二下紧跟着就「确认
+     覆盖/确认删掉」真做了, 人还没看清按钮变了字。武装后
+     400ms 内的第二下只等 (wait: 不执行也不重新武装, 时限
+     照原样走), 看清了再点才算确认; 没记武装时刻的旧调用
+     照旧直接 do。 */
+  if(armedAt!==null&&armedAt!==undefined&&
+    isFinite(+armedAt)&&+now-+armedAt<400)
+    return "wait";
+  return "do"}
+/* 二次确认认看得见 (A635): 武装确认的解除全靠裸 setTimeout,
+   iOS 切去微信定时器整段停摆——武装「确认覆盖」后切走十秒
+   回来, 5 秒时限早过了, 按钮还写着「确认覆盖」, 点下去
+   armConfirmPlan 判超时不执行、只是重新武装, 标签骗人;
+   删照片/送走同学/粘码读档/放弃小游戏同一把旧尺。离开了
+   确认就该失效 (冻结延长等于回来误点真删), 回前台当场
+   把过期的武装清掉、标签刷回原样并明说没确认。没过期
+   (快速切回来) 照常有效, 定时器接着走。 */
+function armStaleOnReturn(until,now){
+  return isFinite(+until)&&+until>0&&isFinite(+now)&&+now>=+until}
 /*__albumPureEnd*/
 (function(){
   /* 小游戏过关 -> 任务链 (在 A528 信任包装之后再包一层) */
@@ -3872,8 +5688,7 @@ function armConfirmPlan(armedKey,key,now,until){
     if(typeof orig==="function")window[pair[0]]=function(){
       if(!window.__endings[pair[1]]){window.__endings[pair[1]]=true;
         var got=Object.keys(window.__endings).length;
-        if(typeof toast==="function")setTimeout(function(){
-          toast("结局收集 "+got+"/4","解锁「"+pair[1]+"」"+(got>=4?"，四种人生都过了一遍。":"，多周目把剩下 "+(4-got)+" 种也过一遍。"),true);},600);}
+        delayedToast("结局收集 "+got+"/4","解锁「"+pair[1]+"」"+(got>=4?"，四种人生都过了一遍。":"，多周目把剩下 "+(4-got)+" 种也过一遍。"),600,null,true);}   /* A629 同上 */
       return orig.apply(this,arguments); };
   });
   /* 说话 -> 任务链 (A551): 旧版 talkNPC 一打开就记「认真说一次
@@ -3891,9 +5706,20 @@ function armConfirmPlan(armedKey,key,now,until){
     "border-radius:18px;padding:7px 14px;font-size:12px;display:none;touch-action:none";
   ($("app")||document.body).appendChild(capBtn);
   new MutationObserver(function(){
-    capBtn.style.display=document.body.classList.contains("photo")?"block":"none";
+    var _photoOn=document.body.classList.contains("photo");
+    capBtn.style.display=_photoOn?"block":"none";
+    /* 存图键认连点 (A652): A648 给拍照层记账只记了右上角
+       「退出拍照」, 左上角这颗存图键漏了——暂停里双击
+       「拍照模式」第二下、或刚进拍照手还没停稳点到左上,
+       还没看清取景就当场拍一张存进相册, 满 12 张还顶掉
+       最旧一张。进拍照同样给它记账, 露面 300ms 内指针
+       连点不算数, 同一把尺 (键盘回车照常不拦)。 */
+    if(_photoOn&&window.__ctxRestamp)window.__ctxRestamp(["albumCap"]);
   }).observe(document.body,{attributes:true,attributeFilter:["class"]});
   capBtn.addEventListener("click",function(){
+    /* A652 藏着不结算: 键还留着键盘焦点时退出拍照, 回车
+       还能隔层触发存图 (同事件面板藏起来的旧按钮 A229) */
+    if(!document.body.classList.contains("photo"))return;
     try{
       renderer.render(scene,camera); /* 无 preserveDrawingBuffer: 同帧渲染后立刻取图 */
       var src=renderer.domElement, cv=document.createElement("canvas");
@@ -3918,6 +5744,12 @@ function armConfirmPlan(armedKey,key,now,until){
          window.__albumStored<window.__album.length)?
         "已拍下，本机只存住最新 "+window.__albumStored+" 张":
         "已存入相册（"+window.__album.length+" 张"+_evict+"）";
+      /* A652 双击这颗键不存两张: 以为没点上连点第二下,
+         旧版同机位再存一张一样的, 满册还把最旧一张顶掉。
+         存上了就重新记账, 300ms 内连点不算数; 换个机位
+         真想再拍一张, 看清「已存入」再点照常。拍失败
+         明说「再点一次」那条不记账, 立刻重试照常。 */
+      if(window.__ctxRestamp)window.__ctxRestamp(["albumCap"]);
       setTimeout(function(){capBtn.textContent="存入名场面相册"},1600);
     }catch(_e){ capBtn.textContent="这张没存上，再点一次"; }
   });
@@ -4008,9 +5840,13 @@ function armConfirmPlan(armedKey,key,now,until){
         b.onclick=function(){
           var i=+b.dataset.albumDel;
           if(!(i>=0&&i<window.__album.length))return;
-          if(armConfirmPlan(__albumDelArm&&__albumDelArm.i,i,
-              Date.now(),__albumDelArm&&__albumDelArm.until)!=="do"){
-            __albumDelArm={i:i,until:Date.now()+3500};
+          var _delPlan=armConfirmPlan(__albumDelArm&&__albumDelArm.i,i,
+              Date.now(),__albumDelArm&&__albumDelArm.until,
+              __albumDelArm&&__albumDelArm.at);
+          if(_delPlan==="wait")return;   /* A639 双击第二下先等看清 */
+          if(_delPlan!=="do"){
+            var _delNow=Date.now();
+            __albumDelArm={i:i,at:_delNow,until:_delNow+3500};
             if(__albumDelTimer)clearTimeout(__albumDelTimer);
             __albumDelTimer=setTimeout(function(){
               __albumDelArm=null; __albumDelTimer=0;
@@ -4022,8 +5858,19 @@ function armConfirmPlan(armedKey,key,now,until){
           window.__album.splice(i,1);
           if(window.__autoSave)window.__autoSave();
           renderAlbumGrid(); }; });
+      albumGridRestamp();   /* A646 露着重画重新记账 */
     }
     setTimeout(renderAlbumGrid,60);
+    /* A635 删图武装后切后台回来, 3.5 秒早过、按钮还写
+       「确认删掉？」: 回前台清掉过期武装重渲染 (每次打开
+       面板覆盖登记, 不叠监听) */
+    window.__albumArmRefresh=function(){
+      if(__albumDelArm&&typeof armStaleOnReturn==="function"&&
+         armStaleOnReturn(__albumDelArm.until,Date.now())){
+        __albumDelArm=null;
+        if(__albumDelTimer){clearTimeout(__albumDelTimer);
+          __albumDelTimer=0}
+        if($("albumGrid"))renderAlbumGrid(); }};
   });
 })();
 

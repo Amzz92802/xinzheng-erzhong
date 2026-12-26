@@ -1206,6 +1206,18 @@ function rainAudioMix(isIndoor,underRoof){
 function setRainAudio(on,gesture){
   try{
     if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音不唤醒 (A224) */
+    /* 切后台不唤醒 (A633): 暴雨事件/天气切换在后台触发
+       时旧版照样 resume 把 suspend 的音频图唤醒, 雨声
+       连同环境声在后台播。后台只记增益目标 (已建的雨
+       声节点照常调度, 回前台生效), 没建的不建——回前
+       台 visibilitychange 补上 (同取消静音补雨 A224)。 */
+    if(document.hidden){
+      if(rainGain&&AC){
+        rainGain.gain.cancelScheduledValues(AC.currentTime);
+        rainGain.gain.setTargetAtTime(on?.055:0,AC.currentTime,.8);
+      }
+      return;
+    }
     if(on&&!AC&&!gesture)return;                 /* 还没任何声音手势, 等下次点击再说 */
     AC=AC||new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();
@@ -1233,6 +1245,7 @@ document.addEventListener("pointerdown",function(){
 var stepNoiseBuf=null, stepLastIdx=null, stepFoot=1, playerShoeWet=0;
 function audioUnlock(){
   if(typeof __soundLevel!=="undefined"&&__soundLevel===2)return;   /* 静音时点击不唤醒音频图 (A224) */
+  if(document.hidden)return;   /* 切后台不唤醒 (A633, 同 chime 一把尺) */
   try{
     if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
     if(AC.state!=="running")AC.resume();
@@ -1707,6 +1720,17 @@ function syncWeatherState(w){
   return w;
 }
 function setWeather(w,quiet){
+  /* A603 漫游点天气真拨钟 (晴 10:20/黄昏日落/晨雾日出/
+     雪夜 20:25): 麻烦值/打架/计时跑没处理完, 不许靠换
+     天气把现场拨没 (同快进 A597 一把尺); 程序里事件天气
+     与雪夜入口 quiet 调用不拦, 下雨不拨钟照常 */
+  if(!quiet&&typeof weatherClockJump==="function"&&
+     weatherClockJump(mode,w)&&
+     typeof __sceneGateNow==="function"){
+    var _sgWx=__sceneGateNow();
+    if(_sgWx){syncWeatherRow(weather);
+      toast("天气",sceneGateNote(_sgWx,"拨钟换天气"));return}
+  }
   if(!weatherChangesSky(mode,w)){
     syncWeatherRow(weather);
     if(!quiet)toast("粉紫黄昏","高三这一天不动车表——日落 "+fmt(sunEvent("set"))+

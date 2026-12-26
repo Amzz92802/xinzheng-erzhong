@@ -620,6 +620,14 @@ function fixWrong(n){
       "熄灯了，宿舍都睡了。错题本合上，明早早读再订正。";
     openLife(); return;
   }
+  /* A598 面板结算认现场: 被盯/打架/计时跑/骑车/飞行/躺着
+     时不订正, 也不推进 15 分钟跳过眼前的事 */
+  var sg=(typeof __panelSettleGateNow==="function")?
+    __panelSettleGateNow():"";
+  if(sg){
+    lifeMsg=panelSettleNote(sg)+"，错题等站稳了再订正。";
+    openLife(); return;
+  }
   var stamp=lifeStamp(), key=stamp+"|"+n;
   if(!(life.wrong[n]>0)){lifeMsg=n+"错题本是空的——这一科暂时没欠账。";openLife();return}
   if((life.fixDay[key]||0)>=2){
@@ -906,20 +914,66 @@ function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.
    却因 mode==="menu" 永不播, 玩家只会在纪念册里发现多了个
    没见过解锁的成就。现在菜单期间攒进待播名单, 进游戏补播;
    静默同步 (读档/开面板) 照旧只记账不攒。 */
-var __achPending=[];
+var __achPending=[],__achFlushRetry=null;
 function __achQueue(a){
   for(var i=0;i<__achPending.length;i++)if(__achPending[i].id===a.id)return;
   __achPending.push(a);
 }
+/* A610 成就提示认现场: 解锁记账照常 (条件可能转瞬即逝,
+   钱花掉/预测分掉回去不该把已达成的成就吞了), 只把提示
+   与铃声排队——老师正追/跟同学动手/计时跑时不插进来,
+   处理完现场再补播; 新一局 life 换了, 旧提示不串局。 */
+/* A632 成就提示认看得见: A610 只认打架现场, 暂停/面板/
+   拍照/白模/切后台没人管——交卷后开地图看一眼, 延迟的
+   checkAch 在面板后照样发提示: toast 队列上限 2 条 (A506),
+   一次解锁三个, 第三个被静默顶掉永不补播 (life.ach 已
+   记账), 铃声还当场在面板后/后台响。现在与提示条同一
+   把尺 (toastHeld, A627): 看不见就攒着等, 队列排满也等
+   (同 A629 逐条放行), 铃声跟着提示一起等, 看得见了
+   再逐条播。菜单照旧攒着进场补播 (A192), 不空转计时器。 */
+/*__achPureStart*/
+function achAnnounceAction(menu,sceneBusy,held,queueLen){
+  if(menu)return "stash";
+  if(sceneBusy||held||(queueLen||0)>=2)return "wait";
+  return "show"}
+/*__achPureEnd*/
+function __achSceneBusy(){
+  return typeof __autoSettleGateNow==="function"&&
+    !!__autoSettleGateNow("ach")}
+function __achHeldNow(){
+  return typeof __toastHeldNow==="function"&&!!__toastHeldNow()}
+function __achQueueLen(){
+  return typeof __toastQ!=="undefined"&&__toastQ?__toastQ.length:0}
+function __achActionNow(){
+  return achAnnounceAction(mode==="menu",__achSceneBusy(),
+    __achHeldNow(),__achQueueLen())}
+function __achStillUnlocked(a){
+  return typeof life!=="undefined"&&!!life&&!!life.ach&&
+    !!life.ach[a.id]}
+function __achScheduleFlush(){
+  if(__achFlushRetry)return;
+  __achFlushRetry=setTimeout(function(){
+    __achFlushRetry=null; flushAchPending();
+  },700);
+}
+/* 一条成就到点播不播只走这里 (A632): 菜单攒着、现场/盖着/
+   队列满等下一轮、看得见才发提示加铃声。 */
+function __achAnnounce(a){
+  if(!__achStillUnlocked(a))return;
+  var act=__achActionNow();
+  if(act!=="show"){
+    __achQueue(a);
+    if(act==="wait")__achScheduleFlush();
+    return}
+  toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
+  chime([784,988,1319]);
+}
 function flushAchPending(){
   if(mode==="menu"||!__achPending.length)return;
+  if(__achActionNow()!=="show"){__achScheduleFlush();return}
   var list=__achPending; __achPending=[];
   list.forEach(function(a,i){
-    setTimeout(function(){
-      if(mode==="menu"){__achQueue(a);return}
-      toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
-      chime([784,988,1319]);
-    },i*2600);
+    setTimeout(function(){__achAnnounce(a)},i*2600);
   });
 }
 function checkAch(silent){
@@ -931,14 +985,8 @@ function checkAch(silent){
     if(ok){life.ach[a.id]=1;newly.push(a)}
   });
   if(newly.length&&!silent){
-    if(mode==="menu")newly.forEach(__achQueue);
-    else newly.forEach(function(a,i){
-      setTimeout(function(){
-        if(mode==="menu"){__achQueue(a);return}   /* 迟到不盖菜单, 攒着进场补播 (A186/A192) */
-        toast("成就解锁 · "+a.n,a.d+"（纪念册 "+achCount()+"/"+ACH_DEFS.length+"，在「校园生活」里看）");
-        chime([784,988,1319]);
-      },i*2600);
-    });
+    newly.forEach(__achQueue);
+    if(mode!=="menu")flushAchPending();
   }
   return newly.length;
 }
@@ -1058,10 +1106,15 @@ function canteenHtml(){
   ensureLife(); ensureStats(); pruneLifeStampMaps();   /* A216 */
   var stamp=lifeStamp(), money=Math.round(stats.money||0);
   var gate=canteenBuyGate(timeMin,atCanteenNow());
+  /* A598 面板结算认现场: 骑车冲到食堂门口/被盯/打架时
+     按钮先灰着并明说, 不在车上扫脸买加餐 */
+  var sg=(typeof __panelSettleGateNow==="function")?
+    __panelSettleGateNow():"";
   var rows=CANTEEN_DEFS.map(function(it){
     var used=life.buyDay[stamp+"|"+it.id]||0;
-    var dis=!gate.ok||money<it.price||used>=it.limit;
+    var dis=!gate.ok||!!sg||money<it.price||used>=it.limit;
     var btn=!gate.ok?(gate.why==="closed"?"窗口没开":"去食堂窗口"):
+      sg?"现在买不了":
       money<it.price?"钱不够":used>=it.limit?(mode==="gao"?"今天买满了":"这一阵买满了"):"买一份"+(mode==="gao"?" · 10分钟":"");
     return "<div class='shopRow'><span><b>"+it.n+"</b><small>"+it.d+"<br>"+fxText(it.fx)+
       (used?" · "+(mode==="gao"?"今天":"这一阵")+"已买 "+used+"/"+it.limit:"")+"</small></span>"+
@@ -1074,7 +1127,8 @@ function canteenHtml(){
     " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
     (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
     "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和圈子好感涨；省下来，高考后创业、打工都是本钱。"+
-    (gate.ok?"<br><b style='color:#7ee2ae'>现在是饭点，窗口开着，排到你了。</b>":
+    (gate.ok&&sg?"<br><b style='color:#e8a13a'>饭点到了，窗口开着——"+panelSettleNote(sg)+"，再排队扫脸。</b>":
+     gate.ok?"<br><b style='color:#7ee2ae'>现在是饭点，窗口开着，排到你了。</b>":
      gate.why==="closed"?"<br><b style='color:#e8a13a'>现在窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点到食堂窗口再买。</b>":
      "<br><b style='color:#e8a13a'>饭点到了，但你不在食堂——加餐得去西南角学生食堂窗口排队，扫脸支付。</b>")+
     "</div>"+rows;
@@ -1088,6 +1142,13 @@ function buyCanteen(id){
     lifeMsg=gate.why==="closed"?
       "窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点再来。":
       "加餐得人在食堂窗口——先去西南角学生食堂排队，扫脸支付。";
+    openLife(); return;
+  }
+  /* A598 面板结算认现场: 中央守卫同 canteenHtml 按钮状态 */
+  var sg=(typeof __panelSettleGateNow==="function")?
+    __panelSettleGateNow():"";
+  if(sg){
+    lifeMsg=panelSettleNote(sg)+"，再排队扫脸买加餐。";
     openLife(); return;
   }
   var stamp=lifeStamp(), key=stamp+"|"+id;

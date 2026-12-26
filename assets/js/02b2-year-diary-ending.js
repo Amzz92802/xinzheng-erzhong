@@ -141,10 +141,35 @@ function lifeGoalsDone(){
   ensureLife();
   return life.goals.filter(function(id){return life.done[id]}).length;
 }
+var __lifeGoalRetry=null;
 function checkLifeGoals(force){
-  setTimeout(function(){if(typeof checkAch==="function")checkAch()},3600);   /* 等小目标提示播完再弹成就, 不互相盖 */
   ensureLife();
   if(mode!=="gao"||(dayOver&&!force)||!campaign||life.day!==campaign.day)return;
+  /* A610 小目标认现场: 赔不是/道歉当口圈子顶满门槛, 生活点
+     心情圈子奖励旧版当场就发, 人还被老师盯着/跟对手没处理
+     完。现在先攒着, 700ms 一轮等现场处理完补结; 认准这一世
+     的 life 与关键日, 读档/新游戏换了账本旧重试不串局。 */
+  if(typeof __autoSettleGateNow==="function"&&
+     __autoSettleGateNow("goals")){
+    var _retry=__lifeGoalRetry;
+    /* 已登记的 force=true 是熄灯结算那笔, 普通调用不许降级它,
+       不然 dayOver 后普通重试直接返回、补结就丢了 */
+    if(!_retry||_retry.life!==life||_retry.day!==campaign.day||
+       _retry.repeat!==(campaign.repeat||0)||
+       (!!force&&!_retry.force)){
+      if(_retry)clearTimeout(_retry.timer);
+      var _life=life,_day=campaign.day,_repeat=campaign.repeat||0,
+        _force=!!force;
+      __lifeGoalRetry={life:_life,day:_day,repeat:_repeat,force:_force,
+        timer:setTimeout(function(){
+          __lifeGoalRetry=null;
+          if(life===_life&&campaign&&campaign.day===_day&&
+             (campaign.repeat||0)===_repeat)checkLifeGoals(_force);
+        },700)};
+    }
+    return;
+  }
+  setTimeout(function(){if(typeof checkAch==="function")checkAch()},3600);   /* 等小目标提示播完再弹成就, 不互相盖 */
   var newly=[];
   life.goals.forEach(function(id){
     if(!life.done[id]&&lifeGoalProgress(id)>=LIFE_GOAL_DEFS[id].target){
@@ -275,6 +300,12 @@ function lifeActAt(){
   return best;
 }
 function openLifeAct(a){
+  /* A602 生活活动认现场: 面板一开世界冻结还推进分钟涨
+     学力生活点, 麻烦值/打架/计时跑没处理完不许开
+     (interact 中央闸门之外再守一遍, 防别的入口直达) */
+  if(typeof __actSettleGateNow==="function"){
+    var _sgLife=__actSettleGateNow("settle");
+    if(_sgLife){toast(a.title,actSettleNote(_sgLife,"settle"));return}}
   ensureLife();
   var done=actDone(a.id);
   var inClass=mode==="gao"&&schedule.some(function(s){
@@ -297,6 +328,10 @@ function openLifeAct(a){
     if(c.mins&&mode==="gao")sub+=(sub?" · ":"")+"用时 "+c.mins+" 分钟";
     if(done&&!c.special)sub=mode==="gao"?"今天做过 · 不重复加状态":"刚做过 · 过一会儿再涨";
     return {label:c.label,sub:sub,fn:function(){
+      /* A602 面板开着时延迟结算添了麻烦值, 选下去不结账 */
+      if(typeof __actSettleGateNow==="function"){
+        var _sgPick=__actSettleGateNow("settle");
+        if(_sgPick){toast(a.title,actSettleNote(_sgPick,"settle"));return}}
       if(c.special==="canteen"){openLife();return}
       if(c.special==="race"){startRace();return}
       if(c.special==="shoot"){shootOutdoor();return}
@@ -318,6 +353,9 @@ function escHtml(s){
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]});
 }
 function openLife(){
+  /* A642 面板已露着时这是原地重画 (订正/买加餐/定目标后),
+     画完要重新记账防双击穿透; 藏着打开的等露面观察记账 */
+  var _lifeWasOpen=!$("lifeOverlay").classList.contains("hidden");
   ensureLife(); if(typeof pruneLifeStampMaps==="function")pruneLifeStampMaps();   /* A216 */
   if(mode==="gao")setupLifeDay();
   $("pauseOverlay").classList.add("hidden");
@@ -343,6 +381,12 @@ function openLife(){
   var weak=weakestSubj();
   html+="<div class='secTitle'>科目掌握度 · 错题本</div>";
   var fixGate=fixWrongGate(mode,timeMin,mode==="gao"&&campaign?campaignDay().exam:null);
+  /* A598 面板结算认现场: 现场/身体没空时订正按钮灰着并
+     明说, 面板本身照常看目标日记 */
+  var settleGate=(typeof __panelSettleGateNow==="function")?
+    __panelSettleGateNow():"";
+  if(fixGate.ok&&settleGate)
+    html+="<div class='note' style='color:#e8a13a'>"+panelSettleNote(settleGate)+"，错题等站稳了再订正。</div>";
   html+=SUBJ_DEFS.map(function(d){
     var m=Math.round(life.subj[d.n]), w=life.wrong[d.n]||0;
     var used=life.fixDay[lifeStamp()+"|"+d.n]||0;
@@ -351,8 +395,8 @@ function openLife(){
       "<span><span class='bar' style='display:block'><i style='width:"+m+"%;background:"+d.color+"'></i></span>"+
       "<span class='meta'>满分 "+d.max+" · 错题本 "+w+" 道</span></span>"+
       "<span class='meta'>掌握度 <b>"+m+"</b><br>"+
-      "<button class='fixBtn' data-fix='"+d.n+"'"+(fixGate.ok&&w>0&&used<2?"":" disabled")+">"+
-      (!fixGate.ok?(fixGate.why==="exam"?"考试中":"熄灯了"):w<=0?"没欠账":used>=2?(mode==="gao"?"今天订正满了":"这一阵订正满了"):"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
+      "<button class='fixBtn' data-fix='"+d.n+"'"+(fixGate.ok&&!settleGate&&w>0&&used<2?"":" disabled")+">"+
+      (!fixGate.ok?(fixGate.why==="exam"?"考试中":"熄灯了"):settleGate?"现在订正不了":w<=0?"没欠账":used>=2?(mode==="gao"?"今天订正满了":"这一阵订正满了"):"订正错题"+(mode==="gao"?" · 15分钟":""))+"</button></span></div>";
   }).join("");
   html+="<div class='note' style='margin-top:8px'>上课涨对应科目，状态差（困、累、饿）会攒错题；"+
     "考试按科目出分，短板最拖总分。日常里所有「学力 +」都优先补最弱那科。"+
@@ -403,6 +447,9 @@ function openLife(){
   });
   $("lifeOverlay").classList.remove("hidden");
   $("lifeOverlay").querySelector(".sheet").scrollTop=0;
+  if(typeof overlayRestampDue==="function"&&
+     overlayRestampDue(_lifeWasOpen)&&window.__overlayRestamp)
+    window.__overlayRestamp("lifeOverlay");   /* A642 */
 }
 $("btnLifePause").onclick=openLife;
 $("btnLifeClose").onclick=function(){

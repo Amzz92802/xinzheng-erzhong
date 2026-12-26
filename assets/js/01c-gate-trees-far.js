@@ -960,6 +960,8 @@ function __trafCollectPeople(){
 }
 function updateTraffic(dt){
   if(!__trafParts)return;
+  if(ambientActorFrozen(typeof mode!=="undefined"?mode:"menu",
+     typeof paused!=="undefined"&&paused))return;   /* A587 暂停车流也停, 菜单背景照开 */
   /* A152: 车流名单缓存 (以前每帧 filter 两遍喂 GC); 手机人在校西
      半边 (离凤台路 120m+) 时车流隔帧算、dt 翻倍, 车速不变。 */
   if(IS_PHONE&&(typeof mode==="undefined"||mode!=="menu")&&
@@ -1796,6 +1798,37 @@ function catSleepy(timeMin,wx,snowy){ /* 白天犯困指数: 午后最困, 夜�
   return .45;                        /* 清晨 */
 }
 function catFollowOk(pets,followLeft){return pets>=3&&followLeft>0}
+/* 橘猫跟随认现场 (A614): 同行同学 A611 现场起事就散伙、
+   对象陪走停、字幕冻计时, 可摸熟跟 50 秒的橘猫没人管——
+   你跟同学动起手、被老师盯着跑、绕跑道计时跑, 它照样
+   贴脚边跟, 跟随计时照烧, 处理完现场它早不跟了。真猫
+   不掺和打架: 对手在跟前 (7 米内) 窜开躲远; 被盯/计时
+   跑它不懂, 但跟随先停下在边上等, 计时冻住, 处理完接
+   着跟 (同字幕冻计时一把尺)。没在跟随的猫只认打架窜开,
+   被盯/计时跑与它无关照常睡。reason 取 ambientSceneGate
+   ("cat") 同一把尺。返回 "flee"/"sit"/""。 */
+function catSceneAction(reason,dist,following){
+  if(!reason)return "";
+  if(reason==="foe"&&dist<7)return "flee";
+  if(following)return "sit";
+  return "";
+}
+/* 跟随计时冻不冻: 现场没处理完、猫还在跟得上的范围
+   (40 米, 同跟随判定) 内先冻; 人跑远了猫真跟丢, 计时
+   照常走完, 不无限期挂着。主菜单实景不冻。 */
+function catFollowHeld(reason,menuMode,dist){
+  return !!reason&&!menuMode&&dist<40;
+}
+/* 暂停真冻结补齐 (A587): 同学/岳主任/夜巡/查寝/大事件/篮球
+   早就暂停冻结, 可 tick 前半段的活物漏了——橘猫暂停时照样
+   溜达窜开 (惊猫提示弹在暂停面板后面)、跟随 50 秒计时照减,
+   挂一会儿暂停回来猫不跟了; 保洁大爷照扫、半场 3v3 照打
+   (比分站位全走完)、跑操方阵照推进身体圈、伸缩门照合拢、
+   凤台路车流照开。主菜单是实景背景, 活物照常动; 游戏里
+   暂停就全冻, 回来接着走。纯视觉小生物 (蝴蝶鸽子) 不在此列。 */
+function ambientActorFrozen(modeName,pausedNow){
+  return !!pausedNow&&modeName!=="menu";
+}
 /* 猫侧身让脚 (A247): 以前只有玩家冲刺才惊猫, 同学按路线
    走过来、玩家慢慢蹭过去都能从猫身上踩过去 (睡着的猫
    也不醒)。人进 .62 米猫就小步挪开, 越近挪得越快;
@@ -1953,10 +1986,12 @@ function catAct(){
   if(c.grounded===false)return null;   /* 跃在半空摸不着 (A299) */
   var d=Math.hypot(player.position.x-c.x,player.position.z-c.z);
   if(d>2.3)return null;
-  return {label:c.pets>=3?"摸摸橘猫 · 它认得你":"摸摸橘猫",fn:petCat};
+  return {label:c.pets>=3?"摸摸橘猫 · 它认得你":"摸摸橘猫",fn:petCat,kind:"settle"}; /* A602 摸猫领心情认现场 */
 }
 function updateCat(dt){
   var c=__cat; if(!c)return;
+  if(ambientActorFrozen(typeof mode!=="undefined"?mode:"menu",
+     typeof paused!=="undefined"&&paused))return;   /* A587 暂停冻猫, 跟随计时不偷减 */
   var wx=(typeof weather!=="undefined")?weather:"clear";
   var snowy=(typeof snow!=="undefined"&&snow);
   var tMin=(typeof timeMin!=="undefined")?timeMin:720;
@@ -1966,6 +2001,14 @@ function updateCat(dt){
       py=(typeof player!=="undefined")?player.position.y:0;
   var pSpd=(typeof _pv!=="undefined")?Math.hypot(_pv.x,_pv.z):0;
   var dPlayer=Math.hypot(px-c.x,pz-c.z);
+  /* A614 现场判定一处取数, 口径与 __sceneGateNow 逐项一致
+     (ambientSceneGate 在 02c1, 运行时已加载; 没加载到就
+     当没现场, 猫照旧跟) */
+  var _scene=(typeof ambientSceneGate==="function")?
+    ambientSceneGate("cat",
+      typeof __trouble!=="undefined"?__trouble.v:0,
+      typeof race!=="undefined"&&!!race,
+      !!($("foeBar")&&!$("foeBar").classList.contains("hidden"))):"";
   var _catX0=c.x,_catZ0=c.z;   /* 本帧挪没挪, 挪了才过碰撞钳 (A267) */
   var spot=__CAT_SPOTS[c.spot];
   /* 毛淋湿+背积雪 (A346): 以前雨里雪里橘猫毛色不变、背上光秃秃,
@@ -2039,24 +2082,47 @@ function updateCat(dt){
         c.state="sit";c.t=3;}
     }
   }
-  /* 受惊窜开: 跑着冲过来才跑, 慢慢走近只抬眼看你 */
+  /* A614 现场起事猫先躲: 打架在跟前窜开, 跟随中被盯/
+     计时跑停下等 (计时下面冻住)。在跟随才明说一句
+     (同同行散伙), 没跟随的猫自己躲, 不插提示打扰现场 */
+  var _catAct=(!menuMode&&py<3&&c.state!=="flee")?
+    catSceneAction(_scene,dPlayer,catFollowOk(c.pets,c.followLeft)):"";
+  if(_catAct==="flee"){
+    c.state="flee"; c.t=1.1;
+    var _fa2=Math.atan2(c.x-px,c.z-pz)+(Math.random()-.5)*.7;
+    c.tx=c.x+Math.sin(_fa2)*7; c.tz=c.z+Math.cos(_fa2)*7;
+    if(catFollowOk(c.pets,c.followLeft))
+      toast("橘猫先躲开了","你们动手它不掺和，窜到边上去了。处理完它还认你。");
+  }else if(_catAct==="sit"&&c.state==="follow"){
+    c.state="sit"; c.t=4+Math.random()*3;
+    toast("橘猫停下了",_scene==="race"?
+      "它在跑道边坐下了——你先跑完这一圈，它在边上等。":
+      "老师盯着呢，它先在边上等你，处理完接着跟。");
+  }
+  /* 受惊窜开: 跑着冲过来才跑, 慢慢走近只抬眼看你。
+     现场里冲刺窜开照常, 提示不插进来 (A614) */
   if(!menuMode&&py<3&&c.state!=="flee"&&c.state!=="roll"&&catShouldFlee(dPlayer,pSpd)){
     c.state="flee"; c.t=1.1;
     var fa=Math.atan2(c.x-px,c.z-pz)+(Math.random()-.5)*.7;
     c.tx=c.x+Math.sin(fa)*7; c.tz=c.z+Math.cos(fa)*7;
-    if(!c.toastShown){c.toastShown=true;
+    if(!c.toastShown&&!_scene){c.toastShown=true;
       toast("橘猫窜了","跑太快把它吓着了。慢慢走过去，它让摸。");}
   }
   var moving=0, wantSit=0, wantLoaf=0, wantGroom=0, wantRoll=0;
   c.t-=dt;
-  if(c.followLeft>0)c.followLeft-=dt;
+  /* A614 现场里跟随计时冻住 (猫还在跟得上范围时), 处理
+     完接着跟; 人跑远真跟丢了计时照常走完 */
+  if(c.followLeft>0&&!catFollowHeld(_scene,menuMode,dPlayer))
+    c.followLeft-=dt;
   if(c.state==="roll"){
     wantRoll=1; wantLoaf=1;
-    if(c.t<=0){c.state=catFollowOk(c.pets,c.followLeft)?"follow":"sit";c.t=4}
+    if(c.t<=0){c.state=(catFollowOk(c.pets,c.followLeft)&&!_scene)?
+      "follow":"sit";c.t=4}
   }else if(c.state==="flee"){
     moving=3.4;
     if(c.t<=0||Math.hypot(c.tx-c.x,c.tz-c.z)<.4){c.state="sit";c.t=3+Math.random()*3}
-  }else if(catFollowOk(c.pets,c.followLeft)&&!menuMode&&py<3&&dPlayer<40){
+  }else if(catFollowOk(c.pets,c.followLeft)&&!menuMode&&py<3&&
+      dPlayer<40&&!_scene){
     c.state="follow";
     if(dPlayer>2.0){c.tx=px;c.tz=pz;
       /* 抖完再跟 (A382): 抖水没抖完停在原地, 不颤着追人 */
@@ -2497,7 +2563,7 @@ function sweeperAct(){
   if(typeof indoor!=="undefined"&&indoor)return null;
   var d=Math.hypot(player.position.x-s.x,player.position.z-s.z);
   if(d>3.0||Math.abs(player.position.y-s.g.position.y)>2.2)return null;   /* A564 */
-  return {label:"和保洁大爷说话",fn:function(){
+  return {label:"和保洁大爷说话",kind:"settle",fn:function(){ /* A602 聊天领心情认现场 */
     toast("保洁大爷",__SWEEP_LINES[s.talkIdx%__SWEEP_LINES.length]);
     s.talkIdx++; s.state="rest"; s.t=Math.max(s.t,5);
     if(typeof stats!=="undefined"&&(typeof smallGain!=="function"||smallGain("sweeper")))
@@ -2505,6 +2571,8 @@ function sweeperAct(){
   }};
 }
 function updateSweeper(dt){
+  if(ambientActorFrozen(typeof mode!=="undefined"?mode:"menu",
+     typeof paused!=="undefined"&&paused))return;   /* A587 暂停保洁大爷也歇着 */
   var wx=(typeof weather!=="undefined")?weather:"clear";
   var snowy=(typeof snow!=="undefined"&&snow);
   var tMin=(typeof timeMin!=="undefined")?timeMin:720;
