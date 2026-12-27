@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.26 · a395";
+var GAME_VERSION="2026.12.26 · a449";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -3741,25 +3741,10 @@ function __geoBuf(){return {p:[],n:[],u:[],c:[],i:[],
     g.setAttribute("color",new THREE.Float32BufferAttribute(this.c,3));
     g.setIndex(this.i); g.computeBoundingSphere(); return g;
   }}}
-var __v1=null;
-function __tube(B,a,b,r1,r2,sides,tint){
-  var d=new THREE.Vector3().subVectors(b,a), len=d.length(); if(len<.01)return;
-  d.divideScalar(len);
-  var up=Math.abs(d.y)>.92?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
-  var e1=new THREE.Vector3().crossVectors(d,up).normalize();
-  var e2=new THREE.Vector3().crossVectors(d,e1).normalize();
-  var base=B.p.length/3;
-  for(var s=0;s<=sides;s++){
-    var a2=s/sides*6.2832, nx=e1.x*Math.cos(a2)+e2.x*Math.sin(a2),
-        ny=e1.y*Math.cos(a2)+e2.y*Math.sin(a2), nz=e1.z*Math.cos(a2)+e2.z*Math.sin(a2);
-    var wob=1+Math.sin(a2*3+a.y*2.1)*.09;                       /* 干不圆 */
-    B.p.push(a.x+nx*r1*wob,a.y+ny*r1*wob,a.z+nz*r1*wob, b.x+nx*r2*wob,b.y+ny*r2*wob,b.z+nz*r2*wob);
-    B.n.push(nx,ny,nz, nx,ny,nz);
-    B.u.push(s/sides*2,a.y*.55, s/sides*2,(a.y+len)*.55);
-    B.c.push(tint,tint,tint, tint*1.04,tint*1.04,tint*1.04);
-  }
-  for(s=0;s<sides;s++){var q=base+s*2; B.i.push(q,q+1,q+2, q+1,q+3,q+2)}
-}
+/* A723 死代码清仓: 自查确认旧树枝管段拼装器 __tube 与孤立的
+   __v1 全仓零调用 (树干枝条早走 trunkSeg 合并几何, 叶簇走
+   __geoBuf/__cluster), 删掉免得以后改树时误以为还有第二套
+   枝干管线。画面、碰撞、季节雪盖全不动。 */
 /* 叶簇卡: 中间折一道 (有体积, 不是一张纸), 法线朝天偏 (背面不死黑) */
 function __card(B,ctr,w,h,yaw,pitch,roll,cell,tint){
   var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),

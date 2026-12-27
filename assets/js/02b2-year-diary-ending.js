@@ -506,6 +506,11 @@ function endingSummary(extra){
     "科目掌握度："+SUBJ_DEFS.map(function(d){return d.n+" "+Math.round(life.subj[d.n])}).join(" · ")+
     " · 订正错题 "+life.fixed+" 道（还剩 "+wrongTotal()+" 道）<br>"+
     "零花钱账本：家里给了 ¥"+(life.allowance||0)+"，食堂花出 ¥"+(life.spent||0)+
+    (window.__shopCounts&&window.__shopCounts().spent?
+      "，校门外逛街花出 ¥"+window.__shopCounts().spent+
+      "（衣柜 "+window.__shopCounts().o+" 身衣服、"+
+      window.__shopCounts().h+" 款发型、"+
+      window.__shopCounts().a+" 顶帽子）":"")+
     "（加餐 "+(life.plusMeals||0)+" 次 · 请同桌 "+(life.treats||0)+" 顿），手里还剩 ¥"+
     Math.round(stats.money||0)+"<br>"+
     "四季："+["autumn","winter","spring","summer"].filter(function(g){return life.seasons[g]})

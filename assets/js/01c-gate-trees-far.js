@@ -2879,6 +2879,18 @@ function flashEnvelope(age){                       /* 双脉冲: 主闪+回闪, 
   var v=Math.exp(-age*13)+.6*Math.exp(-Math.pow(age-.17,2)/.0016);
   return Math.min(1,v);
 }
+function flashEnvelopeCalm(age){                   /* A720 减动效版: 单峰缓亮, 不闪 */
+  /* 系统开减少动态的人, 整屏双脉冲闪光 (0 秒主闪峰值 1、.17 秒
+     回闪再冲到 .71, 天光 hemi 一下抬 .55) 正是最该收的那种;
+     网页没有单独的「减弱闪光」信号, 只能认 prefers-reduced-motion
+     一把尺 (同 A110 镜头/A716 熬夜暗角)。不直接关掉: 远雷的视觉
+     提示留着, 改成云层后头慢慢亮一下——2.2 秒单峰 sin², 峰值
+     只有双脉冲的 .22 倍、峰在 1.1 秒, 亮度变化率封顶约 .31/秒
+     (双脉冲起头约 13/秒, 慢四十倍), 雷声延迟与间隔全不动。 */
+  if(!(age>=0)||age>2.2)return 0;
+  var s=Math.sin(Math.PI*age/2.2);
+  return .22*s*s;
+}
 function thunderDelay(distM){return Math.max(.4,distM/343)}   /* 声速 343m/s */
 function thunderGain(distM,isIndoor){
   var g=Math.max(.06,Math.min(.5,260/(distM+180)));  /* 越远越闷越小 */
@@ -3002,6 +3014,10 @@ function updateThunder(dt){
   var on=thunderActive(window.__clothSeason||"mild",wx,snowy);
   var th=__thunder;
   if(!on){th.next=3.5+Math.random()*3;th.age=9;th.sndT=-1;window.__flashF=0;return}
+  /* A720 减动效认雷闪: __reducedMotion 在 06b 定义、运行时才读,
+     typeof 守卫防加载顺序; 每帧现读, 系统中途开关下一道雷就跟上 */
+  var calm=(typeof __reducedMotion!=="undefined"&&__reducedMotion&&
+    __reducedMotion.matches);
   th.age+=dt;
   if(th.sndT>=0){th.sndT-=dt;
     if(th.sndT<0)__thunderSound(th.dist,typeof indoor!=="undefined"&&!!indoor);}
@@ -3013,11 +3029,13 @@ function updateThunder(dt){
     th.next=8+Math.random()*13;                       /* 两道雷隔 8~21 秒, 不连环闪 */
     if(!th.toasted&&typeof mode!=="undefined"&&mode!=="menu"){
       th.toasted=true;
-      toast("雷阵雨","远处天边一闪，闷雷隔一会儿才滚过来——夏天的雨就这样。");
+      toast("雷阵雨",calm?"远处天边慢慢亮了一下，闷雷隔一会儿才滚过来——夏天的雨就这样。":
+        "远处天边一闪，闷雷隔一会儿才滚过来——夏天的雨就这样。");
     }
   }
   var strength=Math.max(.45,Math.min(.95,620/(th.dist+220)));
-  window.__flashF=flashEnvelope(th.age)*strength;     /* applySky 读它抬天光 */
+  window.__flashF=(calm?flashEnvelopeCalm(th.age):    /* A720 减动效走缓亮包络 */
+    flashEnvelope(th.age))*strength;                  /* applySky 读它抬天光 */
   /* applySky 每 .12s 才跑一轮, 灯光逐帧叠在它存的底上, 闪才不跳格 */
   if(typeof hemi!=="undefined"&&window.__hemiBase!=null){
     hemi.intensity=window.__hemiBase+window.__flashF*.55;

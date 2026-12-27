@@ -729,6 +729,19 @@ function talkNPC(n){
   var line=lines[Math.floor(Math.random()*lines.length)];
   if(r.pts>=45&&!n.director)line="「又是你。最近状态看着不错。」"+line;
   else if(r.pts>=10&&!n.director)line="「哎，是你啊。」"+line;
+  /* A725 同学认新造型: 穿买来的衣服/解锁的发型/戴帽子时,
+     头一回认真聊先夸一句 (一天一次, 不刷) */
+  if(!n.director&&!n.teacher&&typeof outfitIdx!=="undefined"&&
+     typeof smallGain==="function"){
+    var _lookTx=(typeof custom!=="undefined"&&custom.cap)?
+      "「这帽子可以啊，哪儿买的？」":
+      (typeof custom!=="undefined"&&
+       ["long","twintail","braid","sweep","crop","curly",
+        "wolf","quiff","bob","halfup"].indexOf(custom.hair)>=0)?
+      "「换发型了？校门外那家剪的吧，挺精神。」":
+      outfitIdx>=4?"「这身新衣服不错，校门外逛的吧？」":null;
+    if(_lookTx&&smallGain("looktalk"))line=_lookTx+line;
+  }
   var opts;
   if(n.director){
     opts=[
@@ -1461,8 +1474,14 @@ function updateNightEvent(dt){
   if(!__nightEv||paused)return;   /* A487 暂停面板后事件不偷偷走完, 测试触发关面板才开始 */
   var ev=__nightEv; ev.t+=dt;
   if(ev.kind==="power"){
-    if(ev.t>42&&ev.phase===0){ev.phase=1;toast("来电了","灯闪了两下，亮了。楼下的人陆续回宿舍，查寝继续。");chime([523,659])}
-    if(ev.phase===1)window.__powerF=Math.random()<.5?.25:1;   /* 恢复时闪两下 */
+    /* A721 来电认减动效: 同 02c1 起辉一把尺, 每帧现读;
+       包络纯函数 powerRestoreFactor 在 02c1 dusk 纯块 */
+    var _calmPow=(typeof __reducedMotion!=="undefined"&&__reducedMotion&&
+      __reducedMotion.matches);
+    if(ev.t>42&&ev.phase===0){ev.phase=1;toast("来电了",_calmPow?
+      "灯慢慢亮起来了。楼下的人陆续回宿舍，查寝继续。":
+      "灯闪了两下，亮了。楼下的人陆续回宿舍，查寝继续。");chime([523,659])}
+    if(ev.phase===1)window.__powerF=powerRestoreFactor(ev.t-42,_calmPow);
     if(ev.t>46){window.__powerF=1;__evReleaseNpcs();window.__evPatrol=false;__nightEv=null}
   }else if(ev.kind==="smoke"){
     if(__fireFx&&__fireFx.visible){

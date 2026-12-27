@@ -906,7 +906,11 @@ var ACH_DEFS=[
  {id:"diary11",n:"这一年写完了",d:"从开学到高考，11 个关键日一页不落",t:function(){return (life.diary||[]).length>=11}},
  {id:"plus5",n:"食堂熟客",d:"在食堂累计加餐 5 次，窗口阿姨都认得你了",t:function(){return (life.plusMeals||0)>=5}},
  {id:"treat3",n:"请同桌吃饭",d:"请同桌在食堂吃 3 顿，关系就是这么处出来的",t:function(){return (life.treats||0)>=3}},
- {id:"ledger100",n:"账本记得清",d:"零花钱累计花出 ¥100，每一笔都花在刀刃上",t:function(){return (life.spent||0)>=100}}
+ {id:"ledger100",n:"账本记得清",d:"零花钱累计花出 ¥100，每一笔都花在刀刃上",t:function(){return (life.spent||0)>=100}},
+ {id:"shop1",n:"添了新衣服",d:"出校门逛街，买下第一身新衣服",t:function(){return !!(window.__shopCounts&&window.__shopCounts().o>=1)}},
+ {id:"shop4",n:"衣柜渐满",d:"衣柜里攒下 4 身买来的衣服",t:function(){return !!(window.__shopCounts&&window.__shopCounts().o>=4)}},
+ {id:"hair1",n:"换个发型",d:"在校门外理发，解锁一款新发型",t:function(){return !!(window.__shopCounts&&window.__shopCounts().h>=1)}},
+ {id:"lookall",n:"从头到脚",d:"衣服、发型、发色、帽子都添过一样",t:function(){if(!window.__shopCounts)return false;var c=window.__shopCounts();return c.o>=1&&c.h>=1&&c.c>=1&&c.a>=1}}
 ];
 function achCount(){ensureLife();return ACH_DEFS.filter(function(a){return life.ach[a.id]}).length}
 /* 成就迟到提示不许被静默吞掉 (A192): 交卷/小目标/好感的延迟
@@ -1127,6 +1131,11 @@ function canteenHtml(){
     " · 累计花出 ¥"+life.spent+"（加餐 "+life.plusMeals+" 次 · 请同桌 "+life.treats+" 顿）"+
     (life.daySpent?" · 今天已花 ¥"+life.daySpent:"")+
     "<br>加餐都在西南角学生食堂，扫脸支付。花在吃上，状态和圈子好感涨；省下来，高考后创业、打工都是本钱。"+
+    (window.__shopCounts&&window.__shopCounts().spent?
+      "<br>校门外逛街累计花出 ¥"+window.__shopCounts().spent+
+      "（衣服 "+window.__shopCounts().o+"/"+window.__shopCounts().oMax+
+      " 身 · 发型 "+window.__shopCounts().h+"/"+window.__shopCounts().hMax+
+      " 款 · 帽子 "+window.__shopCounts().a+"/"+window.__shopCounts().aMax+" 顶）。":"")+
     (gate.ok&&sg?"<br><b style='color:#e8a13a'>饭点到了，窗口开着——"+panelSettleNote(sg)+"，再排队扫脸。</b>":
      gate.ok?"<br><b style='color:#7ee2ae'>现在是饭点，窗口开着，排到你了。</b>":
      gate.why==="closed"?"<br><b style='color:#e8a13a'>现在窗口关着，食堂没有夜宵。早饭 7:10、午饭 12:00、晚饭 17:40，饭点到食堂窗口再买。</b>":

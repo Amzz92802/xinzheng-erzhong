@@ -34,8 +34,10 @@ function enterGame(){
      22:34 熄灯结算弹出来点「再过一天」, 或暂停里读个存档,
      新一局右侧按钮全被拖动吞掉、点攻击互动没反应, 人还以为
      按钮坏了。拖动是暂停菜单里的编辑态, 偏移松手就已存,
-     进任何一局先锁定, 与白模/导航/开放世界同一收口。 */
-  if(window.__stopLayoutDrag)window.__stopLayoutDrag();
+     进任何一局先锁定, 与白模/导航/开放世界同一收口。A680:
+     手指还按着拖时换局, 偏移定住但不在进场中途存档 (会存
+     到过渡状态), 随下一次自动存档走。 */
+  if(window.__stopLayoutDrag)window.__stopLayoutDrag(false);
   /* 躲藏快消累计不串局 (A620): 麻烦值照存档恢复不清, 可
      上一局躲了 10 秒的累计与老师警告冷却不能带进新局——
      读个带麻烦值的档落在楼里, 2 秒就消 1 点等于白送。
@@ -2496,6 +2498,102 @@ function rigSyncAccessories(){
     var tie2=new THREE.Mesh(new THREE.TorusGeometry(.033,.01,7,12),packM);
     tie2.position.set(0,.205,-.04); tie2.rotation.x=1.1;
     tie2.castShadow=true; tie2.frustumCulled=false; bun.add(tie2);
+    /* A724 理发解锁发型附件: 尺寸与程序化人物同一份数, 挂 Head
+       骨跟动画走; 模型本身的头发是底, 附件只添长发/辫子/卷团/
+       刘海片, 贴头不穿模 (真机复测项) */
+    var longG=new THREE.Group(); headG.add(longG);
+    var backH=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.3,4,10),hairM);
+    backH.position.set(0,-.06,-.085); backH.scale.set(1.15,1,.55);
+    backH.rotation.x=.1; backH.castShadow=true; backH.frustumCulled=false;
+    longG.add(backH);
+    [-1,1].forEach(function(sd){
+      var lock=new THREE.Mesh(new THREE.CapsuleGeometry(.026,.2,4,8),hairM);
+      lock.position.set(sd*.082,-.04,.01); lock.rotation.z=sd*.06;
+      lock.castShadow=true; lock.frustumCulled=false; longG.add(lock); });
+    var twinG=new THREE.Group(); headG.add(twinG);
+    [-1,1].forEach(function(sd){
+      var tt=new THREE.Mesh(new THREE.CapsuleGeometry(.032,.24,4,9),hairM);
+      tt.position.set(sd*.105,-.05,-.03); tt.rotation.z=sd*.22;
+      tt.castShadow=true; tt.frustumCulled=false; twinG.add(tt);
+      var tie3=new THREE.Mesh(new THREE.TorusGeometry(.03,.011,7,12),packM);
+      tie3.position.set(sd*.088,.085,-.02); tie3.rotation.y=sd*.5;
+      tie3.castShadow=true; tie3.frustumCulled=false; twinG.add(tie3); });
+    var braidG=new THREE.Group(); headG.add(braidG);
+    for(var bi=0;bi<6;bi++)
+      ball(braidG,hairM,(bi%2?1:-1)*.014,.1-bi*.055,-.095-bi*.006,
+        .034,.04,.034);
+    var tie4=new THREE.Mesh(new THREE.TorusGeometry(.026,.01,7,12),packM);
+    tie4.position.set(0,-.2,-.125); tie4.rotation.x=.4;
+    tie4.castShadow=true; tie4.frustumCulled=false; braidG.add(tie4);
+    var curlyG=new THREE.Group(); headG.add(curlyG);
+    for(var ci=0;ci<9;ci++){
+      var ca=ci/9*6.283;
+      ball(curlyG,hairM,Math.cos(ca)*.055,.185+((ci*37)%3)*.014,
+        Math.sin(ca)*.06-.005,.042,.04,.042); }
+    ball(curlyG,hairM,0,.215,-.01,.055,.045,.055);
+    var sweepG=new THREE.Group(); headG.add(sweepG);
+    var sw=ball(sweepG,hairM,-.012,.155,.062,.082,.055,.05,.5);
+    sw.rotation.z=.38;
+    var cropG=new THREE.Group(); headG.add(cropG);
+    ball(cropG,hairM,0,.17,.055,.08,.042,.045,.45);
+    /* A725 新发型/帽子附件: 与程序化人物同一份尺寸 */
+    var wolfG=new THREE.Group(); headG.add(wolfG);
+    var tailH=new THREE.Mesh(new THREE.CapsuleGeometry(.052,.16,4,9),hairM);
+    tailH.position.set(0,-.045,-.092); tailH.scale.set(1.25,1,.6);
+    tailH.rotation.x=.14; tailH.castShadow=true;
+    tailH.frustumCulled=false; wolfG.add(tailH);
+    [-1,1].forEach(function(sd){
+      var lk=new THREE.Mesh(new THREE.CapsuleGeometry(.02,.1,4,8),hairM);
+      lk.position.set(sd*.08,.005,.005); lk.castShadow=true;
+      lk.frustumCulled=false; wolfG.add(lk); });
+    var swH=ball(wolfG,hairM,-.01,.158,.06,.08,.05,.048,.5);
+    swH.rotation.z=.3;
+    var quiffG=new THREE.Group(); headG.add(quiffG);
+    var qH=ball(quiffG,hairM,0,.195,.045,.07,.055,.075,.35);
+    qH.rotation.x=-.5;
+    ball(quiffG,hairM,0,.165,.075,.066,.04,.04,.5);
+    var bobG=new THREE.Group(); headG.add(bobG);
+    var backB=new THREE.Mesh(new THREE.CapsuleGeometry(.078,.22,4,10),hairM);
+    backB.position.set(0,-.035,-.08); backB.scale.set(1.18,1,.58);
+    backB.rotation.x=.08; backB.castShadow=true;
+    backB.frustumCulled=false; bobG.add(backB);
+    [-1,1].forEach(function(sd){
+      var lk2=new THREE.Mesh(new THREE.CapsuleGeometry(.03,.17,4,8),hairM);
+      lk2.position.set(sd*.084,-.03,.008); lk2.castShadow=true;
+      lk2.frustumCulled=false; bobG.add(lk2); });
+    var halfG=new THREE.Group(); headG.add(halfG);
+    var backHf=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.26,4,10),hairM);
+    backHf.position.set(0,-.05,-.085); backHf.scale.set(1.12,1,.55);
+    backHf.rotation.x=.1; backHf.castShadow=true;
+    backHf.frustumCulled=false; halfG.add(backHf);
+    var ptH=new THREE.Mesh(new THREE.CapsuleGeometry(.026,.17,4,9),hairM);
+    ptH.position.set(0,.045,-.112); ptH.rotation.x=.38;
+    ptH.castShadow=true; ptH.frustumCulled=false; halfG.add(ptH);
+    var tieH=new THREE.Mesh(new THREE.TorusGeometry(.028,.01,7,12),packM);
+    tieH.position.set(0,.155,-.088); tieH.rotation.x=.55;
+    tieH.castShadow=true; tieH.frustumCulled=false; halfG.add(tieH);
+    var capM=__stdMat({color:plan.capC,roughness:.92});
+    var capG=new THREE.Group(); headG.add(capG);
+    var capTopH=new THREE.Mesh(new THREE.SphereGeometry(1,18,12,0,
+      Math.PI*2,0,Math.PI*.52),capM);
+    capTopH.position.set(0,.128,-.008); capTopH.scale.set(.092,.1,.104);
+    capTopH.rotation.x=-.12; capTopH.castShadow=true;
+    capTopH.frustumCulled=false; capG.add(capTopH);
+    var peakH=new THREE.Mesh(new THREE.CylinderGeometry(.062,.062,.008,
+      16,1,false,-.9,1.8),capM);
+    peakH.position.set(0,.142,.085); peakH.scale.set(1.15,1,1.5);
+    peakH.rotation.x=.1; peakH.castShadow=true;
+    peakH.frustumCulled=false; capG.add(peakH);
+    ball(capG,capM,0,.228,-.012,.016,.012,.016);
+    var bucketG=new THREE.Group(); headG.add(bucketG);
+    var bTopH=new THREE.Mesh(new THREE.SphereGeometry(1,18,12,0,
+      Math.PI*2,0,Math.PI*.52),capM);
+    bTopH.position.set(0,.128,-.008); bTopH.scale.set(.092,.1,.104);
+    bTopH.rotation.x=-.12; bTopH.castShadow=true;
+    bTopH.frustumCulled=false; bucketG.add(bTopH);
+    var brimH=new THREE.Mesh(new THREE.CylinderGeometry(.125,.135,.012,20),capM);
+    brimH.position.set(0,.148,-.008); brimH.rotation.x=.06;
+    brimH.castShadow=true; brimH.frustumCulled=false; bucketG.add(brimH);
     /* 书包: 包身枢轴与捏人外观 packG 同源, 肩带贴肩单独一组 */
     var pack=accGroup(spine,7.1);
     ball(pack,packM,0,-.205,-.178,.152,.222,.082);
@@ -2514,12 +2612,23 @@ function rigSyncAccessories(){
       strap.castShadow=true; strap.frustumCulled=false; straps.add(strap);
     });
     rigTrial.acc={glasses:glasses,pony:pony,bun:bun,pack:pack,
-      straps:straps,hairM:hairM,packM:packM};
+      straps:straps,hairM:hairM,packM:packM,
+      longG:longG,twinG:twinG,braidG:braidG,curlyG:curlyG,
+      sweepG:sweepG,cropG:cropG,wolfG:wolfG,quiffG:quiffG,
+      bobG:bobG,halfG:halfG,capG:capG,bucketG:bucketG,capM:capM};
   }
   var acc=rigTrial.acc;
   acc.glasses.visible=plan.glasses;
   acc.pony.visible=plan.pony;
   acc.bun.visible=plan.bun;
+  if(acc.longG){acc.longG.visible=plan.long;acc.twinG.visible=plan.twintail;
+    acc.braidG.visible=plan.braid;acc.curlyG.visible=plan.curly;
+    acc.sweepG.visible=plan.sweep;acc.cropG.visible=plan.crop}
+  if(acc.wolfG){acc.wolfG.visible=plan.wolf;acc.quiffG.visible=plan.quiff;
+    acc.bobG.visible=plan.bob;acc.halfG.visible=plan.halfup;
+    acc.capG.visible=plan.cap==="capB"||plan.cap==="capW";
+    acc.bucketG.visible=plan.cap==="bucket";
+    acc.capM.color.setHex(plan.capC)}
   acc.pack.visible=plan.pack;
   acc.straps.visible=plan.pack;
   acc.hairM.color.setHex(plan.hairC);

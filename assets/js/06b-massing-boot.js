@@ -566,6 +566,7 @@ function tick(dt){
   updateWind(dt);   /* 全校一个风 (A36): 树冠/国旗/云/落叶/雨雪同强度同风向 */
   updateTreeSeason(dt);   /* 四季树冠渐变 (A37) */
   updateClothSeason(dt);   /* 四季穿衣 (A39): 季节变了全员换装 */
+  if(typeof shopTryWatch==="function")shopTryWatch(dt);   /* A725 试穿穿回学校自动脱下 */
   var wind=window.__windNow||.3;
   /* flag wave: 风大旗面抖得快、甩得开; 没风时垂着慢慢晃。
      A153: 镜头离旗台太远时波浪看不见, 跳过逐顶点算+整表上传
@@ -646,7 +647,12 @@ function tick(dt){
     if(!_md.got&&Math.hypot(_md.def.x-camera.position.x,_md.def.z-camera.position.z)<(IS_PHONE?95:150)){
       _md.g.rotation.y=elapsed*1.6+_mdi;
       _md.g.position.y=1.7+Math.sin(elapsed*2.2+_mdi*1.3)*.22}}   /* A153: 远处纪念章不转, 省矩阵更新 */
-  if(marker.visible)marker.userData.ring.scale.setScalar(1+Math.sin(elapsed*3.4)*.14);
+  /* A722 减动效认指引呼吸圈: 目标标记圈 1±.14 约 1.85 秒一胀一缩、
+     小地图目标圈半径 5.8~10.2 约 1.76 秒一圈, 都是贴脸的指引在
+     自己动; 系统开减少动态时同 A716 熬夜暗角取中值稳住 (圈还在、
+     指的方向不变), 普通模式乘 1 逐值不变。每帧现读, 中途开关跟上。 */
+  if(marker.visible)marker.userData.ring.scale.setScalar(1+Math.sin(elapsed*3.4)*.14*
+    camFxScale(__reducedMotion&&__reducedMotion.matches));
   if(precipVisible(snow,_inFx)&&_pStep){   /* A158 教室里不下雪; A170 手机隔帧算 */
     var sp=snowPts.geometry.attributes.position;
     snowPts.position.set(player.position.x,0,player.position.z);
@@ -1187,7 +1193,11 @@ function tick(dt){
     binoFxUpdate();
     /* 奔跑摆动: 上下颠 + 左右晃, 幅度随速度平滑进出 */
     camera.position.y+=Math.sin(bobPhase*2)*swayAmt-landDip;
-    if(camMode===0&&actSpdS<.45&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016;  /* 站着时镜头极轻的呼吸感 */
+    /* A722 站立呼吸同认减动效: A110 收了步伐晃/落地沉/FOV, 可站着
+       不动时镜头还按 1.35rad/s 上下呼吸 ±1.6cm——人没动、画面自己
+       在动, 正是减动效最该收的; 望远手晃同理 (见下)。 */
+    if(camMode===0&&actSpdS<.45&&!flying)camera.position.y+=Math.sin(elapsed*1.35)*.016*
+      camFxScale(__reducedMotion&&__reducedMotion.matches);  /* 站着时镜头极轻的呼吸感 */
     camera.position.x+=Math.cos(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     camera.position.z+=-Math.sin(camYaw)*Math.sin(bobPhase)*swayAmt*.7;
     if(!indoor&&typeof colliders!=="undefined"){
@@ -1228,7 +1238,11 @@ function tick(dt){
     if(camMode===0&&binoAmt>.01){
       /* 望远镜俯仰: 鼠标上抬看楼顶/旗杆, 下压看操场; 手持呼吸晃, 走动时晃得更明显 */
       var _gaze=Math.max(-.62,Math.min(.68,-(camPitchS-.18)));
-      var _sway=(.0035+Math.min(1,actSpdS/2)*.01)*binoAmt;
+      /* A722 望远手晃同认减动效: 步伐晃 A110 已收, 举镜后剩的
+         手持晃 _sway 最大 .0135rad 再乘 28m 注视距, 远景在镜里
+         横移约 ±.38m 自己漂; 减动效时镜面稳住, 只剩玩家自己转。 */
+      var _sway=(.0035+Math.min(1,actSpdS/2)*.01)*binoAmt*
+        camFxScale(__reducedMotion&&__reducedMotion.matches);
       var _sx=Math.sin(elapsed*1.13)*_sway+Math.sin(elapsed*2.71)*_sway*.4;
       var _sy=Math.sin(elapsed*.91+1.7)*_sway*.8;
       _lx+=Math.cos(camYaw)*_sx*_ahead; _lz+=-Math.sin(camYaw)*_sx*_ahead;
@@ -3128,7 +3142,8 @@ function drawMinimap(){
     var qx=Math.max(11,Math.min(W-11,X(qt.x)));
     var qz=Math.max(11,Math.min(W-11,Z(qt.z)));
     var qc=qt.kind==="errand"?"#c792ff":qt.kind==="story"?"#ff6a5c":"#ffd76a";
-    var pulse=8+Math.sin(Date.now()/280)*2.2;
+    var pulse=8+Math.sin(Date.now()/280)*2.2*
+      camFxScale(__reducedMotion&&__reducedMotion.matches);  /* A722 减动效稳在中值 8 */
     ctx.strokeStyle=qc; ctx.globalAlpha=.75; ctx.lineWidth=2;
     ctx.beginPath(); ctx.arc(qx,qz,pulse,0,7); ctx.stroke();
     ctx.globalAlpha=1; ctx.fillStyle=qc;
@@ -4834,7 +4849,7 @@ if(typeof talkNPC==="function"){
       if(typeof showEvent!=="function")return;
       showEvent("改名 · "+r.name,
         "新名字：<input class='txtin' id='renameIn255' maxlength='8' value='"+esc(r.name)+"'>",
-        [{label:"就叫这个",fn:function(){
+        [{label:"就叫这个",id:"evRenameOk",fn:function(){
             var v=($("renameIn255")||{}).value;
             var nv=rosterNameClean(v);
             if(nv&&nv!==r.name){var _old=r.name; r.name=nv;
@@ -4847,7 +4862,7 @@ if(typeof talkNPC==="function"){
             else if(v&&v.trim()&&!nv&&typeof toast==="function")
               toast("名字没改成","名字里不能只有符号，换个正经名字吧。");
             show();}},
-         {label:"不改了",fn:show}]);
+         {label:"不改了",id:"evRenameCancel",fn:show}]);
       /* A630 改名框认回车: 旧版打完名字按回车没反应, 还得
          挪鼠标点「就叫这个」; 桌面打开就聚焦全选直接打字,
          手机不抢焦点防软键盘自己弹出来盖选项。事件被排队
@@ -5264,6 +5279,7 @@ window.__resetNewRun=function(){
   try{ if(typeof __fight!=="undefined"){
     __fight.hits=0; __fight.combo=0; __fight.lastAt=0;
     __fight.dodgeAt=0; } }catch(e){}
+  if(window.__shopReset)window.__shopReset();   /* A725 新一局衣柜清零, 复读不走这里 */
   if(typeof setCompanion==="function")setCompanion(false);
   var cs=$("companionSt"); if(cs)cs.textContent="关";
   syncSocial(); renderQuestHud();
@@ -6621,7 +6637,9 @@ function updateSleepFx(dt){
   var low=(mode==="gao"&&typeof stats!=="undefined")?
     Math.max(0,(38-stats.sleep)/38):0;
   __sleepFxT+=dt;
-  var target=low*(.55+.3*Math.sin(__sleepFxT*1.6));
+  /* A716 减动效: 暗角不呼吸, 目标值取中值稳住 (CSS 过渡同关) */
+  var target=low*((__reducedMotion&&__reducedMotion.matches)?.55
+    :.55+.3*Math.sin(__sleepFxT*1.6));
   var cur=parseFloat(el.style.opacity||"0");
   el.style.opacity=(cur+(target-cur)*Math.min(1,dt*2)).toFixed(3);
   var _ys=yawnStep(__yawnCd,dt,yawnGateOk({

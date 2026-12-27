@@ -49,6 +49,7 @@ function showEvent(title,html,choices,fromQueue){
   var shownAt=performance.now(), chosen=false;
   (choices||[{label:"知道了",fn:function(){}}]).forEach(function(ch){
     var b=document.createElement("button"); b.className="rowbtn";
+    if(ch.id)b.id=ch.id;   /* A673 选项带 id 给连点守卫认邻键 */
     b.innerHTML="<span>"+ch.label+(ch.sub?"<br><small>"+ch.sub+"</small>":"")+"</span><span class='st'>→</span>";
     b.onclick=function(e){
       if(chosen||$("eventOverlay").classList.contains("hidden"))return;
@@ -1010,10 +1011,24 @@ function currentAct(){
   });
   if(bb)return {label:(TEACH_LINKS[bb.id]?"直接走进去 · ":"往前走 · 推门进 ")+bb.n,fn:function(){
     toast(bb.n,TEACH_LINKS[bb.id]?"教学楼没有楼门, 敞开走廊直接进。东西两头楼梯, 教室在北边一排。":"门已经开了——走进去，走廊楼梯每间房都自己逛。")}};
-  /* 走读生换装认现场 (A580): 出了校门才算到家, 校门里不原地变装 */
-  if(identity==="commuter"&&player.position.x>137.5&&
-     Math.abs(player.position.z-8)<7)
-    return {label:"回家换身衣服",kind:"settle",fn:function(){openWardrobe("home")}}; /* A602 换装领圈子好感认现场 */
+  /* 校门外 (A724): 试穿定夺/走读生回家/逛街买衣服理发都在
+     东校门外这一片, 校门里不原地变装、校内不开超市 */
+  if(player.position.x>137.5&&Math.abs(player.position.z-8)<7){
+    if(typeof __shopTry!=="undefined"&&__shopTry)
+      return {label:"回店里定夺试穿的"+shopTryName(),kind:"settle",
+        fn:function(){openShop()}};
+    if(identity==="commuter")
+      return {label:"回家 / 出门逛街",kind:"settle",fn:function(){
+        showEvent("校门外","放学了。先回家换身衣服，还是顺路逛逛买件新的？",
+          [{label:"回家换身衣服",sub:"衣柜和镜子都在家里",
+            fn:function(){openWardrobe("home")}},
+           {label:"逛街买衣服 · 理发",sub:"凤台路边逛一圈，试穿了再决定",
+            fn:function(){openShop()}},
+           {label:"先不",sub:"",fn:function(){}}]);
+      }};
+    return {label:"出校门逛街 · 买衣服理发",kind:"settle",
+      fn:function(){openShop()}};
+  }
   if(Math.hypot(player.position.x-132,player.position.z-8)<6)
     return {label:gateTarget>1.2?"打开伸缩门":"开关不锈钢伸缩门",fn:function(){
       gateTarget=gateTarget>1.2?.3:1.55; chime([440,554]);
@@ -1049,7 +1064,30 @@ var OUTFITS=[
  {kind:"tee",jacket:0xf2f0ea,print:0x1d2026,pants:0x1d2026,packC:0x22262c,shoe:0xf0ece0},
  {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026,shoe:0xe8e2d2},
  {kind:"jacket",jacket:0x3d5a7a,inner:0xf2f0ea,pants:0x1d2026,packC:0xa03424,shoe:0xf0ece0},
- {kind:"hoodie",jacket:0xd8c9a8,pants:0x5a6a82,packC:0x3c5a3c,shoe:0xf4f0e6}];
+ {kind:"hoodie",jacket:0xd8c9a8,pants:0x5a6a82,packC:0x3c5a3c,shoe:0xf4f0e6},
+ /* A724 店铺目录 (校门外逛街买, 见 openShop): 整套卖, 上衣/
+    外套+裤子+鞋+书包色一身, 绑骨按 top/pants/shoe 簇换色、
+    程序化人物按 kind 穿, 两边都真生效。价格对着跑腿钱定的:
+    一单 ¥12-35、一天最多 3 单, 便宜的一两天跑腿够, 贵的
+    攒一周; 开局 ¥300 也能先挑一身。没有校服、不卖校服。 */
+ {kind:"hoodie",jacket:0x8a2a24,pants:0x1d2026,packC:0x22262c,shoe:0xf0ece0},
+ {kind:"jacket",jacket:0x7a9ab8,inner:0xf2f0ea,pants:0x8a7a5c,packC:0x5a4636,shoe:0xe8e2d2},
+ {kind:"jacket",jacket:0x2c3138,inner:0x3a4048,pants:0x2c3138,packC:0x1d2026,shoe:0x2c2c30},
+ {kind:"hoodie",jacket:0xe8b8c8,pants:0x5a6a82,packC:0xc96a8a,shoe:0xf4f0e6},
+ {kind:"jacket",jacket:0x2e5a44,inner:0xf2f0ea,pants:0x1d2026,packC:0xa03424,shoe:0xf0ece0},
+ {kind:"tee",jacket:0xe8e2d2,print:0x24304a,pants:0x3d5a7a,packC:0x24304a,shoe:0xe8e2d2},
+ {kind:"hoodie",jacket:0x24304a,pants:0x5a6068,packC:0x22262c,shoe:0xf0ece0},
+ {kind:"jacket",jacket:0xe8a13a,inner:0x1d2026,pants:0x1d2026,packC:0x2c3138,shoe:0x2c2c30},
+ /* A725 目录补全第二批: 五大圈子每圈至少三身可买, 运动/日常/
+    文艺/正式/户外都齐, 价格仍对着跑腿与生活费 (¥99-159) */
+ {kind:"tee",jacket:0xf6f2ea,print:0x24304a,pants:0x1d2026,packC:0x24304a,shoe:0x2c2c30},
+ {kind:"jacket",jacket:0x1d2026,inner:0xf2f0ea,pants:0x5a6068,packC:0x8a2a24,shoe:0xf0ece0},
+ {kind:"jacket",jacket:0x4a5a3c,inner:0xe8e2d2,pants:0x8a7a5c,packC:0x5a4636,shoe:0x2c2c30},
+ {kind:"hoodie",jacket:0x6e2434,pants:0x1d2026,packC:0x22262c,shoe:0xf0ece0},
+ {kind:"hoodie",jacket:0x7ab8d8,pants:0xd8d2c4,packC:0xf2f0ea,shoe:0xf4f0e6},
+ {kind:"jacket",jacket:0xa03424,inner:0x1d2026,pants:0x3d5a7a,packC:0x2c3138,shoe:0xe8e2d2},
+ {kind:"jacket",jacket:0x4a4e56,inner:0xf2f0ea,pants:0x1d2026,packC:0x22262c,shoe:0x2c2c30},
+ {kind:"jacket",jacket:0xd86a2e,inner:0xf2f0ea,pants:0x1d2026,packC:0x24304a,shoe:0xf0ece0}];
 /*__outfitPureStart*/
 /* 换装认现场 (A580): 旧版捏人选了黑卫衣/牛仔/米色, 进游戏
    绑骨主角默认开、模型焊死白T黑裤, 选的衣服只在坐下趴桌
@@ -1070,7 +1108,75 @@ var OUTFIT_META=[
  {n:"牛仔外套",sub:"里面还是白T",circle:"班干部",
   say:"牛仔外套穿整齐。班干部点头：看着就靠谱。"},
  {n:"米色卫衣",sub:"配浅蓝牛仔裤",circle:"艺术生",
-  say:"米色卫衣配浅蓝牛仔裤。艺术生说这配色可以。"}];
+  say:"米色卫衣配浅蓝牛仔裤。艺术生说这配色可以。"},
+ {n:"红黑拼色卫衣",sub:"卫衣+黑裤+白鞋",circle:"体育生",price:129,
+  say:"红黑拼色卫衣套上。体育生说这身一看就能跑。"},
+ {n:"浅蓝衬衫外套",sub:"衬衫外套+卡其裤",circle:"班干部",price:119,
+  say:"浅蓝衬衫外套穿整齐。班干部说开会站台上都行。"},
+ {n:"黑色工装外套",sub:"工装外套+同色长裤+黑鞋",circle:"普通同学",price:159,
+  say:"黑色工装外套一身黑。普通同学说这身低调又利落。"},
+ {n:"粉色卫衣",sub:"卫衣+浅蓝牛仔裤+白鞋",circle:"艺术生",price:119,
+  say:"粉色卫衣配浅蓝牛仔裤。艺术生说春天就该这么穿。"},
+ {n:"绿色棒球服",sub:"棒球服+白T+黑裤",circle:"体育生",price:149,
+  say:"绿色棒球服穿上。体育生围过来问在哪儿买的。"},
+ {n:"条纹T恤",sub:"条纹T+牛仔裤+帆布鞋",circle:"普通同学",price:79,
+  say:"条纹T恤配牛仔裤。普通同学说清清爽爽。"},
+ {n:"藏青针织衫",sub:"针织衫+灰裤+白鞋",circle:"学霸",price:139,
+  say:"藏青针织衫穿上。学霸难得抬头：这身看着就爱学习。"},
+ {n:"黄色冲锋衣",sub:"冲锋衣+黑裤+黑鞋",circle:"艺术生",price:179,
+  say:"黄色冲锋衣一穿，操场上老远就看见你。艺术生说这颜色绝了。"},
+ {n:"白衬衫黑裤",sub:"白T打底+黑裤+黑鞋 · 正式",circle:"班干部",price:99,
+  say:"白衬衫黑裤穿整齐。班干部说升旗站前面都稳。"},
+ {n:"黑白棒球服",sub:"棒球服+白T+灰裤",circle:"体育生",price:159,
+  say:"黑白棒球服一穿。体育生说这身一看就上过场。"},
+ {n:"军绿工装外套",sub:"工装外套+卡其裤",circle:"普通同学",price:149,
+  say:"军绿工装外套配卡其裤。普通同学说这身耐脏又利落。"},
+ {n:"酒红卫衣",sub:"卫衣+黑裤+白鞋",circle:"艺术生",price:129,
+  say:"酒红卫衣套上。艺术生说这颜色衬得人精神。"},
+ {n:"天蓝卫衣",sub:"卫衣+米白裤+白鞋",circle:"普通同学",price:119,
+  say:"天蓝卫衣配米白裤。普通同学说看着就清爽。"},
+ {n:"砖红衬衫外套",sub:"衬衫外套+牛仔裤",circle:"普通同学",price:139,
+  say:"砖红衬衫外套配牛仔裤。普通同学说这身不撞衫。"},
+ {n:"深灰针织开衫",sub:"开衫+白T+黑裤",circle:"学霸",price:149,
+  say:"深灰针织开衫穿上。学霸说这身像图书馆常客。"},
+ {n:"橙色运动外套",sub:"运动外套+黑裤+白鞋",circle:"体育生",price:139,
+  say:"橙色运动外套一穿。体育生说跑操队伍里一眼看见你。"}];
+/* A724 发型目录: 基础五款 (短发/寸头/中分/马尾/丸子头) 捏人
+   免费选, 下面六款在校门外理发解锁 (男女向都标了, 不锁性别,
+   自己喜欢就行), 解锁后衣柜镜子前随便换。几何两边都做:
+   程序化人物在 02a person 里长, 绑骨附件挂 Head 骨 (06a),
+   发色跟着 custom.hairC 走, 不穿模靠贴头尺寸同马尾一把尺。 */
+var HAIR_DEFS=[
+ {id:"long",n:"披肩长发",price:40,who:"女生向",sub:"长发披下来, 不扎"},
+ {id:"twintail",n:"双马尾",price:35,who:"女生向",sub:"两边各扎一束"},
+ {id:"braid",n:"麻花辫",price:45,who:"女生向",sub:"一根辫子垂在背后"},
+ {id:"sweep",n:"斜刘海",price:30,who:"男生向",sub:"刘海斜着扫过去"},
+ {id:"crop",n:"栗子头",price:30,who:"男生向",sub:"短碎, 刘海齐着眉毛"},
+ {id:"curly",n:"蓬松卷发",price:50,who:"男女都行",sub:"一头蓬松小卷"},
+ /* A725 发型补全: 男女向各再添两款, 理发解锁共十款 */
+ {id:"wolf",n:"狼尾头",price:40,who:"男生向",sub:"后边留一截, 两侧贴着"},
+ {id:"quiff",n:"飞机头",price:35,who:"男生向",sub:"前面往上抓起来"},
+ {id:"bob",n:"齐肩短发",price:40,who:"女生向",sub:"剪到肩膀, 贴着脸"},
+ {id:"halfup",n:"半扎发",price:45,who:"女生向",sub:"上半扎起来, 下半披着"}];
+var HAIR_NAME={short:"短发",buzz:"寸头",middle:"中分",pony:"马尾",
+  bun:"丸子头",long:"披肩长发",twintail:"双马尾",braid:"麻花辫",
+  sweep:"斜刘海",crop:"栗子头",curly:"蓬松卷发",
+  wolf:"狼尾头",quiff:"飞机头",bob:"齐肩短发",halfup:"半扎发"};
+/* A725 染发: 只做自然棕色系 (高中染夸张色会被老师喊去谈话,
+   不做假选项); 基础四色捏人免费, 下面四色理发店解锁, 解锁后
+   衣柜镜子前随便换, 发色绑骨/程序化/附件三边跟着走 */
+var DYE_DEFS=[
+ {c:0x6a4630,n:"栗棕",price:40,sub:"暖一点的棕, 阳光下发亮"},
+ {c:0x8a6a44,n:"亚麻棕",price:45,sub:"浅一截, 偏黄的棕"},
+ {c:0x5a2e2a,n:"酒红棕",price:45,sub:"深棕里透一点红"},
+ {c:0x2e3440,n:"青黑",price:40,sub:"黑里透一点青, 不扎眼"}];
+var DYE_BASE=[0x4a3220,0x1e1a18,0x30241c,0x6e4e30];
+/* A725 帽子: 棒球帽/渔夫帽三顶, 买下进衣柜, 镜子前戴摘;
+   程序化与绑骨附件同尺寸, 戴着打球跑步都跟着头走 */
+var CAP_DEFS=[
+ {id:"capB",n:"黑色棒球帽",price:49,c:0x1d2026,sub:"帽檐压低, 谁也不爱"},
+ {id:"capW",n:"白色棒球帽",price:49,c:0xf2f0ea,sub:"白帽子配什么都行"},
+ {id:"bucket",n:"卡其渔夫帽",price:59,c:0x8a7a5c,sub:"一圈帽檐, 遮阳遮脸"}];
 function rigPartForColor(r,g,b){
   /* 簇心为 GLB 实测原色 (0-255); 只认贴着簇心的顶点,
      皮肤/鞋底/认不出的原样保留, 不误染 */
@@ -1109,15 +1215,29 @@ function dormVisitFor(identityName,buildingId,teacher){
    摘不掉, 书包放不下。回自己宿舍/回家对着镜子能扎头发、
    戴摘眼镜、背放书包; 寸头/中分是剪出来的, 宿舍里变不
    出来, 不给假选项。返回要改的字段, 无效/没变回 null。 */
-function mirrorNext(c,action){
+function mirrorNext(c,action,shop){
   c=c||{};
   if(action==="glasses")return {glasses:!c.glasses};
   if(action==="pack")return {pack:c.pack===false};
   if(action&&action.indexOf("hair:")===0){
     var h=action.slice(5);
-    if(["short","pony","bun"].indexOf(c.hair)<0)return null;
-    if(["short","pony","bun"].indexOf(h)<0||h===c.hair)return null;
+    /* 寸头/中分是剪出来的, 镜子前变不回去 (去校门外理发);
+       其余已拥有的发型 (含理发解锁的) 镜子前随便换 */
+    if(c.hair==="buzz"||c.hair==="middle")return null;
+    if(h===c.hair||!hairOwnedStyle(h,shop))return null;
+    if(["buzz","middle"].indexOf(h)>=0)return null;
     return {hair:h};
+  }
+  if(action&&action.indexOf("cap:")===0){
+    var cap=action.slice(4);
+    if(cap==="none")return c.cap?{cap:null}:null;
+    if(cap===c.cap||!capOwnedId(cap,shop))return null;
+    return {cap:cap};
+  }
+  if(action&&action.indexOf("dye:")===0){
+    var dc=+action.slice(4);
+    if(!dc||dc===c.hairC||!dyeOwnedC(dc,shop))return null;
+    return {hairC:dc};
   }
   return null;
 }
@@ -1134,39 +1254,145 @@ function rigAccessoryPlan(c,outfit,id){
   return {glasses:!!c.glasses,pack:c.pack!==false,
     pony:c.hair==="pony"||(!c.hair&&id==="girl"),
     bun:c.hair==="bun",
+    long:c.hair==="long",twintail:c.hair==="twintail",
+    braid:c.hair==="braid",curly:c.hair==="curly",
+    sweep:c.hair==="sweep",crop:c.hair==="crop",
+    wolf:c.hair==="wolf",quiff:c.hair==="quiff",
+    bob:c.hair==="bob",halfup:c.hair==="halfup",
+    cap:c.cap||null,
+    capC:(function(){var d=CAP_DEFS.filter(function(x){
+      return x.id===c.cap})[0];return d?d.c:0x1d2026})(),
     hairC:c.hairC||0x4a3220,packC:outfit.packC||0x22262c};
 }
+/* 店铺购买判定 (A724): 已拥有不重复扣钱, 钱不够差多少明说,
+   价格为 0 的基础款不走购买。shop 账本 {o:[服装下标],h:[发型
+   id],spent:累计花出}, 基础四身衣服与基础五款发型默认拥有。 */
+function shopBuyPlan(money,price,owned){
+  if(owned)return {ok:false,why:"owned",short:0};
+  var have=Math.max(0,Math.round(money||0)), p=Math.max(0,Math.round(price||0));
+  if(have<p)return {ok:false,why:"short",short:p-have};
+  return {ok:true,why:"",short:0};
+}
+function outfitOwnedIdx(i,shop){
+  if(i>=0&&i<4)return true;   /* 捏人四身默认拥有 */
+  return !!(shop&&Array.isArray(shop.o)&&shop.o.indexOf(i)>=0);
+}
+function hairOwnedStyle(h,shop){
+  if(["short","buzz","middle","pony","bun"].indexOf(h)>=0)return true;
+  return !!(shop&&Array.isArray(shop.h)&&shop.h.indexOf(h)>=0);
+}
+function dyeOwnedC(c,shop){
+  if(DYE_BASE.indexOf(c)>=0)return true;
+  return !!(shop&&Array.isArray(shop.c)&&shop.c.indexOf(c)>=0);
+}
+function capOwnedId(id,shop){
+  return !!(shop&&Array.isArray(shop.a)&&shop.a.indexOf(id)>=0);
+}
+/* 收集计数 (A725): 店铺/衣柜/档案/成就共用一份口径, 只数
+   目录里真有的, 账本里混进的未知项不算数 */
+function shopCounts(shop){
+  shop=shop||{};
+  var o=(Array.isArray(shop.o)?shop.o:[]).filter(function(i){
+    return OUTFIT_META[i]&&OUTFIT_META[i].price}).length;
+  var h=(Array.isArray(shop.h)?shop.h:[]).filter(function(x){
+    return HAIR_DEFS.some(function(d){return d.id===x})}).length;
+  var c=(Array.isArray(shop.c)?shop.c:[]).filter(function(x){
+    return DYE_DEFS.some(function(d){return d.c===x})}).length;
+  var a=(Array.isArray(shop.a)?shop.a:[]).filter(function(x){
+    return CAP_DEFS.some(function(d){return d.id===x})}).length;
+  return {o:o,oMax:OUTFIT_META.filter(function(m){return m.price}).length,
+    h:h,hMax:HAIR_DEFS.length,c:c,cMax:DYE_DEFS.length,
+    a:a,aMax:CAP_DEFS.length,spent:Math.max(0,Math.round(+shop.spent||0))};
+}
 /*__outfitPureEnd*/
+/* 店铺账本 (A724): 买过的衣服/发型进这里, 跟存档走 (saveData
+   的 shop 字段); 试穿状态 __shopTry 只活在这一趟逛街里, 存档
+   时按试穿前的样子存, 没付钱的衣服不进档。 */
+var shopState={o:[],h:[],c:[],a:[],spent:0}, __shopTry=null;
+function ensureShop(){
+  if(!shopState||typeof shopState!=="object")
+    shopState={o:[],h:[],c:[],a:[],spent:0};
+  if(!Array.isArray(shopState.o))shopState.o=[];
+  if(!Array.isArray(shopState.h))shopState.h=[];
+  if(!Array.isArray(shopState.c))shopState.c=[];   /* A725 染发账 */
+  if(!Array.isArray(shopState.a))shopState.a=[];   /* A725 帽子账 */
+  if(!isFinite(+shopState.spent))shopState.spent=0;
+  return shopState;
+}
+/* 新一局衣柜清零 (A725): 旧版开新游戏主线圈子课程都清了,
+   买过的衣服发型却带进新一世免费穿, 和确认框说的「重新来」
+   对不上; 复读带底子不走这里, 衣服照留。试穿状态一并清,
+   身上穿的由捏人页重新选。 */
+window.__shopReset=function(){
+  shopState={o:[],h:[],c:[],a:[],spent:0}; __shopTry=null;
+  /* 身上穿的买来款也换回基础款: 捏人页没点衣服/发型时,
+     上一世的造型不能免费带进新一世 */
+  if(typeof outfitIdx!=="undefined"&&outfitIdx>=4)outfitIdx=0;
+  if(typeof custom!=="undefined"){
+    if(HAIR_DEFS.some(function(d){return d.id===custom.hair}))
+      custom.hair="short";
+    if(DYE_DEFS.some(function(d){return d.c===custom.hairC}))
+      custom.hairC=0x4a3220;
+    custom.cap=null;
+  }
+  if(typeof applyAppearance==="function"&&
+     typeof player!=="undefined")applyAppearance();
+};
+window.__shopCounts=function(){return shopCounts(ensureShop())};
+/* 换造型好感 (A725): 衣服/发型/帽子各记一份一天一次,
+   风格对的圈子 +2、心情 +3, 防镜子前来回换刷 */
+function lookGain(key,circle){
+  if(typeof smallGain!=="function"||!smallGain(key))return false;
+  if(window.__circleAdd&&circle)window.__circleAdd(circle,2);
+  if(typeof stats!=="undefined"){
+    stats.mood=Math.min(100,(stats.mood||0)+3); renderStats();}
+  return true;
+}
+function wearOutfitNow(i,fromOverride){
+  var m=OUTFIT_META[i];
+  /* A725 买下试穿时 outfitIdx 已经是这身, from 认试穿前的,
+     不然 from===to 好感永远不涨、文案还承诺涨 */
+  var from=(fromOverride!=null?fromOverride:outfitIdx); outfitIdx=i;
+  applyAppearance();
+  document.querySelectorAll("#outfitGrid .choice").forEach(
+    function(x){x.classList.toggle("sel",+x.dataset.o===i)});
+  var gained=outfitGainOk(from,i,
+    typeof smallDone==="function"&&smallDone("outfit"));
+  if(gained&&typeof smallGain==="function")smallGain("outfit");
+  if(gained&&window.__circleAdd)window.__circleAdd(m.circle,2);
+  if(gained){stats.mood=Math.min(100,stats.mood+3);renderStats()}
+  return gained;
+}
 function openWardrobe(where){
   if(mode==="menu"||paused)return;
-  var choices=OUTFIT_META.map(function(m,i){
-    return {label:(i===outfitIdx?"身上这身 · ":"")+m.n,
+  ensureShop();
+  /* A725 试穿没付钱不许穿进衣柜: 先脱下换回原来的,
+     不然衣柜里换了衣服, 回店里定夺又被试穿还原盖掉 */
+  if(__shopTry)shopRestoreTry();
+  var choices=[];
+  OUTFIT_META.forEach(function(m,i){
+    if(!outfitOwnedIdx(i,shopState))return;   /* 没买的不在衣柜里 */
+    choices.push({label:(i===outfitIdx?"身上这身 · ":"")+m.n,
       sub:m.sub+(i===outfitIdx?"":" · "+m.circle+"好感 +2（一天一次）"),
       fn:function(){
         if(i===outfitIdx){toast("衣柜","这身已经穿在身上了。");return}
-        var from=outfitIdx; outfitIdx=i;
-        applyAppearance();
-        document.querySelectorAll("#outfitGrid .choice").forEach(
-          function(x){x.classList.toggle("sel",+x.dataset.o===i)});
-        var gained=outfitGainOk(from,i,
-          typeof smallDone==="function"&&smallDone("outfit"));
-        if(gained&&typeof smallGain==="function")smallGain("outfit");
-        if(gained&&window.__circleAdd)window.__circleAdd(m.circle,2);
-        if(gained){stats.mood=Math.min(100,stats.mood+3);renderStats()}
+        var gained=wearOutfitNow(i);
         chime([659,880]);
         toast("换好了 · "+m.n,m.say+(gained?"心情 +3。":""),true);
         if(window.__autoSave)window.__autoSave();
-      }};
+      }});
   });
   /* 镜子 (A584): 扎头发/眼镜/书包改完还留在这儿, 能连着
      调几样再走; 衣服换完照旧关面板出门 */
   var mirrorRows=[];
-  if(["short","pony","bun"].indexOf(custom.hair)>=0)
-    [["pony","扎马尾"],["bun","扎丸子头"],["short","散下来"]]
-    .forEach(function(h){
-      mirrorRows.push({label:(custom.hair===h[0]?"现在 · ":"镜子 · ")+h[1],
-        sub:custom.hair===h[0]?"已经是这样了":"对着镜子重新扎",
-        action:"hair:"+h[0]});
+  if(custom.hair!=="buzz"&&custom.hair!=="middle")
+    ["pony","bun","short"].concat(shopState.h).forEach(function(h){
+      if(!hairOwnedStyle(h,shopState))return;
+      mirrorRows.push({label:(custom.hair===h?"现在 · ":"镜子 · ")+
+          (h==="pony"?"扎马尾":h==="bun"?"扎丸子头":
+           h==="short"?"散下来 · 短发":HAIR_NAME[h]),
+        sub:custom.hair===h?"已经是这样了":"对着镜子换个发型",
+        action:"hair:"+h});
     });
   mirrorRows.push({label:"镜子 · "+(custom.glasses?"摘下眼镜":"戴上眼镜"),
     sub:custom.glasses?"摘下来揉揉眼睛":"戴上，看得清了",
@@ -1175,35 +1401,341 @@ function openWardrobe(where){
       (where==="home"?"书包放家里":"书包放宿舍")),
     sub:custom.pack===false?"背上出门":"放下，轻装出门",
     action:"pack"});
+  /* A725 帽子戴摘 + 发色切换都在镜子前, 只列买过的 */
+  CAP_DEFS.forEach(function(d){
+    if(!capOwnedId(d.id,shopState))return;
+    mirrorRows.push({label:(custom.cap===d.id?"现在 · 戴着":"镜子 · 戴上")+
+        d.n,sub:custom.cap===d.id?"已经戴着了":"对着镜子戴上",
+      action:"cap:"+d.id});
+  });
+  if(custom.cap)mirrorRows.push({label:"镜子 · 摘下帽子",
+    sub:"帽子挂衣柜边上",action:"cap:none"});
+  DYE_DEFS.forEach(function(d){
+    if(!dyeOwnedC(d.c,shopState))return;
+    mirrorRows.push({label:(custom.hairC===d.c?"现在 · ":"镜子 · 发色 ")+d.n,
+      sub:custom.hairC===d.c?"已经是这个发色":"换个发色看看",
+      action:"dye:"+d.c});
+  });
   mirrorRows.forEach(function(r){
     choices.push({label:r.label,sub:r.sub,fn:function(){
-      var next=mirrorNext(custom,r.action);
+      var next=mirrorNext(custom,r.action,shopState);
       if(next){
         Object.keys(next).forEach(function(k){custom[k]=next[k]});
         if(typeof syncCustomUI==="function")syncCustomUI();
         applyAppearance();
+        /* A725 换发型/戴帽子当天第一次, 对的圈子好感涨一点 */
+        if(next.hair)lookGain("hair","艺术生");
+        if(next.cap)lookGain("cap","体育生");
         chime([659]);   /* 反馈看面板里「现在 ·」那一行, 不攒 toast */
         if(window.__autoSave)window.__autoSave();
       }
       openWardrobe(where);   /* 还站在镜子前,接着调 */
     }});
   });
+  choices.push({label:"想买新衣服 / 换个发型",
+    sub:"出东校门逛街买，校内没有超市",
+    fn:function(){toast("买衣服去哪儿",
+      "学校里没有超市。出了东校门往凤台路边逛，衣服整套卖、旁边能理发，试穿了再决定买不买。",true)}});
   choices.push({label:"先不换了",sub:"",fn:function(){}});
   showEvent(where==="home"?"回家换身衣服":"宿舍衣柜",
-    (where==="home"?"推开家门，衣柜里就这几身。没有校服，各穿各的，换哪身出门自己定。"
-      :"衣柜里就这几身。没有校服，各穿各的，今天穿哪身自己定。")+
-    "<br><small>换上的颜色绑骨主角也跟着变，书包颜色也跟着这身走。"+
-    "衣柜边有镜子：扎头发、戴摘眼镜、背放书包都在这儿调"+
-    (["short","pony","bun"].indexOf(custom.hair)>=0?"。":
-      "；寸头/中分是剪出来的，宿舍里变不出来。")+"</small>",
+    (where==="home"?"推开家门，你的衣服都在衣柜里。没有校服，各穿各的，换哪身出门自己定。"
+      :"你的衣服都在衣柜里。没有校服，各穿各的，今天穿哪身自己定。")+
+    "<br><small>衣柜收集：衣服 "+shopCounts(shopState).o+"/"+shopCounts(shopState).oMax+
+    " 身 · 发型 "+shopCounts(shopState).h+"/"+shopCounts(shopState).hMax+
+    " 款 · 发色 "+shopCounts(shopState).c+"/"+shopCounts(shopState).cMax+
+    " · 帽子 "+shopCounts(shopState).a+"/"+shopCounts(shopState).aMax+
+    "。换上的颜色绑骨主角也跟着变，书包颜色也跟着这身走。"+
+    "衣柜边有镜子：换发型发色、戴摘帽子眼镜、背放书包都在这儿调"+
+    (custom.hair!=="buzz"&&custom.hair!=="middle"?"。":
+      "；寸头/中分是剪出来的，想换发型去校门外理发。")+"</small>",
+    choices);
+}
+/* 校门外逛街 (A724/A725): 学校没有校园超市 (用户确认, 红线),
+   买衣服理发只能出东校门——凤台路边逛一圈, 不编造具体店名
+   店址。衣服整套卖、发型理发解锁、发色染发解锁、帽子整顶
+   卖, 全都先试穿试戴 (真上身、能关面板出去转一圈看), 买下
+   才进衣柜; 没买脱下换回原来的, 试穿不进存档、穿回学校
+   自动脱下 (shopTryWatch)。钱是零花钱 (跑腿/生活费攒),
+   余额不足明说还差多少, 已拥有不重复扣。目录共 16 身衣服/
+   10 款发型/4 种发色/3 顶帽子, 按类逛、未拥有的便宜在前。 */
+function shopTryInfo(){
+  if(!__shopTry)return null;
+  var t=__shopTry;
+  if(t.kind==="outfit")return {name:OUTFIT_META[t.i].n,
+    price:OUTFIT_META[t.i].price,owned:outfitOwnedIdx(t.i,shopState),
+    unit:"身"};
+  if(t.kind==="hair"){var d=HAIR_DEFS.filter(function(x){
+    return x.id===t.h})[0];
+    return {name:d.n,price:d.price,
+      owned:hairOwnedStyle(t.h,shopState),unit:"个发型"}}
+  if(t.kind==="dye"){var e=DYE_DEFS.filter(function(x){
+    return x.c===t.c})[0];
+    return {name:"染发 · "+e.n,price:e.price,
+      owned:dyeOwnedC(t.c,shopState),unit:"种发色"}}
+  var a=CAP_DEFS.filter(function(x){return x.id===t.a})[0];
+  return {name:a.n,price:a.price,owned:capOwnedId(t.a,shopState),
+    unit:"顶帽子"};
+}
+function shopTryName(){
+  var info=shopTryInfo(); return info?info.name:"";
+}
+function shopRestoreTry(){
+  if(!__shopTry)return;
+  if(__shopTry.kind==="outfit")outfitIdx=__shopTry.prev;
+  else if(__shopTry.kind==="hair")custom.hair=__shopTry.prev;
+  else if(__shopTry.kind==="dye")custom.hairC=__shopTry.prev;
+  else custom.cap=__shopTry.prev;
+  __shopTry=null; applyAppearance();
+}
+/* 试穿认地界 (A725): 试穿能关面板出去转一圈, 但穿回校门里
+   就算离店——自动脱下换回原来的并明说, 不许穿着没付钱的
+   衣服进教室/宿舍/作息结算。校门外一片 (x>133) 随便转。 */
+var __shopTryWatchT=0;
+function shopTryWatch(dt){
+  if(!__shopTry||typeof player==="undefined")return;
+  __shopTryWatchT-=dt; if(__shopTryWatchT>0)return;
+  __shopTryWatchT=.4;
+  if(mode==="menu"||(typeof indoor!=="undefined"&&indoor)||
+     player.position.x<=133){
+    var name=shopTryName(); shopRestoreTry();
+    if(mode!=="menu")toast("试穿的脱下来了",
+      "「"+name+"」还没买，不能穿回学校，已经换回原来的。想买再出校门逛。",true);
+  }
+}
+function shopSwatch(hex){
+  return "<span style='display:inline-block;width:13px;height:13px;"+
+    "border:1px solid rgba(255,255,255,.45);vertical-align:-2px;"+
+    "margin-right:3px;background:#"+("00000"+hex.toString(16)).slice(-6)+
+    "'></span>";
+}
+function shopBuyTry(){
+  ensureShop(); ensureStats();
+  if(!__shopTry){openShop();return}
+  var info=shopTryInfo(), kind=__shopTry.kind, prev=__shopTry.prev;
+  var plan=shopBuyPlan(stats.money,info.price,info.owned);
+  if(!plan.ok){
+    openShop(plan.why==="owned"?"这件已经是你的了，不用再付钱。":
+      "钱不够：还差 ¥"+plan.short+"（手里 ¥"+Math.round(stats.money||0)+
+      "）。跑腿送几单、或者等家里给生活费再来，试穿的先给你留着。");
+    return;
+  }
+  stats.money=Math.max(0,(stats.money||0)-info.price);
+  if(typeof campaign!=="undefined"&&campaign)campaign.money=stats.money;
+  shopState.spent+=info.price;
+  var gained=false;
+  if(kind==="outfit"){
+    shopState.o.push(__shopTry.i);
+    var keep=__shopTry.i; __shopTry=null;
+    gained=wearOutfitNow(keep,prev);   /* A725 好感认试穿前那身 */
+  }else if(kind==="hair"){
+    shopState.h.push(__shopTry.h); __shopTry=null;
+    applyAppearance(); gained=lookGain("hair","艺术生");
+  }else if(kind==="dye"){
+    shopState.c.push(__shopTry.c); __shopTry=null;
+    applyAppearance();
+    if(typeof syncCustomUI==="function")syncCustomUI();
+  }else{
+    shopState.a.push(__shopTry.a); __shopTry=null;
+    applyAppearance(); gained=lookGain("cap","体育生");
+  }
+  renderStats(); chime([659,880,1175]);
+  if(typeof checkAch==="function")checkAch(true);
+  if(window.__autoSave)window.__autoSave();
+  var cnt=shopCounts(shopState);
+  var allDone=cnt.o>=cnt.oMax&&cnt.h>=cnt.hMax&&
+    cnt.c>=cnt.cMax&&cnt.a>=cnt.aMax;
+  openShop("买下了 · "+info.name+"（¥"+info.price+"），手里还剩 ¥"+
+    Math.round(stats.money||0)+"。"+
+    (kind==="outfit"?"已经穿在身上，回宿舍衣柜随时换。":
+     kind==="hair"?"发型解锁了，回宿舍对着镜子随时换。":
+     kind==="dye"?"发色解锁了，回宿舍对着镜子随时换。":
+     "帽子已经戴着了，回宿舍对着镜子戴摘。")+
+    (gained?"风格对的圈子好感涨了一点。":"")+
+    (allDone?"<br>衣服发型发色帽子全集齐了——这一世的衣柜满了。":""));
+}
+var __shopCat="outfit";
+function openShop(note,cat){
+  if(mode==="menu"||paused)return;
+  ensureShop(); ensureStats();
+  if(cat)__shopCat=cat;
+  var money=Math.round(stats.money||0), cnt=shopCounts(shopState);
+  var choices=[];
+  if(__shopTry){
+    var info=shopTryInfo();
+    choices.push({label:"买下这"+info.unit+" · "+info.name+" · ¥"+info.price,
+      sub:money>=info.price?"付了就进衣柜，手里还剩 ¥"+(money-info.price):
+        "钱不够，还差 ¥"+(info.price-money)+"（手里 ¥"+money+"）",
+      fn:function(){shopBuyTry()}});
+    choices.push({label:"穿着出去转一圈看看",
+      sub:"关掉面板在校门外走两步、转视角看，回来再定夺（穿回学校会自动脱下）",
+      fn:function(){toast("试穿中 · "+info.name,
+        "在校门外走两步看看合不合身。回校门口互动「回店里定夺」，买下或脱下换回原来的。",true)}});
+    choices.push({label:"脱下，换回原来的",sub:"不买了",
+      fn:function(){shopRestoreTry(); openShop("换回原来的了，再看看别的。")}});
+  }
+  /* 分类逛 (A725): 目录大了, 一列拉到底找不到东西 */
+  [["outfit","衣服 "+cnt.o+"/"+cnt.oMax+" 身"],
+   ["hair","发型发色 "+(cnt.h+cnt.c)+"/"+(cnt.hMax+cnt.cMax)+" 款"],
+   ["cap","帽子 "+cnt.a+"/"+cnt.aMax+" 顶"],
+   ["owned","已拥有"]].forEach(function(c){
+    choices.push({label:(__shopCat===c[0]?"正在看 · ":"逛逛 · ")+c[1],
+      sub:__shopCat===c[0]?"这一类在下面":"点开换一类逛",
+      fn:function(){openShop(null,c[0])}});
+  });
+  function shortOf(price){return money<price?
+    " · 还差 ¥"+(price-money):""}
+  var _rowsBefore=choices.length;
+  if(__shopCat==="outfit"||__shopCat==="owned"){
+    var rows=OUTFIT_META.map(function(m,i){return {m:m,i:i}})
+      .filter(function(r){return r.m.price&&
+        (__shopCat!=="owned"||outfitOwnedIdx(r.i,shopState))});
+    rows.sort(function(x,y){
+      var xo=outfitOwnedIdx(x.i,shopState)?1:0,
+          yo=outfitOwnedIdx(y.i,shopState)?1:0;
+      return xo-yo||x.m.price-y.m.price;});
+    rows.forEach(function(r){
+      var m=r.m,i=r.i;
+      var owned=outfitOwnedIdx(i,shopState),
+          wearing=i===outfitIdx&&!__shopTry;
+      var o=OUTFITS[i];
+      choices.push({
+        label:shopSwatch(o.jacket)+shopSwatch(o.pants)+shopSwatch(o.shoe)+
+          m.n+(wearing?" · 身上这身":owned?" · 已拥有":" · ¥"+m.price),
+        sub:m.sub+" · "+m.circle+"喜欢这风格"+
+          (owned?" · 点一下换上":" · 先试穿再决定"+shortOf(m.price)),
+        fn:function(){
+          if(owned){
+            if(__shopTry)shopRestoreTry();
+            if(i===outfitIdx){openShop("这身已经穿在身上了。");return}
+            var gained=wearOutfitNow(i); chime([659,880]);
+            if(window.__autoSave)window.__autoSave();
+            openShop("换上了 · "+m.n+"。"+m.say+(gained?"心情 +3。":""));
+            return;
+          }
+          if(__shopTry)shopRestoreTry();
+          __shopTry={kind:"outfit",i:i,prev:outfitIdx};
+          outfitIdx=i; applyAppearance(); chime([784]);
+          openShop("试穿中 · "+m.n+"，已经穿在你身上了。买下 ¥"+m.price+
+            " 进衣柜，或者穿着出去转一圈再定。");
+        }});
+    });
+  }
+  if(__shopCat==="hair"||__shopCat==="owned"){
+    HAIR_DEFS.slice().sort(function(x,y){
+      return (hairOwnedStyle(x.id,shopState)?1:0)-
+             (hairOwnedStyle(y.id,shopState)?1:0)||x.price-y.price;
+    }).forEach(function(d){
+      var owned=hairOwnedStyle(d.id,shopState);
+      if(__shopCat==="owned"&&!owned)return;
+      choices.push({
+        label:"理发 · "+d.n+(custom.hair===d.id&&!__shopTry?" · 现在的发型":
+          owned?" · 已解锁":" · ¥"+d.price),
+        sub:d.who+" · "+d.sub+(owned?" · 点一下换上，衣柜镜子前也能换":
+          " · 先试个样子再决定"+shortOf(d.price)),
+        fn:function(){
+          if(owned){
+            if(__shopTry)shopRestoreTry();
+            if(custom.hair===d.id){openShop("已经是这个发型了。");return}
+            custom.hair=d.id; applyAppearance(); chime([659,880]);
+            lookGain("hair","艺术生");
+            if(window.__autoSave)window.__autoSave();
+            openShop("换上了 · "+d.n+"。回宿舍对着镜子也能换。");
+            return;
+          }
+          if(__shopTry)shopRestoreTry();
+          __shopTry={kind:"hair",h:d.id,prev:custom.hair};
+          custom.hair=d.id; applyAppearance(); chime([784]);
+          openShop("试个样子 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+
+            " 解锁，或者出去转一圈再定。");
+        }});
+    });
+    DYE_DEFS.forEach(function(d){
+      var owned=dyeOwnedC(d.c,shopState);
+      if(__shopCat==="owned"&&!owned)return;
+      choices.push({
+        label:shopSwatch(d.c)+"染发 · "+d.n+
+          (custom.hairC===d.c&&!__shopTry?" · 现在的发色":
+           owned?" · 已解锁":" · ¥"+d.price),
+        sub:d.sub+(owned?" · 点一下换上，衣柜镜子前也能换":
+          " · 先试个颜色再决定"+shortOf(d.price)),
+        fn:function(){
+          if(owned){
+            if(__shopTry)shopRestoreTry();
+            if(custom.hairC===d.c){openShop("已经是这个发色了。");return}
+            custom.hairC=d.c; applyAppearance(); chime([659,880]);
+            if(typeof syncCustomUI==="function")syncCustomUI();
+            if(window.__autoSave)window.__autoSave();
+            openShop("换上了 · "+d.n+"。回宿舍对着镜子也能换。");
+            return;
+          }
+          if(__shopTry)shopRestoreTry();
+          __shopTry={kind:"dye",c:d.c,prev:custom.hairC};
+          custom.hairC=d.c; applyAppearance(); chime([784]);
+          openShop("试个颜色 · "+d.n+"，已经染上了。买下 ¥"+d.price+
+            " 解锁，或者出去转一圈再定。");
+        }});
+    });
+  }
+  if(__shopCat==="cap"||__shopCat==="owned"){
+    CAP_DEFS.forEach(function(d){
+      var owned=capOwnedId(d.id,shopState);
+      if(__shopCat==="owned"&&!owned)return;
+      choices.push({
+        label:shopSwatch(d.c)+d.n+
+          (custom.cap===d.id&&!__shopTry?" · 戴着呢":
+           owned?" · 已拥有":" · ¥"+d.price),
+        sub:d.sub+(owned?" · 点一下戴上，衣柜镜子前也能戴摘":
+          " · 先试戴再决定"+shortOf(d.price)),
+        fn:function(){
+          if(owned){
+            if(__shopTry)shopRestoreTry();
+            if(custom.cap===d.id){openShop("这顶已经戴着了。");return}
+            custom.cap=d.id; applyAppearance(); chime([659,880]);
+            lookGain("cap","体育生");
+            if(window.__autoSave)window.__autoSave();
+            openShop("戴上了 · "+d.n+"。回宿舍对着镜子也能摘。");
+            return;
+          }
+          if(__shopTry)shopRestoreTry();
+          __shopTry={kind:"cap",a:d.id,prev:custom.cap||null};
+          custom.cap=d.id; applyAppearance(); chime([784]);
+          openShop("试戴中 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+
+            " 进衣柜，或者戴着出去转一圈再定。");
+        }});
+    });
+    if(custom.cap&&!__shopTry)choices.push({label:"摘下帽子",
+      sub:"帽子先收起来",fn:function(){
+        custom.cap=null; applyAppearance(); chime([659]);
+        if(window.__autoSave)window.__autoSave();
+        openShop("帽子摘下来了。");}});
+  }
+  if(__shopCat==="owned"&&choices.length===_rowsBefore)
+    choices.push({label:"还什么都没买",sub:"去衣服/发型发色/帽子那几类逛逛",
+      fn:function(){openShop(null,"outfit")}});
+  choices.push({label:"逛完了，回学校",
+    sub:__shopTry?"试穿的先脱下换回原来的":"",
+    fn:function(){if(__shopTry)shopRestoreTry()}});
+  showEvent("校门外 · 逛街买衣服",
+    "出了东校门，凤台路边逛一圈：衣服整套卖，旁边能理发染发，还有帽子。"+
+    "学校里没有超市，添衣服换发型都得出来买。<br>"+
+    "手里 <b style='color:#f2c94c'>¥"+money+"</b> · 衣服 "+cnt.o+"/"+cnt.oMax+
+    " 身 · 发型 "+cnt.h+"/"+cnt.hMax+" 款 · 发色 "+cnt.c+"/"+cnt.cMax+
+    " · 帽子 "+cnt.a+"/"+cnt.aMax+" 顶"+
+    (cnt.spent?" · 累计花出 ¥"+cnt.spent:"")+
+    "<br><small>点一件先试穿试戴，真上身；买下才进衣柜，"+
+    "没买脱下换回原来的，穿回学校会自动脱下。钱不够就先跑腿攒几单。</small>"+
+    (note?"<br><b style='color:#ffe2a0'>"+note+"</b>":""),
     choices);
 }
 /* 自创角色: 默认就是用户本人 174cm/65kg 棕发白T黑裤; 同学可捏自己的 */
-var custom={name:"",hair:"short",hairC:0x4a3220,glasses:false,pack:true,h:174};
+var custom={name:"",hair:"short",hairC:0x4a3220,glasses:false,pack:true,h:174,cap:null};
 function lookFrom(c,outfit,id){
   var look={}; Object.keys(OUTFITS[outfit||0]).forEach(function(k){look[k]=OUTFITS[outfit||0][k]});
   look.hairStyle=c.hair; look.pony=c.hair==="pony"||(!c.hair&&id==="girl");
   look.hair=c.hairC; look.glasses=!!c.glasses; look.pack=c.pack!==false;
+  look.cap=c.cap||null;   /* A725 帽子跟着捏人参数走 */
+  var _capD=CAP_DEFS.filter(function(x){return x.id===c.cap})[0];
+  look.capC=_capD?_capD.c:0x1d2026;
   look.h=Math.max(1.52,Math.min(1.92,(c.h||174)/100)); look.face=0;
   return look;
 }
@@ -1327,7 +1859,7 @@ $("btnStartDay").onclick=function(){
     showEvent("开新游戏？",
       "已经有上次的进度了，主菜单点「继续上次」能直接回去接着玩。<br><br>"+
       "开新游戏会清掉这一世的主线、圈子好感、课程等级、跑腿、纪念章、"+
-      "小道具和生活档案，从高三开学重新来。结局收集、名场面相册、"+
+      "小道具、衣柜里买过的衣服发型帽子和生活档案，从高三开学重新来。结局收集、名场面相册、"+
       "改过的同学名字、请进校园的同学和操作设置会保留。<br><br>"+
       "<small>想留旧档，先回主菜单进「存档 · 同学」复制存档码或存进槽位。</small>",
       [{label:"就开新游戏",sub:"这一世重新来，旧进度清掉",fn:beginNewRun},
@@ -1511,7 +2043,17 @@ function savePlaceState(){
   return p;
 }
 function saveData(){
-  return {v:1,c:custom,o:outfitIdx,id:identity,cls:myClass,
+  /* A724 试穿没付钱不进档: 存试穿前的衣服/发型, 账本照常存 */
+  var _c=custom,_o=outfitIdx;
+  if(typeof __shopTry!=="undefined"&&__shopTry){
+    if(__shopTry.kind==="outfit")_o=__shopTry.prev;
+    else{_c={};Object.keys(custom).forEach(function(k){_c[k]=custom[k]});
+      if(__shopTry.kind==="hair")_c.hair=__shopTry.prev;
+      else if(__shopTry.kind==="dye")_c.hairC=__shopTry.prev;
+      else _c.cap=__shopTry.prev}
+  }
+  return {v:1,c:_c,o:_o,id:identity,cls:myClass,
+    shop:(typeof ensureShop==="function")?ensureShop():{o:[],h:[],c:[],a:[],spent:0},
     md:medals.map(function(m){return m.got?1:0}).join(""),
     crush:crush.pts,talks:crush.talks,stats:stats,t:Math.round(timeMin),life:ensureLife(),
     task:taskIdx,done:doneCount,late:lateCount,board:boardState,campaign:campaign,mode:mode==="gao"?"gao":"roam",
@@ -1591,17 +2133,21 @@ function __svActMap(v){
 }
 function sanitizeSaveData(d,goalIds){
   d=__svObj(d);
-  var hairs=["short","buzz","middle","pony","bun"];
+  var hairs=["short","buzz","middle","pony","bun",
+    "long","twintail","braid","sweep","crop","curly",
+    "wolf","quiff","bob","halfup"]; /* A724/A725 理发解锁款 */
+  var _oMax=(typeof OUTFITS!=="undefined"&&OUTFITS.length)?OUTFITS.length-1:3;
   /* A570 捏人参数一处清洗: 本人和请进校园的同学共用同一把尺 */
   function __svCustom(x){x=__svObj(x);
     return {name:__svStr(x.name,8).replace(/[<>&"']/g,"").trim(),
       hair:hairs.indexOf(x.hair)>=0?x.hair:"short",
       hairC:__svInt(x.hairC,0x4a3220,0,0xffffff),
       glasses:!!x.glasses, pack:x.pack!==false,
+      cap:["capB","capW","bucket"].indexOf(x.cap)>=0?x.cap:null,
       h:__svInt(x.h,174,152,192)}}
   var out={v:1,
     c:__svCustom(d.c),
-    o:__svInt(d.o,0,0,3),
+    o:__svInt(d.o,0,0,_oMax),
     id:["boy","girl","commuter"].indexOf(d.id)>=0?d.id:"boy",
     cls:__svInt(d.cls,0,0,20),
     md:typeof d.md==="string"?d.md.slice(0,64).replace(/[^1]/g,"0"):"",
@@ -1837,15 +2383,27 @@ function sanitizeSaveData(d,goalIds){
     albumMeta:(Array.isArray(bl.albumMeta)?bl.albumMeta:[]).slice(0,12)
       .map(function(a){a=__svObj(a);
         return {place:__svStr(a.place,16)||"校园",when:__svStr(a.when,24)}})};
-  /* A259 设置与按钮布局白名单: 档位钳范围, 布局只认现有按钮 id,
-     偏移钳 ±240px 防码被改后按钮飞出屏幕找不回来 */
-  var ui=__svObj(d.ui), layout={}, layIds=["btnBino","btnRun","btnJump",
-    "btnWheel","btnDodge","btnSocialGood","btnSocialBad",
-    "btnGrab","btnTaunt","btnAtk","btnAct"];
+  /* A259 设置与按钮布局白名单: 档位钳范围, 布局只认现有按钮 id。
+     A685 偏移不再钳 ±240 (拖到画面另一边是合法位置, 截了读档
+     就拽回角落), 与存/读共用 02c1 的宽界尺; 防码被改后按钮
+     飞出屏幕靠恢复后的拉回扫描 (A677/A678) */
+  /* A688/A689/A692 名单与 02c1 共用 (含飞行升降、油门
+     滑条与望远变焦), 拿不到时同名单兜底, 不让它们的
+     偏移被清洗掉 */
+  var ui=__svObj(d.ui), layout={},
+    layIds=(typeof __layoutBtnIds!=="undefined"&&
+      Array.isArray(__layoutBtnIds))?__layoutBtnIds:
+      ["btnBino","btnRun","btnJump","btnWheel","btnDodge",
+       "btnSocialGood","btnSocialBad","btnGrab","btnTaunt",
+       "btnAtk","btnAct","btnDown","btnUp","thrWrap",
+       "binoIn","binoOut"];
   var laySrc=__svObj(ui.layout);
+  var layOff=(typeof __layoutOffsetSave==="function")?
+    __layoutOffsetSave:
+    function(v){return __svInt(v,0,-3200,3200)};
   layIds.forEach(function(id){var o=laySrc[id];
     if(Array.isArray(o)&&isFinite(+o[0])&&isFinite(+o[1]))
-      layout[id]=[__svInt(o[0],0,-240,240),__svInt(o[1],0,-240,240)];});
+      layout[id]=[layOff(o[0]),layOff(o[1])];});
   out.ui={hudSize:__svInt(ui.hudSize,1,0,2),hudAlpha:__svInt(ui.hudAlpha,1,0,2),
     leftHand:!!ui.leftHand,sens:__svInt(ui.sens,1,0,2),
     sound:__svInt(ui.sound,0,0,2),
@@ -1871,11 +2429,32 @@ function sanitizeSaveData(d,goalIds){
     if(!nm||_frSeen[nm])return; _frSeen[nm]=1;
     var fc=__svCustom(f.c); fc.name=nm;
     out.fr.push({name:nm,cls:__svInt(f.cls,0,0,20),
-      o:__svInt(f.o,0,0,3),
+      o:__svInt(f.o,0,0,_oMax),
       id:["boy","girl","commuter"].indexOf(f.id)>=0?f.id:"boy",
       c:fc,x:__svNum(f.x,124,-330,330),z:__svNum(f.z,12,-300,300),
       idx:__svInt(f.idx,0,0,11)});});
   out.cat=__svInt(d.cat,0,0,999);
+  /* A724 店铺账本清洗: 衣服只认目录内的下标、发型只认理发
+     解锁款 id, 手改码塞的未知项丢掉; 旧码没有 shop 回空账本 */
+  (function(){
+    var sh=__svObj(d.shop), so=[], shh=[], shc=[], sha=[];
+    (Array.isArray(sh.o)?sh.o:[]).forEach(function(i){
+      i=Math.round(+i);
+      if(i>=4&&i<=_oMax&&so.indexOf(i)<0)so.push(i); });
+    (Array.isArray(sh.h)?sh.h:[]).forEach(function(h){
+      if(["long","twintail","braid","sweep","crop","curly",
+          "wolf","quiff","bob","halfup"].indexOf(h)>=0&&
+         shh.indexOf(h)<0)shh.push(h); });
+    (Array.isArray(sh.c)?sh.c:[]).forEach(function(c){
+      c=Math.round(+c);
+      if([0x6a4630,0x8a6a44,0x5a2e2a,0x2e3440].indexOf(c)>=0&&
+         shc.indexOf(c)<0)shc.push(c); });
+    (Array.isArray(sh.a)?sh.a:[]).forEach(function(a){
+      if(["capB","capW","bucket"].indexOf(a)>=0&&
+         sha.indexOf(a)<0)sha.push(a); });
+    out.shop={o:so,h:shh,c:shc,a:sha,
+      spent:__svNum(sh.spent,0,0,999999)};
+  })();
   return out;
 }
 /* 读档恢复天空的判定 (A226): 旧码/主菜单码 wx 或 man 为 null 就
@@ -2362,6 +2941,7 @@ $("btnLoadCode").onclick=function(){
   }
   clearLoadArm();
   custom=d.c; outfitIdx=d.o||0; identity=d.id||"boy";
+  shopState=d.shop||{o:[],h:[],c:[],a:[],spent:0}; __shopTry=null; ensureShop(); /* A724/A725 衣柜跟档走 */
   syncCustomUI(); applyClass(d.cls|0,true); applyAppearance();
   medals.forEach(function(m,i){m.got=d.md&&d.md[i]==="1"; m.g.visible=!m.got});
   crush.pts=d.crush||0; crush.talks=d.talks||0;
@@ -2936,6 +3516,7 @@ __resetFlyButtons=function(){
 
 /* 地图点选传送 */
 function teleportTo(x,z,label,yawVal,pitchVal,distVal){
+  if(typeof __shopTry!=="undefined"&&__shopTry)shopRestoreTry();
   if(typeof __clearBodyForScene==="function")
     __clearBodyForScene();   /* A596 躺草坪/俯卧撑不跟着传送到新地点接着演 */
   cancelBall(); cancelRace();   /* 球/计时跑不跟着传送结算 (A244/A245) */

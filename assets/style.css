@@ -30,7 +30,7 @@ h1{font-family:"Songti SC","STSong","SimSun",serif;font-size:clamp(44px,8vw,78px
 h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;color:#f0d9a8;margin-top:10px}
 .tag{font-size:14.5px;line-height:1.75;color:#d9deea;margin:16px 0 26px;max-width:400px}
 .mode{display:flex;align-items:center;gap:16px;width:min(360px,86vw);text-align:left;background:rgba(16,26,46,.78);border:1px solid rgba(232,192,122,.45);color:#f4efe4;padding:15px 18px;margin:0 0 12px;border-radius:4px;backdrop-filter:blur(6px);transition:background .15s,transform .15s}
-.mode:hover{background:rgba(122,44,32,.85);transform:translateX(4px)}
+@media (hover:hover){.mode:hover{background:rgba(122,44,32,.85);transform:translateX(4px)}}
 .mode b{font-family:"Songti SC","STSong",serif;font-size:21px;letter-spacing:.14em;display:block}
 .mode small{display:block;color:#b9c2d6;font-size:12.5px;margin-top:3px;line-height:1.5}
 .mode .no{font-family:Georgia,serif;font-size:26px;color:#e8c07a;border-right:1px solid rgba(232,192,122,.4);padding-right:14px}
@@ -50,7 +50,7 @@ h1 .sub{display:block;font-size:clamp(20px,3.4vw,30px);letter-spacing:.34em;colo
 #medals .n{font-family:Georgia,serif;font-size:20px;color:#f2c94c;line-height:1}
 #medals .l{font-size:10.5px;color:#aeb9cf;letter-spacing:.18em;margin-top:4px}
 .iconbtn{pointer-events:auto;width:42px;height:42px;flex:0 0 42px;border-radius:4px;background:rgba(10,18,34,.78);border:1px solid rgba(232,192,122,.35);color:#f4efe4;font-size:15px;padding:0;touch-action:none}
-.iconbtn:hover{background:rgba(122,44,32,.85)}
+@media (hover:hover){.iconbtn:hover{background:rgba(122,44,32,.85)}}
 /* stats */
 #statsWrap{position:absolute;left:12px;top:calc(86px + var(--sa-t));width:172px}
 #stats{padding:10px 12px;animation:statsIn .22s ease-out}
@@ -244,7 +244,7 @@ body.touch #binoZoom.on{display:flex}
 .choice.sel{border-color:#f2c94c;background:rgba(122,44,32,.72);box-shadow:inset 0 0 0 1px #f2c94c}
 .roomGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:6px 0 4px}
 .roomGrid button,.chipRow button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);color:#f4efe4;border-radius:4px;padding:10px 6px;font-size:13.5px;line-height:1.4}
-.roomGrid button:hover,.chipRow button:hover{background:rgba(122,44,32,.8)}
+@media (hover:hover){.roomGrid button:hover:not(:disabled),.chipRow button:hover:not(:disabled){background:rgba(122,44,32,.8)}}
 .roomGrid button.mine{border-color:#f2c94c;color:#ffe2a0;font-weight:700}
 .roomGrid button small{display:block;color:#93a0ba;font-size:11px}
 .chipRow{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
@@ -462,15 +462,17 @@ body.land #btnBino{bottom:calc(100% + 10px)}
 #knob{background:rgba(255,255,255,.88);box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .tbtn{background:rgba(16,22,34,.5);border:1.5px solid rgba(255,255,255,.34);
   backdrop-filter:blur(8px);font-size:12.5px;letter-spacing:.04em;
-  transition:transform .08s,background .12s;box-shadow:0 3px 12px rgba(0,0,0,.3)}
-.tbtn:active{transform:scale(.9);background:rgba(255,215,106,.55);color:#1a2233}
+  transition:transform .08s,background .12s;box-shadow:0 3px 12px rgba(0,0,0,.3);
+  transform:translateY(var(--arcY,0px))} /* A697 弧形偏移走变量, 按下缩放带着它 */
+.tbtn:active{transform:translateY(var(--arcY,0px)) scale(.9);background:rgba(255,215,106,.55);color:#1a2233}
 .tbtn.big{background:rgba(178,64,44,.68);border-color:rgba(255,205,150,.75);font-size:14px}
 .tbtn.big:active{background:rgba(255,170,90,.8)}
 .tbtn.on{background:rgba(255,215,106,.8);color:#1a2233}
-/* 右侧按钮弧形排布 */
-#btnRun{transform:translateY(4px)} #btnJump{transform:translateY(-4px)}
-#btnWheel{transform:translateY(-10px)} #btnAct{transform:translateY(2px)}
-.tbtn:active{transform:scale(.9)}
+/* 右侧按钮弧形排布 (A697: 只给变量赋值, transform 在 .tbtn
+   一处合成; 旧版 ID 选择器写 transform, 特异性压过
+   .tbtn:active, 这四颗键按下一直没有缩放反馈) */
+#btnRun{--arcY:4px} #btnJump{--arcY:-4px}
+#btnWheel{--arcY:-10px} #btnAct{--arcY:2px}
 /* 面板/菜单现代圆角玻璃 */
 .sheet{background:rgba(19,27,44,.92);border:1px solid rgba(255,255,255,.14);
   border-radius:22px;backdrop-filter:blur(16px) saturate(1.25);
@@ -483,7 +485,7 @@ body.land #btnBino{bottom:calc(100% + 10px)}
 .close{border-radius:999px}
 .mode{border-radius:18px;background:rgba(16,24,40,.66);
   border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)}
-.mode:hover{background:rgba(178,64,44,.72)}
+@media (hover:hover){.mode:hover{background:rgba(178,64,44,.72)}}
 .mode b{font-family:inherit;letter-spacing:.06em}
 .mode .no{font-family:inherit;border-right-color:rgba(255,255,255,.22)}
 #lockToast,#lockHint{border-radius:999px;background:rgba(16,22,34,.62);
@@ -506,11 +508,10 @@ body.land #statsWrap{top:calc(160px + var(--sa-t))}
   border:1px solid rgba(255,215,106,.55);backdrop-filter:blur(10px);
   font-size:13px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 body.land #touchBtns{align-items:flex-end}
-body.land #btnRun{transform:translateY(2px)}
-body.land #btnJump{transform:translateY(-8px)}
-body.land #btnWheel{transform:translateY(-14px)}
-body.land #btnAct{transform:translateY(0)}
-body.land .tbtn:active{transform:scale(.9)}
+body.land #btnRun{--arcY:2px}
+body.land #btnJump{--arcY:-8px}
+body.land #btnWheel{--arcY:-14px}
+body.land #btnAct{--arcY:0px}
 
 /* A519 情境按钮 + HUD 可调 (圣安地列斯手机版) */
 :root{--hudScale:1;--hudAlpha:.82}
@@ -538,7 +539,7 @@ body:not(.touch) #thrWrap{display:none!important}
 body:not(.riding) #btnRun{display:none!important}
 body.riding #btnRun{display:flex!important}
 body:not(.fightctx):not(.riding) #btnBino{opacity:.45}
-#touchBtns .tbtn{transition:opacity .25s ease,transform .12s ease}
+#touchBtns .tbtn,#flyBtns .tbtn{transition:opacity .25s ease,transform .12s ease}
 body.lefthand #joy{left:auto;right:14px}
 body.lefthand #touchBtns{right:auto;left:12px;transform-origin:bottom left}
 body.lefthand #minimap{left:auto;right:12px}
@@ -549,7 +550,7 @@ body.lefthand #thrWrap{right:auto;left:calc(96px + var(--sa-l))}
 body.land #troubleTag{top:calc(156px + var(--sa-t))}
 
 /* A525 布局拖动模式: 按钮描边提示可拖 */
-body.layoutdrag #touchBtns .tbtn{outline:2px dashed rgba(255,215,106,.8);outline-offset:3px;touch-action:none}
+body.layoutdrag #touchBtns .tbtn,body.layoutdrag #flyBtns .tbtn,body.layoutdrag #thrWrap,body.layoutdrag #binoZoom button{outline:2px dashed rgba(255,215,106,.8);outline-offset:3px;touch-action:none} /* A688/A689/A692 飞行键、油门滑条、望远变焦同描边 */
 
 /* A526 恶霸鲁尼手机版融合: 敌人血条/任务计数/指北针/打架情境键 */
 #foeBar{position:absolute;left:50%;top:calc(64px + var(--sa-t));transform:translateX(-50%);
@@ -594,7 +595,7 @@ body.lefthand.fakeLand #joy{left:auto;right:14px}
 #menu .tag{max-width:430px;text-shadow:0 2px 10px rgba(0,0,0,.8)}
 .mode.primary{width:min(400px,88vw);padding:17px 20px;background:rgba(122,44,32,.88);border-color:rgba(255,215,106,.75)}
 .mode.primary b{font-size:23px}
-.mode.primary:hover{background:rgba(160,58,40,.95)}
+@media (hover:hover){.mode.primary:hover{background:rgba(160,58,40,.95)}}
 .menu-sub{display:flex;flex-wrap:wrap;gap:8px;width:min(400px,88vw);margin:2px 0 10px}
 .mode.slim{width:auto;flex:1 1 40%;margin:0;padding:10px 12px;background:rgba(10,18,34,.72)}
 .mode.slim b{font-size:15px;letter-spacing:.08em}
@@ -899,7 +900,39 @@ body.lefthand #touchBtns,body.lefthand.fakeLand #touchBtns{right:auto;left:calc(
 body.land #prompt,body.fakeLand #prompt{bottom:calc(96px + var(--sa-b))}
 body.land #place{bottom:calc(8px + var(--sa-b))}
 #binoZoom{right:calc(18px + var(--sa-r))}
+/* A690 左手模式认摇杆区: 摇杆圈早镜像到右下, 落指区 #joyZone
+   一直留在左下——左手点按钮缝隙就按右下圈心算向量、人物自己
+   满速跑, 右下圈外落偏反倒只转视角。现在落指区跟着镜像到
+   右下; 望远变焦是按钮侧的键, 跟按钮簇一起镜像到左中, 不被
+   镜像过来的摇杆区盖住、也不占摇杆拇指。 */
+body.lefthand #joyZone{left:auto;right:0}
+body.lefthand #binoZoom{right:auto;left:calc(18px + var(--sa-l))}
 #flyBtns{right:calc(16px + var(--sa-r))}
+/* A688 飞行键跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算, 不缩放就对不上), 左手模式镜像到左边不压摇杆 */
+#flyBtns{transform:scale(var(--hudScale));transform-origin:bottom right;opacity:var(--hudAlpha)}
+body.lefthand #flyBtns{right:auto;left:calc(16px + var(--sa-l));transform-origin:bottom left}
+/* A689 油门滑条跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算), 左手模式缩放原点跟着镜像 */
+#thrWrap{transform:scale(var(--hudScale));transform-origin:bottom right;opacity:var(--hudAlpha)}
+body.lefthand #thrWrap{transform-origin:bottom left}
+/* A692 望远变焦跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算), 纵向居中 translateY 不丢, 左手模式缩放原点跟着镜像 */
+#binoZoom{transform:translateY(-50%) scale(var(--hudScale));transform-origin:center right;opacity:var(--hudAlpha)}
+body.lefthand #binoZoom{transform-origin:center left}
+/* A693 布局拖动时变焦键预览露面: 开着拖动举不起镜 (望远键落指被拖动截走),
+   变焦键不预览就永远摆不了。只露两颗键, 镜筒遮罩与字幕不跟出来;
+   opacity/visibility 要压过 binoFxUpdate 写的内联值, 故 !important */
+#binoWrap.layoutPreview{opacity:1!important;visibility:visible!important}
+#binoWrap.layoutPreview #binoFx,#binoWrap.layoutPreview #binoCap{display:none}
+/* A694 左手模式认摇杆缩放原点: 按钮簇/飞行键/油门/变焦的
+   transform-origin 切左手都跟着镜像 (A688/A689/A692), 唯独
+   摇杆圈一直 bottom left——左手时它锚在右下, 按钮大小调到
+   大档 (×1.18) 缩放朝右上长, 横屏圈宽 104 多长出约 19px,
+   right 只留 14px, 圈右边探出画面约 5px 被裁、拇指热区缺
+   一块; 小档 (×0.85) 反过来朝左下缩, 圈离右边缘白空约
+   16px、圈心比镜像位置偏左一截。现在左手原点镜像成
+   bottom right, 三档缩放都贴着右下角长缩, 与右手贴左下角
+   对称; 圈心/行程 JS 按 getBoundingClientRect 现量
+   (measureMax), 原点一换自动跟上, 向量算法不动。 */
+body.lefthand #joy{transform-origin:bottom right}
 #photoExit{right:calc(14px + var(--sa-r))}
 #keys{right:calc(14px + var(--sa-r))}
 .overlay{padding:calc(16px + var(--sa-t)) calc(16px + var(--sa-r)) calc(16px + var(--sa-b)) calc(16px + var(--sa-l))}
@@ -932,4 +965,743 @@ body.lefthand.fakeLand #wheelHint{left:auto;right:calc(18px + var(--sa-r))}
  body.lefthand:not(.land):not(.fakeLand) #btnSocialBad,
  body.lefthand:not(.land):not(.fakeLand) #btnTaunt{right:auto;left:84px}
  body.lefthand:not(.land):not(.fakeLand) #btnDodge{right:auto;left:216px}
+}
+
+/* A691 左手模式认按钮簇内部顺序: 此前只把整簇搬到左下,
+   簇内还是右手排法——横屏一排跳/动作/攻击/互动从左到右,
+   攻击互动离左拇指最远、跳动作贴着左边缘; 情境键横屏
+   right:84/150/216 没镜像 (竖屏 A649 早镜像了), 躲闪贴左
+   边缘、夸一句挑衅左右反着; 望远键却早镜像到 left:2,
+   一簇两种排法。飞行升降同理 (下降贴左边缘)。现在横屏/
+   假横屏/大屏竖屏 flex 整排反向, 横屏情境键 left 同值
+   镜像, 竖屏网格列宽与 areas 左右对调 (攻击显式占格,
+   不再靠自动排位落进空格), 飞行键整排反向; 拖动偏移
+   A687 切左手本就横向取反, 基准位镜像后相对摆位才对得上。
+   状态面板在右边时收起小签贴右边缘: 圆角/无边侧/对齐
+   跟着镜像, 箭头方向在 JS 里认 lefthand。 */
+body.lefthand #touchBtns,body.lefthand #flyBtns{flex-direction:row-reverse}
+body.lefthand.land #btnSocialGood,body.lefthand.fakeLand #btnSocialGood,
+body.lefthand.land #btnGrab,body.lefthand.fakeLand #btnGrab{right:auto;left:150px}
+body.lefthand.land #btnSocialBad,body.lefthand.fakeLand #btnSocialBad,
+body.lefthand.land #btnTaunt,body.lefthand.fakeLand #btnTaunt{right:auto;left:84px}
+body.lefthand.land #btnDodge,body.lefthand.fakeLand #btnDodge{right:auto;left:216px}
+@media (max-width:640px){
+ body.lefthand:not(.fakeLand) #touchBtns{
+  grid-template-columns:72px 58px 58px;
+  grid-template-areas:"bino wheel run" "act jump atk"}
+ body.lefthand:not(.fakeLand) #btnAtk{grid-area:atk}
+}
+body.lefthand #statsToggle{margin-left:0;margin-right:auto}
+body.lefthand #statsWrap.off #statsToggle{margin-left:auto;margin-right:0;
+ border-left:1px solid rgba(232,192,122,.5);border-right:none;
+ border-radius:14px 0 0 14px}
+
+/* A698 望远变焦键认按下缩放: A697 把弧形四键的 :active 缩放
+   补回来后, 望远 ＋/－ 是最后一组圆 HUD 键按下不缩——顶栏
+   iconbtn 与右侧 tbtn 都 scale(.9), 变焦键只有底色硬切 (连
+   transition 都没有, 底色也是啪地换), 按住连调倍率 (A183)
+   整段按住只有底色、手指像没按实; 热区也只有键面 52px,
+   tbtn 早有 ::after 外扩 5px (举镜时另一只手盲摸 ＋/－ 更
+   需要)。现在同 tbtn 一把尺: transform/background .12s 过渡、
+   按下 scale(.9) 键心不动、热区外扩 5px (两键间距 12px,
+   外扩后热区间还剩 2px 不重叠抢指); 容器 translateY(-50%)
+   居中与 hudScale 缩放都在 #binoZoom 上, 键自己的 transform
+   与它正交, 布局拖动 translate 属性照常叠加、量到的键心不变。 */
+#binoZoom button{position:relative;transition:transform .12s ease,background .12s}
+#binoZoom button::after{content:"";position:absolute;inset:-5px;border-radius:50%}
+#binoZoom button:active{transform:scale(.9)}
+
+/* A699 顶栏三键认热区: A698 给望远变焦补热区后, 顶栏「图/横/停」
+   是常驻 HUD 里最后只有键面的圆键——小屏 38px、其余 40px, 右侧
+   tbtn 与变焦键却都有 ::after 外扩。赶着看地图/暂停时落指偏出
+   键面几像素就落到画面上, 像没点中。不能照抄外扩 5px: 顶栏
+   gap 小屏 6px、横屏 7px、默认 8px, 相邻两键各扩 5px 会重叠
+   2–4px, 后一颗反过来抢前一颗的边缘。现在外扩 3px: 小屏热区
+   44px 恰好相接不重叠, 横屏/默认 46px 分别还余 1/2px; 上边
+   padding 至少 8px+安全区、右边至少 10px, 热区不压刘海与右沿。
+   键面尺寸、顶栏排版与按下 scale(.9) 都不动。 */
+.iconbtn{position:relative}
+.iconbtn::after{content:"";position:absolute;inset:-3px;border-radius:50%}
+
+/* A700 状态面板六键认按下反馈与热区: A697–A699 把弧形四键/
+   望远变焦/顶栏三键补齐后, 状态面板这六颗 (收起、时间
+   −/＋/❚❚、快进、校园生活) 是常驻 HUD 里仅剩按下不缩、
+   热区只有键面的一组——横屏高只有 32–34px、时间三键宽
+   34px, 一只手按着摇杆另一只手点暂停时间, 落指偏出几
+   像素就落到面板或画面上, 按中了也只有档位文字变, 手指
+   盖着键面看不出按没按实。不能照抄右侧键外扩 5px: 时间行
+   gap 6px、快进/生活 margin-top 6px, 相邻两键各扩 5px 会
+   重叠 4px 抢邻键边缘。现在同顶栏一把尺外扩 3px: 相邻热区
+   恰好相接不重叠, 收起键下方 5px 间隙还余 2px; 热区高
+   收起 42/横屏 38、时间键 44/40、快进生活 44/40。按下小键
+   scale(.92)、整行宽键同面板行 scale(.98), 底色各按自己
+   的色系亮一档 (时间键同 tbtn 金底深字), 键心不动、排版
+   与连点记账 (A653–A656/A664) 都不动。 */
+#statsToggle,#speedRow button,#spSkip,#lifeBtn{position:relative;
+ transition:transform .08s,background .12s,color .12s}
+#statsToggle::after,#speedRow button::after,#spSkip::after,#lifeBtn::after{
+ content:"";position:absolute;inset:-3px;border-radius:inherit}
+#statsToggle:active,#speedRow button:active{transform:scale(.92)}
+#spSkip:active,#lifeBtn:active{transform:scale(.98)}
+#statsToggle:active{background:rgba(255,215,106,.35)}
+#speedRow button:active{background:rgba(255,215,106,.85);color:#1a2233}
+#spSkip:active{background:rgba(178,64,44,.92)}
+#lifeBtn:active{background:rgba(64,122,102,.95)}
+
+/* A701 常驻胶囊三键认按下反馈与热区: A697-A700 把弧形四键/
+   望远变焦/顶栏三键/状态面板六键补齐后, 横屏药丸、退出拍照、
+   主线任务条是常驻 HUD 里仅剩按下不缩、热区只有键面的一组——
+   药丸高约 38px、退出拍照 38px, 竖屏赶着转横屏/拍完退出时
+   落指偏出几像素就落到画面上, 按中了也只有底色不变、手指
+   盖着字看不出按没按实。横屏药丸居中靠 transform:
+   translateX(-50%), 照抄 scale(.96) 会把居中位移盖掉、药丸
+   按下瞬间右窜半个身位 (同 A697 弧形键 --arcY 一类), 故
+   :active 把 translateX 一并写回。热区同顶栏一把尺外扩 3px:
+   任务条上距小地图 8px (默认/横屏)、下距状态面板十余 px,
+   退出拍照上/右各留 12/14px+安全区, 外扩后不抢邻居不贴边。
+   三键都是已定位元素 (fixed/absolute), ::after 直接锚键面,
+   不动 position; 显隐 (gone/photo/高三模式) 与点击记账不动。 */
+#rotateHint,#photoExit,#questHud{transition:transform .08s,background .12s}
+#rotateHint::after,#photoExit::after,#questHud::after{
+ content:"";position:absolute;inset:-3px;border-radius:inherit}
+#rotateHint:active{transform:translateX(-50%) scale(.96);
+ background:rgba(255,215,106,.35)}
+#photoExit:active{transform:scale(.96);background:rgba(255,215,106,.35)}
+#questHud:active{transform:scale(.98);background:rgba(60,44,20,.88)}
+
+/* A702 白模校准层认安全区与按下反馈: A567 把顶栏/小地图/
+   按钮簇的左右安全区都补了, 白模条只认上边——真横屏刘海
+   在左或右、假横屏 --sa-l 轮换成物理上边时, 标题说明和
+   第一颗机位键只留 12px, 直接压进刘海/宿主边缘; 右侧
+   折行后的键同理贴边。现在条的左右内边距同顶栏一把尺
+   12px+安全区, 渐变底仍铺满整条、只把文字与键推回画面。
+   七颗机位/缩放/退出键也是 A697-A701 后仅剩按下不缩、
+   热区只有键面的一组: 键高 38px, 对着白模点机位落指偏
+   出几像素就落到条上没反应, 按中了只有机位切走、手指
+   盖着键面看不出按没按实。热区同顶栏外扩 3px (行列
+   gap 都是 8px, 相邻热区还余 2px 不重叠抢指, 热区高
+   44px); 按下 scale(.96) 键心不动, 未选键亮金底、已选
+   的红键再亮一档不丢选中态。机位切换与连点记账不动。 */
+#massBar{padding-left:calc(12px + var(--sa-l));
+ padding-right:calc(12px + var(--sa-r))}
+#massBar button{position:relative;
+ transition:transform .08s,background .12s,color .12s}
+#massBar button::after{content:"";position:absolute;inset:-3px;
+ border-radius:inherit}
+#massBar button:active{transform:scale(.96);
+ background:rgba(255,215,106,.35);color:#fff6df}
+#massBar button.sel:active{background:#b03220;color:#fff0c9}
+
+/* A703 面板按钮认按下反馈与热区: A697-A702 把常驻 HUD 与
+   白模层补齐后, 面板里这几组是仅剩按下不缩、热区只有键面
+   的——关闭/主按钮 (.close)、选项片 (天气/发型/发色/留言
+   复制等 chipRow)、地图传送格 (roomGrid)、班级格、存档槽
+   键、校园生活的目标/补习/购买小键。行按钮与选择卡早有
+   scale(.98), 这几组按下去只有 hover 的红底 (触屏还粘着),
+   手指盖着字看不出按没按实; 补习/购买键高只有 36px, 落指
+   偏出几像素就落到行上没反应。热区同顶栏一把尺外扩 3px:
+   选项片/传送格 gap 7px 还余 1px、班级格 gap 6px 恰好相接、
+   存档槽/目标键 gap 8px 还余 2px, 都不重叠抢邻键; 关闭键
+   上距 14px、左右是面板 22px 内边距, 外扩不贴边不溢出。
+   地图顶部的粘性关闭键 (.sheetCloseTop) 本就是 sticky 定位,
+   只补过渡/热区/按下, 不给它写 position:relative 免得把
+   粘性盖掉。已选中的片/班级格/目标键按下各亮一档不丢选中
+   态, 存档槽的武装态 (arm) 同理; 禁用键不触发 :active。
+   键心不动、排版与连点记账都不动。 */
+.close:not(.sheetCloseTop),.chipRow button,.roomGrid button,
+#classGrid button,.slotRow button,.targetBtns button,
+.fixBtn,.shopBtn{position:relative}
+.close,.chipRow button,.roomGrid button,#classGrid button,
+.slotRow button,.targetBtns button,.fixBtn,.shopBtn{
+ transition:transform .08s,background .12s,color .12s}
+.close::after,.chipRow button::after,.roomGrid button::after,
+#classGrid button::after,.slotRow button::after,
+.targetBtns button::after,.fixBtn::after,.shopBtn::after{
+ content:"";position:absolute;inset:-3px;border-radius:inherit}
+.close:active{transform:scale(.98);background:#a03c26}
+.chipRow button:active,.roomGrid button:active,
+#classGrid button:active,.slotRow button:active,
+.targetBtns button:active,.fixBtn:active,.shopBtn:active{
+ transform:scale(.96);background:rgba(255,215,106,.35)}
+.chipRow button.sel:active,#classGrid button.sel:active{
+ background:#b03220;color:#fff0c9}
+.targetBtns button.sel:active{background:rgba(255,215,106,.95);
+ color:#3a2408}
+.slotRow button.arm:active{background:rgba(178,64,44,.75)}
+.fixBtn:active{background:rgba(178,64,44,.92)}
+.shopBtn:active{background:rgba(64,122,102,.95)}
+@media (prefers-reduced-motion:reduce){
+ .close,.chipRow button,.roomGrid button,#classGrid button,
+ .slotRow button,.targetBtns button,.fixBtn,.shopBtn{
+  transition:none}
+ .close:active,.chipRow button:active,.roomGrid button:active,
+ #classGrid button:active,.slotRow button:active,
+ .targetBtns button:active,.fixBtn:active,.shopBtn:active{
+  transform:none}
+}
+
+/* A704 内联小键认按下反馈与热区: A697-A703 按类名/ id 把
+   HUD、白模层、面板按钮扫齐后, JS 里用内联样式现造的三颗
+   键没有类名、样式表里零规则, 是仅剩按下不缩、热区只有
+   键面的——拍照层左上「存入名场面相册」(#albumCap, 右上
+   「退出拍照」A701 早补了, 它漏着)、名场面相册每张图下
+   的「删掉这张」([data-album-del])、加载失败的「重新加载」
+   (#loadRetry)。三颗底色字色都写在内联 style 里, 样式表
+   的 :active 底色压不过内联, 故按下底色带 !important 只
+   在按下瞬间生效, 松手即回内联原色 (删图武装态的红字红
+   框同理不丢)。热区同顶栏一把尺外扩 3px: 存图键左/上各
+   留 14/12px+安全区不贴边; 删图键上边紧贴缩略图 (点图
+   是下载), 上边不外扩免得抢下载的落指, 只扩左右下 (列
+   间距约 6.8px 还余、行间距 4px 还余 1px)。存图键是内联
+   fixed 定位, 这里的 relative 压不过内联、::after 照样锚
+   键面。显隐、二次确认、连点记账都不动。 */
+#albumCap,#loadRetry,[data-album-del]{position:relative;
+ transition:transform .08s,background .12s,color .12s}
+#albumCap::after,#loadRetry::after{content:"";position:absolute;
+ inset:-3px;border-radius:inherit}
+[data-album-del]::after{content:"";position:absolute;
+ inset:0 -3px -3px;border-radius:inherit}
+#albumCap:active{transform:scale(.96);
+ background:rgba(255,215,106,.35)!important;color:#fff6df!important}
+#loadRetry:active{transform:scale(.96);
+ background:rgba(232,192,122,.35)!important;color:#ffe9c9!important}
+[data-album-del]:active{transform:scale(.96);
+ background:rgba(255,120,100,.35)!important;color:#ffd9d2!important}
+@media (prefers-reduced-motion:reduce){
+ #albumCap,#loadRetry,[data-album-del]{transition:none}
+ #albumCap:active,#loadRetry:active,[data-album-del]:active{
+  transform:none}
+}
+
+/* A705 动作轮盘认按下反馈与热区: A697-A704 把 HUD、白模层、
+   面板与内联小键扫齐后, 轮盘扇区与中心键是仅剩按下不缩、
+   热区只有键面的一组——轻点扇区做动作、点中心换组, 手指
+   盖着字看不出按没按实, 中心键连点换组更明显。两颗键居中
+   都靠 transform:translate(-50%,-50%), 照抄 scale 会把居中
+   位移盖掉、键按下瞬间往右下窜半个身位 (同 A697 弧形键
+   --arcY、A701 横屏药丸一类), 故 :active 把 translate 一并
+   写回、键心不动。热区同顶栏一把尺外扩 3px: 盘面最大 340px
+   时扇区心距半径 119px、相邻扇区心弦长约 91px, 键宽 72px
+   还余约 19px, 外扩后仍余 13px 不抢邻扇区; 中心键半径
+   46px、扇区内缘离盘心约 83px, 外扩后仍隔三十多 px。
+   滑选高亮 (.sel) 按下再亮一档不丢选中态; 滑选判定走
+   elementFromPoint+closest, ::after 扩出的热区滑到也算
+   滑中该扇区。显隐、滑选松手、换组连点记账都不动。 */
+.wheelSeg,#wheelCenter{transition:transform .08s,background .12s,color .12s}
+.wheelSeg::after,#wheelCenter::after{content:"";position:absolute;
+ inset:-3px;border-radius:inherit}
+.wheelSeg:active{transform:translate(-50%,-50%) scale(.94);
+ background:rgba(255,215,106,.55);color:#1a2233}
+.wheelSeg.sel:active{background:rgba(255,226,150,.98)}
+#wheelCenter:active{transform:translate(-50%,-50%) scale(.94);
+ background:rgba(176,50,32,.95)}
+@media (prefers-reduced-motion:reduce){
+ .wheelSeg,#wheelCenter{transition:none}
+ .wheelSeg:active,#wheelCenter:active{
+  transform:translate(-50%,-50%)}
+}
+
+/* A706 大按钮认按下底色与热区: A697-A705 把 HUD、白模层、面板
+   小键、内联键与轮盘扫齐后, 行按钮 (.rowbtn)、选择卡
+   (.choice)、主菜单大按钮 (.mode) 是仅剩按下只有缩放、底色
+   不变、热区只有键面的一组——A703 当时以「早有 scale(.98)」
+   跳过, 可手指盖着整行字时缩放几乎看不出来, 暂停面板里
+   连点设置项、选身份/选科时像没按实; 行与行、卡与卡之间
+   6-8px 的缝落指就落到面板上没反应。热区同顶栏一把尺外扩
+   3px: 行按钮上下 margin 8px、选择卡网格 gap 8px、菜单
+   按钮 margin 12px (横屏 6px、次级钮 gap 6-8px), 相邻热区
+   最紧恰好相接不重叠抢邻键; 左右是面板 22px 内边距/菜单
+   5-6vw 留白, 外扩不贴边不溢出。按下底色各按自己色系亮
+   一档: 行按钮/选择卡金底 (面积大, 比小键的 .35 淡一档),
+   已选卡再亮不丢选中态; 菜单钮亮到选中态的红, 主按钮
+   (新游戏/继续) 本就是红底再亮一档。缩放与位移原样保留
+   (菜单钮 translateX 不动), 键心不动、排版与连点记账不动;
+   禁用键 (事件选项结算中) 不触发 :active。 */
+.rowbtn,.choice,.mode{position:relative}
+.rowbtn::after,.choice::after,.mode::after{content:"";
+ position:absolute;inset:-3px;border-radius:inherit}
+.rowbtn:active,.choice:active{background:rgba(255,215,106,.28)}
+.choice.sel:active{background:rgba(255,226,150,.95)}
+.mode:active{background:rgba(150,52,36,.92)}
+.mode.primary:active{background:rgba(178,64,44,.95)}
+/* 继续上次底色是 ID 渐变, 通用规则压不过, 单独亮一档 */
+#btnContinue:active{background:linear-gradient(90deg,rgba(196,76,50,.97),rgba(164,60,40,.92))}
+@media (prefers-reduced-motion:reduce){
+ .rowbtn,.choice{transition:none}
+ .rowbtn:active,.choice:active{transform:none}
+}
+
+/* A707 减动效认按下缩放: A703-A706 每组补按下反馈时都带了
+   prefers-reduced-motion 收尾 (过渡关掉、按下不缩、只留底色),
+   A697-A702 先做的六组漏了——弧形四键/望远变焦/顶栏三键/
+   状态面板六键/常驻胶囊三键/白模七键, 系统开了减少动态
+   (镜头步伐晃 A110 早就认了), 按键照样 scale(.9-.98) 缩一下,
+   情境键淡入淡出也照样 .25s 渐变。减动效的人对这种小缩放
+   正是最敏感的。现在同 A703 一把尺: 六组过渡全关、按下
+   transform 只留定位位移不带缩放——弧形键的 --arcY 偏移和
+   横屏药丸的 translateX(-50%) 居中是站位不是动画, 照抄
+   transform:none 会让键按下瞬间窜位 (同 A697/A701 一类),
+   故这两处把位移写回、只摘 scale; 其余键 transform:none。
+   按下底色亮一档保留, 颜色变化不是位移, 按没按实照样看得出。
+   #touchBtns/#flyBtns 的情境淡入过渡特异性更高, 单独点名
+   才压得住。热区、显隐、连点记账都不动。 */
+@media (prefers-reduced-motion:reduce){
+ .tbtn,#touchBtns .tbtn,#flyBtns .tbtn,#binoZoom button,.iconbtn,
+ #statsToggle,#speedRow button,#spSkip,#lifeBtn,
+ #rotateHint,#photoExit,#questHud,#massBar button{transition:none}
+ .tbtn:active{transform:translateY(var(--arcY,0px))}
+ #rotateHint:active{transform:translateX(-50%)}
+ #binoZoom button:active,.iconbtn:active,
+ #statsToggle:active,#speedRow button:active,
+ #spSkip:active,#lifeBtn:active,
+ #photoExit:active,#questHud:active,
+ #massBar button:active{transform:none}
+}
+
+/* A708 悬停认真鼠标、面板键补悬停: A697-A707 把按下反馈与
+   热区扫齐后, 桌面鼠标还剩两处对不上——一是只有主菜单钮/
+   顶栏三键/传送格/选项片有 :hover, 暂停面板一整列行按钮、
+   选择卡、关闭键、班级格、存档槽、目标/补习/购买小键、
+   状态面板六键、任务条、白模七键、轮盘扇区与中心键鼠标
+   划过去全无反应, 只能靠光标形状猜能不能点, 与菜单的
+   悬停亮红不是一套手感; 二是已有的五条 :hover 没做触屏
+   隔离, 手机上点完传送格/选项片红底粘着不退 (A703 就记
+   过这事)、菜单钮粘着右移 4px, 看着像还选着它。现在旧
+   五条原地套 (hover:hover) 只认真鼠标 (级联顺序原样,
+   桌面观感不变, 触屏不再粘), 其余各组在同一媒体里补
+   悬停底色: 一律取本色与按下色之间一档 (行按钮/选择卡
+   金 .16 对按下 .28、关闭键红 #8c3423 对 #a03c26、补习/
+   快进、购买/生活、轮盘中心同理), 已选/武装态悬停再亮
+   一档不丢状态 (选择卡/班级格/白模机位/目标键/存档槽
+   arm/选项片 sel), 继续上次的 ID 渐变压过通用悬停, 单
+   独给一档介于本色与选中之间的渐变。悬停块在文件末尾,
+   同特异性会盖掉按下色, 故每条带 :not(:active) 让按下
+   永远更亮; 会禁用的 (事件选项/存档槽/补习/购买) 再带
+   :not(:disabled), 灰着的键悬停不亮。内联三键同 A704
+   带 !important。过渡各组 A700-A706 早备好 background
+   .12s, 悬停进出不硬切; 热区/显隐/连点记账都不动。 */
+@media (hover:hover){
+ .rowbtn:hover:not(:active):not(:disabled),
+ .choice:hover:not(:active):not(:disabled){
+  background:rgba(255,215,106,.16)}
+ .choice.sel:hover:not(:active){background:rgba(255,215,106,.9)}
+ .close:hover:not(:active){background:#8c3423}
+ #classGrid button:hover:not(:active),
+ .slotRow button:hover:not(:active):not(:disabled),
+ .targetBtns button:hover:not(:active){
+  background:rgba(255,215,106,.18)}
+ #classGrid button.sel:hover:not(:active){background:#9e2b1c}
+ .slotRow button.arm:hover:not(:active){
+  background:rgba(164,58,40,.58)}
+ .targetBtns button.sel:hover:not(:active){
+  background:rgba(255,215,106,.94);color:#3a2408}
+ .chipRow button.sel:hover:not(:active){
+  background:rgba(150,54,36,.85)}
+ .fixBtn:hover:not(:active):not(:disabled),
+ #spSkip:hover:not(:active){background:rgba(150,54,36,.84)}
+ .shopBtn:hover:not(:active):not(:disabled),
+ #lifeBtn:hover:not(:active){background:rgba(56,106,90,.88)}
+ #statsToggle:hover:not(:active),#rotateHint:hover:not(:active),
+ #photoExit:hover:not(:active){background:rgba(255,215,106,.18)}
+ #speedRow button:hover:not(:active){
+  background:rgba(255,215,106,.4)}
+ #questHud:hover:not(:active){background:rgba(42,34,20,.82)}
+ #massBar button:hover:not(:active){
+  background:rgba(255,215,106,.22);color:#fff6df}
+ #massBar button.sel:hover:not(:active){
+  background:#9e2b1c;color:#fff0c9}
+ .wheelSeg:hover:not(:active){background:rgba(255,215,106,.28)}
+ .wheelSeg.sel:hover:not(:active){
+  background:rgba(255,226,150,.96)}
+ #wheelCenter:hover:not(:active){background:rgba(150,54,36,.9)}
+ #btnContinue:hover:not(:active){
+  background:linear-gradient(90deg,rgba(167,60,40,.96),rgba(136,48,34,.86))}
+ #albumCap:hover:not(:active),#loadRetry:hover:not(:active){
+  background:rgba(232,192,122,.22)!important}
+ [data-album-del]:hover:not(:active){
+  background:rgba(255,120,100,.2)!important}
+}
+
+/* A709 禁用态认灰与光标: 全游戏会禁用的键只有五处——补习
+   (fixBtn)/购买 (shopBtn) 早有 opacity .38 + cursor:default,
+   存档槽键只有 opacity .4、光标还是全局 button 的 pointer,
+   留言「发给作者」发送中 (最长等 12 秒超时) 与事件选项结算
+   后禁用则什么都没有: 发送中按钮亮度跟能点时一模一样, 桌面
+   鼠标划过去 chipRow 的旧 :hover 还把它点成红底 (禁用键照样
+   匹配 :hover, A708 给新悬停都带了 :not(:disabled), 唯独
+   247 行这条旧规则漏了), 看着像还能再点一次。现在全局
+   button:disabled 同补习/购买一把尺附近: opacity .45、
+   cursor:default; 已有三组特异性更高 (.fixBtn:disabled 等)
+   各自的 .38/.4 原样胜出不被盖。旧悬停规则补
+   :not(:disabled), 发送中划过去不再亮红。禁用键本就不触发
+   :active (A703 已记), 热区/显隐/连点记账都不动。 */
+button:disabled{opacity:.45;cursor:default}
+
+/* A710 相册缩略图认按钮与按下反馈: 它是全游戏只剩的可点
+   非按钮元素 (A674 记), 点图下载却选不到、按下去没反应,
+   A704/A708 给紧贴图下的删图键补了 :active/:hover, 图本身
+   漏了。渲染处改真按钮包图后这里只做键面复位 (去全局
+   button 的最小高与底边框, 圆角裁图), 按下同内联小键
+   scale(.96) 再压暗一档, 真鼠标悬停提亮描金边; 焦点框走
+   全局 button:focus-visible, 减动效只留明暗不缩放。 */
+[data-album]{display:block;width:100%;min-height:0;padding:0;
+ border:0;border-radius:8px;background:none;overflow:hidden;
+ transition:transform .08s,filter .12s,box-shadow .12s}
+[data-album] img{display:block;width:100%}
+[data-album]:active{transform:scale(.96);filter:brightness(.88)}
+@media (hover:hover){
+ [data-album]:hover:not(:active){filter:brightness(1.08);
+  box-shadow:0 0 0 2px rgba(242,201,76,.75)}
+}
+@media (prefers-reduced-motion:reduce){
+ [data-album]{transition:none}
+ [data-album]:active{transform:none}
+}
+
+/* A711 非按钮控件认反馈: A697-A710 把按钮的按下/悬停/禁用
+   扫完了, 剩下的非按钮控件一直没人管——小地图是 canvas
+   却能点开大地图 (A669), 桌面鼠标划过去只有 JS 内联的
+   pointer 光标, 圈边不亮、按下不缩, 看着像张贴图; 身高/
+   时间/油门三根滑杆只有 accent-color, 鼠标划过去是默认
+   箭头、拖着也不变, 不像能抓的东西; 输入框 (.txtin)
+   聚焦只有全局 focus-visible 的金框, 边框底色纹丝不动,
+   占位字是浏览器默认灰、压在深蓝面板上发糊, 光标也是
+   默认黑在深底上找不着。现在小地图同内联小键一把尺:
+   按下 scale(.96) 描金边, 真鼠标悬停提亮描金边 (带
+   :not(:active) 不盖按下态); 滑杆 grab/拖动 grabbing、
+   真鼠标悬停提亮一档 (不改原生 thumb, 油门竖滑杆同理);
+   输入框聚焦边框描金、底色提亮一档 (金框照旧不撤),
+   占位字换面板次级字色、光标金色。减动效只留明暗不
+   缩放。连点记账/开地图/拖值/聚焦逻辑全不动。 */
+#minimap{cursor:pointer;
+ transition:transform .08s,border-color .12s,filter .12s}
+#minimap:active{transform:scale(.96);
+ border-color:rgba(255,215,106,.85)}
+input[type=range]{cursor:grab}
+input[type=range]:active{cursor:grabbing}
+.txtin{caret-color:#ffd76a;
+ transition:border-color .12s,background .12s}
+.txtin:focus{border-color:rgba(255,215,106,.85);
+ background:rgba(255,255,255,.11)}
+.txtin::placeholder{color:rgba(214,221,239,.62)}
+@media (hover:hover){
+ #minimap:hover:not(:active){
+  border-color:rgba(255,215,106,.65);filter:brightness(1.12)}
+ input[type=range]:hover:not(:active){filter:brightness(1.15)}
+}
+@media (prefers-reduced-motion:reduce){
+ #minimap,.txtin{transition:none}
+ #minimap:active{transform:none}
+}
+
+/* A712 滚动条与选中色认深蓝金: A697-A711 把按钮与非按钮
+   控件的反馈扫齐后, 界面只剩两处浏览器默认色没归队——
+   能滚的四处 (主菜单/面板 sheet/横屏状态面板/留言与存档
+   文本框) 桌面上是系统浅灰粗滚动条, 压在深蓝面板边上
+   像贴了条胶带, 与金边框不是一套; 输入框里选中文字
+   (复制存档码时整段选中最常见) 是默认蓝底白字, 跟
+   全游戏的金色焦点框/光标对不上。现在滚动条细一档、
+   金色半透明滑块透明轨道 (Firefox 走 scrollbar-color,
+   Chrome/Safari 桌面走 ::-webkit-scrollbar 且只认真鼠标
+   的设备, 手机的悬浮滚动条原样不动不占宽), 滑块悬停
+   再亮一档同 A708 一把尺; 选中文字换金底深字, 同按下
+   态的金底深字一档。滚动行为/选中复制逻辑全不动。 */
+#menu,.sheet,#stats,textarea.txtin{
+ scrollbar-width:thin;
+ scrollbar-color:rgba(232,192,122,.45) transparent}
+@media (hover:hover){
+ #menu::-webkit-scrollbar,.sheet::-webkit-scrollbar,
+ #stats::-webkit-scrollbar,textarea.txtin::-webkit-scrollbar{
+  width:8px;height:8px}
+ #menu::-webkit-scrollbar-track,.sheet::-webkit-scrollbar-track,
+ #stats::-webkit-scrollbar-track,
+ textarea.txtin::-webkit-scrollbar-track{background:transparent}
+ #menu::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb,
+ #stats::-webkit-scrollbar-thumb,
+ textarea.txtin::-webkit-scrollbar-thumb{
+  background:rgba(232,192,122,.35);border-radius:4px;
+  border:2px solid transparent;background-clip:padding-box}
+ #menu::-webkit-scrollbar-thumb:hover,
+ .sheet::-webkit-scrollbar-thumb:hover,
+ #stats::-webkit-scrollbar-thumb:hover,
+ textarea.txtin::-webkit-scrollbar-thumb:hover{
+  background:rgba(232,192,122,.6);background-clip:padding-box}
+}
+::selection{background:rgba(255,215,106,.85);color:#1a2233}
+::-moz-selection{background:rgba(255,215,106,.85);color:#1a2233}
+
+/* A713 滚动认边界: A712 给能滚的四处 (主菜单/面板 sheet/
+   横屏状态面板/留言与存档文本框) 换了深蓝金滚动条, 但
+   滚到头的边界只有 sheet 一处设了 overscroll-behavior:
+   contain——主菜单在顶部再往下拉, 手势直接传给浏览器
+   触发下拉刷新, 整页重载进度没了 (游戏中 A166 早拦了
+   touchmove, 主菜单要能滚没拦, 正好漏这一处); 横屏
+   状态面板滚到头继续滑, 滚动传到页面层同样能拉出
+   刷新/前进后退手势; 存档码文本框里滚着看码, 滚到头
+   外层 sheet 跟着滚, 码还没看完面板先跑了。现在同
+   sheet 一把尺: 其余三处一律 contain, 滚动到头就停
+   在自己这层; html/body 再设 none 兜底, 画面边缘的
+   横滑也不再被浏览器当返回手势抢走 (转视角同理)。
+   顺带补 A712 漏的滚动条角落: sheet/文本框双向都能
+   滚时右下角是系统默认白方块, 同轨道一起透明。
+   滚动本身、滚轮/手柄滚面板 (06b scrollTop) 全不动。 */
+html,body{overscroll-behavior:none}
+#menu,#stats,textarea.txtin{overscroll-behavior:contain}
+@media (hover:hover){
+ #menu::-webkit-scrollbar-corner,.sheet::-webkit-scrollbar-corner,
+ #stats::-webkit-scrollbar-corner,
+ textarea.txtin::-webkit-scrollbar-corner{background:transparent}
+}
+
+/* A714 滚动认占位与焦点落点: A712/A713 把能滚四处
+   (主菜单/面板 sheet/横屏状态面板/文本框) 的滚动条颜色
+   与边界归队后, 还剩两处滚动的毛病——一是桌面经典滚动条
+   出现/消失时占宽 8px, 内容跟着横跳: 面板里小游戏/生活
+   内容一展开、主菜单「继续上次」一出现, 整列字往左挪
+   一截又挪回来; 二是键盘 Tab/手柄焦点滚进面板时
+   scrollIntoView({block:"nearest"}) 把焦点键贴到滚动口
+   边缘, 地图面板顶部粘性「回到校园」键 (高约 42px+
+   8px 间距) 正好盖住贴顶的焦点键, 底部焦点键的金框
+   (outline-offset 2px) 则被滚动口裁掉一半。现在桌面
+   真鼠标设备四处一律 scrollbar-gutter:stable 先把 8px
+   占位留好, 滚动条来去内容纹丝不动 (手机悬浮滚动条
+   不占宽, 不套这条免得白窄一截); sheet 顶部
+   scroll-padding 56px 让焦点键停在粘性关闭键下方、
+   底部 16px 金框不贴边, 主菜单/状态面板上下各 12px
+   同理。滚动本身、焦点顺序、连点记账全不动。 */
+.sheet{scroll-padding-top:56px;scroll-padding-bottom:16px}
+#menu,#stats{scroll-padding-block:12px}
+@media (hover:hover){
+ #menu,.sheet,#stats,textarea.txtin{scrollbar-gutter:stable}
+}
+
+/* A715 状态面板认真滚动: A712-A714 把横屏状态面板当能滚
+   的一处给了滚动条/边界/占位, 可它其实滚不动——#hud 整层
+   pointer-events:none, 面板里只有时间/快进/生活几颗按钮
+   单独开 auto, 面板本体 (六条状态条那半截) 不吃指针: 手指
+   在条上拖, 落指穿过去归摇杆/转视角; 桌面滚轮穿过去只
+   缩放镜头。横屏限高后内容约 330px 只露 150 多 px, 时间/
+   快进/生活三行全在折叠线下, 展开面板也够不着 (手机默认
+   收起, 一展开就露馅)。就算落指在按钮上, 按钮 touch-action
+   是 none (215 行) 且 touchmove 全局守卫见 #hud 就拦,
+   原生滚动照样起不来。现在横屏/假横屏面板本体吃指针、
+   touch-action:pan-y 只放纵向滚动 (横拖不抢、假横屏按
+   画面纵轴), 面板里的按钮同 pan-y: 轻点照常 click, 按住
+   拖动变滚动且 click 不补发, 不会滚一半误触快进; 收起键
+   在面板外照旧 none。JS 两道守卫同放行 (02c1
+   statsPanelScrollAllowed): touchmove 不拦、滚轮不缩放
+   镜头。竖屏面板不限高不滚动, 指针穿透逐值同旧版。 */
+body.land #stats,body.fakeLand #stats{
+ pointer-events:auto;touch-action:pan-y}
+body.land #stats button,body.fakeLand #stats button{
+ touch-action:pan-y}
+
+/* A716 减动效认浮层、状态条与熬夜暗角: 减动效此前只扫了
+   按钮按下缩放 (A703 收尾) 与状态面板滑入/锁鼠标提示/
+   主菜单钮/加载条四处, 非按钮的过渡一直没人管——toast
+   每次出现都从上方 8px 滑下来淡入, 地标字幕 0.9 秒慢
+   淡入淡出, 六条状态条与敌人血条宽度 0.3/0.25 秒滑着
+   变, 熬夜暗角更过分: JS 每帧按正弦呼吸 (06b
+   updateSleepFx, 周期约 4 秒) 再叠 CSS 1.2 秒过渡,
+   系统开了减少动态它照样一明一暗。镜头步伐晃 (A110)、
+   主菜单环绕镜头与黑幕淡入淡出 (_still) 早就认了, 就
+   剩这五处。现在同锁鼠标提示一把尺: 五处过渡一律
+   none, 出现/消失/数值变化都一步到位; 暗角 JS 同步
+   改稳态 (目标值取呼吸中值 low*.55, 不再正弦), 困
+   意提示还在、只是不喘气。toast 停留时长、地标字幕
+   时机、状态数值、哈欠触发全不动。 */
+@media (prefers-reduced-motion:reduce){
+ #toast,#landmarkCap,#sleepFx,.bar i,#foeHp{transition:none}
+}
+
+/* A717 高对比度认选中态与状态条: A697-A716 把按下/悬停/
+   禁用/滚动/减动效扫齐后, Windows 高对比度 (forced-colors)
+   一直没人管——系统把底色字色边框全强制成系统色, 靠金底
+   红底区分的选中态 (身份/衣服/发型/班级/天气/白模机位/
+   轮盘滑选/主菜单当前项)、存档槽武装态、奔跑开关态全跟
+   没选时一模一样; 状态条/成绩条/圈子条/敌人血条/加载条
+   填充与轨道同为 Canvas, 条还在、进度看不见; 摇杆钮与
+   圈同色, 拇指推了多少看不出来。现在同减动效一把尺只在
+   高对比度下生效: 选中/武装/开关态改描 Highlight 内框
+   (底色照旧被强制, 框不靠颜色区分), 条填充改 Highlight、
+   轨道描 CanvasText 边 (填充色多是 JS 内联写的, 同 A704
+   内联小键带 !important 才压得过内联), 摇杆钮 Highlight、
+   圈激活描 Highlight, 焦点框与布局拖动虚线框写明
+   Highlight 不靠浏览器猜。投篮/化学时机条的金色区与衣服
+   色块是颜色即内容, forced-color-adjust:none 保留原色
+   (同图表不套系统色), 其余界面照旧认系统配色。普通模式
+   一像素不动, 显隐/连点记账/数值全不动。 */
+@media (forced-colors:active){
+ .choice.sel,.chipRow button.sel,#classGrid button.sel,
+ .targetBtns button.sel,#massBar button.sel,.wheelSeg.sel,
+ #menu .mode.sel,.tbtn.on,.slotRow button.arm{
+  outline:2px solid Highlight;outline-offset:-2px}
+ .bar,#loadBar{border:1px solid CanvasText}
+ .bar i,#loadBar i,#foeHp{background:Highlight!important}
+ #knob{background:Highlight}
+ #joy.on{border-color:Highlight}
+ button:focus-visible,input:focus-visible,textarea:focus-visible,
+ .overlay .padFocus{outline-color:Highlight}
+ body.layoutdrag #touchBtns .tbtn,body.layoutdrag #flyBtns .tbtn,
+ body.layoutdrag #thrWrap,body.layoutdrag #binoZoom button{
+  outline-color:Highlight}
+ .timingTrack,.choice .sw{forced-color-adjust:none}
+}
+
+/* A718 增加对比度认玻璃与小字: A717 补的是 Windows 高
+   对比度 (forced-colors, 系统色接管), iOS/macOS 的「增加
+   对比度」走的是另一条 prefers-contrast:more, 一直没人
+   管——A515 的毛玻璃胶囊底色只有 .5-.66 不透明, 白天
+   压在亮天空/操场上, 顶栏牌/右下四键/摇杆圈/互动提示
+   的白字和细白边 (.12-.2) 一起发飘; 面板里次级小字
+   #93a0ba (说明/副标题/未达成成就) 压在 .92 的 sheet 上
+   本来就只是将将够, 占位字 .62 更糊。现在同减动效一把
+   尺只在增加对比度下生效: 玻璃面一律抬到近实底
+   (.88-.98, 选中/按下金红底同样抬满), 细白边抬到
+   .42-.6, 次级小字统一抬到 #c9d4ea (JS 内联写的
+   #93a0ba 同 A704 带 !important 才压得过内联, 成就曲线
+   SVG 轴字 fill 同步), 无底小字 (键位提示/菜单脚注/
+   地标字幕) 改实色加重影, 状态条轨道与敌人血条轨道
+   提亮描边。按钮透明度档位是玩家在设置里自己选的,
+   不抢; 普通模式一像素不动, 显隐/连点/数值全不动。 */
+@media (prefers-contrast:more){
+ .sheet .note,.rowbtn small,.choice small,.roomGrid button small,
+ #classGrid button small,.lifeGoal small,.ach small,.shopRow small,
+ .reportSubj .nm small,.diaryPage .dh span,.diaryPage .dm,#loadTx,
+ .mode small,.menu-foot,#taskSub,#medals .l,#floorPlan .empty{
+  color:#c9d4ea}
+ .ach{color:#b9c4da}
+ .ach b{color:#d6ddef}
+ [style*="color:#93a0ba"]{color:#c9d4ea!important}
+ text[fill="#93a0ba"]{fill:#c9d4ea}
+ .txtin::placeholder{color:rgba(230,236,248,.88)}
+ #phase{color:#ffe2a0}
+ #menuHint,#keys{color:#e6ecf8}
+ #landmarkCap span{color:#f4efe4}
+ #topbar .plate,#stats,.iconbtn,#statsToggle,
+ #statsWrap.off #statsToggle{
+  background:rgba(13,20,36,.94);border-color:rgba(255,255,255,.5)}
+ .tbtn{background:rgba(13,20,36,.88);border-color:rgba(255,255,255,.55)}
+ .tbtn.big{background:rgba(150,52,36,.94)}
+ .tbtn.on,.tbtn:active,.iconbtn:active{background:rgba(255,215,106,.92)}
+ #joy{background:rgba(13,20,36,.72);border-color:rgba(255,255,255,.6)}
+ #joy.on{background:rgba(13,20,36,.85)}
+ #toast,#prompt,#lockToast,#lockHint,#rotateHint,#questHud,#taskCount{
+  background:rgba(13,20,36,.95);border-color:rgba(255,215,106,.7)}
+ #troubleTag{background:rgba(60,24,20,.94);border-color:rgba(255,150,120,.8)}
+ .mode,.mode.slim{background:rgba(13,20,36,.94);
+  border-color:rgba(255,255,255,.45)}
+ .mode.primary{background:rgba(122,44,32,.96)}
+ #menu .mode.sel,#menu .mode:focus-visible{background:rgba(150,52,36,.97)}
+ #btnContinue{background:linear-gradient(90deg,rgba(150,52,36,.98),rgba(122,44,32,.95))}
+ #btnContinue.sel{background:linear-gradient(90deg,rgba(184,68,44,.98),rgba(150,52,36,.96))}
+ .sheet{background:rgba(16,24,42,.98);border-color:rgba(255,255,255,.4)}
+ .rowbtn,.choice,.roomGrid button,.chipRow button,#classGrid button{
+  border-color:rgba(255,255,255,.42);background:rgba(255,255,255,.09)}
+ .choice.sel{background:rgba(255,215,106,.95)}
+ .chipRow button.sel,#classGrid button.sel{background:rgba(150,52,36,.95)}
+ #speedRow button{border-color:rgba(232,192,122,.65);
+  background:rgba(255,255,255,.14)}
+ .txtin{border-color:rgba(232,192,122,.7);background:rgba(255,255,255,.1)}
+ #wheelOverlay{background:rgba(6,10,20,.5)}
+ #wheelDial{border-color:rgba(255,215,106,.75);
+  background:radial-gradient(circle,rgba(14,22,38,.88) 0 34%,rgba(14,22,38,.96) 35% 100%)}
+ .wheelSeg{border-color:rgba(244,239,228,.65);background:rgba(20,30,50,.96)}
+ #minimap{border-color:rgba(255,255,255,.6);background:rgba(18,28,24,.92)}
+ .bar{background:rgba(255,255,255,.28)}
+ .foeTrack{background:rgba(0,0,0,.8);border-color:rgba(255,255,255,.75)}
+}
+
+/* A719 减少透明度认毛玻璃与半透明底: A716-A718 把减动效/
+   高对比度/增加对比度扫齐后, iOS/macOS「减少透明度」
+   (prefers-reduced-transparency) 一直没人管——触屏早为帧率
+   关了 backdrop 模糊 (A149), 可底色还是半透明的: 右下四键
+   粗指针 .68、摇杆圈 .5、顶栏牌 .86, 白天压在亮操场/天空
+   上场景从键面透出来, 正是开这个开关的人最受不了的;
+   桌面细指针更是一整片毛玻璃 (顶栏/菜单/面板/轮盘 blur
+   6-16px)。悬停/按下还有几处淡金底 (.18-.55) 直接压在
+   场景上, 状态小签/横屏药丸/退出拍照划过去几乎只剩字。
+   现在只在减少透明度下生效: backdrop 模糊全关, 压在场景
+   上的面 (菜单渐变/顶栏/四键/摇杆/提示胶囊/面板/轮盘/
+   白模条/拍照与加载内联键) 一律抬到 .82-.99 近实底,
+   悬停/按下同抬满 (淡金底改实金时字色同步翻深, 不然
+   浅字压实金看不见); 面板内部的层叠淡底 (行按钮 .05
+   之类) 底下是实底 sheet, 合成后本就不透, 不动。按钮
+   透明度档位只托底不抢: 淡档 .55 抬到中档 .82, 中/浓
+   两档原样 (同 A718 不抢玩家设置一把尺, 只是这回开关
+   本身就是冲着透明来的, 淡档不能原样留着); 望远键的
+   情境变淡 .45 抬到 .75 还看得出是次要键。景深暗角
+   #dofFx 是整屏半透明罩, 同关 (触屏早关了); 熬夜暗角
+   是困意信号、toast/字幕的显隐淡入是状态不是玻璃, 都
+   不动。普通模式一像素不动, 显隐/连点/数值全不动。 */
+@media (prefers-reduced-transparency:reduce){
+ *,*::before,*::after{
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important}
+ #dofFx{display:none}
+ #menu,body.land #menu,body.fakeLand #menu{
+  background:linear-gradient(90deg,rgba(6,10,22,.96) 0%,rgba(6,10,22,.9) 44%,rgba(6,10,22,.8) 78%),linear-gradient(0deg,rgba(6,10,22,.94),rgba(6,10,22,.6) 42%)}
+ .overlay{background:rgba(6,10,20,.94)}
+ #wheelOverlay{background:rgba(6,10,20,.82)}
+ #topbar .plate,#stats,.iconbtn,#statsToggle,
+ #statsWrap.off #statsToggle{background:rgba(13,20,36,.96)}
+ #minimap{background:rgba(18,28,24,.96)}
+ .tbtn,#binoZoom button{background:rgba(13,20,36,.94)}
+ .tbtn.big{background:rgba(150,52,36,.96)}
+ .tbtn.big:active{background:rgba(255,170,90,.96)}
+ .tbtn.on,.tbtn:active,.iconbtn:active,
+ #binoZoom button:active{background:rgba(255,215,106,.96)!important}
+ #joy{background:rgba(13,20,36,.86)}
+ #joy.on{background:rgba(13,20,36,.94)}
+ #knob{background:#fff}
+ #touchBtns,#joy,#flyBtns,#thrWrap,#binoZoom{
+  opacity:max(var(--hudAlpha),.82)}
+ body:not(.fightctx):not(.riding) #btnBino{opacity:.75}
+ #toast,#prompt,#lockToast,#lockHint,#rotateHint,#photoExit,
+ #questHud,#taskCount{background:rgba(13,20,36,.97)}
+ #troubleTag{background:rgba(60,24,20,.96)}
+ .foeTrack{background:rgba(0,0,0,.9)}
+ #menu .mode,.mode,.mode.slim{background:rgba(13,20,36,.96)}
+ .mode.primary{background:rgba(122,44,32,.97)}
+ #menu .mode.sel,#menu .mode:focus-visible{
+  background:rgba(150,52,36,.98)}
+ #btnContinue{background:linear-gradient(90deg,rgba(150,52,36,.98),rgba(122,44,32,.96))}
+ #btnContinue.sel{background:linear-gradient(90deg,rgba(184,68,44,.99),rgba(150,52,36,.97))}
+ .sheet{background:rgba(16,24,42,.99)}
+ .choice.sel{background:rgba(255,215,106,.97)}
+ .chipRow button.sel{background:rgba(150,52,36,.96)}
+ .targetBtns button.sel{background:rgba(255,215,106,.97)}
+ .slotRow button.arm{background:rgba(150,54,36,.82)}
+ #spSkip,.fixBtn{background:rgba(122,44,32,.94)}
+ #lifeBtn,.shopBtn{background:rgba(46,90,76,.94)}
+ #speedRow button:active{background:rgba(255,215,106,.95)}
+ #wheelDial{background:radial-gradient(circle,rgba(14,22,38,.96) 0 34%,rgba(14,22,38,.98) 35% 100%)}
+ .wheelSeg{background:rgba(20,30,50,.97)}
+ .wheelSeg.sel{background:rgba(255,215,106,.97)}
+ .wheelSeg:active{background:rgba(255,215,106,.94)}
+ #wheelCenter{background:rgba(122,44,32,.96)}
+ #wheelHint{background:rgba(10,18,34,.95)}
+ #massBar{background:linear-gradient(180deg,rgba(10,18,34,.97),rgba(10,18,34,.92) 78%,rgba(10,18,34,.7))}
+ #massBar button{background:rgba(16,26,46,.96)}
+ #massLegend{background:rgba(10,18,34,.97)}
+ #btnLandMenu{background:rgba(16,26,46,.96)}
+ #albumCap{background:rgba(10,18,34,.94)!important}
+ #loadRetry{background:rgba(60,44,20,.94)!important}
+ .mode:hover:not(:active),.iconbtn:hover:not(:active){
+  background:rgba(150,52,36,.96)}
+ #btnContinue:hover:not(:active){
+  background:linear-gradient(90deg,rgba(167,60,40,.98),rgba(136,48,34,.94))}
+ #statsToggle:hover:not(:active),#rotateHint:hover:not(:active),
+ #photoExit:hover:not(:active),.wheelSeg:hover:not(:active),
+ #massBar button:hover:not(:active){background:rgba(60,44,20,.96)}
+ #questHud:hover:not(:active){background:rgba(42,34,20,.97)}
+ #albumCap:hover:not(:active),#loadRetry:hover:not(:active){
+  background:rgba(90,66,28,.96)!important}
+ #statsToggle:active,#rotateHint:active,#photoExit:active{
+  background:rgba(255,215,106,.92);color:#1a2233}
+ #questHud:active{background:rgba(60,44,20,.97)}
+ .mode:active{background:rgba(150,52,36,.97)}
+ .mode.primary:active{background:rgba(178,64,44,.97)}
+ #albumCap:active,#loadRetry:active{
+  background:rgba(255,215,106,.92)!important;color:#1a2233!important}
 }

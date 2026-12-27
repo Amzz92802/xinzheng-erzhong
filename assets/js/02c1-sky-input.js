@@ -274,10 +274,16 @@ function renderStats(){
   setTextIf("lifeSt",lifeGoalsDone()+"/"+(life.goals.length||3));
 }
 var statsPref=null;   /* 本局记着用户收没收面板, 重开高三不强行改回去 */
+/* 状态签箭头认面板在哪边 (A691): 右手面板在左, 收起朝左
+   (‹)、展开朝右 (›); 左手面板镜像到右, 箭头跟着反,
+   不然指着画面中间像往里收。右手逐字同旧版 */
+function statsToggleLabel(off,leftHand){
+  return off?(leftHand?"状态 ‹":"状态 ›"):(leftHand?"收起 ›":"收起 ‹")}
 function setStatsOff(off){
   statsPref=!!off;
   $("statsWrap").classList.toggle("off",!!off);
-  $("statsToggle").textContent=off?"状态 ›":"收起 ‹";
+  $("statsToggle").textContent=statsToggleLabel(off,
+    document.body.classList.contains("lefthand"));
   $("statsToggle").setAttribute("aria-expanded",off?"false":"true");
 }
 /* 状态面板收起键认连点 (A656): A653–A655 给快进/时间速度行/
@@ -530,6 +536,36 @@ function flickerFactor(age,seed){
   var st=Math.floor(Math.max(0,age)*14), s=Math.sin(st*12.9898+seed*78.233)*43758.5453;
   return (s-Math.floor(s))<.3?.12:(.5+.5*(Math.max(0,age)/.9));
 }
+function flickerFactorCalm(age){                    /* A721 减动效版: 只缓亮, 不起辉闪 */
+  /* 钠灯起辉是 14 步/秒随机跳 .12/爬升值, 黄昏逐盏亮时满校
+     路灯都在闪; 系统开减少动态的人同 A720 雷闪一把尺——不
+     关灯, 改 .9 秒 smoothstep 单调爬满 (起步 .25 不全黑跳亮,
+     每帧变化封顶约 .022), 逐盏点亮的门槛与次序全不动。 */
+  if(!(age>=0))return .25;
+  if(age>=.9)return 1;
+  var k=age/.9; return .25+.75*k*k*(3-2*k);
+}
+function powerRestoreFactor(age,calm){              /* A721 来电恢复: 真闪两下/缓亮 */
+  /* 旧版 phase1 四秒里每帧 Math.random()<.5?.25:1, 注释与
+     toast 写「闪两下」, 实际是全校路灯窗灯以帧率随机频闪
+     四秒——普通模式也远超闪光安全线, 更别说减动效。现在
+     普通模式按字面来: 亮一下→暗到 .25 (平底 .18 秒)→
+     再亮→再暗一下→稳住, 两次下陷、边沿 60ms 斜坡不硬跳,
+     1.26 秒后恒 1 (事件照旧 46 秒收尾); 减动效不下陷,
+     1.6 秒 smoothstep 从 0 单调爬满, 每帧变化封顶约 .016。
+     age<0 是还没来电 (0), NaN 兜底 1 不把灯卡灭。 */
+  if(age!==age)return 1;
+  if(age<0)return 0;
+  if(calm){
+    if(age>=1.6)return 1;
+    var k=age/1.6; return k*k*(3-2*k);
+  }
+  if(age>=1.26)return 1;
+  var dip=function(c){var d=Math.abs(age-c);
+    if(d>=.15)return 0; if(d<=.09)return .75;
+    var u=(.15-d)/.06; return .75*u*u*(3-2*u)};
+  return 1-dip(.54)-dip(1.11);
+}
 function winFactor(lamp,th){var k=(lamp-th)/.06;
   if(k<=0)return 0; if(k>=1)return 1; return k*k*(3-2*k)}
 /* 亮窗跟作息走 (A138): 以前窗灯只看天黑不黑, 熄灯后宿舍整栋还亮、
@@ -593,6 +629,10 @@ function updateDuskLamps(dt){
     });
   }
   var _settled=true;
+  /* A721 减动效认起辉: __reducedMotion 在 06b 定义、运行时才读,
+     typeof 守卫防加载顺序; 每轮现读, 系统中途开关下一盏就跟上 */
+  var _calmLamp=(typeof __reducedMotion!=="undefined"&&__reducedMotion&&
+    __reducedMotion.matches);
   lampGlows.forEach(function(sp){
     var u=sp.userData, want=lamp>u.th;
     if(want&&!u.on){u.on=true;u.onAt=elapsed}
@@ -601,7 +641,8 @@ function updateDuskLamps(dt){
     u.f+=(target-u.f)*Math.min(1,dt*7);
     if(Math.abs(target-u.f)<.002)u.f=target;
     if(u.f!==target||(want&&elapsed-u.onAt<.95))_settled=false;
-    var fl=want?flickerFactor(elapsed-u.onAt,u.seed):1;
+    var fl=want?(_calmLamp?flickerFactorCalm(elapsed-u.onAt):
+      flickerFactor(elapsed-u.onAt,u.seed)):1;
     var s=Math.max(.001,u.base*u.f*fl);
     sp.scale.set(s,s,1);
   });
@@ -615,7 +656,8 @@ function updateDuskLamps(dt){
     u.f+=(target-u.f)*Math.min(1,dt*7);
     if(Math.abs(target-u.f)<.002)u.f=target;
     if(u.f!==target||(want&&elapsed-u.onAt<.95))_settled=false;
-    m.material.emissiveIntensity=bulbI*u.f*(want?flickerFactor(elapsed-u.onAt,u.seed):1);
+    m.material.emissiveIntensity=bulbI*u.f*(want?(_calmLamp?
+      flickerFactorCalm(elapsed-u.onAt):flickerFactor(elapsed-u.onAt,u.seed)):1);
   });
   /* 窗灯逐间: lamp 或作息比例变了才重算实例矩阵, 静止时零开销。
      黄昏按门槛逐间亮 (A19), 熄灯/饭点按 kind 比例逐间灭 (A138)。 */
@@ -687,13 +729,31 @@ function joyBaseClamp(gx,gy,vw,vh,r){
    原来偏上/偏中 (拇指滑出摇杆区上沿), 旧版只认左下摇杆区和圈,
    落偏就变成转视角、摇杆随后回中, 还是断触。宽限内左 62% 落指
    都算摇杆续接 (方向按落点反推不回中); 右边是转视角和按钮的
-   地盘不抢, 宽限过了照常。 */
-function joyGraceResumeAt(gx,vw){return gx<vw*.62}
+   地盘不抢, 宽限过了照常。
+   A690 左手模式摇杆在右边, 续接区跟着镜像到右 62% (gx>vw*.38),
+   不然左手拇指在右边再落下被当转视角、左边按钮缝里落指反倒
+   续上摇杆; 右手模式逐值同旧版, 坏数不续。 */
+function joyGraceResumeAt(gx,vw,leftHand){
+  if(!isFinite(+gx)||!isFinite(+vw)||+vw<=0)return false;
+  return leftHand?+gx>+vw*.38:+gx<+vw*.62}
 /* 摇杆行程 (A178): 旧版推满要滑 54px（横屏 46px），拇指得一路
    顶到圈外才全速，滑远了容易脱手像断触；行程收一截，横屏 38px、
    竖屏 46px 就推满，钮也不再大半个探出圈外。 */
 function joyTravelRadius(diameter){
   return Math.max(34,Math.min(48,(diameter||124)/2-16));
+}
+/* 摇杆钮认按钮大小缩放 (A695): 圈跟 --hudScale 缩放
+   (A519), 钮是圈的孩子, translate 写的是缩放前的本地
+   像素, 视觉位移=本地位移×hudScale; 可 apply 传进来的
+   是拇指在屏幕上的像素位移。旧版直接写进去: 大档
+   (×1.18) 钮跑在拇指前面 18%、推满钮心视觉走 53px
+   大半个探出圈外; 小档 (×0.85) 钮拖在拇指后面 15%、
+   推满也够不着圈边。同 A686 布局拖动跟手一把尺: 写
+   之前先除 hudScale, 钮心与拇指 1:1, 向量/速度算法
+   不动。坏缩放按 1 算。 */
+function joyKnobLocal(x,y,scale){
+  var s=+scale; if(!isFinite(s)||s<=0)s=1;
+  return{x:(+x||0)/s,y:(+y||0)/s};
 }
 /* 主指僵死接管 (A178): 落在圈上的新指 1.4 秒没动静就接管；
    左下区新指平时归转视角（A177），要等主指 2.2 秒没动静才
@@ -844,6 +904,13 @@ function photoActionAllowed(k,photoOn){
 function eventHeld(photoOn,massingOn){return !!photoOn||!!massingOn}
 function wheelZoomAllowed(modeName,pausedNow,overlayOpen,massingNow){
   return modeName!=="menu"&&!pausedNow&&!overlayOpen&&!massingNow}
+/* 状态面板真滚动 (A715): 横屏/假横屏才给 #stats 限高开滚
+   (style.css A565/A566), 竖屏整块摊开不滚。滚轮与触摸移动
+   两道全局守卫共用这一把尺: 落在面板里且是横屏画面时归
+   面板自己滚, 不缩放镜头、不被 HUD 的 touchmove 拦截吃掉;
+   竖屏与面板外逐值同旧版。 */
+function statsPanelScrollAllowed(inStats,land,fakeLand){
+  return !!inStats&&(!!land||!!fakeLand)}
 /* 空格键归谁 (A139): 以前空格无条件 preventDefault+跳跃, 键盘玩家
    Tab 到主菜单/面板按钮上按空格, 按钮永远激活不了 (Enter 才行)。
    现在聚焦在可见按钮上空格归按钮 (浏览器原生激活); HUD 触控钮是
@@ -1289,6 +1356,21 @@ function codeTapIds(){
    豁免照旧, 键盘回车 detail=0 与程序派发不记账不拦。 */
 function miniTapIds(){
   return ["btnMiniQuit","btnMiniClose"]}
+/* 小游戏连点玩法键认邻键 (A675): A668 把放弃/回校园同组
+   记账、A644 给题目区换题重画记账, 可抢饭「冲！」与骑车
+   左脚/右脚是连点玩法本身, 点完只改计数文字、题目区子
+   节点没变不重画, 守卫又在 miniTapExempt 处直接放行不
+   记账——连点冲刺手指滑到紧挨题目区下面的「回校园」,
+   面板当场关了、这节课白抢; 滑到「放弃这节课」替它武
+   装成「真放弃？」, 没看清再顺手一点真放弃了。节拍/
+   出手/停/预备是一下定胜负、点完题目区清空重画, 有
+   A644 接着, 不在此列。玩法键不对称记账 (同 A670 白模
+   缩放): 自己不进被拦名单、连点照常计数, 第一下 click
+   只给放弃/回校园记账, 滑过去的第二下 300ms 内不算数,
+   同一把尺; 停手看清再点照常放弃/回校园, 键盘回车
+   detail=0 与程序派发不记账不拦。 */
+function miniPlayTapIds(){
+  return ["rushBtn","pedL","pedR"]}
 /* 小地图认连点 (A669): A664 把 HUD 左列七键同组记账, 可列
    顶的小地图是 canvas 不是 button, 守卫只认按钮与油门滑条,
    它一直漏在组外——双击状态收起键以为没点上, 第二下手指
@@ -1319,6 +1401,59 @@ function hudTapIds(){
    本身不在此列 (上车记账见 A649)。 */
 function sliderTapIds(){
   return ["hSlider","timeSlider"]}
+/* 面板输入框认连点 (A672): A671 把滑杆并账后, 面板里只剩
+   输入框还漏在组外——守卫只认按钮/滑杆/小地图, 输入框
+   落指不记账也不接账。留言箱最险: 双击留言框选词/唤粘贴,
+   第二下手指滑到紧挨着的「发给作者」, 没写完的留言当场
+   发走收不回; 粘码框双击滑到读档/请同学同理; 黑板输入框
+   双击滑到「写上去」, 字没看清就上墙; 捏人名字框双击滑
+   到发型格/「睁眼」, 人换了还不知道。反过来双击发送/
+   预设/选择格第二下滑到输入框, 键盘当场弹起来挡住面板。
+   同一面板一列一本账: 名字框并捏人组、黑板框并黑板组、
+   昵称/留言框并留言组、我的码/粘码框并存档组, 同一把
+   300ms 尺。记账不对称: 点输入框只给邻键记账、不给输入
+   框自己记 (tapStampTargets), 双击选词、长按粘贴照常,
+   只是滑到邻键的第二下不算数; 点邻键给整组记账含输入
+   框, 滑过去不聚焦不弹键盘。输入框落指就聚焦, 认
+   pointerdown 记账 (同滑杆), 松手 click 不续账; 键盘
+   Tab 进框、回车确认 detail=0 与程序聚焦不记账不拦。 */
+function inputTapIds(){
+  return ["customName","boardInput","msgName","msgText",
+    "saveIn","saveOut",
+    /* A673 动态生成的两个输入框 (见下) */
+    "renameIn255","shareCardTx"]}
+/* 动态输入框认连点 (A673): A672 只并了 index.html 里写死的
+   六个输入框, 事件面板正文里动态生成的两个还漏着——名册
+   改名框双击选词/唤粘贴, 第二下手指滑到「就叫这个」,
+   名字还没改完就确认了、滑到「不改了」改了一半白改;
+   分享卡复制被拦时摆出来的手动复制框同理, 双击长按选
+   文字第二下滑到「知道了」, 卡还没复制上面板就关了,
+   还得重开再复制一遍。两框的邻键是 showEvent 动态生成
+   的选项钮、原本没 id, 现在选项可带 id (04b showEvent),
+   改名两键与分享卡「知道了」各带一个, 与各自输入框同
+   组记账, 同一把 300ms 尺; 记账不对称同 A672: 点输入
+   框只给邻键记账, 双击选词/长按粘贴照常。键盘回车
+   detail=0 (改名框回车程序派发 click) 与程序聚焦不记
+   账不拦。 */
+function renameTapIds(){
+  return ["renameIn255","evRenameOk","evRenameCancel"]}
+function shareTapIds(){
+  return ["shareCardTx","evShareOk"]}
+/* 相册缩略图认连点 (A674): A646 给相册格子重画记账、
+   A672/A673 把输入框并账后, 缩略图是全游戏只剩的可点
+   非按钮元素 (cursor:pointer 的 img, 没 id, 守卫只认
+   按钮/滑杆/输入框/小地图)——点图下载不重画不记账,
+   以为没点上连点两下同一张下载两份, 第二下手指滑到
+   紧贴图下的「删掉这张」还替它武装成「确认删掉？」,
+   没看清再顺手一点照片就没了。缩略图与删图键各带
+   下标 id (albumImg{i}/albumDel{i}, 渲染处补), 十二格
+   同组记账, 同一把 300ms 尺; 删图武装/确认原有重画
+   记账与 A639 看清线照旧, 键盘回车 detail=0 与程序
+   派发的下载 click 不记账不拦。 */
+function albumTapIds(){
+  var ids=[];
+  for(var i=0;i<12;i++)ids.push("albumImg"+i,"albumDel"+i);
+  return ids}
 function tapGroupIds(id){
   /* A666 天气行与设置行同在暂停菜单一列, 并账记账;
      A671 时间滑杆同列并账 */
@@ -1327,30 +1462,58 @@ function tapGroupIds(id){
     return settingTapIds().concat(weatherTapIds(),
       ["timeSlider"]);
   if(hudTapIds().indexOf(id)>=0)return hudTapIds();
-  /* A671 身高滑杆与捏人选择格同列并账 */
-  if(charTapIds().indexOf(id)>=0||id==="hSlider")
-    return charTapIds().concat(["hSlider"]);
-  if(boardTapIds().indexOf(id)>=0)return boardTapIds();
+  /* A671 身高滑杆与捏人选择格同列并账; A672 名字框同列 */
+  if(charTapIds().indexOf(id)>=0||id==="hSlider"||
+     id==="customName")
+    return charTapIds().concat(["hSlider","customName"]);
+  /* A672 黑板输入框与预设/写上去同列并账 */
+  if(boardTapIds().indexOf(id)>=0||id==="boardInput")
+    return boardTapIds().concat(["boardInput"]);
   /* A670 白模放大/缩小不进被拦名单, 但给机位与退出记账 */
   if(massCamTapIds().indexOf(id)>=0||
      id==="massZoomIn"||id==="massZoomOut")
     return massCamTapIds();
   if(landTapIds().indexOf(id)>=0)return landTapIds();
+  /* A672 我的码/粘码框与复制/粘码双键同面板并账 */
   if(saveTapIds().indexOf(id)>=0||
-     codeTapIds().indexOf(id)>=0)
-    return saveTapIds().concat(codeTapIds());
-  if(msgTapIds().indexOf(id)>=0)return msgTapIds();
-  if(miniTapIds().indexOf(id)>=0)return miniTapIds();
+     codeTapIds().indexOf(id)>=0||
+     id==="saveIn"||id==="saveOut")
+    return saveTapIds().concat(codeTapIds(),
+      ["saveIn","saveOut"]);
+  /* A672 昵称/留言框与发送/复制/关上同面板并账 */
+  if(msgTapIds().indexOf(id)>=0||
+     id==="msgName"||id==="msgText")
+    return msgTapIds().concat(["msgName","msgText"]);
+  /* A675 连点玩法键不进被拦名单, 但给放弃/回校园记账 */
+  if(miniTapIds().indexOf(id)>=0||
+     miniPlayTapIds().indexOf(id)>=0)return miniTapIds();
+  /* A673 动态输入框与各自邻键同组 (见 renameTapIds 前注释) */
+  if(renameTapIds().indexOf(id)>=0)return renameTapIds();
+  if(shareTapIds().indexOf(id)>=0)return shareTapIds();
+  /* A674 相册缩略图与删图键同组 (见 albumTapIds 前注释) */
+  if(albumTapIds().indexOf(id)>=0)return albumTapIds();
   return null}
 function tapStampDue(id,type,detail,isTrusted){
   if(!isTrusted||!tapGroupIds(id))return false;
   /* A669 小地图落指就开地图, 只认 pointerdown 记账; 它随后
      的 click 不再续账, 免得一次点按把整列多锁一截。
      A671 面板滑杆落指就改值, 同样只认 pointerdown 记账,
-     拖完松手的 click 不续账 */
-  if(id==="minimap"||sliderTapIds().indexOf(id)>=0)
+     拖完松手的 click 不续账。
+     A672 面板输入框落指就聚焦, 同样只认 pointerdown 记账 */
+  if(id==="minimap"||sliderTapIds().indexOf(id)>=0||
+     inputTapIds().indexOf(id)>=0)
     return type==="pointerdown";
   return type==="click"&&detail>0}
+/* A672 记账不对称: 点输入框只给邻键记账, 输入框自己不进
+   被拦名单 (双击选词/长按粘贴照常); 点邻键整组记账含
+   输入框, 滑过去的第二下不聚焦不弹键盘 */
+function tapStampTargets(id){
+  var g=tapGroupIds(id);
+  if(!g)return [];
+  if(inputTapIds().indexOf(id)>=0)
+    return g.filter(function(x){
+      return inputTapIds().indexOf(x)<0});
+  return g}
 /*__overlayGuardPureEnd*/
 /* 相册面板认连点 (A646): A642–A645 原地重渲染补了生活/
    地图/小游戏/存档, 名场面相册还漏着——它长在事件面板
@@ -1460,16 +1623,29 @@ function albumGridRestamp(){
   function guard(e){
     if(!e.isTrusted||!e.target||!e.target.closest)return;
     var btn=e.target.closest("button");
-    if(btn&&miniTapExempt(btn.id))return;   /* A644 连点玩法不拦 */
     var now=performance.now();
+    if(btn&&miniTapExempt(btn.id)){
+      /* A644 连点玩法不拦; A675 第一下 click 给紧挨着的
+         放弃/回校园记账, 滑过去的第二下不算数 */
+      if(tapStampDue(btn.id,e.type,e.detail,e.isTrusted))
+        tapStampTargets(btn.id).forEach(function(id){
+          ctxShownAt[id]=now});
+      return;
+    }
     /* A649 刚露面的情境键 (含油门滑条) 300ms 内不接连点;
        滑条 pointerdown 也要 preventDefault, 不然值先被拖走。
        A669 小地图是 canvas 不是按钮, 同样认 id 进守卫;
        A671 身高/时间滑杆不是按钮, 同样认 id, 滑过去的
-       第二下不许把值跳走 */
+       第二下不许把值跳走;
+       A672 面板输入框不是按钮, 同样认 id, 双击邻键滑过去
+       的第二下不许聚焦弹键盘;
+       A674 相册缩略图不是按钮, 同样认 id, 双击下载的
+       第二下与滑到删图键的第二下都不算数 */
     var ctxId=btn?btn.id:
       (e.target.id==="thrSlider"||e.target.id==="minimap"||
-       sliderTapIds().indexOf(e.target.id)>=0 ?
+       sliderTapIds().indexOf(e.target.id)>=0||
+       inputTapIds().indexOf(e.target.id)>=0||
+       albumTapIds().indexOf(e.target.id)>=0 ?
         e.target.id:null);
     if(ctxId&&ctxShownAt[ctxId]&&overlayTapSwallowed(
         ctxShownAt[ctxId],now,e.type,e.detail,e.isTrusted)){
@@ -1485,9 +1661,12 @@ function albumGridRestamp(){
         e.type,e.detail,e.isTrusted,
         e.clientX-closeTap.x,e.clientY-closeTap.y)){
       /* A671 滑杆落指就改值: 只截断不 preventDefault,
-         底下露出来的滑杆照样被这一指跳走 */
+         底下露出来的滑杆照样被这一指跳走。
+         A672 输入框落指就聚焦: 同理不 preventDefault,
+         底下露出来的输入框照样弹键盘 */
       if(e.type==="click"||
-         sliderTapIds().indexOf(e.target.id)>=0)
+         sliderTapIds().indexOf(e.target.id)>=0||
+         inputTapIds().indexOf(e.target.id)>=0)
         e.preventDefault();
       e.stopPropagation();
       return;
@@ -1506,33 +1685,40 @@ function albumGridRestamp(){
       if(tapId&&(landTapIds().indexOf(tapId)>=0||
           hudTapIds().indexOf(tapId)>=0)&&
          tapStampDue(tapId,e.type,e.detail,e.isTrusted))
-        tapGroupIds(tapId).forEach(function(id){
+        tapStampTargets(tapId).forEach(function(id){
           ctxShownAt[id]=now});
       return;
     }
     if(overlayTapSwallowed(shownAt[host.id],now,
         e.type,e.detail,e.isTrusted)){
-      /* pointerdown 只截断不 preventDefault: 面板列表滚动、
-         输入框聚焦照常, 只是按钮/扇区不接这一下。
+      /* pointerdown 只截断不 preventDefault: 面板列表滚动
+         照常, 只是按钮/扇区不接这一下。
          A671 滑杆例外: 落指就改值, 双击「新游戏」第二下
-         落在身高滑杆上不 preventDefault, 身高当场跳走 */
+         落在身高滑杆上不 preventDefault, 身高当场跳走。
+         A672 输入框例外: 落指就聚焦, 双击开面板第二下
+         落在输入框上不 preventDefault, 键盘当场弹起来 */
       if(e.type==="click"||
-         sliderTapIds().indexOf(e.target.id)>=0)
+         sliderTapIds().indexOf(e.target.id)>=0||
+         inputTapIds().indexOf(e.target.id)>=0)
         e.preventDefault();
       e.stopPropagation();
       return;
     }
-    /* A657–A671 设置行/捏人选班/直选小格/横屏顶栏/动作/粘码/暂停动作行/HUD 状态列与小地图/暂停开面板行/天气与继续/确认关闭/小游戏放弃回校园/白模行/面板滑杆第一下
+    /* A657–A675 设置行/捏人选班/直选小格/横屏顶栏/动作/粘码/暂停动作行/HUD 状态列与小地图/暂停开面板行/天气与继续/确认关闭/小游戏放弃回校园(含连点玩法键记账)/白模行/面板滑杆/面板输入框(含动态改名/分享卡框)/相册缩略图第一下
        放行后整组记账: 上面 ctx 守卫拦第二下, 被面板露面
        守卫挡下的这一下不记, 免得没改成的选择还要再等
        一轮。按钮只在 click 记, 不在 pointerdown 记, 不然
-       第一下自己的 click 会被拦掉; 滑杆落指就改值,
-       pointerdown 记账、松手 click 不续账 (A671)。 */
+       第一下自己的 click 会被拦掉; 滑杆落指就改值、
+       输入框落指就聚焦, pointerdown 记账、松手 click
+       不续账 (A671/A672); 输入框记账不对称, 只记邻键
+       不记自己 (tapStampTargets)。 */
     var stampId=btn?btn.id:
-      (sliderTapIds().indexOf(e.target.id)>=0?
+      (sliderTapIds().indexOf(e.target.id)>=0||
+       inputTapIds().indexOf(e.target.id)>=0||
+       albumTapIds().indexOf(e.target.id)>=0?
         e.target.id:null);
     if(stampId&&tapStampDue(stampId,e.type,e.detail,e.isTrusted))
-      tapGroupIds(stampId).forEach(function(id){
+      tapStampTargets(stampId).forEach(function(id){
         ctxShownAt[id]=now});
   }
   document.addEventListener("pointerdown",guard,true);
@@ -2477,7 +2663,7 @@ renderer.domElement.addEventListener("pointerdown",function(e){
        !document.body.classList.contains("photo")){ observing=true; lockMouse(); }
     return;
   }
-  /* cancel 宽限内左半屏落指先续摇杆 (A175): 系统刚抢走摇杆触摸,
+  /* cancel 宽限内摇杆那侧落指先续摇杆 (A175/A690): 系统刚抢走摇杆触摸,
      这一下大概率是同一根拇指再落下, 落偏到摇杆区上沿外也接上,
      不许变成转视角把摇杆晾到回中。 */
   if(e.pointerType!=="mouse"&&__joyTryResume&&__joyTryResume(e))return;
@@ -2719,6 +2905,13 @@ addEventListener("pointercancel",function(e){
   }
 });
 addEventListener("wheel",function(e){
+  /* A715 滚轮落在横屏状态面板里归面板滚, 不顺带缩放镜头
+     (旧版面板本体不吃指针, 滚轮穿过去只缩放; 落在面板
+     按钮上则面板滚与镜头缩放一起动)。 */
+  if(statsPanelScrollAllowed(
+       e.target&&e.target.closest&&e.target.closest("#stats"),
+       document.body.classList.contains("land"),
+       document.body.classList.contains("fakeLand")))return;
   if(!wheelZoomAllowed(mode,paused,__anyOverlayOpen(),
       typeof massing!=="undefined"&&massing))return;
   /* 触控板捏合 (ctrl+滚轮) 归镜头缩放, 不让浏览器把整页放大;
@@ -2782,7 +2975,7 @@ addEventListener("wheel",function(e){
      getBoundingClientRect, 拇指一滑就强制重排一次布局, 手机
      本来就卡, 摇杆跟着一顿一顿像断触。按下量好缓存, 转屏/
      改窗口尺寸时若还按着再重量。 */
-  var cachedMax=0;
+  var cachedMax=0,cachedScale=1;   /* A695 圈的 hudScale, 量行程时一并缓存 */
   /* 圈心缓存 (A168): 原点漂移时圈要跟着走, 位置只认缓存不量布局,
      滑动中零 getBoundingClientRect (A167 的规矩不破)。
      漂移走 transform 不写 left/top (A171): 以前拇指滑出圈外每一下
@@ -2796,7 +2989,8 @@ addEventListener("wheel",function(e){
   /* 钮/圈 transform 只在真变了才写 (A178): pointermove 频率比
      帧率高, 同一个位置反复写样式白占主线程。半像素取整肉眼无差。 */
   function setKnob(x,y){
-    var tx="translate("+(Math.round(x*2)/2)+"px,"+(Math.round(y*2)/2)+"px)";
+    var p=joyKnobLocal(x,y,cachedScale);   /* A695 屏幕像素换本地像素 */
+    var tx="translate("+(Math.round(p.x*2)/2)+"px,"+(Math.round(p.y*2)/2)+"px)";
     if(tx!==lastKnobTx){lastKnobTx=tx; knob.style.transform=tx}
   }
   function setBaseTx(x,y){
@@ -2808,6 +3002,10 @@ addEventListener("wheel",function(e){
     fixedOrigin={x:r.left+r.width/2,y:r.top+r.height/2};
     cachedMax=joyTravelRadius(fakeLand?r.height:r.width);
     baseR=(fakeLand?r.height:r.width)/2;
+    /* A695 缩放=视觉圈径/布局圈径 (圈是正方形, 转屏换轴
+       也不变); 藏着量不到 (rect 0) 保持旧值不写坏数 */
+    var _d=fakeLand?r.height:r.width,_o=joy.offsetWidth;
+    if(_d>0&&_o>0)cachedScale=_d/_o;
     return cachedMax;
   }
   function maxR(){return cachedMax||measureMax()}
@@ -3065,8 +3263,9 @@ addEventListener("wheel",function(e){
     apply(e.clientX,e.clientY);
   }
   joy.addEventListener("pointerdown",function(e){start(e,false)});
-  /* 左下整片都是摇杆 (A166): 落偏不用抬手重瞄; 游戏外/面板/白模/
-     拍照时不抢, 那时这片该归转视角或面板。 */
+  /* 摇杆那侧下半整片都是摇杆 (A166, A690 左手模式镜像到右下):
+     落偏不用抬手重瞄; 游戏外/面板/白模/拍照时不抢, 那时这片
+     该归转视角或面板。 */
   var zone=$("joyZone");
   if(zone)zone.addEventListener("pointerdown",function(e){
     if(e.pointerType==="mouse")return;
@@ -3147,8 +3346,9 @@ addEventListener("wheel",function(e){
        touchAliveNear(touches,lastPos.x,lastPos.y,36,minCount))
       lastActiveAt=performance.now();
   };
-  /* 宽限续接入口 (A175): 画布落指先问这里, 左 62% 内就按浮动
-     摇杆续上 (圈挪到指下、方向反推不回中), 右边不抢转视角。 */
+  /* 宽限续接入口 (A175): 画布落指先问这里, 摇杆那侧 62% 内就
+     按浮动摇杆续上 (方向反推不回中), 按钮那侧不抢转视角;
+     A690 左手模式摇杆在右边, 续接区跟着镜像。 */
   __joyTryResume=function(e){
     if(active!==null||!graceTimer)return false;
     if(performance.now()>graceUntil)return false;
@@ -3156,7 +3356,8 @@ addEventListener("wheel",function(e){
     if(typeof massing!=="undefined"&&massing)return false;
     if(document.body.classList.contains("photo"))return false;
     var g=joyGamePoint(e.clientX,e.clientY,fakeLand,innerWidth);
-    if(!joyGraceResumeAt(g.x,VW()))return false;
+    if(!joyGraceResumeAt(g.x,VW(),
+        document.body.classList.contains("lefthand")))return false;
     start(e,true);
     return true;
   };
@@ -3244,11 +3445,16 @@ addEventListener("wheel",function(e){
 /* 触摸移动不许变成页面滚动/下拉刷新 (A166): touch-action:none 在
    微信等内嵌浏览器里偶尔不被认, 手指一滑页面就想滚、触摸被取消,
    摇杆和转视角一起断。游戏画面和 HUD 上直接拦; 面板是 overlay
-   不在 #hud 里, 列表滚动不受影响。 */
+   不在 #hud 里, 列表滚动不受影响。横屏状态面板住在 #hud 里
+   却要真滚动 (A715), 单独放行, overscroll contain 兜边界。 */
 document.addEventListener("touchmove",function(e){
   if(typeof mode==="undefined"||
      (mode==="menu"&&!(typeof massing!=="undefined"&&massing)))return;   /* A182 白模同上 */
   var t=e.target;
+  if(statsPanelScrollAllowed(
+       t&&t.closest&&t.closest("#stats"),
+       document.body.classList.contains("land"),
+       document.body.classList.contains("fakeLand")))return;
   if(t&&(t===renderer.domElement||
      (t.closest&&t.closest("#hud,#massBar,#rotateHint,#photoExit"))))
     e.preventDefault();
@@ -3509,7 +3715,7 @@ syncRunToggle();
   addEventListener("pointercancel",function(e){zoomStop(e.pointerId)});
   addEventListener("blur",function(){zoomStop()});
   if(document.body.classList.contains("touch")){ var h=$("binoHow");
-    if(h)h.textContent="右侧＋/－调倍率 · 松开「望远」放下"; }
+    if(h)h.textContent="＋/－调倍率 · 松开「望远」放下";   /* A692 左手模式变焦在左边, 不写死右侧 */ }
 })();
 
 /* ============ actions ============ */
@@ -3820,7 +4026,21 @@ var camYaw=null, camPitchS=null, lookS=null, bobPhase=0, swayAmt=0, dofAmt=0;
 var camManualAt=-9000, sprintAmt=0, camYS=null, landDip=0, wasAirborne=false, velS={x:0,z:0};  /* 第三人称专用: 手动转镜时刻 (世界时钟毫秒, A628)/冲刺量/镜头高度平滑/落地缓冲/速度预判 */
 var binoAmt=0;   /* 举望远镜的平滑量 0..1, 只给第三人称 */
 var binoFov=25;  /* 望远镜视场角, 滚轮调倍率 */
-var __binoEl=null,__binoZoomEl=null,__binoLast=-1,__binoZoomOn=null;
+var __binoEl=null,__binoZoomEl=null,__binoLast=-1,__binoZoomOn=null,
+  __binoPreviewOn=null;
+/* 布局拖动认望远变焦预览 (A693): A692 把变焦键并入布局名单,
+   可它举镜才露面, 而开着布局拖动时「望远」键的落指先被拖动
+   在捕获层截走、根本举不起镜——变焦键永远露不了面, 名单里
+   有它也摆不了 (除非一根手指按住望远不放、另一根手穿过暂停
+   菜单开拖动再拖)。飞行/油门的状态能穿过暂停菜单, 望远要
+   一直按住, 是唯一够不着的。现在开布局拖动就把变焦键单独
+   露出来摆 (不带镜筒遮罩与字幕, 见 style.css layoutPreview),
+   锁定/暂停/换视角/回菜单就收起; 真举镜时预览让位、遮罩照旧。
+   只给触屏: 电脑调倍率走滚轮, 变焦键本来就不露面。 */
+/*__binoLayoutPureStart*/
+function binoLayoutPreview(on,touch,layoutDrag,observingNow){
+  return !!(on&&touch&&layoutDrag&&!observingNow)}
+/*__binoLayoutPureEnd*/
 function binoFxUpdate(){
   /* A153: 以前每帧 getElementById 两次+写 opacity+切 class, 望远镜没举
      也照写; 全屏遮罩层 opacity 0 还挂着合成。现在元素缓存、值变了才写,
@@ -3835,10 +4055,24 @@ function binoFxUpdate(){
     __binoEl.style.opacity=op.toFixed(3);
     __binoEl.style.visibility=op>.003?"visible":"hidden";
   }
-  var zon=!!(on&&observing);
+  /* A693 开布局拖动变焦键预览露面 (见上), 值变了才切 class */
+  var preview=binoLayoutPreview(on,
+    document.body.classList.contains("touch"),
+    document.body.classList.contains("layoutdrag"),observing);
+  if(preview!==__binoPreviewOn){__binoPreviewOn=preview;
+    __binoEl.classList.toggle("layoutPreview",preview)}
+  var zon=!!(on&&(observing||preview));
   if(zon!==__binoZoomOn){__binoZoomOn=zon;
-    if(__binoZoomEl)__binoZoomEl.classList.toggle("on",zon)}
+    if(__binoZoomEl)__binoZoomEl.classList.toggle("on",zon);
+    /* A692 变焦键举镜才露面、量得到: 偏移跑出画面的
+       露面当场拉回 (同 A688 flying 露面触发), 藏着时
+       拉回扫描量不到它跳过。A693 预览露面同走这一扫:
+       开拖动那一下还在暂停里量不到, 关暂停预览一露面
+       就拉回, 不等真举镜 */
+    if(zon&&window.__pullLayoutButtons)
+      window.__pullLayoutButtons(true)}
 }
+/*__binoFxEnd*/
 var moveVel={x:0,z:0}, actSpdS=0, turnLeanS=0, accelLeanS=0, lastPX=null, lastPZ=null;
 /* 传送/进出楼/进场落地动量清理 (A207/A208): 以前只有 enterRoom/
    goRoof 清 velY, 地图传送、验收机位、出楼、回菜单再进游戏都
@@ -4561,6 +4795,8 @@ var __hudSizeI=1,__hudAlphaI=1;
   var bs=$("btnHudSize"),ba=$("btnHudAlpha");
   if(bs)bs.addEventListener("click",function(){
     window.__applyHudSize((__hudSizeI+1)%3);
+    /* A678 放大一档视觉偏移跟着涨, 贴边按钮先拉回画面再存 */
+    if(window.__pullLayoutButtons)window.__pullLayoutButtons(false);
     if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   if(ba)ba.addEventListener("click",function(){
     window.__applyHudAlpha((__hudAlphaI+1)%3);
@@ -4652,9 +4888,20 @@ function throttleResetDue(blocked,hidden,riding,value){
   window.__sensI=1;
   window.__applyLeftHand=function(on){
     document.body.classList.toggle("lefthand",!!on);
-    $("leftHandSt").textContent=on?"开":"关";};
+    $("leftHandSt").textContent=on?"开":"关";
+    /* A691 面板换边箭头当场跟着反, 不等下次收放才对 */
+    if(typeof statsToggleLabel==="function"&&$("statsWrap"))
+      $("statsToggle").textContent=statsToggleLabel(
+        $("statsWrap").classList.contains("off"),!!on);};
   if(lh)lh.addEventListener("click",function(){
+    /* A687 拖好的横向偏移跟着镜像, 不然朝中间拖的键
+       切过去冲出画面被拉回钳掉、切回来也还原不了;
+       读档走 __applyLeftHand 直套不镜像 (偏移本就是
+       那个模式的)。镜像在布局拖动那块, 运行时才有 */
+    if(window.__mirrorLayoutOffsets)window.__mirrorLayoutOffsets();
     window.__applyLeftHand(!document.body.classList.contains("lefthand"));
+    /* A678 安全区左右不对称时镜像完仍可能贴边, 先拉回再存 */
+    if(window.__pullLayoutButtons)window.__pullLayoutButtons(false);
     if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   var levels=[["稳",.16,.75],["中",.12,1],["灵",.07,1.35]];
   window.__applySens=function(i){window.__sensI=Math.max(0,Math.min(2,i|0));
@@ -4840,7 +5087,7 @@ function miniRewardApply(study,mood){
        reward(gold?1:0,gold?5:0,gold?"卡上拍了！音乐老师说你节奏感不错。":"差一点，拍子溜走了。再来一次。");
        body.innerHTML="";};}],
    ["投篮",function(){note.textContent="力量条来回摆，停在中间金色区出手！";
-     body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 40%,#ffd76a 45%,#ffd76a 55%,#3a4a6a 60%);border-radius:8px;position:relative"><i id="shotMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="shotBtn" style="justify-content:center;margin-top:10px">出手！</button>';
+     body.innerHTML='<div class="timingTrack" style="height:16px;background:linear-gradient(90deg,#3a4a6a 40%,#ffd76a 45%,#ffd76a 55%,#3a4a6a 60%);border-radius:8px;position:relative"><i id="shotMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="shotBtn" style="justify-content:center;margin-top:10px">出手！</button>';
      var mark=$("shotMark"),pos=0,dir=1;
      var iv=setInterval(function(){
        if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
@@ -5000,7 +5247,7 @@ window.__miniWin=function(win){
     function att(v){return v>=75?"很亲近":v>=60?"友善":v>=40?"平常":v>=25?"冷淡":"躲着你"}
     var html=Object.keys(window.__circles).map(function(k){
       var v=window.__circles[k];
-      return k+" <b>"+v+"</b>（"+att(v)+"）<div style='height:8px;background:rgba(255,255,255,.12);border-radius:4px;margin:3px 0 9px'><i style='display:block;height:8px;border-radius:4px;background:#ffd76a;width:"+v+"%'></i></div>"}).join("")+
+      return k+" <b>"+v+"</b>（"+att(v)+"）<div class='bar' style='height:8px;background:rgba(255,255,255,.12);border-radius:4px;margin:3px 0 9px'><i style='display:block;height:8px;border-radius:4px;background:#ffd76a;width:"+v+"%'></i></div>"}).join("")+
       "<br>课程等级："+Object.keys(window.__subjLv).map(function(k){
         return k+" Lv"+window.__subjLv[k]}).join(" · ")+
       "<br><small>上课小游戏过关涨对应课程等级和圈子好感；打架掉普通同学好感、涨麻烦值。英语 2 级能道歉脱身，体育 2 级抢饭更快。</small>";
@@ -5019,16 +5266,470 @@ window.__miniWin=function(win){
       "<b>社交</b>：走近同学浮现「夸一句/挑衅」两键（电脑 R/T），夸人涨人缘、挑衅连着来会被反推；打架三连收尾能把人推倒，他爬起来可能反击，格挡架着胳膊只能慢慢挪、躲闪是侧后闪一步，时机对了才挡得住。<br>"+
       "<b>手势</b>：按钮那半屏快速下滑蹲下、上滑起身，车在身边上滑直接上车（电脑 C 蹲）。<br>"+
       "<b>手柄</b>：左摇杆移动、右摇杆视角，X 攻击、Y 互动、B 躲闪、LT 格挡、RT 重推；十字键上开轮盘、下做 LB/RB 选的动作、左右近身夸/挑衅（麻烦值时抓握/嘲讽），左摇杆按下蹲、右摇杆按下望远镜（举镜 LB/RB 调倍率）；菜单面板十字键选、A 确认、B 返回，滑杆左右调、LB/RB 跳八项。<br>"+
-      "<b>换装</b>：回自己宿舍衣柜换衣服（走读生出校门回家换），四身轮着穿，风格对的圈子好感涨一点，一天记一次；衣柜边镜子还能扎头发、戴摘眼镜、背放书包。<br>"+
+      "<b>换装</b>：回自己宿舍衣柜换衣服（走读生出校门回家换），买过的都在衣柜里，风格对的圈子好感涨一点，一天记一次；衣柜边镜子还能换发型发色、戴摘帽子眼镜、背放书包。<br>"+
+      "<b>买衣服理发</b>：学校里没有超市，出东校门逛街买——16 身衣服整套卖、10 款发型、4 种发色、3 顶帽子，全都先试穿试戴、买下进衣柜，解锁后镜子前随便换；没买穿回学校会自动脱下。钱是零花钱，跑腿能攒。<br>"+
       "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。存档有三个本机槽，在存档面板里。",
       [{label:"知道了",fn:function(){}}]);
   });
   /* 布局拖动: 开后拖右侧按钮, 偏移记在 dataset, 双击回原位 */
+  /* 布局拖动抓按钮不触发动作 (A676): 旧版拖动监听挂在按钮
+     自己身上 capture+stopPropagation, 可 stopPropagation 只拦
+     别节点, 同一按钮上的动作监听照样跑——抓「攻击」摆位置
+     先出一拳、抓「跳」先跳一下、抓「动作」轮盘当场打开盖住
+     拖动、抓「奔跑」开关翻过去 (A655 当时只免了它的连点记账,
+     没拦住翻开关本身)、抓「互动/望远/夸一句/抓握」同理先
+     结算一遍。现在拖动改在 document 捕获层接管: 落指在右侧
+     按钮上就截断, 动作监听一律收不到; 移动/松手只认抓按钮
+     的那根手指, 另一只手摇杆松手不误结束拖动也不被吞;
+     松手补来的 click 同样截断不许翻开关, 双击回原位是
+     dblclick 不受影响。没开拖动时全部放行, 按钮照常。 */
+  /* 布局拖动认屏幕边 (A677): A676 把抓按钮不触发动作收口了,
+     可偏移本身没边界——手一滑把「攻击」拖出屏幕右下角松手,
+     按钮整个没了, 双击回原位也点不着它, 偏移还存进存档,
+     下次打开照样没; 转屏/换小屏读档, 原来贴边的按钮同理
+     跑到屏幕外。拖动时按按钮中心钳: 中心不许出画面四边
+     36px 内 (按钮半径一档, 至少大半个露着抓得回来), 偏移
+     是容器缩放前的数, 视觉位移要乘 hudScale 一起算。开拖动
+     时再扫一遍露着的按钮, 已经跑出去的当场拉回边内。 */
+  /* 布局拉回认几何变化 (A678): A677 只在开拖动时扫一遍, 可
+     按钮跑出画面不止拖动一条路——转屏/窗口变小、切左手模式
+     镜像、按钮放大一档、读档恢复旧偏移、藏着的夸一句/抓握
+     情境键露面, 贴边的偏移都可能当场出画面, 攻击键没了要
+     等玩家自己想起来开拖动才拉得回。现在拉回抽成共用一处:
+     上面这些几何变化都触发扫一遍露面按钮 (藏着的量不到
+     不硬算, 露面那一下再扫), 真拉回了才存偏好; 正在拖的
+     时候不扫, 松手再扫, 不跟手指抢。 */
+  /* 布局拖动认第二根手指 (A679): A676 让拖动在 document 捕获
+     层接管、只认抓按钮的那根手指移动/松手, 可落指本身不认
+     主次——正拖着「攻击」摆位置, 另一根手指 (另一只手扶屏、
+     掌根蹭到) 碰到「跳」, dragBtn/dragPointerId/起点当场被
+     顶掉: 攻击键晾在半路没存, 跳键跟着第二根手指跑, 第一根
+     手指再动再松全被归属检查忽略, 还以为拖动断触; 第二根
+     手指落在同一按钮上同理把起点重置、按钮跳一截。双击回
+     原位也不认拖动中, 拖着 A 时另一只手双击 A 把偏移清零,
+     下一记 move 又按旧起点算回来, 按钮来回跳。现在落指先
+     吞掉不触发动作 (A676 照旧), 只有没在拖、或主指真僵死
+     (1.4 秒没动静且活手指名单里也没有它, 同 A179/A180 一把
+     尺) 才开始/接管拖动; 拖动中双击不插队, 松手后再双击
+     照常回原位。 */
+  /* 布局拖动认锁定收尾 (A680): A676–A679 把抓、拖、第二根
+     手指都收口了, 可「拖到一半被锁定」没人管——一根手指按着
+     「奔跑」拖, 另一根手开暂停点布局行锁定 (bl 直接翻 dragOn,
+     不走 stopLayoutDrag): dragBtn 还在, 手指再动按钮照样跟
+     着跑 (锁了个寂寞), 松手时 click 守卫看 dragOn 已关直接
+     放行, 落到 btnRun 的 onclick 把奔跑开关翻过去 (它的
+     pointerdown 被拖动吞了没登记主指, 抑制窗也没开)。回主
+     菜单/换局走 stopLayoutDrag 同病另一半: dragBtn 清了可偏
+     移没定住没存 (goMenu 的自动存档在收拖动之前), 松手 click
+     同样放行。现在锁定/回菜单/换局都走 settleLayoutDrag 一
+     处收尾: 偏移当场拉回边内并存偏好 (换局那一下不存, 进场
+     中途存档会存到过渡状态, 偏移已在 dataset 上、随下一次
+     自动存档走), 手指再动不再拖, 那根手指的松手与补来的
+     click 认 pointerId/按钮吞掉; 同 id 新落指说明旧指早结
+     束了, 吞名单当场作废不吃下一次真点。 */
+  /* 布局拖动认中途几何变化 (A681): A678 让拉回认转屏/左手/
+     放大, 可正拖着的那根手指不认——按着「攻击」摆位置时把
+     手机转过来 (或另一只手点「横」整屏转横), fakeLand 一翻,
+     pointermove 的轴映射跟着翻 (A263), 起点 dragSx/dragSy
+     还是转屏前的物理坐标, 下一记 move 算出的偏移当场换轴变
+     号, 按钮跳到另一边; 钳位基准 dragBase 也是落指那一刻
+     的旧画面坐标, 拿它钳新画面会把按钮钳到错的边。切左手
+     镜像/按钮放大一档同理基准过期 (另一只手在暂停菜单里
+     点)。现在落指记一份几何快照 (转横/画面宽高/按钮缩放/
+     左手), move 时发现变了先重定基准: 起点=手指现位置、
+     起始偏移=按钮现偏移、钳位基准现量, 这一记 move 不套
+     位移, 后面的拖动按新轴新基准接着走, 按钮不跳; 转完
+     不动直接松手照旧 dragEnd 拉回存偏好。 */
+  /* 布局拖动认安全区 (A682): A567 给全站做了 --sa-t/r/b/l
+     安全区变量 (刘海/小横条/宿主底栏, fakeLand 轮换方向),
+     默认按钮位都避着它, 可 A677 的拖动钳位只认画面四边
+     36px——把「攻击」拖到画面下沿松手, 中心停在离边 36px,
+     正好压进宿主底栏/小横条里大半个点不着, 拉回扫描也
+     觉得它在画面内不救, 偏移还存档下次打开照样压着; 拖到
+     上沿钻刘海底下、真横屏拖到左右沿贴刘海同理。现在钳位
+     与拉回都认安全区: 中心至少离安全区边 36px, 整颗按钮
+     露在能点的范围里; 安全区现量 (探针元素读 --sa-* 的
+     计算值, fakeLand 轮换后的方向即画面方向), 宿主底栏
+     中途出现/消失 (--bottom-padding 变) 触发拉回扫描,
+     正拖着时几何快照带安全区签名、下一记 move 按 A681
+     重定基准不跳。 */
+  /* 布局拖动认按钮真半径 (A683): A682 把钳位边挪进安全区,
+     可中心边距仍写死 36px, 那只是普通键的近似——攻击键
+     横屏 72px、互动键 66px, 按钮大小调到大档再乘 1.18,
+     真半径 42–44px, 中心停在离安全区边 36px 时仍有
+     6–8px 压进刘海/底栏, 拉回扫描也觉得没出界不救;
+     小档普通键真半径只有 23px, 写死 36 又白白不许贴边。
+     现在每颗按钮按自己的布局尺寸×hudScale 算半径 (不用
+     getBoundingClientRect 量直径: 按住时 :active 缩到 .9,
+     量出来偏小、松手回弹又压边), 再加 5px 把布局模式的
+     虚线描边与按钮热区一并留在能点的范围里; fakeLand
+     画面轴与物理轴互换, 半径跟着换。钳位与拉回共用。 */
+  /* 布局拖动认手机双点回原位 (A684): 回原位一直只挂在
+     dblclick 上, 可这游戏手机是主力——iPhone 触摸双点根本
+     不生成 dblclick, 拖动又在 pointerup 上 preventDefault
+     截断补来的鼠标事件, 摆错位置的按钮在手机上没有回原位
+     的路, 只能一根手指慢慢拖回去对齐, 偏移还存档。现在
+     拖动自己认双点: 同一按钮连着两下短按 (每下 ≤300ms、
+     手指没挪过 10px, 拖出去又拖回来不算点), 两下间隔
+     ≤400ms、落点挨着, 第二下松手当场回原位存偏好; 电脑
+     双击照旧 (双点先回、dblclick 再回一次是空转)。中途
+     转屏/几何变化的那一下不算点 (A681 重定基准), 锁定/
+     回菜单收尾的那根手指也不算 (A680), 开关拖动清账,
+     不拿上一轮的点凑双点。 */
+  /* 布局拖动认存档往返 (A685): A677 起拖动钳位只认画面
+     四边, 横屏把「攻击」拖到左边缘偏移约 -720、拖到上沿
+     约 -270, 都是合法位置; 可存档清洗 (04b) 与恢复偏移
+     两处还钳着 A259 年代的 ±240——那时拖动还没边界,
+     ±240 是防码被改后按钮飞出屏幕的唯一防线。现在拖远
+     的按钮一存档/读档就被截回离默认位 240px 处, 布局
+     白摆, 发给同学的码同理。防飞出早已由拉回扫描接管
+     (A677/A678: 恢复完当场扫、菜单里量不到进游戏露面
+     再扫、藏着的情境键露面再扫), 偏移本身只需一个
+     防坏码的宽界: 合法上限约画面宽/最小 hudScale
+     (桌面触摸 2560/0.85≈3012), 取 ±3200。存、读、
+     清洗三处共用 layoutOffsetSave 一把尺。 */
+  /* 布局拖动认跟手 (A686): 偏移是容器缩放前的数, 视觉位移
+     =偏移×hudScale (A677 钳位一直这么算), 可拖动把手指的
+     物理位移原样加进偏移——按钮大小调到大档 (×1.18) 拖
+     100px 按钮跑 118px、越拖越甩开手指, 小档 (×0.85) 只
+     跟 85px、像粘在半路, 摆到顺手位置全靠来回蹭。现在
+     位移先除 hudScale 再进偏移, 视觉位移与手指 1:1 (整屏
+     转横换轴照旧 A263); 缩放中途变了走 A681 重定基准,
+     这一记不套位移。 */
+  /* 布局拖动认左手镜像 (A687): 左手模式只镜像容器
+     (CSS 把按钮簇挪到左下), 已拖好的偏移原样保留——
+     右手时把「攻击」朝屏幕中间拖了 -300, 切左手容器
+     本就在左边, -300 直接把按钮推出画面, A678 拉回
+     扫描钳到边上并存档, 切回右手也回不到原位, 摆好
+     的布局被一次切换改掉; 藏着的夸一句/抓握量不到
+     拉回也救不了, 露面那一下才被钳。现在切左手
+     (只认玩家点开关, 读档恢复不镜像、存的偏移本就
+     是那个模式的) 把每颗按钮的横向偏移取反、纵向
+     不动: 朝中间拖的切过去还是朝中间, 朝外贴边的
+     还是贴外边, 切回来逐值还原; 藏着的情境键一并
+     镜像。正在拖按钮时另一只手切左手, 先按 A680
+     收尾定住再镜像, 那根手指的松手/click 照吞。
+     轴别搞混: dx/dy 是 #app 本地坐标的 translate,
+     fakeLand 整屏顺时针转 90° 后本地 +x 物理朝下、
+     但画面上就是向右 (钳位/拉回一直按 dx=画面横轴
+     算, A677), 左手镜像认画面左右, 两种横屏都取反
+     dx、dy 不动, 不按物理轴换成 dy。 */
+  /* 布局拖动认飞行按钮 (A688): 上升/下降住在 #flyBtns,
+     不在 #touchBtns, 整套布局系统一直漏着它俩——开拖动
+     抓「上升」摆位置, 落指没被截断, 人先往上飞; 没虚线
+     描边看不出能拖; 偏移不进存档白名单、读档不恢复、
+     切左手不镜像、跑出画面没人拉回; 左手模式按钮簇镜
+     像到左边、摇杆挪到右边, 飞行键还留在右边压着摇杆
+     上沿; 按钮大小/透明度也不管它, 大档时它还是原大
+     小, 拖动跟手/钳位的缩放尺也对不上。现在十三颗键
+     一张名单 (LAYOUT_BTN_IDS/SEL) 共用: 抓取/拉回/镜像/
+     双点回原位/存读/清洗全认, flying 露面触发拉回扫描
+     (藏着时量不到, 露面那一下再扫, 同情境键), CSS 给
+     #flyBtns 同款 hudScale/hudAlpha 与左手镜像。 */
+  /*__layoutDragPureStart*/
+  function layoutDragGrab(dragOnNow,isTbtn){
+    return !!dragOnNow&&!!isTbtn}
+  function layoutDragReleaseSwallow(pendingId,pointerId){
+    return pendingId!==null&&pendingId!==undefined&&
+      pendingId===pointerId}
+  function layoutDragClickSwallow(swallowBtnId,btnId,ageMs){
+    return !!swallowBtnId&&swallowBtnId===btnId&&
+      isFinite(+ageMs)&&+ageMs>=0&&+ageMs<300}
+  function layoutDragStart(dragOnNow,isTbtn,busy,silentMs,alive){
+    if(!layoutDragGrab(dragOnNow,isTbtn))return false;
+    if(!busy)return true;
+    return !alive&&isFinite(+silentMs)&&+silentMs>1400}
+  function layoutDragOwns(dragPointerId,pointerId){
+    return dragPointerId!==null&&dragPointerId===pointerId}
+  /* A684 一下算不算「点」: 短按且手指基本没挪 (far 是
+     按住期间离落点的最远距离, 拖出去又拖回来不算) */
+  function layoutDragTapOk(tap){
+    if(!tap||!tap.id)return false;
+    var dur=+tap.upAt-(+tap.downAt);
+    return isFinite(dur)&&dur>=0&&dur<=300&&
+      isFinite(+tap.far)&&+tap.far>=0&&+tap.far<=10}
+  /* A684 两下凑不凑成双点: 同一按钮、都是点、间隔
+     ≤400ms、落点挨着 (按钮被第一下挪过就对不上) */
+  function layoutDragDoubleTap(prev,next){
+    if(!layoutDragTapOk(prev)||!layoutDragTapOk(next))
+      return false;
+    if(prev.id!==next.id)return false;
+    var gap=+next.downAt-(+prev.upAt);
+    if(!isFinite(gap)||gap<0||gap>400)return false;
+    var dx=+next.x-(+prev.x),dy=+next.y-(+prev.y);
+    return isFinite(dx)&&isFinite(dy)&&dx*dx+dy*dy<=56*56}
+  /* A681 拖动中途几何变没变: 转横/宽高/缩放/左手任一变
+     就要重定基准; 没快照不重定 (落指时总会记一份)。
+     A682 安全区签名 (a) 也算几何: 宿主底栏中途出现,
+     钳位边当场内移, 不重定基准按钮会压进底栏。 */
+  function layoutDragGeomChanged(prev,next){
+    if(!prev||!next)return false;
+    return prev.f!==next.f||prev.w!==next.w||
+      prev.h!==next.h||prev.s!==next.s||prev.l!==next.l||
+      prev.a!==next.a}
+  /* A682 insets 是画面方向的安全区 {t,r,b,l} (可不传,
+     不传逐值同 A677 旧钳位); A683 radius 是这颗按钮的
+     真半径 (数或 {x,y}, 可不传、不传同旧版 36px):
+     中心至少离安全区边一个半径, 整颗按钮连描边热区
+     不压刘海/小横条/宿主底栏。安全区大到两边挤没了
+     (极端小窗) 就停在挤剩范围的中点, 不翻转钳。 */
+  function layoutDragClamp(dx,dy,baseCx,baseCy,vw,vh,scale,insets,radius){
+    dx=isFinite(+dx)?+dx:0; dy=isFinite(+dy)?+dy:0;
+    var s=isFinite(+scale)&&+scale>0?+scale:1;
+    if(!isFinite(+baseCx)||!isFinite(+baseCy)||
+       !isFinite(+vw)||!isFinite(+vh)||+vw<=0||+vh<=0)
+      return [dx,dy];
+    function ins(v){return isFinite(+v)&&+v>0?+v:0}
+    function rad(v){return isFinite(+v)&&+v>0?+v:36}
+    var it=ins(insets&&insets.t),ir=ins(insets&&insets.r),
+        ib=ins(insets&&insets.b),il=ins(insets&&insets.l);
+    var rx=rad(radius&&typeof radius==="object"?radius.x:radius),
+        ry=rad(radius&&typeof radius==="object"?radius.y:radius);
+    var mx=Math.min(rx,Math.max(0,(+vw-il-ir)/2)),
+        my=Math.min(ry,Math.max(0,(+vh-it-ib)/2));
+    var cLoX=il+mx,cHiX=+vw-ir-mx,cLoY=it+my,cHiY=+vh-ib-my;
+    if(cLoX>cHiX)cLoX=cHiX=(cLoX+cHiX)/2;
+    if(cLoY>cHiY)cLoY=cHiY=(cLoY+cHiY)/2;
+    var loX=(cLoX-baseCx)/s,hiX=(cHiX-baseCx)/s;
+    var loY=(cLoY-baseCy)/s,hiY=(cHiY-baseCy)/s;
+    return [Math.max(loX,Math.min(hiX,dx)),
+            Math.max(loY,Math.min(hiY,dy))]}
+  /* A685 偏移进出存档的宽界 (见上): 整数化+钳 ±3200,
+     坏值回 0; 真防飞出靠拉回扫描, 这里只挡坏码 */
+  var LAYOUT_OFFSET_MAX=3200;
+  function layoutOffsetSave(v){
+    if(!isFinite(+v))return 0;
+    return Math.max(-LAYOUT_OFFSET_MAX,
+      Math.min(LAYOUT_OFFSET_MAX,Math.round(+v)))}
+  /* A686 手指物理位移换成偏移增量: 先按 fakeLand 换轴
+     (本地 +x=物理向下, +y=物理向左, A263), 再除 hudScale,
+     视觉位移 (增量×scale) 与手指 1:1; 坏数回 0、坏缩放
+     按 1 不放大不缩小 */
+  function layoutDragDelta(px,py,fake,scale){
+    px=isFinite(+px)?+px:0; py=isFinite(+py)?+py:0;
+    var s=isFinite(+scale)&&+scale>0?+scale:1;
+    return fake?[py/s,-px/s]:[px/s,py/s]}
+  /* A687 切左手横向偏移取反 (见上): 坏值回 0, 0 不带
+     负号; 连取两次逐值还原, 来回切不改布局 */
+  function layoutMirrorDx(dx){
+    dx=isFinite(+dx)?+dx:0;
+    return dx?-dx:0}
+  /* A696 偏移的视觉倍率认缩放挂在哪一层: 十五颗键住在
+     被 hudScale 缩放的容器里 (#touchBtns/#flyBtns/
+     #binoZoom), 自己的 translate 跟着容器一起放大,
+     视觉位移=偏移×hudScale (A686/A677 一直这么算);
+     唯独油门滑条 thrWrap 是它自己带 transform:scale
+     (A689), CSS 里 translate 属性排在 transform 之前
+     应用、不吃自己的缩放, 视觉位移=偏移×1。旧版跟手/
+     基准/钳位一律按 hudScale 算它: 大档 (×1.18) 拖
+     100px 滑条只跟约 85px、钳位还提前停在离边一截
+     处够不着边; 小档 (×0.85) 拖 100px 滑条窜约
+     118px, 钳位放行到中心压进安全区、拉回扫描同
+     一把错尺也救不全。现在偏移倍率一处判定: thrWrap
+     按 1、其余按 hudScale (坏缩放按 1), 跟手除数/
+     基准反推/钳位共用; 滑条本体大小确实被缩放,
+     半径仍按 hudScale 算 (A683 不动)。 */
+  function layoutOffsetScale(id,hudScale){
+    if(id==="thrWrap")return 1;
+    var s=+hudScale;
+    return isFinite(s)&&s>0?s:1}
+  /* A688 十三颗可拖键一张名单: 右侧十一颗+飞行升降两颗,
+     DOM 查询认 SEL、存档清洗认 IDS, 不再各写一份漏飞行键。
+     A689 油门滑条 thrWrap 是第十四颗: 它住在按钮簇外,
+     拖不了/不进存档/切左手不镜像/大小透明度不管它,
+     骑车时它就是右手拇指的主力, 一并入名单 (抓取时
+     pointerdown 被截断, 摆位置不会顺手改油门)。
+     A692 望远变焦 ＋/－ 是第十五、十六颗: 它们住在
+     #binoZoom 里, 此前大小/透明度不管、拖不了、不进存档、
+     切左手不镜像偏移、跑出画面没人拉回 (举镜才露面,
+     露面时补一扫, 见 binoFxUpdate)。抓取截断后摆位置
+     不顺手改倍率, 按住连调的 pointerdown 在捕获阶段
+     就被拖动截走。 */
+  var LAYOUT_BTN_IDS=["btnBino","btnRun","btnJump","btnWheel",
+    "btnDodge","btnSocialGood","btnSocialBad","btnGrab",
+    "btnTaunt","btnAtk","btnAct","btnDown","btnUp","thrWrap",
+    "binoIn","binoOut"];
+  var LAYOUT_BTN_SEL="#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button";
+  /* A689 回原位报名字: 油门滑条的 textContent 是「油门刹车」,
+     报出来像两颗键; A692 变焦键面只有＋/－, 报符号听不懂;
+     其余键面文字即名字 */
+  function layoutBtnName(id,text){
+    if(id==="thrWrap")return "油门滑条";
+    if(id==="binoIn")return "望远放大";
+    if(id==="binoOut")return "望远缩小";
+    return (text||"").trim()||"按钮"}
+  /* A678 哪些 body 类一变, 按钮的基准位/露面就变了;
+     A688 flying 露面飞行键才量得到, 一并触发拉回 */
+  var LAYOUT_PULL_KEYS=["playing","lefthand","fakeLand","land",
+    "socialctx","fightctx","riding","photo","flying"];
+  function layoutPullDue(prev,next){
+    if(!prev||!next)return false;
+    for(var i=0;i<LAYOUT_PULL_KEYS.length;i++){
+      var k=LAYOUT_PULL_KEYS[i];
+      if(!!prev[k]!==!!next[k])return true;}
+    return false}
+  /*__layoutDragPureEnd*/
+  /* A685 存档侧 (__uiPrefsState/Restore 与 04b 清洗) 在
+     本 IIFE 外, 偏移尺挂 window 共用一处 */
+  window.__layoutOffsetSave=layoutOffsetSave;
+  window.__layoutBtnIds=LAYOUT_BTN_IDS;   /* A688 04b 清洗共用名单 */
+  window.__layoutBtnSel=LAYOUT_BTN_SEL;   /* A688 存读偏好在 IIFE 外, 选择器同挂 window */
   var dragOn=false,bl=$("btnLayoutDrag");
-  function stopLayoutDrag(){
-    if(!dragOn)return;
-    dragOn=false; document.body.classList.remove("layoutdrag");
+  var dragBtn=null,dragPointerId=null,dragSx=0,dragSy=0,
+    dragOx=0,dragOy=0,dragBase=null;
+  var dragAt=0,dragX=0,dragY=0;   /* A679 主指活动时刻与位置, 僵死接管认它 */
+  var dragSwallowId=null,dragClickBtnId=null,dragClickAt=0;   /* A680 锁定收尾后待吞的松手/click */
+  var dragGeom=null;   /* A681 落指时的几何快照, 中途变了重定基准 */
+  var dragDownAt=0,dragDownX=0,dragDownY=0,dragFar=0,
+    dragTapPrev=null;   /* A684 双点回原位: 本下按下时刻/落点/最远挪动与上一一下 */
+  /* A682 安全区现量: --sa-* 是 max(env(),宿主底栏) 的
+     token 流, 直接读变量拿不到数; 探针元素把四边变量
+     当 padding, 计算值就是画面方向的像素 (fakeLand 时
+     变量已轮换, 量到的即画面四边)。探针只建一次。 */
+  var _layoutInsetProbe=null;
+  function currentLayoutInsets(){
+    var app=$("app");
+    if(!app)return {t:0,r:0,b:0,l:0};
+    if(!_layoutInsetProbe||!_layoutInsetProbe.parentNode){
+      _layoutInsetProbe=document.createElement("div");
+      _layoutInsetProbe.setAttribute("aria-hidden","true");
+      _layoutInsetProbe.style.cssText="position:absolute;left:0;top:0;"+
+        "width:0;height:0;visibility:hidden;pointer-events:none;"+
+        "padding:var(--sa-t,0px) var(--sa-r,0px) "+
+        "var(--sa-b,0px) var(--sa-l,0px)";
+      app.appendChild(_layoutInsetProbe);
+    }
+    var cs=getComputedStyle(_layoutInsetProbe);
+    function px(v){var n=parseFloat(v);return isFinite(n)&&n>0?n:0}
+    return {t:px(cs.paddingTop),r:px(cs.paddingRight),
+      b:px(cs.paddingBottom),l:px(cs.paddingLeft)};
+  }
+  function currentDragGeom(){
+    var ins=currentLayoutInsets();   /* A682 */
+    return {f:(typeof fakeLand!=="undefined"&&fakeLand)?1:0,
+      w:VW(),h:VH(),
+      s:parseFloat(getComputedStyle(document.documentElement)
+        .getPropertyValue("--hudScale"))||1,
+      l:document.body.classList.contains("lefthand")?1:0,
+      a:ins.t+","+ins.r+","+ins.b+","+ins.l};}
+  /* 按钮没偏移时中心在哪 (画面坐标): 现中心减偏移×缩放;
+     藏着的情境键量不到 (rect 0) 返回 null 不硬算。
+     A683 半径按布局尺寸算 (offsetWidth/Height 不吃
+     :active 的 .9 缩放, 松手回弹不压边), ×hudScale
+     再加 5px 描边/热区; fakeLand 画面 x 轴是物理 y 轴,
+     宽高跟着换。 */
+  function dragBaseCenter(b){
+    var r=b.getBoundingClientRect();
+    if(!r.width||!r.height)return null;
+    var fake=typeof fakeLand!=="undefined"&&fakeLand;
+    var c=joyGamePoint(r.left+r.width/2,r.top+r.height/2,
+      fake,innerWidth);
+    var s=parseFloat(getComputedStyle(document.documentElement)
+      .getPropertyValue("--hudScale"))||1;
+    var ow=b.offsetWidth||r.width/s,oh=b.offsetHeight||r.height/s;
+    var os=layoutOffsetScale(b.id,s);   /* A696 偏移倍率, 半径仍用 s */
+    return {x:c.x-(+(b.dataset.dx||0))*os,
+            y:c.y-(+(b.dataset.dy||0))*os,scale:os,
+            rx:((fake?oh:ow)/2+5)*s,
+            ry:((fake?ow:oh)/2+5)*s};
+  }
+  function clampDragOffset(b,dx,dy,base,insets){
+    if(!base)return [dx,dy];
+    return layoutDragClamp(dx,dy,base.x,base.y,
+      VW(),VH(),base.scale,
+      insets||currentLayoutInsets(),   /* A682 认安全区 */
+      {x:base.rx,y:base.ry});   /* A683 认真半径 */
+  }
+  /* A678 共用拉回: 扫露面按钮, 中心离安全区边不到一个
+     真半径的拉回边内 (A682/A683);
+     藏着的情境键量不到跳过, 它露面时 body 类变化会再触发。
+     正在拖不扫 (基准是落指那一刻的), 松手 dragEnd 补扫 */
+  function pullLayoutButtons(save){
+    if(dragBtn)return false;
+    var pulled=false;
+    var insets=currentLayoutInsets();   /* A682 一扫量一次 */
+    document.querySelectorAll(LAYOUT_BTN_SEL)
+      .forEach(function(b){
+        var base=dragBaseCenter(b); if(!base)return;
+        var o=clampDragOffset(b,+(b.dataset.dx||0),
+          +(b.dataset.dy||0),base,insets);
+        if(o[0]!==+(b.dataset.dx||0)||
+           o[1]!==+(b.dataset.dy||0)){
+          b.dataset.dx=o[0];b.dataset.dy=o[1];
+          b.style.translate=(o[0]||o[1])?
+            o[0]+"px "+o[1]+"px":"";
+          pulled=true;
+        }});
+    if(pulled&&save&&window.__uiPrefsChanged)
+      window.__uiPrefsChanged();
+    return pulled;
+  }
+  window.__pullLayoutButtons=pullLayoutButtons;
+  /* A678 几何变化触发: 转屏/窗口尺寸、进游戏露 HUD、左手
+     镜像、整屏转横、情境键露面/骑车上下、拍照进出。攒 60ms
+     一起扫, 转屏落定前的中间尺寸不算数 */
+  var _pullTimer=0;
+  function scheduleLayoutPull(){
+    if(_pullTimer)clearTimeout(_pullTimer);
+    _pullTimer=setTimeout(function(){_pullTimer=0;
+      pullLayoutButtons(true)},60);}
+  addEventListener("resize",scheduleLayoutPull);
+  addEventListener("orientationchange",scheduleLayoutPull);
+  if(window.MutationObserver){
+    var layoutPullSnapshot=function(){
+      var o={}; LAYOUT_PULL_KEYS.forEach(function(k){
+        o[k]=document.body.classList.contains(k)}); return o;};
+    var _pullCls=layoutPullSnapshot();
+    new MutationObserver(function(){
+      var now=layoutPullSnapshot();
+      if(layoutPullDue(_pullCls,now))scheduleLayoutPull();
+      _pullCls=now;
+    }).observe(document.body,
+      {attributes:true,attributeFilter:["class"]});
+    /* A682 宿主底栏出现/消失只改 --bottom-padding,
+       不一定伴随 resize/body 类变化: html/body 的 style
+       一变就攒一次拉回, 压进底栏的按钮当场救回来
+       (按钮缩放 --hudScale 同走这条, 多扫一次无妨) */
+    var _insetObs=new MutationObserver(scheduleLayoutPull);
+    _insetObs.observe(document.documentElement,
+      {attributes:true,attributeFilter:["style"]});
+    _insetObs.observe(document.body,
+      {attributes:true,attributeFilter:["style"]});
+  }
+  /* A680 拖到一半被锁定/回菜单/换局的统一收尾: 偏移定住
+     (拉回边内+存偏好, 与正常松手 dragEnd 同一把尺), 还按着
+     的那根手指记进待吞名单, 它再动不拖、松手与 click 不落
+     到按钮动作上。save=false 只给换局用 (见上)。 */
+  function settleLayoutDrag(save){
+    if(!dragBtn)return false;
+    dragSwallowId=dragPointerId;
+    dragBtn=null;dragPointerId=null;dragBase=null;dragAt=0;
+    dragGeom=null;dragTapPrev=null;   /* A681/A684 收尾那根手指不算点 */
+    pullLayoutButtons(false);
+    if(save&&window.__uiPrefsChanged)window.__uiPrefsChanged();
+    return true;
+  }
+  /* A687 切左手镜像全部偏移 (含藏着的情境键, 它们量不到
+     拉回救不了): 先收尾正在拖的 (不存, 切完左手那一下
+     统一存), 再逐颗横向取反; 镜像完的拉回与存档由
+     左手开关那边接着走 (A678) */
+  window.__mirrorLayoutOffsets=function(){
+    if(dragBtn)settleLayoutDrag(false);
+    document.querySelectorAll(LAYOUT_BTN_SEL)
+      .forEach(function(b){
+        var dx=layoutMirrorDx(b.dataset.dx||0),
+            dy=+(b.dataset.dy||0);
+        if(!isFinite(dy))dy=0;
+        b.dataset.dx=dx;b.dataset.dy=dy;
+        b.style.translate=(dx||dy)?dx+"px "+dy+"px":"";
+      });};
+  function stopLayoutDrag(save){
+    dragTapPrev=null;   /* A684 不拿上一轮的点凑双点 */
+    if(!dragOn&&!dragBtn)return;
+    dragOn=false;
+    document.body.classList.remove("layoutdrag");
     $("layoutDragSt").textContent="关";
+    if(dragBtn)settleLayoutDrag(save!==false);
   }
   window.__stopLayoutDrag=stopLayoutDrag;
   if(bl)bl.addEventListener("click",function(){
@@ -5036,34 +5737,142 @@ window.__miniWin=function(win){
        点它照样武装拖动, 进游戏右侧按钮全变成拖的、点不动。
        菜单里只许关掉已开的, 开要进游戏暂停菜单里开。 */
     if(typeof mode!=="undefined"&&mode==="menu"){stopLayoutDrag();return}
-    dragOn=!dragOn; document.body.classList.toggle("layoutdrag",dragOn);
+    dragOn=!dragOn; dragTapPrev=null;   /* A684 开关都清账 */
+    document.body.classList.toggle("layoutdrag",dragOn);
     $("layoutDragSt").textContent=dragOn?"开":"关";
-    if(dragOn){$("pauseOverlay").classList.add("hidden");
+    if(dragOn){
+      /* A677/A678 已经跑出屏幕的按钮开拖动就拉回来, 不拉回
+         就永远抓不着它双击回原位 (共用拉回见 pullLayoutButtons) */
+      pullLayoutButtons(true);
+      $("pauseOverlay").classList.add("hidden");
       if(typeof closeOverlays==="function")closeOverlays();
-      if(typeof toast==="function")toast("拖动布局","按住右侧按钮拖到顺手位置，松手定住；双击回原位。摆好回暂停菜单关掉锁定。");}
+      if(typeof toast==="function")toast("拖动布局","按住按钮拖到顺手位置，松手定住；双点按钮回原位。飞行时的上升/下降键、骑车时的油门滑条也能摆，望远变焦键开拖动就露出来摆。摆好回暂停菜单关掉锁定。");}
+    else if(dragBtn)settleLayoutDrag(true);   /* A680 另一只手还按着按钮拖时锁定, 当场收尾 */
   });
-  document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
-    var sx=0,sy=0,ox=0,oy=0,dragging=false;
-    b.addEventListener("pointerdown",function(e){
-      if(!dragOn)return; e.preventDefault();e.stopPropagation();
-      dragging=true;sx=e.clientX;sy=e.clientY;
-      ox=+(b.dataset.dx||0);oy=+(b.dataset.dy||0);
-      try{b.setPointerCapture(e.pointerId)}catch(_e){}},true);
-    b.addEventListener("pointermove",function(e){
-      if(!dragging)return; e.preventDefault();e.stopPropagation();
-      /* A263 整屏转横时 translate 是转屏后坐标: 物理位移要换轴,
-         不然手指往右拖按钮往下跑。本地 +x=物理向下, +y=物理向左 */
-      var _px=e.clientX-sx,_py=e.clientY-sy;
-      var dx=ox+((typeof fakeLand!=="undefined"&&fakeLand)?_py:_px),
-          dy=oy+((typeof fakeLand!=="undefined"&&fakeLand)?-_px:_py);
-      b.dataset.dx=dx;b.dataset.dy=dy;
-      b.style.translate=dx+"px "+dy+"px";},true);
-    var end=function(e){if(dragging){dragging=false;e.preventDefault();e.stopPropagation();
-      if(window.__uiPrefsChanged)window.__uiPrefsChanged();}};
-    b.addEventListener("pointerup",end,true);
-    b.addEventListener("pointercancel",end,true);
-    b.addEventListener("dblclick",function(){if(!dragOn)return;
+  function dragTargetBtn(e){
+    return e.target&&e.target.closest?
+      e.target.closest(LAYOUT_BTN_SEL):null}
+  document.addEventListener("pointerdown",function(e){
+    var b=dragTargetBtn(e);
+    /* A680 同 id 又落指说明待吞的旧指早结束了 (id 只在活指
+       间唯一), 名单作废; 同按钮新落指同理作废待吞 click,
+       不吃锁定后第一次真点 */
+    if(dragSwallowId!==null&&e.pointerId===dragSwallowId)
+      dragSwallowId=null;
+    if(b&&dragClickBtnId===b.id)dragClickBtnId=null;
+    if(!layoutDragGrab(dragOn,!!b))return;
+    e.preventDefault();e.stopPropagation();
+    /* A679 正拖着时第二根手指只吞不抢: 主指按住不动没产生
+       move 时先查活手指名单 (落指这一刻名单还是上一份、不含
+       新指, minCount=1, 同 A180), 名单里还在就不算僵死;
+       抬手事件真丢了、1.4 秒没动静名单里也没有, 才接管,
+       不让拖动永远占位点不动 */
+    var _now=performance.now();
+    var _alive=!!dragBtn&&typeof __liveTouches!=="undefined"&&
+      typeof touchAliveNear==="function"&&
+      touchAliveNear(__liveTouches,dragX,dragY,36,1);
+    if(!layoutDragStart(dragOn,!!b,!!dragBtn,_now-dragAt,_alive))
+      return;
+    dragBtn=b;dragPointerId=e.pointerId;
+    dragAt=_now;dragX=e.clientX;dragY=e.clientY;
+    dragDownAt=_now;dragDownX=e.clientX;dragDownY=e.clientY;
+    dragFar=0;   /* A684 */
+    dragSx=e.clientX;dragSy=e.clientY;
+    dragOx=+(b.dataset.dx||0);dragOy=+(b.dataset.dy||0);
+    dragBase=dragBaseCenter(b);   /* A677 钳位基准, 落指量一次 */
+    dragGeom=currentDragGeom();   /* A681 */
+    try{b.setPointerCapture(e.pointerId)}catch(_e){}},true);
+  document.addEventListener("pointermove",function(e){
+    if(!dragBtn||!layoutDragOwns(dragPointerId,e.pointerId))return;
+    e.preventDefault();e.stopPropagation();
+    dragAt=performance.now();dragX=e.clientX;dragY=e.clientY;   /* A679 */
+    /* A684 记离落点的最远挪动, 拖出去又拖回来不算点 */
+    var _far=Math.hypot(e.clientX-dragDownX,e.clientY-dragDownY);
+    if(_far>dragFar)dragFar=_far;
+    /* A681 拖到一半转屏/切左手/放大: 起点与钳位基准都是旧
+       几何的, 先按手指现位置与按钮现偏移重定, 这一记 move
+       不套位移, 不然轴映射一翻按钮当场跳到另一边 */
+    var _geom=currentDragGeom();
+    if(layoutDragGeomChanged(dragGeom,_geom)){
+      dragGeom=_geom;dragFar=999;   /* A684 转屏中途那一下不算点 */
+      dragSx=e.clientX;dragSy=e.clientY;
+      dragOx=+(dragBtn.dataset.dx||0);
+      dragOy=+(dragBtn.dataset.dy||0);
+      dragBase=dragBaseCenter(dragBtn);
+      return;}
+    /* A263 整屏转横时 translate 是转屏后坐标: 物理位移要换轴,
+       不然手指往右拖按钮往下跑。本地 +x=物理向下, +y=物理向左。
+       A686 位移除 hudScale 跟手 1:1 (缩放中途变已在上面
+       重定基准, 这里 _geom.s 是现值) */
+    var _d=layoutDragDelta(e.clientX-dragSx,e.clientY-dragSy,
+      typeof fakeLand!=="undefined"&&fakeLand,
+      layoutOffsetScale(dragBtn.id,_geom.s));   /* A696 */
+    var dx=dragOx+_d[0],dy=dragOy+_d[1];
+    var _o=clampDragOffset(dragBtn,dx,dy,dragBase);   /* A677 */
+    dx=_o[0];dy=_o[1];
+    dragBtn.dataset.dx=dx;dragBtn.dataset.dy=dy;
+    dragBtn.style.translate=dx+"px "+dy+"px";},true);
+  var dragEnd=function(e){
+    if(!dragBtn){
+      /* A680 锁定收尾后那根手指的松手: 吞掉并登记紧随其后
+         的 click (click 没有可靠 pointerId, 认按钮+300ms) */
+      if(layoutDragReleaseSwallow(dragSwallowId,e.pointerId)){
+        dragSwallowId=null;
+        var _sb=dragTargetBtn(e);
+        dragClickBtnId=_sb?_sb.id:null;
+        dragClickAt=performance.now();
+        e.preventDefault();e.stopPropagation();}
+      return;}
+    if(!layoutDragOwns(dragPointerId,e.pointerId))return;
+    var _btn=dragBtn;
+    /* A684 双点回原位: 只有真松手算点, pointercancel 不算;
+       凑成双点清账, 没凑成且这一下是点就记着等下一一下 */
+    var _tap=(e.type==="pointerup"&&dragOn)?{id:_btn.id,
+      downAt:dragDownAt,upAt:performance.now(),
+      x:e.clientX,y:e.clientY,far:dragFar}:null;
+    var _dbl=!!_tap&&layoutDragDoubleTap(dragTapPrev,_tap);
+    dragTapPrev=(_tap&&!_dbl&&layoutDragTapOk(_tap))?_tap:null;
+    dragBtn=null;dragPointerId=null;dragBase=null;dragAt=0;
+    dragGeom=null;   /* A681 */
+    e.preventDefault();e.stopPropagation();
+    /* A678 拖着的时候转屏/变尺寸, 拉回攒到松手这一扫 */
+    pullLayoutButtons(false);
+    /* A684 回原位在拉回之后: 默认位本身贴边时不被拉回
+       当场顶出新偏移, 与电脑双击同一结果 */
+    if(_dbl){var _had=+( _btn.dataset.dx||0)||
+        +( _btn.dataset.dy||0);
+      _btn.dataset.dx=0;_btn.dataset.dy=0;
+      _btn.style.translate="";
+      /* A684 回没回得说一声: 静默清偏移, 摆布局的人
+         不知道双点到底认没认; 本来就在原位不报 */
+      if(_had&&typeof toast==="function")
+        toast("已回原位","「"+layoutBtnName(_btn.id,_btn.textContent)+
+          "」回到默认位置。");}
+    if(window.__uiPrefsChanged)window.__uiPrefsChanged();};
+  document.addEventListener("pointerup",dragEnd,true);
+  document.addEventListener("pointercancel",dragEnd,true);
+  /* A676 松手补来的 click 不许落到按钮 onclick 翻开关;
+     dblclick 是另一个事件, 双击回原位照常 */
+  document.addEventListener("click",function(e){
+    var b=dragTargetBtn(e);
+    /* A680 锁定收尾那根手指补来的 click 不许翻奔跑开关 */
+    if(b&&layoutDragClickSwallow(dragClickBtnId,b.id,
+        performance.now()-dragClickAt)){
+      dragClickBtnId=null;
+      e.preventDefault();e.stopPropagation();return;}
+    if(!layoutDragGrab(dragOn,!!b))return;
+    e.preventDefault();e.stopPropagation();},true);
+  document.querySelectorAll(LAYOUT_BTN_SEL).forEach(function(b){
+    b.addEventListener("dblclick",function(){
+      /* A679 拖动中双击不插队: 清零会被下一记 move 按旧起点
+         算回来来回跳; 松手后双击照常回原位 */
+      if(!dragOn||dragBtn)return;
+      dragTapPrev=null;   /* A684 电脑双击回完清账, 不留半个双点 */
+      var _had=+(b.dataset.dx||0)||+(b.dataset.dy||0);
       b.dataset.dx=0;b.dataset.dy=0;b.style.translate="";
+      if(_had&&typeof toast==="function")
+        toast("已回原位","「"+layoutBtnName(b.id,b.textContent)+
+          "」回到默认位置。");
       if(window.__uiPrefsChanged)window.__uiPrefsChanged();});
   });
 })();
@@ -5354,7 +6163,7 @@ window.__miniWin=function(win){
     var MORE=[
      ["化学时机",function(){window.__curMini="化学实验";
        note.textContent="滴定管一滴一滴落，溶液变粉的瞬间点「停」！停在金色区最准。";
-       body.innerHTML='<div style="height:16px;background:linear-gradient(90deg,#3a4a6a 38%,#ffd76a 46%,#ffd76a 54%,#3a4a6a 62%);border-radius:8px;position:relative"><i id="chemMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="chemBtn" style="justify-content:center;margin-top:10px">停！</button>';
+       body.innerHTML='<div class="timingTrack" style="height:16px;background:linear-gradient(90deg,#3a4a6a 38%,#ffd76a 46%,#ffd76a 54%,#3a4a6a 62%);border-radius:8px;position:relative"><i id="chemMark" style="position:absolute;top:-3px;width:4px;height:22px;background:#fff;left:0"></i></div><button class="rowbtn" id="chemBtn" style="justify-content:center;margin-top:10px">停！</button>';
        var mark=$("chemMark"),pos=0,dir=1;
        var iv=setInterval(function(){
          if(!document.body.contains(mark)){clearInterval(iv);return}   /* A551 */
@@ -5490,6 +6299,13 @@ window.__trust=60;
       (window.__trust>=75?"（老师愿意替你说话）":window.__trust<35?"（老师盯上你了）":"")+"<br>"+
       "社交："+Object.keys(window.__circles||{}).map(function(k){
         return k+" "+window.__circles[k]}).join(" · ")+"<br>"+
+      (window.__shopCounts?("衣柜：衣服 "+window.__shopCounts().o+"/"+
+        window.__shopCounts().oMax+" 身 · 发型 "+window.__shopCounts().h+"/"+
+        window.__shopCounts().hMax+" 款 · 发色 "+window.__shopCounts().c+"/"+
+        window.__shopCounts().cMax+" · 帽子 "+window.__shopCounts().a+"/"+
+        window.__shopCounts().aMax+" 顶"+
+        (window.__shopCounts().spent?" · 逛街累计 ¥"+window.__shopCounts().spent:"")+
+        "（出东校门逛街添置）<br>"):"")+
       "<small>偏科抉择：补短板涨分稳，冲强项解锁本事快——时间就这么多，你自己选。三系统联动：打架涨麻烦掉信任和圈子好感，上课过关涨学力、圈子和信任。</small>";
     if(typeof showEvent==="function")showEvent("成长档案",html,[{label:"知道了",fn:function(){}}]);
   });
@@ -5792,9 +6608,9 @@ function armStaleOnReturn(until,now){
         function _fail(){
           if(typeof showEvent==="function")showEvent("分享卡没复制上",
             "浏览器拦了自动复制，长按下面这段手动复制也一样：<br>"+
-            "<textarea class='txtin' rows='4' readonly>"+
+            "<textarea class='txtin' id='shareCardTx' rows='4' readonly>"+
             escHtml(tx)+"</textarea>",
-            [{label:"知道了",fn:function(){}}]);
+            [{label:"知道了",id:"evShareOk",fn:function(){}}]);
           else if(typeof toast==="function")
             toast("分享卡没复制上","浏览器拦了自动复制。");}
         if(navigator.clipboard&&navigator.clipboard.writeText)
@@ -5819,16 +6635,21 @@ function armStaleOnReturn(until,now){
              手指偏一点照片就没了还找不回来。第一下只武装。 */
           var armed=__albumDelArm&&__albumDelArm.i===i&&
             Date.now()<__albumDelArm.until;
-          var del="<button data-album-del='"+i+"' style='display:block;width:100%;margin-top:3px;background:"+
+          var del="<button id='albumDel"+i+"' data-album-del='"+i+"' style='display:block;width:100%;margin-top:3px;background:"+
             (armed?"rgba(255,120,100,.18)":"none")+
             ";border:1px solid "+(armed?"rgba(255,154,138,.8)":"rgba(232,192,122,.45)")+
             ";color:"+(armed?"#ff9a8a":"#e8c07a")+
             ";border-radius:6px;padding:3px 0;font-size:11px;cursor:pointer'>"+
             (armed?"确认删掉？":"删掉这张")+"</button>";
           if(!a.img)return "<span style='display:inline-block;width:31%;margin:2px 1%;vertical-align:top;font-size:12px'><span style='display:block;padding:14px 0;text-align:center;border:1px dashed rgba(232,192,122,.5);border-radius:8px'>"+escHtml(a.place)+"<br><small>"+escHtml(a.when)+" · 图在原设备</small></span>"+del+"</span>";
+          /* A710 缩略图认按钮: 旧版是可点 img, 键盘 Tab/方向键与
+             手柄焦点名单都选不到它, 读屏也只剩 title。改真按钮
+             包图, id/data-album 原样留给 A674 连点记账与下载
+             处理; 图本身 alt 留空, 按钮 aria-label 说清下载哪张。 */
           return "<span style='display:inline-block;width:31%;margin:2px 1%;vertical-align:top'>"+
-            "<img src='"+a.img+"' data-album='"+i+"' title='"+escHtml(a.place)+" "+escHtml(a.when)+
-            "' style='width:100%;border-radius:8px;cursor:pointer'>"+del+"</span>";
+            "<button type='button' id='albumImg"+i+"' data-album='"+i+"' title='"+escHtml(a.place)+" "+escHtml(a.when)+
+            "' aria-label='下载名场面照片："+escHtml(a.place)+" "+escHtml(a.when)+"'>"+
+            "<img src='"+a.img+"' alt=''></button>"+del+"</span>";
         }).join("")+"<br>"
         :"<small>相册还空着——雪夜、晚霞、跑操方阵，先去拍一张。</small><br>";
       grid.querySelectorAll("[data-album]").forEach(function(im){
@@ -5963,8 +6784,11 @@ window.__bullyRestore=function(b){
    自动存档, 把 ui 合并写回那份码, 下次打开开机即恢复。 */
 window.__uiPrefsState=function(){
   var layout={};
-  document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
-    var dx=Math.round(+(b.dataset.dx||0)),dy=Math.round(+(b.dataset.dy||0));
+  document.querySelectorAll(window.__layoutBtnSel||
+    "#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button").forEach(function(b){
+    /* A685 与读/清洗同一把宽界尺, 拖远的偏移原样进码 */
+    var dx=__layoutOffsetSave(b.dataset.dx||0),
+        dy=__layoutOffsetSave(b.dataset.dy||0);
     if(dx||dy)layout[b.id]=[dx,dy];});
   var q=$("qSt");
   return {hudSize:__hudSizeI,hudAlpha:__hudAlphaI,
@@ -6024,15 +6848,22 @@ window.__uiPrefsRestore=function(u,boot){
      !(boot&&u.quality==="自动"))
     applyQualityMode(u.quality);
   if(u.layout&&typeof u.layout==="object")
-    document.querySelectorAll("#touchBtns .tbtn").forEach(function(b){
+    document.querySelectorAll(window.__layoutBtnSel||
+      "#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button").forEach(function(b){
       var o=u.layout[b.id];
       if(Array.isArray(o)&&isFinite(+o[0])&&isFinite(+o[1])){
-        var dx=Math.max(-240,Math.min(240,Math.round(+o[0]))),
-            dy=Math.max(-240,Math.min(240,Math.round(+o[1])));
+        /* A685 不再截 ±240: 拖到画面另一边的偏移原样恢复,
+           真出画面由下面拉回扫描救 (见 A678 注释) */
+        var dx=__layoutOffsetSave(o[0]),
+            dy=__layoutOffsetSave(o[1]);
         b.dataset.dx=dx;b.dataset.dy=dy;
         b.style.translate=(dx||dy)?dx+"px "+dy+"px":"";
       }else{b.dataset.dx=0;b.dataset.dy=0;b.style.translate=""}
     });
+  /* A678 旧存档/小屏读档的偏移可能整个在画面外, 恢复完
+     当场拉回露面的; 菜单里 HUD 藏着量不到, 进游戏露面
+     那一下 (playing 类变化) 再扫。存档靠随后的自动存档 */
+  if(window.__pullLayoutButtons)window.__pullLayoutButtons(false);
 };
 /*__savePureStart*/
 /* 本机存档认实话 (A576): 自动存档/偏好合并/相册落盘旧版全是

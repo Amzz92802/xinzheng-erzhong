@@ -344,7 +344,7 @@ function person(opt){
   fringe.position.set(0,.132,.014); fringe.scale.set(.084,.108,.096); fringe.rotation.x=.42; head.add(fringe);
   [-1,1].forEach(function(sd){ball(head,hairM,sd*.079,.072,.018,.016,.048,.03)});
   ball(head,hairM,0,.085,-.062,.08,.085,.045);                       /* 后脑头发 */
-  if(opt.hairStyle!=="buzz"&&opt.hairStyle!=="middle"){
+  if(["buzz","middle","crop","sweep","curly","wolf","quiff"].indexOf(opt.hairStyle)<0){
     for(var hi=-2;hi<=2;hi++){                                       /* 刘海发束, 不是一整块帽子 */
       var tuft=ball(head,hairM,hi*.031,.168-Math.abs(hi)*.006,.072-Math.abs(hi)*.008,
                     .026,.052,.02,.55);
@@ -371,6 +371,113 @@ function person(opt){
     ball(head,hairM,0,.242,-.045,.054,.048,.054);
     var tie2=new THREE.Mesh(new THREE.TorusGeometry(.033,.01,7,12),mat(opt.packC||0xc96a8a,.8));
     tie2.position.set(0,.205,-.04); tie2.rotation.x=1.1; head.add(tie2);
+  }else if(opt.hairStyle==="long"){
+    /* A724 披肩长发: 背后一片垂到肩胛, 两侧发束贴脸垂下 */
+    var back=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.3,4,10),hairM);
+    back.position.set(0,-.06,-.085); back.scale.set(1.15,1,.55);
+    back.rotation.x=.1; back.castShadow=true; head.add(back);
+    [-1,1].forEach(function(sd){
+      var lock=new THREE.Mesh(new THREE.CapsuleGeometry(.026,.2,4,8),hairM);
+      lock.position.set(sd*.082,-.04,.01); lock.rotation.z=sd*.06;
+      lock.castShadow=true; head.add(lock); });
+  }else if(opt.hairStyle==="twintail"){
+    [-1,1].forEach(function(sd){
+      var tt=new THREE.Mesh(new THREE.CapsuleGeometry(.032,.24,4,9),hairM);
+      tt.position.set(sd*.105,-.05,-.03); tt.rotation.z=sd*.22;
+      tt.castShadow=true; head.add(tt);
+      var tie3=new THREE.Mesh(new THREE.TorusGeometry(.03,.011,7,12),
+        mat(opt.packC||0xc96a8a,.8));
+      tie3.position.set(sd*.088,.085,-.02); tie3.rotation.y=sd*.5; head.add(tie3); });
+  }else if(opt.hairStyle==="braid"){
+    /* 麻花辫: 一节一节交错垂到背后, 尾巴扎个发圈 */
+    for(var bi=0;bi<6;bi++)
+      ball(head,hairM,(bi%2?1:-1)*.014,.1-bi*.055,-.095-bi*.006,
+        .034,.04,.034);
+    var tie4=new THREE.Mesh(new THREE.TorusGeometry(.026,.01,7,12),
+      mat(opt.packC||0xc96a8a,.8));
+    tie4.position.set(0,-.2,-.125); tie4.rotation.x=.4; head.add(tie4);
+  }else if(opt.hairStyle==="sweep"){
+    /* 斜刘海: 一片刘海斜着扫过额头 */
+    fringe.visible=false;
+    var sw=ball(head,hairM,-.012,.155,.062,.082,.055,.05,.5);
+    sw.rotation.z=.38;
+  }else if(opt.hairStyle==="crop"){
+    /* 栗子头: 发盖收紧, 刘海齐着眉毛一刀切 */
+    hair.scale.set(.085,.112,.098); hair.position.y=.112;
+    fringe.scale.set(.084,.068,.096); fringe.position.y=.158;
+    fringe.rotation.x=.55;
+  }else if(opt.hairStyle==="curly"){
+    /* 蓬松卷发: 头顶一圈小卷团 */
+    fringe.visible=false;
+    for(var ci=0;ci<9;ci++){
+      var ca=ci/9*6.283;
+      ball(head,hairM,Math.cos(ca)*.055,.185+((ci*37)%3)*.014,
+        Math.sin(ca)*.06-.005,.042,.04,.042); }
+    ball(head,hairM,0,.215,-.01,.055,.045,.055);
+  }
+  else if(opt.hairStyle==="wolf"){
+    /* A725 狼尾头: 后边一截垂到脖子, 两侧贴着鬓角 */
+    var tail=new THREE.Mesh(new THREE.CapsuleGeometry(.052,.16,4,9),hairM);
+    tail.position.set(0,-.045,-.092); tail.scale.set(1.25,1,.6);
+    tail.rotation.x=.14; tail.castShadow=true; head.add(tail);
+    [-1,1].forEach(function(sd){
+      var lock2=new THREE.Mesh(new THREE.CapsuleGeometry(.02,.1,4,8),hairM);
+      lock2.position.set(sd*.08,.005,.005); lock2.castShadow=true;
+      head.add(lock2); });
+    var sw2=ball(head,hairM,-.01,.158,.06,.08,.05,.048,.5);
+    sw2.rotation.z=.3;
+  }else if(opt.hairStyle==="quiff"){
+    /* A725 飞机头: 前面一撮往上抓, 两侧收紧 */
+    fringe.visible=false;
+    hair.scale.set(.084,.112,.097); hair.position.y=.112;
+    var q=ball(head,hairM,0,.195,.045,.07,.055,.075,.35);
+    q.rotation.x=-.5;
+    ball(head,hairM,0,.165,.075,.066,.04,.04,.5);
+  }else if(opt.hairStyle==="bob"){
+    /* A725 齐肩短发: 两侧与背后垂到肩膀, 贴着脸 */
+    var back2=new THREE.Mesh(new THREE.CapsuleGeometry(.078,.22,4,10),hairM);
+    back2.position.set(0,-.035,-.08); back2.scale.set(1.18,1,.58);
+    back2.rotation.x=.08; back2.castShadow=true; head.add(back2);
+    [-1,1].forEach(function(sd){
+      var lock3=new THREE.Mesh(new THREE.CapsuleGeometry(.03,.17,4,8),hairM);
+      lock3.position.set(sd*.084,-.03,.008); lock3.castShadow=true;
+      head.add(lock3); });
+  }else if(opt.hairStyle==="halfup"){
+    /* A725 半扎发: 上半扎一束小马尾, 下半披在背后 */
+    var back3=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.26,4,10),hairM);
+    back3.position.set(0,-.05,-.085); back3.scale.set(1.12,1,.55);
+    back3.rotation.x=.1; back3.castShadow=true; head.add(back3);
+    var pt2=new THREE.Mesh(new THREE.CapsuleGeometry(.026,.17,4,9),hairM);
+    pt2.position.set(0,.045,-.112); pt2.rotation.x=.38;
+    pt2.castShadow=true; head.add(pt2);
+    g.userData.ponytail=pt2;
+    var tie5=new THREE.Mesh(new THREE.TorusGeometry(.028,.01,7,12),
+      mat(opt.packC||0xc96a8a,.8));
+    tie5.position.set(0,.155,-.088); tie5.rotation.x=.55; head.add(tie5);
+  }
+  /* A725 帽子: 棒球帽 (帽身+帽檐) / 渔夫帽 (一圈檐), 贴头顶
+     不压刘海太多, 颜色由捏人参数 capC 给 */
+  if(opt.cap){
+    var capM=fabricMat(opt.capC||0x1d2026,.92);
+    regWet(wetTopMats,capM,opt.capC||0x1d2026,.30);
+    var capTop=new THREE.Mesh(new THREE.SphereGeometry(1,
+      IS_PHONE?14:18,IS_PHONE?9:12,0,Math.PI*2,0,Math.PI*.52),capM);
+    capTop.position.set(0,.128,-.008); capTop.scale.set(.092,.1,.104);
+    capTop.rotation.x=-.12; capTop.castShadow=true; head.add(capTop);
+    if(opt.cap==="bucket"){
+      var brim=new THREE.Mesh(new THREE.CylinderGeometry(.125,.135,.012,20),capM);
+      brim.position.set(0,.148,-.008); brim.rotation.x=.06;
+      brim.castShadow=true; head.add(brim);
+      var band=new THREE.Mesh(new THREE.TorusGeometry(.09,.012,7,20),
+        mat(0x2c2c30,.9));
+      band.rotation.x=Math.PI/2; band.position.set(0,.152,-.008);
+      band.scale.set(1,1.12,1); head.add(band);
+    }else{
+      var peak=new THREE.Mesh(new THREE.CylinderGeometry(.062,.062,.008,16,1,false,-.9,1.8),capM);
+      peak.position.set(0,.142,.085); peak.scale.set(1.15,1,1.5);
+      peak.rotation.x=.1; peak.castShadow=true; head.add(peak);
+      ball(head,capM,0,.228,-.012,.016,.012,.016);   /* 帽顶扣 */
+    }
   }
   if(opt.glasses){
     var gm=mat(0x22262c,.35);
