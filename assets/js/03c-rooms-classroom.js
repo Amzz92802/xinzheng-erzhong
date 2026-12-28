@@ -1160,7 +1160,13 @@ function buildClassroom(room,empty){
   actS(mySeat[0]-.7,mySeat[1],1.9,isMyClass(room.n)?"回自己座位 · 趴一会儿":"坐下趴一会儿",function(){
     if(mode==="gao"&&isClassTime()&&!empty){
       showEvent("上课趴桌","眼皮沉得像挂了铅。书立起来挡着脸，趴五分钟——老师的脚步声在过道里来来回回。",
-        [{label:"趴五分钟",sub:smallSub("nap@"+room.n,"睡眠 +11 · 可能被发现"),fn:function(){
+        [/* A727 对照恶霸鲁尼上课: 坐在自己座位上认真上这节
+            课, 课程小游戏从教室里进, 不只靠暂停菜单 */
+         {label:"认真上这节课 · 课程小游戏",sub:"坐在座位上听讲答题，过关涨课程等级",fn:function(){
+            setPose("sit",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
+            if(window.__openMini)window.__openMini();
+          }},
+         {label:"趴五分钟",sub:smallSub("nap@"+room.n,"睡眠 +11 · 可能被发现"),fn:function(){
             setPose("nap",IN.x+mySeat[0]-.62,IN.z+mySeat[1],Math.PI/2);
             if(smallGain("nap@"+room.n)){
               stats.sleep=Math.min(100,stats.sleep+11);

@@ -559,6 +559,30 @@ function updateNPCs(dt){
     /* 情侣/对象陪走只归 updateCouples 驱动 (A563): 同同行
        一把尺, 作息路线不跟陪走抢人; 时间戳过期自动交回。 */
     if(n.__driveUntil&&performance.now()<n.__driveUntil)continue;
+    /* A727 对照恶霸鲁尼: 麻烦值≥2 老师真追过来抓, 不是只
+       警告等你走近。20 米内同层老师快步追 (麻烦越大追越快,
+       步行甩不掉、跑起来能拉开, 进楼躲藏照旧消值); 抓到
+       判定/道歉/被抓后果仍走 updateTrouble 那一套。 */
+    if(n.teacher&&n.g.visible&&n.present!==false&&
+       typeof __trouble!=="undefined"&&__trouble.v>=2&&
+       __trouble.cool<=0&&mode!=="menu"&&
+       !(typeof indoor!=="undefined"&&indoor)&&
+       !(typeof onRoof!=="undefined"&&onRoof)&&
+       Math.abs(n.g.position.y-player.position.y)<2.2){
+      var _cdx=player.position.x-n.g.position.x,
+          _cdz=player.position.z-n.g.position.z,
+          _cd=Math.hypot(_cdx,_cdz);
+      if(_cd>1.1&&_cd<20){
+        var _csp=3.4+__trouble.v*.3;
+        npcWalkStep(n.g,_cdx,_cdz,_csp,dt);
+        var _ct=Math.atan2(_cdx,_cdz),
+            _cdf=((_ct-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+        n.g.rotation.y+=_cdf*Math.min(1,dt*9);
+        if(!_skipAnim){animatePerson(n.g,_csp,_animDt);
+          npcReact(n.g,_animDt,_csp)}
+        continue;
+      }
+    }
     if(mode==="gao"){
       if(!n.path||!n.path.length){
         if(n.hub==="track"&&n.present!==false){          /* 操场上绕圈跑操 */

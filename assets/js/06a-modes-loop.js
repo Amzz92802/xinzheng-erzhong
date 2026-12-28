@@ -4,6 +4,7 @@
 "use strict";
 /* ============ start modes ============ */
 function enterGame(){
+  if(window.__closeFit)window.__closeFit();   /* A727 试衣不串局 */
   if(window.__clearActPose)window.__clearActPose();   /* A263 出生双臂自然下垂, 不带上一局动作 */
   if(window.__clearFightScene)window.__clearFightScene();   /* A615 对手/倒地/认输/连招不串局, 麻烦值照存档恢复 */
   if(typeof __resetPerfWindow==="function")__resetPerfWindow();   /* 基线只算进游戏后的帧,不混主菜单 */
@@ -2729,7 +2730,9 @@ function updateRigTrial(dt,spd,air){
   if(!rigTrial.on||!rigTrial.mixer)return;
   /* 坐下/趴桌/躺床是程序化姿势, 绑骨只有站走跑: 姿势期间切回原人物,
      起身自动换回绑骨, 不然人坐着绑骨还站着穿桌子 */
-  var posed=(typeof pose!=="undefined"&&!!pose);
+  /* A727 试衣镜前也切程序化人物: 真人与镜中克隆同一套
+     衣服发型帽子, 绑骨发型/帽子附件对不上镜子 */
+  var posed=(typeof pose!=="undefined"&&!!pose)||!!window.__mirrorFit;
   if(posed!==rigTrial._posed){
     rigTrial._posed=posed;
     rigTrial.group.visible=!posed;

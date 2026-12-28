@@ -1004,6 +1004,10 @@ function currentAct(){
   }
   var la=lifeActAt(); /* A602 计时跑也给目标, 提示改口先跑完, 不再凭空消失 */
   if(la)return {label:la.label+(ensureLife().acts[la.id]?" · 今天做过":""),kind:"settle",fn:function(){openLifeAct(la)}};
+  /* A727 真店面互动: 衣架/试衣镜/理发椅/帽子架/收银台 */
+  if(typeof shopActAt==="function"){
+    var sa=shopActAt(); if(sa)return sa;
+  }
   var bb=null,be=5.0;
   BUILDINGS.forEach(function(b){
     var d=Math.hypot(player.position.x-b.x,player.position.z-b.z);
@@ -1011,23 +1015,29 @@ function currentAct(){
   });
   if(bb)return {label:(TEACH_LINKS[bb.id]?"直接走进去 · ":"往前走 · 推门进 ")+bb.n,fn:function(){
     toast(bb.n,TEACH_LINKS[bb.id]?"教学楼没有楼门, 敞开走廊直接进。东西两头楼梯, 教室在北边一排。":"门已经开了——走进去，走廊楼梯每间房都自己逛。")}};
-  /* 校门外 (A724): 试穿定夺/走读生回家/逛街买衣服理发都在
-     东校门外这一片, 校门里不原地变装、校内不开超市 */
-  if(player.position.x>137.5&&Math.abs(player.position.z-8)<7){
+  /* 校门外 (A727): 买衣服理发去凤台路对面真店面, 校门口
+     不再开面板凑数; 校内不开超市、不原地变装 */
+  if(player.position.x>137.5&&player.position.x<171.8&&
+     Math.abs(player.position.z-8)<7){
     if(typeof __shopTry!=="undefined"&&__shopTry)
-      return {label:"回店里定夺试穿的"+shopTryName(),kind:"settle",
-        fn:function(){openShop()}};
+      return {label:"试穿的"+shopTryName()+"还没付钱 · 回店里结账",
+        kind:"settle",fn:function(){
+          toast("回店里结账",
+            "试穿的「"+shopTryName()+"」¥"+shopTryInfo().price+
+            " 还没付，没买的不能穿走。过凤台路回对面服装店，镜子前或收银台买下，买下的穿进学校一直穿着。",true)}};
     if(identity==="commuter")
-      return {label:"回家 / 出门逛街",kind:"settle",fn:function(){
-        showEvent("校门外","放学了。先回家换身衣服，还是顺路逛逛买件新的？",
+      return {label:"回家 / 去对面服装店",kind:"settle",fn:function(){
+        showEvent("校门外","放学了。先回家换身衣服，还是过凤台路去对面服装店逛逛？",
           [{label:"回家换身衣服",sub:"衣柜和镜子都在家里",
             fn:function(){openWardrobe("home")}},
-           {label:"逛街买衣服 · 理发",sub:"凤台路边逛一圈，试穿了再决定",
-            fn:function(){openShop()}},
+           {label:"去对面服装店 · 理发",sub:"过凤台路往南走，门头写着「服装 · 理发」",
+            fn:function(){toast("对面服装店",
+              "过凤台路往南走几十米，路东边门头写着「服装 · 理发」那间就是。推门进去，衣架上挑、镜子前试、理发椅在南边。",true)}},
            {label:"先不",sub:"",fn:function(){}}]);
       }};
-    return {label:"出校门逛街 · 买衣服理发",kind:"settle",
-      fn:function(){openShop()}};
+    return {label:"去对面服装店 · 买衣服理发",kind:"settle",
+      fn:function(){toast("对面服装店",
+        "过凤台路往南走几十米，路东边门头写着「服装 · 理发」那间就是。推门进去，衣架上挑、试衣镜前换装转身看，理发椅在店里南边。",true)}};
   }
   if(Math.hypot(player.position.x-132,player.position.z-8)<6)
     return {label:gateTarget>1.2?"打开伸缩门":"开关不锈钢伸缩门",fn:function(){
@@ -1365,6 +1375,9 @@ function wearOutfitNow(i,fromOverride){
 }
 function openWardrobe(where){
   if(mode==="menu"||paused)return;
+  /* A727 宿舍衣柜走真镜子试衣; 走读生家还没建真房间,
+     暂时保留面板 (台账 A727 差距清单明说) */
+  if(where==="dorm"){openFit("dorm","outfit","dorm");return}
   ensureShop();
   /* A725 试穿没付钱不许穿进衣柜: 先脱下换回原来的,
      不然衣柜里换了衣服, 回店里定夺又被试穿还原盖掉 */
@@ -1433,9 +1446,9 @@ function openWardrobe(where){
     }});
   });
   choices.push({label:"想买新衣服 / 换个发型",
-    sub:"出东校门逛街买，校内没有超市",
+    sub:"过凤台路去对面服装店，校内没有超市",
     fn:function(){toast("买衣服去哪儿",
-      "学校里没有超市。出了东校门往凤台路边逛，衣服整套卖、旁边能理发，试穿了再决定买不买。",true)}});
+      "学校里没有超市。出东校门过凤台路往南，对面「服装 · 理发」店里衣架上挑、试衣镜前换装、理发椅在南边，试穿了再决定买不买。",true)}});
   choices.push({label:"先不换了",sub:"",fn:function(){}});
   showEvent(where==="home"?"回家换身衣服":"宿舍衣柜",
     (where==="home"?"推开家门，你的衣服都在衣柜里。没有校服，各穿各的，换哪身出门自己定。"
@@ -1453,9 +1466,11 @@ function openWardrobe(where){
 /* 校门外逛街 (A724/A725): 学校没有校园超市 (用户确认, 红线),
    买衣服理发只能出东校门——凤台路边逛一圈, 不编造具体店名
    店址。衣服整套卖、发型理发解锁、发色染发解锁、帽子整顶
-   卖, 全都先试穿试戴 (真上身、能关面板出去转一圈看), 买下
-   才进衣柜; 没买脱下换回原来的, 试穿不进存档、穿回学校
-   自动脱下 (shopTryWatch)。钱是零花钱 (跑腿/生活费攒),
+   卖, 全都先试穿试戴 (真上身、店里镜子前转身看), 买下
+   才进衣柜; 没买的出店门就换回原来的 (shopTryWatch),
+   试穿不进存档。买下的穿进学校一直穿着——学校没校服,
+   学生穿自己的衣服, 不自动脱、不自动换回, 直到玩家自己
+   在衣柜或店里换 (A728 用户纠正)。钱是零花钱 (跑腿/生活费攒),
    余额不足明说还差多少, 已拥有不重复扣。目录共 16 身衣服/
    10 款发型/4 种发色/3 顶帽子, 按类逛、未拥有的便宜在前。 */
 function shopTryInfo(){
@@ -1487,19 +1502,23 @@ function shopRestoreTry(){
   else custom.cap=__shopTry.prev;
   __shopTry=null; applyAppearance();
 }
-/* 试穿认地界 (A725): 试穿能关面板出去转一圈, 但穿回校门里
-   就算离店——自动脱下换回原来的并明说, 不许穿着没付钱的
-   衣服进教室/宿舍/作息结算。校门外一片 (x>133) 随便转。 */
+/* 试穿认店门 (A728): 没付钱的试穿只能在店里看, 一出店门
+   就换回原来的并明说——没买不能穿走。买下的不在这里管:
+   学校没校服, 买的衣服/发型/帽子穿进校门一直穿着, 不
+   自动脱、不自动换回, 玩家自己在衣柜或店里换才换。
+   店面范围 SHOP_RECT (x172.5–182.5, z27–46), 门在西墙。 */
 var __shopTryWatchT=0;
 function shopTryWatch(dt){
   if(!__shopTry||typeof player==="undefined")return;
   __shopTryWatchT-=dt; if(__shopTryWatchT>0)return;
   __shopTryWatchT=.4;
-  if(mode==="menu"||(typeof indoor!=="undefined"&&indoor)||
-     player.position.x<=133){
+  var p=player.position;
+  var outShop=mode==="menu"||p.x<172.2||p.x>182.8||
+    p.z<26.7||p.z>46.3||p.y>2.4;
+  if(outShop){
     var name=shopTryName(); shopRestoreTry();
-    if(mode!=="menu")toast("试穿的脱下来了",
-      "「"+name+"」还没买，不能穿回学校，已经换回原来的。想买再出校门逛。",true);
+    if(mode!=="menu")toast("试穿的换回来了",
+      "「"+name+"」还没付钱，没买的不能穿出店，已经换回原来的。买下就能一直穿着，穿进学校也不用换。",true);
   }
 }
 function shopSwatch(hex){
@@ -1546,15 +1565,17 @@ function shopBuyTry(){
     cnt.c>=cnt.cMax&&cnt.a>=cnt.aMax;
   openShop("买下了 · "+info.name+"（¥"+info.price+"），手里还剩 ¥"+
     Math.round(stats.money||0)+"。"+
-    (kind==="outfit"?"已经穿在身上，回宿舍衣柜随时换。":
-     kind==="hair"?"发型解锁了，回宿舍对着镜子随时换。":
-     kind==="dye"?"发色解锁了，回宿舍对着镜子随时换。":
-     "帽子已经戴着了，回宿舍对着镜子戴摘。")+
+    (kind==="outfit"?"已经穿在身上，穿回学校也一直穿着，想换再去衣柜。":
+     kind==="hair"?"发型是你的了，回学校也一直是这个头，想换去衣柜镜子前。":
+     kind==="dye"?"发色是你的了，回学校也一直是这个色，想换去衣柜镜子前。":
+     "帽子已经戴着了，戴回学校也一直戴着，想摘去衣柜镜子前。")+
     (gained?"风格对的圈子好感涨了一点。":"")+
     (allDone?"<br>衣服发型发色帽子全集齐了——这一世的衣柜满了。":""));
 }
 var __shopCat="outfit";
 function openShop(note,cat){
+  /* A727 试衣中买下/钱不够的回话落在试衣面板, 不再弹旧面板 */
+  if(window.__mirrorFit){fitNote(note);return}
   if(mode==="menu"||paused)return;
   ensureShop(); ensureStats();
   if(cat)__shopCat=cat;
@@ -1566,10 +1587,10 @@ function openShop(note,cat){
       sub:money>=info.price?"付了就进衣柜，手里还剩 ¥"+(money-info.price):
         "钱不够，还差 ¥"+(info.price-money)+"（手里 ¥"+money+"）",
       fn:function(){shopBuyTry()}});
-    choices.push({label:"穿着出去转一圈看看",
-      sub:"关掉面板在校门外走两步、转视角看，回来再定夺（穿回学校会自动脱下）",
+    choices.push({label:"在店里走两步看看",
+      sub:"关掉面板在店里转视角看，没付钱的出店门就换回原来的",
       fn:function(){toast("试穿中 · "+info.name,
-        "在校门外走两步看看合不合身。回校门口互动「回店里定夺」，买下或脱下换回原来的。",true)}});
+        "在店里走两步看看合不合身。定夺了回镜子前或收银台买下，买下的穿进学校一直穿着。",true)}});
     choices.push({label:"脱下，换回原来的",sub:"不买了",
       fn:function(){shopRestoreTry(); openShop("换回原来的了，再看看别的。")}});
   }
@@ -1616,7 +1637,7 @@ function openShop(note,cat){
           __shopTry={kind:"outfit",i:i,prev:outfitIdx};
           outfitIdx=i; applyAppearance(); chime([784]);
           openShop("试穿中 · "+m.n+"，已经穿在你身上了。买下 ¥"+m.price+
-            " 进衣柜，或者穿着出去转一圈再定。");
+            " 进衣柜、穿进学校一直穿着；没买的出店门就换回原来的。");
         }});
     });
   }
@@ -1646,7 +1667,7 @@ function openShop(note,cat){
           __shopTry={kind:"hair",h:d.id,prev:custom.hair};
           custom.hair=d.id; applyAppearance(); chime([784]);
           openShop("试个样子 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+
-            " 解锁，或者出去转一圈再定。");
+            " 解锁、回学校一直是这个头；没买的出店门就换回原来的。");
         }});
     });
     DYE_DEFS.forEach(function(d){
@@ -1672,7 +1693,7 @@ function openShop(note,cat){
           __shopTry={kind:"dye",c:d.c,prev:custom.hairC};
           custom.hairC=d.c; applyAppearance(); chime([784]);
           openShop("试个颜色 · "+d.n+"，已经染上了。买下 ¥"+d.price+
-            " 解锁，或者出去转一圈再定。");
+            " 解锁、回学校一直是这个色；没买的出店门就换回原来的。");
         }});
     });
   }
@@ -1700,7 +1721,7 @@ function openShop(note,cat){
           __shopTry={kind:"cap",a:d.id,prev:custom.cap||null};
           custom.cap=d.id; applyAppearance(); chime([784]);
           openShop("试戴中 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+
-            " 进衣柜，或者戴着出去转一圈再定。");
+            " 进衣柜、戴回学校一直戴着；没买的出店门就换回原来的。");
         }});
     });
     if(custom.cap&&!__shopTry)choices.push({label:"摘下帽子",
@@ -1722,11 +1743,780 @@ function openShop(note,cat){
     " 身 · 发型 "+cnt.h+"/"+cnt.hMax+" 款 · 发色 "+cnt.c+"/"+cnt.cMax+
     " · 帽子 "+cnt.a+"/"+cnt.aMax+" 顶"+
     (cnt.spent?" · 累计花出 ¥"+cnt.spent:"")+
-    "<br><small>点一件先试穿试戴，真上身；买下才进衣柜，"+
-    "没买脱下换回原来的，穿回学校会自动脱下。钱不够就先跑腿攒几单。</small>"+
+    "<br><small>点一件先试穿试戴，真上身；买下才进衣柜、穿进学校一直穿着，"+
+    "没买的出店门就换回原来的。钱不够就先跑腿攒几单。</small>"+
     (note?"<br><b style='color:#ffe2a0'>"+note+"</b>":""),
     choices);
 }
+/* ============ A727 真店面 + 试衣镜实时换装 ============
+   用户真机纠正: 恶霸鲁尼服装店是真实店面, 能站在镜子前
+   实时换衣服看。旧版出东校门开面板浏览试穿, 不够。
+   现在凤台路东侧真有一间无名「服装 · 理发」店 (不编店名,
+   校内无超市无校服红线不变): 推门进去, 衣架上挂着目录
+   里 16 身衣服、收银台有人、试衣镜/理发椅/帽子架都是
+   真场景。走到镜子前互动, 人站到镜前, 镜子里是镜像克隆
+   人物 (反射位置/朝向/左右关节互换, 手机不做真反射渲染),
+   点一件衣服真人镜中人同步换装, 能转身、靠近退后看。
+   宿舍衣柜全身镜同一套。买下/钱不够差多少/已拥有/试穿
+   不进存档; A728 起没买的出店门换回、买下的穿进学校
+   一直穿着不自动脱 (学校没校服)。 */
+var SHOP_RECT={x1:172.5,x2:182.5,z1:27,z2:46,doorZ:36.5};
+/* 镜子表: m 镜面中心, n 法线 (指向人站的一侧), spot 站位,
+   face 面朝镜子的 rotation.y, cam 试衣机位 (yaw/pitch/dist) */
+var MIRRORS=[
+ {id:"fit",ctx:"store",mx:182.28,mz:36.5,nx:-1,nz:0,w:1.7,h:2.05,y0:.12,
+  spot:[180.95,36.5],face:Math.PI/2,camYaw:-2.03,camPitch:.14,camDist:4.6,maxD:1.6,
+  title:"试衣镜"},
+ {id:"barber1",ctx:"store",mx:182.28,mz:41.3,nx:-1,nz:0,w:1.05,h:1.5,y0:.78,
+  spot:[180.95,41.3],face:Math.PI/2,camYaw:-2.03,camPitch:.16,camDist:4.2,maxD:1.6,
+  title:"理发镜"},
+ {id:"barber2",ctx:"store",mx:182.28,mz:43.9,nx:-1,nz:0,w:1.05,h:1.5,y0:.78,
+  spot:[180.95,43.9],face:Math.PI/2,camYaw:-2.03,camPitch:.16,camDist:4.2,maxD:1.6,
+  title:"理发镜"},
+ {id:"dorm",ctx:"dorm",mx:1.85,mz:433.05,nx:0,nz:-1,w:1.15,h:1.95,y0:.08,
+  spot:[1.85,432.25],face:0,camYaw:2.78,camPitch:.15,camDist:2.9,maxD:.85,
+  title:"宿舍衣柜镜"}];
+function mirrorById(id){
+  for(var i=0;i<MIRRORS.length;i++)if(MIRRORS[i].id===id)return MIRRORS[i];
+  return MIRRORS[0];
+}
+/*__mirrorPureStart*/
+/* 镜面反射纯逻辑 (可单测): 人在镜前 d 米, 镜像在镜后 d 米,
+   沿镜面方向位置不变; 朝向同样反射。 */
+function mirrorReflect(px,pz,m){
+  var dx=px-m.mx,dz=pz-m.mz,d=dx*m.nx+dz*m.nz;
+  var tx=-m.nz,tz=m.nx;
+  return {x:px-2*d*m.nx,z:pz-2*d*m.nz,d:d,t:dx*tx+dz*tz};
+}
+function mirrorFaceRy(ry,m){
+  var fx=Math.sin(ry),fz=Math.cos(ry),d=fx*m.nx+fz*m.nz;
+  return Math.atan2(fx-2*d*m.nx,fz-2*d*m.nz);
+}
+/* 镜像关节左右互换表: 镜子里左手是真人右手 */
+var MIRROR_JOINTS=[["armL","armR"],["armR","armL"],
+ ["elbowL","elbowR"],["elbowR","elbowL"],
+ ["legL","legR"],["legR","legL"],
+ ["kneeL","kneeR"],["kneeR","kneeL"],
+ ["ankleL","ankleR"],["ankleR","ankleL"],
+ ["hips","hips"],["torso","torso"],["head","head"]];
+/*__mirrorPureEnd*/
+var __mirrorClone=null,__mirrorSig="",__mirrorOn=null;
+function mirrorLookSig(){
+  return [outfitIdx,custom.hair,custom.hairC,custom.cap||"",
+    custom.glasses?1:0,custom.pack===false?0:1,custom.h,identity].join("|");
+}
+function hideCoatForFit(g){
+  if(!g||!g.userData)return;
+  (g.userData.coatParts||[]).forEach(function(m){m.visible=false});
+  (g.userData.scarfParts||[]).forEach(function(m){m.visible=false});
+}
+function ensureMirrorClone(){
+  var sig=mirrorLookSig();
+  if(__mirrorClone&&sig===__mirrorSig)return __mirrorClone;
+  if(__mirrorClone){
+    scene.remove(__mirrorClone);
+    if(window.__clothPeople)window.__clothPeople=
+      window.__clothPeople.filter(function(g){return g!==__mirrorClone});
+    disposeObjectTree(__mirrorClone,null);
+  }
+  __mirrorSig=sig;
+  __mirrorClone=person(lookFrom(custom,outfitIdx,identity));
+  if(window.__clothPeople)window.__clothPeople=
+    window.__clothPeople.filter(function(g){return g!==__mirrorClone});
+  __mirrorClone.traverse(function(o){
+    o.castShadow=false;o.receiveShadow=false;
+    if(o.isSprite)o.visible=false;   /* 名牌不进镜子 */
+  });
+  if(__mirrorClone.children[0])__mirrorClone.children[0].visible=false;
+  if(__mirrorClone.userData.phone)__mirrorClone.userData.phone.visible=false;
+  if(__mirrorClone.userData.phoneL)__mirrorClone.userData.phoneL.visible=false;
+  if(__mirrorClone.userData.umbrella)__mirrorClone.userData.umbrella.visible=false;
+  hideCoatForFit(__mirrorClone);
+  __mirrorClone.visible=false;
+  return __mirrorClone;
+}
+function syncMirrorClone(m){
+  var c=ensureMirrorClone(),p=player.position;
+  var r=mirrorReflect(p.x,p.z,m);
+  c.position.set(r.x,p.y,r.z);
+  c.rotation.y=mirrorFaceRy(player.rotation.y,m);
+  var u=player.userData,v=c.userData;
+  MIRROR_JOINTS.forEach(function(pr){
+    var s=u[pr[0]],d=v[pr[1]];
+    if(!s||!d)return;
+    d.rotation.set(s.rotation.x,-s.rotation.y,-s.rotation.z);
+  });
+  if(u.hips&&v.hips)v.hips.position.set(
+    -u.hips.position.x,u.hips.position.y,u.hips.position.z);
+  if(u.torso&&v.torso)v.torso.position.copy(u.torso.position);
+  if(u.head&&v.head)v.head.position.copy(u.head.position);
+  c.visible=true; __mirrorOn=m.id;
+}
+/* 每帧: 试衣中认选定镜子; 平时走过镜子也照得见自己 */
+function mirrorTick(dt){
+  if(typeof player==="undefined"||mode==="menu"){
+    if(__mirrorClone)__mirrorClone.visible=false;
+    return;
+  }
+  var fit=window.__mirrorFit;
+  if(fit){
+    if(paused||__anyOverlayOpen()){closeFit(true);return}
+    if(__fitTurn)player.rotation.y+=__fitTurn*dt*2.0;
+    syncMirrorClone(fit.mirror);
+    return;
+  }
+  var p=player.position,best=null,bd=1e9;
+  for(var i=0;i<MIRRORS.length;i++){
+    var m=MIRRORS[i],r=mirrorReflect(p.x,p.z,m);
+    if(r.d<.25||r.d>(m.maxD||1.6))continue;
+    if(Math.abs(r.t)>m.w/2+1.1)continue;
+    if(Math.abs(p.y-(m.ctx==="dorm"?0:0))>2.4)continue;
+    if(r.d<bd){bd=r.d;best=m}
+  }
+  if(best)syncMirrorClone(best);
+  else if(__mirrorClone){__mirrorClone.visible=false;__mirrorOn=null}
+}
+window.__mirrorTick=mirrorTick;
+window.__closeFit=function(){closeFit(true)};
+
+/* ---------- 试衣状态与面板 (不暂停世界) ---------- */
+var __fitTurn=0,__fitMsg="";
+window.__mirrorFit=null;
+function fitCats(ctx){
+  return ctx==="dorm"
+    ?[["outfit","衣柜"],["mirror","镜子"]]
+    :[["outfit","衣服"],["hair","发型"],["dye","发色"],["cap","帽子"]];
+}
+function openFit(ctx,cat,mirrorId){
+  if(mode==="menu"||paused)return;
+  ensureShop(); ensureStats();
+  if(ctx==="dorm"&&__shopTry)shopRestoreTry();
+  var m=mirrorById(mirrorId||(ctx==="dorm"?"dorm":"fit"));
+  if(pose){pose=null;player.userData.hips.rotation.x=0;
+    player.userData.head.rotation.x=0}
+  var prev=window.__mirrorFit;
+  window.__mirrorFit={ctx:ctx,cat:cat||"outfit",mirror:m,
+    prevCamMode:prev?prev.prevCamMode:camMode,
+    prevPitch:prev?prev.prevPitch:pitch,
+    prevCamDist:prev?prev.prevCamDist:camDist,
+    dist:Math.hypot(m.spot[0]-m.mx,m.spot[1]-m.mz)};
+  player.position.x=m.spot[0]; player.position.z=m.spot[1];
+  player.position.y=0; player.rotation.y=m.face;
+  moveVel.x=0; moveVel.z=0;
+  camMode=0; yaw=m.camYaw; if(typeof camYaw!=="undefined")camYaw=yaw;
+  pitch=m.camPitch; camDist=m.camDist;
+  document.body.classList.add("fitting");
+  $("fitPanel").classList.remove("hidden");
+  $("fitTitle").textContent=m.title;
+  hideCoatForFit(player);
+  if(typeof rigTrial!=="undefined"&&rigTrial.on&&
+     typeof __rigShowProcedural==="function")__rigShowProcedural(true);
+  ensureMirrorClone(); syncMirrorClone(m);
+  __fitMsg=ctx==="dorm"
+    ?"站在衣柜镜前，点哪件穿哪件，镜子里同步变。"
+    :"站在镜子前，点一件就穿上身，镜子里同步变。买下才进衣柜。";
+  renderFit();
+  chime([659]);
+}
+function closeFit(silent){
+  var fit=window.__mirrorFit; if(!fit)return;
+  window.__mirrorFit=null; __fitTurn=0;
+  document.body.classList.remove("fitting");
+  $("fitPanel").classList.add("hidden");
+  camMode=fit.prevCamMode; pitch=fit.prevPitch; camDist=fit.prevCamDist;
+  if(typeof applyClothSeason==="function")
+    applyClothSeason(player,window.__clothSeason);
+  if(typeof rigTrial!=="undefined"&&rigTrial.on&&
+     typeof __rigShowProcedural==="function")
+    __rigShowProcedural(!!pose);
+  if(!silent&&__shopTry){
+    var info=shopTryInfo();
+    toast("试穿中 · "+info.name,
+      "还没付钱（¥"+info.price+"）。在店里走走看看，定夺了回镜子前或收银台买下；没买的出店门就换回原来的，买下的穿进学校一直穿着。",true);
+  }
+}
+/* 换装后真人/镜中人同步: applyAppearance 末尾回调这里 */
+window.__fitAfterAppearance=function(){
+  if(!window.__mirrorFit)return;
+  hideCoatForFit(player);
+  ensureMirrorClone(); syncMirrorClone(window.__mirrorFit.mirror);
+};
+function fitNote(msg){__fitMsg=msg||"";renderFit()}
+/* 摇杆/键盘: 左右转身, 前后靠近退后镜子 (06b 输入处调用) */
+window.__fitInput=function(ix,iz,dt){
+  var fit=window.__mirrorFit; if(!fit)return;
+  player.rotation.y-=ix*dt*2.3;
+  fit.dist=Math.max(.48,Math.min(fit.mirror.maxD||1.35,fit.dist+iz*dt*1.05));
+  var m=fit.mirror;
+  player.position.x=m.mx+m.nx*fit.dist;
+  player.position.z=m.mz+m.nz*fit.dist;
+  player.position.y=0;
+  moveVel.x=0; moveVel.z=0;
+};
+function fitSw(hex){
+  return "<span class='fit-sw' style='background:#"+
+    ("00000"+hex.toString(16)).slice(-6)+"'></span>";
+}
+function renderFit(){
+  var fit=window.__mirrorFit; if(!fit)return;
+  ensureShop(); ensureStats();
+  var money=Math.round(stats.money||0),cnt=shopCounts(shopState);
+  $("fitMoney").textContent=fit.ctx==="store"
+    ?"手里 ¥"+money:"衣服 "+cnt.o+"/"+cnt.oMax+" 身";
+  var tabs=$("fitTabs"); tabs.innerHTML="";
+  fitCats(fit.ctx).forEach(function(c){
+    var b=document.createElement("button");
+    b.textContent=c[1]; b.className=fit.cat===c[0]?"sel":"";
+    b.onclick=function(){fit.cat=c[0];renderFit();chime([587])};
+    tabs.appendChild(b);
+  });
+  var list=$("fitList"); list.innerHTML="";
+  function row(html,sub,priceHtml,cls,fn){
+    var b=document.createElement("button");
+    b.className="fit-item"+(cls?" "+cls:"");
+    b.innerHTML="<span>"+html+(sub?"<small>"+sub+"</small>":"")+
+      "</span><span class='fit-price"+
+      (/已|身上|现在|戴着/.test(priceHtml)?" owned":"")+"'>"+
+      priceHtml+"</span>";
+    b.onclick=fn; list.appendChild(b); return b;
+  }
+  function shortTx(price){return money<price?"还差 ¥"+(price-money):""}
+  if(fit.cat==="outfit"){
+    var idx=OUTFIT_META.map(function(m,i){return i}).filter(function(i){
+      return fit.ctx==="dorm"?outfitOwnedIdx(i,shopState):true});
+    idx.sort(function(a,b){
+      var ao=outfitOwnedIdx(a,shopState)?0:1,
+          bo=outfitOwnedIdx(b,shopState)?0:1;
+      return ao-bo||((OUTFIT_META[a].price||0)-(OUTFIT_META[b].price||0))});
+    idx.forEach(function(i){
+      var m=OUTFIT_META[i],o=OUTFITS[i],
+          owned=outfitOwnedIdx(i,shopState),
+          trying=__shopTry&&__shopTry.kind==="outfit"&&__shopTry.i===i,
+          wearing=i===outfitIdx&&!trying;
+      row(fitSw(o.jacket)+fitSw(o.pants)+fitSw(o.shoe)+m.n,
+        m.sub+" · "+m.circle+"喜欢这风格",
+        trying?"试穿中":wearing?"身上这身":owned?"已拥有":
+          "¥"+m.price+(shortTx(m.price)?"<br>"+shortTx(m.price):""),
+        trying?"sel":wearing?"wearing":"",
+        function(){fitPickOutfit(i)});
+    });
+  }else if(fit.cat==="hair"){
+    HAIR_DEFS.slice().sort(function(a,b){
+      return (hairOwnedStyle(a.id,shopState)?0:1)-
+             (hairOwnedStyle(b.id,shopState)?0:1)||a.price-b.price;
+    }).forEach(function(d){
+      var owned=hairOwnedStyle(d.id,shopState),
+          trying=__shopTry&&__shopTry.kind==="hair"&&__shopTry.h===d.id,
+          wearing=custom.hair===d.id&&!trying;
+      row(d.n,d.who+" · "+d.sub,
+        trying?"试个样子":wearing?"现在的发型":owned?"已解锁":
+          "¥"+d.price+(shortTx(d.price)?"<br>"+shortTx(d.price):""),
+        trying?"sel":wearing?"wearing":"",
+        function(){fitPickHair(d)});
+    });
+  }else if(fit.cat==="dye"){
+    DYE_DEFS.forEach(function(d){
+      var owned=dyeOwnedC(d.c,shopState),
+          trying=__shopTry&&__shopTry.kind==="dye"&&__shopTry.c===d.c,
+          wearing=custom.hairC===d.c&&!trying;
+      row(fitSw(d.c)+"染发 · "+d.n,d.sub,
+        trying?"试个颜色":wearing?"现在的发色":owned?"已解锁":
+          "¥"+d.price+(shortTx(d.price)?"<br>"+shortTx(d.price):""),
+        trying?"sel":wearing?"wearing":"",
+        function(){fitPickDye(d)});
+    });
+  }else if(fit.cat==="cap"){
+    CAP_DEFS.forEach(function(d){
+      var owned=capOwnedId(d.id,shopState),
+          trying=__shopTry&&__shopTry.kind==="cap"&&__shopTry.a===d.id,
+          wearing=custom.cap===d.id&&!trying;
+      row(fitSw(d.c)+d.n,d.sub,
+        trying?"试戴中":wearing?"戴着呢":owned?"已拥有":
+          "¥"+d.price+(shortTx(d.price)?"<br>"+shortTx(d.price):""),
+        trying?"sel":wearing?"wearing":"",
+        function(){fitPickCap(d)});
+    });
+    if(custom.cap&&!__shopTry)
+      row("摘下帽子","帽子先收起来","","",function(){
+        custom.cap=null;applyAppearance();chime([659]);
+        if(window.__autoSave)window.__autoSave();
+        fitNote("帽子摘下来了，镜子里看得见。")});
+  }else if(fit.cat==="mirror"){
+    if(custom.hair==="buzz"||custom.hair==="middle")
+      row("发型","寸头/中分是剪出来的，宿舍镜子前变不回去——去凤台路对面理发","","",
+        function(){fitNote("想换发型，出东校门过凤台路，服装店里有理发椅。")});
+    else ["pony","bun","short"].concat(shopState.h).forEach(function(h){
+      if(!hairOwnedStyle(h,shopState))return;
+      var wearing=custom.hair===h;
+      row(h==="pony"?"扎马尾":h==="bun"?"扎丸子头":
+          h==="short"?"散下来 · 短发":HAIR_NAME[h],
+        wearing?"已经是这样了":"对着镜子换个发型",
+        wearing?"现在":"",wearing?"wearing":"",
+        function(){fitMirrorAction("hair:"+h)});
+    });
+    DYE_DEFS.forEach(function(d){
+      if(!dyeOwnedC(d.c,shopState))return;
+      var wearing=custom.hairC===d.c;
+      row(fitSw(d.c)+"发色 · "+d.n,wearing?"已经是这个发色":"换个发色看看",
+        wearing?"现在":"",wearing?"wearing":"",
+        function(){fitMirrorAction("dye:"+d.c)});
+    });
+    CAP_DEFS.forEach(function(d){
+      if(!capOwnedId(d.id,shopState))return;
+      var wearing=custom.cap===d.id;
+      row(fitSw(d.c)+"戴上"+d.n,wearing?"已经戴着了":"对着镜子戴上",
+        wearing?"戴着呢":"",wearing?"wearing":"",
+        function(){fitMirrorAction("cap:"+d.id)});
+    });
+    if(custom.cap)row("摘下帽子","帽子挂衣柜边上","","",
+      function(){fitMirrorAction("cap:none")});
+    row(custom.glasses?"摘下眼镜":"戴上眼镜",
+      custom.glasses?"摘下来揉揉眼睛":"戴上，看得清了","","",
+      function(){fitMirrorAction("glasses")});
+    row(custom.pack===false?"背上书包":"书包放宿舍",
+      custom.pack===false?"背上出门":"放下，轻装出门","","",
+      function(){fitMirrorAction("pack")});
+  }
+  /* 底部: 试穿定夺 / 选中说明 */
+  var buy=$("fitBuy"),off=$("fitTakeOff"),sel=$("fitSel");
+  if(__shopTry&&fit.ctx==="store"){
+    var info=shopTryInfo();
+    sel.innerHTML="<b>试穿中 · "+info.name+"</b> ¥"+info.price+
+      (money>=info.price?" · 买下手里还剩 ¥"+(money-info.price):
+        " · <b>钱不够，还差 ¥"+(info.price-money)+"</b>")+
+      (__fitMsg?"<br>"+__fitMsg:"");
+    buy.textContent="买下 · ¥"+info.price;
+    buy.className=money>=info.price?"":"short";
+    buy.classList.remove("hidden"); off.classList.remove("hidden");
+  }else{
+    sel.innerHTML=__fitMsg||"";
+    buy.classList.add("hidden"); off.classList.add("hidden");
+  }
+}
+function fitPickOutfit(i){
+  var m=OUTFIT_META[i];
+  if(outfitOwnedIdx(i,shopState)){
+    if(__shopTry)shopRestoreTry();
+    if(i===outfitIdx){fitNote("这身已经穿在身上了，镜子里就是它。");return}
+    var gained=wearOutfitNow(i); chime([659,880]);
+    if(window.__autoSave)window.__autoSave();
+    fitNote("换上了 · "+m.n+"。"+m.say+(gained?"心情 +3。":""));
+    return;
+  }
+  if(__shopTry)shopRestoreTry();
+  __shopTry={kind:"outfit",i:i,prev:outfitIdx};
+  outfitIdx=i; applyAppearance(); chime([784]);
+  fitNote("试穿中 · "+m.n+"，转个身看看背面。买下 ¥"+m.price+" 进衣柜。");
+}
+function fitPickHair(d){
+  if(hairOwnedStyle(d.id,shopState)){
+    if(__shopTry)shopRestoreTry();
+    if(custom.hair===d.id){fitNote("已经是这个发型了。");return}
+    custom.hair=d.id; applyAppearance(); chime([659,880]);
+    lookGain("hair","艺术生");
+    if(window.__autoSave)window.__autoSave();
+    fitNote("换上了 · "+d.n+"。回宿舍对着镜子也能换。");
+    return;
+  }
+  if(__shopTry)shopRestoreTry();
+  __shopTry={kind:"hair",h:d.id,prev:custom.hair};
+  custom.hair=d.id; applyAppearance(); chime([784]);
+  fitNote("试个样子 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+" 解锁。");
+}
+function fitPickDye(d){
+  if(dyeOwnedC(d.c,shopState)){
+    if(__shopTry)shopRestoreTry();
+    if(custom.hairC===d.c){fitNote("已经是这个发色了。");return}
+    custom.hairC=d.c; applyAppearance(); chime([659,880]);
+    if(typeof syncCustomUI==="function")syncCustomUI();
+    if(window.__autoSave)window.__autoSave();
+    fitNote("换上了 · "+d.n+"。回宿舍对着镜子也能换。");
+    return;
+  }
+  if(__shopTry)shopRestoreTry();
+  __shopTry={kind:"dye",c:d.c,prev:custom.hairC};
+  custom.hairC=d.c; applyAppearance(); chime([784]);
+  fitNote("试个颜色 · "+d.n+"，已经染上了。买下 ¥"+d.price+" 解锁。");
+}
+function fitPickCap(d){
+  if(capOwnedId(d.id,shopState)){
+    if(__shopTry)shopRestoreTry();
+    if(custom.cap===d.id){fitNote("这顶已经戴着了。");return}
+    custom.cap=d.id; applyAppearance(); chime([659,880]);
+    lookGain("cap","体育生");
+    if(window.__autoSave)window.__autoSave();
+    fitNote("戴上了 · "+d.n+"。回宿舍对着镜子也能摘。");
+    return;
+  }
+  if(__shopTry)shopRestoreTry();
+  __shopTry={kind:"cap",a:d.id,prev:custom.cap||null};
+  custom.cap=d.id; applyAppearance(); chime([784]);
+  fitNote("试戴中 · "+d.n+"，已经在你头上了。买下 ¥"+d.price+" 进衣柜。");
+}
+function fitMirrorAction(action){
+  /* A729 试穿中在镜子页换同类已拥有的 (发型/发色/帽子):
+     先把没付钱的试穿换回, 不然试穿状态残留——之后点买下
+     会付了钱却戴着镜子页选的那个, 点脱下又把镜子页的选择
+     冲掉。眼镜/书包与试穿无关, 不动。 */
+  if(__shopTry&&action&&
+     ((__shopTry.kind==="hair"&&action.indexOf("hair:")===0)||
+      (__shopTry.kind==="dye"&&action.indexOf("dye:")===0)||
+      (__shopTry.kind==="cap"&&action.indexOf("cap:")===0)))
+    shopRestoreTry();
+  var next=mirrorNext(custom,action,shopState);
+  if(!next){renderFit();return}
+  Object.keys(next).forEach(function(k){custom[k]=next[k]});
+  if(typeof syncCustomUI==="function")syncCustomUI();
+  applyAppearance();
+  if(next.hair)lookGain("hair","艺术生");
+  if(next.cap)lookGain("cap","体育生");
+  chime([659]);
+  if(window.__autoSave)window.__autoSave();
+  fitNote("镜子里已经变了，转个身看看。");
+}
+(function(){
+  function hold(id,dir){
+    var b=$(id); if(!b)return;
+    b.addEventListener("pointerdown",function(e){
+      e.preventDefault(); __fitTurn=dir});
+    ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+      b.addEventListener(ev,function(){
+        if(__fitTurn===dir)__fitTurn=0})});
+    b.addEventListener("click",function(){
+      if(window.__mirrorFit)player.rotation.y+=dir*.5});
+  }
+  hold("fitTurnL",1); hold("fitTurnR",-1);
+  $("fitBuy").onclick=function(){if(__shopTry)shopBuyTry()};
+  $("fitTakeOff").onclick=function(){
+    if(__shopTry){shopRestoreTry();fitNote("脱下换回原来的了，再看看别的。")}};
+  $("fitDone").onclick=function(){closeFit()};
+  $("fitClose").onclick=function(){closeFit()};
+  /* Esc 关试衣不打开暂停; E 买下试穿不重复触发互动 */
+  document.addEventListener("keydown",function(e){
+    if(!window.__mirrorFit)return;
+    var k=(e.key||"").toLowerCase();
+    if(k==="escape"){e.stopPropagation();e.preventDefault();closeFit()}
+    else if(k==="e"){e.stopPropagation();e.preventDefault();
+      if(__shopTry)shopBuyTry()}
+  },true);
+})();
+
+/* ---------- 凤台路东侧真店面 (无名店, 不编店名) ---------- */
+var __shopNPCs=[],__shopLight=null;
+function shopCol(x1,x2,z1,z2,h){
+  colliders.push({x1:x1,x2:x2,z1:z1,z2:z2,h:h==null?3:h});
+}
+function mirrorSurface(m,parent,ox,oz){
+  /* 镜面: 半透 pale 平面盖在腔体口, 镜像克隆在后面;
+     框 + 顶部灯带, 镜面不写深度免得把克隆切掉 */
+  var g=new THREE.Group(); (parent||scene).add(g);
+  var cx=m.mx+(ox||0),cz=m.mz+(oz||0);
+  var plane=new THREE.Mesh(new THREE.PlaneGeometry(m.w,m.h),
+    new THREE.MeshBasicMaterial({color:0xcfe4ee,transparent:true,
+      opacity:.16,depthWrite:false,side:THREE.DoubleSide}));
+  plane.position.set(cx,m.y0+m.h/2,cz);
+  plane.rotation.y=Math.atan2(m.nx,m.nz);
+  plane.renderOrder=6; g.add(plane);
+  var shine=new THREE.Mesh(new THREE.PlaneGeometry(m.w*.34,m.h*.92),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,
+      opacity:.07,depthWrite:false,side:THREE.DoubleSide}));
+  shine.position.set(cx+m.nx*.012-(-m.nz)*m.w*.22,m.y0+m.h/2,
+    cz+m.nz*.012-(m.nx)*m.w*.22);
+  shine.rotation.y=Math.atan2(m.nx,m.nz); shine.rotation.z=.32;
+  shine.renderOrder=7; g.add(shine);
+  return g;
+}
+function buildClothingStore(){
+  var g=new THREE.Group(); scene.add(g);
+  var B=geoBatch(g);
+  var wallOut=mat(0x9a6a52,.95),wallIn=mat(0xf0e6d4,.96),
+      teal=mat(0x1e4a44,.7),dark=mat(0x2c3138,.8),
+      wood=mat(0x9a7448,.85),woodD=mat(0x6d4c2e,.85),
+      metal=mat(0x9aa0a6,.35),white=mat(0xf4f1e8,.6);
+  function bx(m,w,h,d,x,y,z,rz,ry){B.box(m,w,h,d,x,y,z,rz||0,ry||0)}
+  /* 地面: 店内木地板 + 门前铺装 */
+  bx(mat(0xb08a5c,.9),10,.12,19,177.5,-.06,36.5);
+  for(var fx=173;fx<182.4;fx+=.62)
+    bx(mat(0x9a7448,.9),.03,.012,18.8,fx,.006,36.5);
+  bx(mat(0x8f9296,.95),1.7,.08,19,171.65,-.04,36.5);
+  /* 北/南/东墙 (东墙给三面镜子留腔体口) */
+  bx(wallOut,10.3,3.6,.3,177.5,1.8,26.85);
+  bx(wallIn,10,3.6,.08,177.5,1.8,27.04);
+  bx(wallOut,10.3,3.6,.3,177.5,1.8,46.15);
+  bx(wallIn,10,3.6,.08,177.5,1.8,45.96);
+  [[27,35.55],[37.45,40.7],[41.9,43.3],[44.5,46]].forEach(function(s){
+    bx(wallOut,.3,3.6,s[1]-s[0],182.5,1.8,(s[0]+s[1])/2);
+    bx(wallIn,.08,3.6,s[1]-s[0],182.31,1.8,(s[0]+s[1])/2);
+  });
+  bx(wallIn,.08,1.35,1.9,182.31,2.925,36.5);          /* 试衣镜上口 */
+  [41.3,43.9].forEach(function(z){
+    bx(wallIn,.08,.78,1.2,182.31,.39,z);
+    bx(wallIn,.08,1.25,1.2,182.31,2.975,z);
+  });
+  /* 镜子腔体: 暗背板+侧板+顶灯带, 镜像克隆站里面 */
+  function cavity(zc,w,y0,y1){
+    var back=mat(0x3a414c,.95);
+    bx(back,.1,y1-y0+.3,w+.3,183.98,(y0+y1)/2,zc);
+    bx(back,1.75,y1-y0+.3,.08,183.12,(y0+y1)/2,zc-w/2-.06);
+    bx(back,1.75,y1-y0+.3,.08,183.12,(y0+y1)/2,zc+w/2+.06);
+    bx(back,1.75,.08,w+.3,183.12,y1+.1,zc);
+    bx(back,1.75,.06,w+.3,183.12,Math.max(.02,y0-.05),zc);
+    var strip=new THREE.Mesh(new THREE.BoxGeometry(.07,.045,w*.92),
+      new THREE.MeshBasicMaterial({color:0xfff2d8}));
+    strip.position.set(182.62,y1-.04,zc); g.add(strip);
+  }
+  cavity(36.5,1.9,0,2.25); cavity(41.3,1.2,.68,2.35);
+  cavity(43.9,1.2,.68,2.35);
+  /* 西立面: 玻璃橱窗 + 门洞 + 门头招牌 + 雨棚 */
+  bx(teal,.3,.5,8.6,172.5,.25,31.3); bx(teal,.3,.5,8.6,172.5,.25,41.7);
+  bx(teal,.3,.72,19.3,172.5,3.24,36.5);
+  [27.1,29.25,31.4,33.55,35.55,37.45,39.6,41.75,43.9,45.9].forEach(
+    function(z){bx(dark,.16,2.42,.12,172.5,1.71,z)});
+  var glassM=__stdMat({color:0xa8c8d8,transparent:true,opacity:.32,
+    roughness:.1,metalness:.3,side:THREE.DoubleSide});
+  [[27.15,35.5],[37.5,45.85]].forEach(function(s){
+    var pane=new THREE.Mesh(new THREE.PlaneGeometry(s[1]-s[0],2.4),glassM);
+    pane.position.set(172.5,1.7,(s[0]+s[1])/2);
+    pane.rotation.y=Math.PI/2; g.add(pane);
+  });
+  var door=new THREE.Mesh(new THREE.BoxGeometry(.05,2.72,1.66),glassM);
+  door.position.set(172.88,1.42,38.25); door.rotation.y=.14; g.add(door);
+  bx(dark,.07,2.78,.08,172.82,1.42,37.48);
+  bx(metal,.05,.5,.05,173.02,1.1,37.75);
+  bx(mat(0x14403a,.65),.22,1.02,8.4,172.34,3.42,36.5);
+  var sign=new THREE.Mesh(new THREE.PlaneGeometry(8.4,1.02),
+    new THREE.MeshBasicMaterial({map:canvasTex(1024,128,function(c,W,H){
+      c.fillStyle="#14403a";c.fillRect(0,0,W,H);
+      c.fillStyle="#f4efe4";c.textAlign="center";
+      c.font="900 62px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("服 装 · 理 发",W/2,62);
+      c.fillStyle="#e8c07a";
+      c.font="600 30px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("试 穿 · 理 发 · 染 发 · 帽 子",W/2,106);
+    })}));
+  sign.position.set(172.22,3.42,36.5); sign.rotation.y=-Math.PI/2; g.add(sign);
+  bx(teal,1.5,.06,10.5,171.85,2.94,36.5,.26);
+  /* 屋顶 + 天花 + 灯盘 */
+  bx(mat(0x6d4c3a,.95),10.7,.28,19.7,177.5,3.74,36.5);
+  bx(mat(0x8a5a44,.95),10.7,.34,.24,177.5,3.95,26.85);
+  bx(mat(0x8a5a44,.95),10.7,.34,.24,177.5,3.95,46.15);
+  var ceil=new THREE.Mesh(new THREE.BoxGeometry(10,.1,19),
+    mat(0xf6f1e4,.96));
+  ceil.position.set(177.5,3.56,36.5); ceil.castShadow=false; g.add(ceil);
+  [[175.6,31],[179.4,31],[175.6,36.5],[179.4,42],[175.6,42]].forEach(
+    function(p){
+      var lp=new THREE.Mesh(new THREE.BoxGeometry(2.3,.045,.72),
+        new THREE.MeshBasicMaterial({color:0xfff6e0}));
+      lp.position.set(p[0],3.49,p[1]); g.add(lp);
+    });
+  __shopLight=new THREE.PointLight(0xffe8c8,55,23,1.7);
+  __shopLight.position.set(177.5,3.05,36.5); g.add(__shopLight);
+  /* 衣架: 北墙一排 + 中岛一排, 16 身目录衣服真挂着 */
+  function garment(x,z,ry,o,price){
+    var c=Math.cos(ry),s=Math.sin(ry);
+    bx(mat(o.jacket,.92),.44,.92,.075,x,1.14,z,0,ry);
+    bx(mat(o.pants,.94),.4,.5,.06,x-s*.01,.52,z-c*.01,0,ry);
+    B.tube(metal,.012,x,1.62,z,x,1.74,z);
+    bx(white,.13,.09,.012,x+s*.055,1.02,z+c*.055,0,ry);
+  }
+  B.tube(metal,.025,175.7,1.72,27.72,181.7,1.72,27.72);
+  [175.7,178.7,181.7].forEach(function(x){
+    B.tube(metal,.022,x,0,27.72,x,1.72,27.72)});
+  bx(woodD,6.2,.06,.5,178.7,.24,27.72);
+  for(var i=0;i<8;i++)
+    garment(176.15+i*.73,27.74,0,OUTFITS[4+i],OUTFIT_META[4+i].price);
+  B.tube(metal,.025,175,1.66,32.9,179.8,1.66,32.9);
+  [175,177.4,179.8].forEach(function(x){
+    B.tube(metal,.022,x,0,32.9,x,1.66,32.9);
+    bx(dark,.5,.05,.7,x,.03,32.9)});
+  bx(wood,5,.07,.78,177.4,.3,32.9);
+  for(var j=0;j<8;j++)
+    garment(175.35+j*.59,32.94,0,OUTFITS[12+j],OUTFIT_META[12+j].price);
+  /* 叠放货架 (东墙北段) + 鞋架 */
+  [0.45,0.95,1.45].forEach(function(y,si){
+    bx(wood,.55,.05,3.2,181.95,y,29.6);
+    for(var k=0;k<4;k++){
+      var oo=OUTFITS[4+((si*4+k)%16)];
+      bx(mat(oo.jacket,.95),.42,.16,.55,181.95,y+.11,28.5+k*.74);
+      bx(mat(oo.pants,.95),.42,.1,.55,181.95,y+.24,28.5+k*.74);
+    }
+  });
+  bx(woodD,.5,.05,2.6,181.98,.18,33.6);
+  for(var sh=0;sh<5;sh++)
+    bx(mat(OUTFITS[4+sh].shoe,.8),.34,.11,.2,181.98,.27,32.7+sh*.46);
+  /* 橱窗模特两台 */
+  [[173.7,34.1,0x8a2a24],[173.7,39.1,0x24304a]].forEach(function(mp){
+    B.tube(metal,.03,mp[0],0,mp[1],mp[0],.72,mp[1]);
+    bx(dark,.52,.05,.52,mp[0],.03,mp[1]);
+    var torso=new THREE.Mesh(new THREE.CylinderGeometry(.17,.14,.62,12),
+      mat(mp[2],.9));
+    torso.position.set(mp[0],1.12,mp[1]); torso.scale.z=.62;
+    torso.castShadow=true; g.add(torso);
+    var head=new THREE.Mesh(new THREE.SphereGeometry(.105,12,10),
+      mat(0xe8dcc8,.6));
+    head.position.set(mp[0],1.62,mp[1]); g.add(head);
+    shopCol(mp[0]-.32,mp[0]+.32,mp[1]-.32,mp[1]+.32,1.8);
+  });
+  /* 收银台 (西北) + 收银机/扫码枪/购物袋 */
+  bx(woodD,1.9,1.02,.85,174.1,.51,29.65);
+  bx(white,2.0,.06,.95,174.1,1.05,29.65);
+  bx(dark,.42,.34,.05,173.7,1.32,29.5,0,.3);
+  bx(mat(0x9fc0d8,.3),.38,.3,.02,173.68,1.32,29.54,0,.3);
+  bx(dark,.3,.12,.36,174.55,1.14,29.7);
+  bx(mat(0x2c6aa0,.6),.16,.3,.05,174.2,1.24,30.02);
+  [[173.45,30.35,0xe8c07a],[173.8,30.4,0x8a2a24]].forEach(function(bg){
+    bx(mat(bg[2],.95),.3,.42,.16,bg[0],.21,bg[1])});
+  /* 试衣区: 地毯 + 两侧隔板 + 镜子 */
+  bx(mat(0x7a3a34,.98),3.7,.025,2.5,180.35,.013,36.5);
+  bx(wallIn,1.6,2.25,.09,181.55,1.13,35.42);
+  bx(wallIn,1.6,2.25,.09,181.55,1.13,37.58);
+  bx(woodD,.09,2.25,.09,180.78,1.13,35.42);
+  bx(woodD,.09,2.25,.09,180.78,1.13,37.58);
+  /* 理发区: 两把理发椅 + 台面瓶罐 + 等候长椅 + 帽子架 + 海报 */
+  [41.3,43.9].forEach(function(z){
+    bx(mat(0x3a3e46,.7),.62,.14,.6,181.15,.58,z);
+    bx(mat(0x3a3e46,.7),.14,.78,.6,180.82,1.0,z);
+    bx(dark,.5,.07,.09,181.15,.82,z-.36);
+    bx(dark,.5,.07,.09,181.15,.82,z+.36);
+    var base=new THREE.Mesh(new THREE.CylinderGeometry(.3,.34,.1,14),metal);
+    base.position.set(181.15,.05,z); g.add(base);
+    B.tube(metal,.045,181.15,.1,z,181.15,.52,z);
+    bx(wood,.5,.06,1.15,182.02,.74,z);
+  });
+  bx(wood,.5,.06,3.9,182.02,.74,42.6);
+  var bottleC=[0x2c6aa0,0xc96a8a,0x3c8a5c,0xe8a13a,0x6e2434,0x24304a];
+  for(var bt=0;bt<9;bt++){
+    var bot=new THREE.Mesh(new THREE.CylinderGeometry(.045,.05,.2,9),
+      mat(bottleC[bt%6],.4));
+    bot.position.set(182.05,.87,40.95+bt*.41); g.add(bot);
+  }
+  bx(wood,3.0,.1,.55,177.6,.46,45.55);
+  bx(dark,.08,.46,.5,176.3,.23,45.55); bx(dark,.08,.46,.5,178.9,.23,45.55);
+  bx(wood,2.2,.06,.45,174.5,1.32,45.72);
+  bx(wood,2.2,.06,.45,174.5,.82,45.72);
+  CAP_DEFS.forEach(function(d,ci){
+    var hx=173.85+ci*.65;
+    var dome=new THREE.Mesh(new THREE.SphereGeometry(.14,12,8,0,Math.PI*2,0,Math.PI/2),
+      mat(d.c,.9));
+    dome.position.set(hx,1.36,45.72); g.add(dome);
+    bx(mat(d.c,.9),.3,.025,.2,hx,1.36,45.52);
+  });
+  var poster=new THREE.Mesh(new THREE.PlaneGeometry(1.7,1.15),
+    new THREE.MeshBasicMaterial({map:canvasTex(512,352,function(c,W,H){
+      c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
+      c.fillStyle="#14403a";c.fillRect(0,0,W,74);
+      c.fillStyle="#f4efe4";c.textAlign="center";
+      c.font="900 44px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("理 发 · 染 发",W/2,52);
+      c.fillStyle="#2c3138";
+      c.font="700 40px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("理发 ¥30 起",W/2,150);
+      c.fillText("染发 ¥40 起",W/2,215);
+      c.fillStyle="#8a2a24";
+      c.font="600 30px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("学生价 · 先试样子再决定",W/2,292);
+    })}));
+  poster.position.set(178.6,1.95,45.9); poster.rotation.y=Math.PI; g.add(poster);
+  var priceTag=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.85),
+    new THREE.MeshBasicMaterial({map:canvasTex(384,260,function(c,W,H){
+      c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
+      c.fillStyle="#2c3138";c.textAlign="center";
+      c.font="900 40px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("整套卖",W/2,58);
+      c.font="600 29px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("上衣+裤子+鞋 ¥79 起",W/2,122);
+      c.fillText("先试穿 · 镜子在里头",W/2,172);
+      c.fillStyle="#8a2a24";
+      c.fillText("买下才进衣柜",W/2,222);
+    })}));
+  priceTag.position.set(176.2,2.05,27.1); g.add(priceTag);
+  /* 三面镜子表面 + 框 */
+  MIRRORS.slice(0,3).forEach(function(m){
+    mirrorSurface(m,g);
+    bx(woodD,.07,m.h+.16,.09,m.mx+.02,m.y0+m.h/2,m.mz-m.w/2-.05);
+    bx(woodD,.07,m.h+.16,.09,m.mx+.02,m.y0+m.h/2,m.mz+m.w/2+.05);
+    bx(woodD,.07,.09,m.w+.2,m.mx+.02,m.y0+m.h+.05,m.mz);
+    bx(woodD,.07,.09,m.w+.2,m.mx+.02,m.y0-.04,m.mz);
+  });
+  B.flush();
+  /* 店员/理发师/顾客: 真人站在店里 */
+  function shopPerson(opt,x,z,ry){
+    var p=person(opt); p.position.set(x,0,z); p.rotation.y=ry;
+    hideCoatForFit(p); __shopNPCs.push(p); return p;
+  }
+  shopPerson({kind:"jacket",jacket:0x1e4a44,inner:0xf2f0ea,pants:0x2c3138,
+    pack:false,hairStyle:"bun",hair:0x241c18,h:1.66},174.1,28.72,0);
+  shopPerson({kind:"tee",jacket:0x2c3138,print:0xe8c07a,pants:0x1d2026,
+    pack:false,hairStyle:"crop",hair:0x30241c,h:1.76},180.15,42.6,-Math.PI/2);
+  shopPerson({kind:"hoodie",jacket:0x7ab8d8,pants:0x5a6a82,
+    pack:true,packC:0xc96a8a,hairStyle:"pony",pony:true,
+    hair:0x4a3220,h:1.63},177.4,34.15,Math.PI);
+  /* 碰撞: 墙/玻璃/货架/柜台/椅子/人 */
+  shopCol(172.3,182.7,26.7,27.1); shopCol(172.3,182.7,45.9,46.3);
+  shopCol(182.22,182.78,26.9,46.1);
+  shopCol(172.3,172.72,26.9,35.58); shopCol(172.3,172.72,37.42,46.1);
+  shopCol(172.62,173.15,37.42,39.05,2.8);
+  shopCol(175.55,181.85,27.42,28.05,1.8);
+  shopCol(174.85,179.95,32.5,33.3,1.75);
+  shopCol(181.62,182.28,27.9,31.3,1.7);
+  shopCol(181.68,182.28,32.25,34.95,1.0);
+  shopCol(173.05,175.15,29.15,30.15,1.15);
+  shopCol(180.72,182.35,35.34,35.5,2.3);
+  shopCol(180.72,182.35,37.5,37.66,2.3);
+  shopCol(180.68,181.62,40.88,41.72,1.5);
+  shopCol(180.68,181.62,43.48,44.32,1.5);
+  shopCol(181.72,182.3,40.6,44.6,1.0);
+  shopCol(176,179.2,45.22,45.9,.8);
+  shopCol(173.35,175.65,45.42,45.95,1.6);
+  shopCol(173.78,174.42,28.4,29.05,1.8);
+  shopCol(179.83,180.47,42.28,42.92,1.8);
+  shopCol(177.08,177.72,33.83,34.47,1.8);
+  mapRects.push({x:177.5,z:36.5,w:10,d:19,c:"#1e4a44",
+    name:"服装 · 理发",h:3.9});
+  addShelter(172.4,182.6,26.9,46.1,3.9);
+  var lab=nameSprite("服装 · 理发",10,"#ffe2a0");
+  lab.position.set(174.5,6.4,36.5); scene.add(lab); labelSprites.push(lab);
+}
+buildClothingStore();
+function shopTick(dt){
+  if(typeof player==="undefined")return;
+  var d=Math.hypot(player.position.x-177.5,player.position.z-36.5);
+  if(__shopLight)__shopLight.visible=d<70;
+  if(d<26&&mode!=="menu"&&!paused)
+    __shopNPCs.forEach(function(p){animatePerson(p,0,dt)});
+}
+window.__shopTick=shopTick;
+/* 店内互动点 (currentAct 调用): 衣架/镜子/理发椅/帽子架/收银台 */
+function shopActAt(){
+  var p=player.position;
+  if(p.x<171.8||p.x>183||p.z<26.2||p.z>46.8||p.y>2.4)return null;
+  var zones=[
+   {x:177.4,z:31.6,r:2.7,label:"衣架 · 挑衣服照镜子",
+    fn:function(){openFit("store","outfit","fit")}},
+   {x:180.2,z:36.5,r:2.3,label:"试衣镜 · 站镜子前换装",
+    fn:function(){openFit("store","outfit","fit")}},
+   {x:180.6,z:41.3,r:2.1,label:"理发椅 · 换发型发色",
+    fn:function(){openFit("store","hair","barber1")}},
+   {x:180.6,z:43.9,r:2.1,label:"理发椅 · 换发型发色",
+    fn:function(){openFit("store","hair","barber2")}},
+   {x:174.5,z:44.6,r:2.5,label:"帽子架 · 试戴帽子",
+    fn:function(){openFit("store","cap","fit")}},
+   {x:174.6,z:30.75,r:2.4,
+    label:__shopTry?"收银台 · 结账（试穿的"+shopTryName()+" ¥"+
+      shopTryInfo().price+"）":"收银台 · 问问店员",
+    fn:function(){
+      openFit("store",__shopTry?
+        (__shopTry.kind==="outfit"?"outfit":__shopTry.kind):"outfit","fit");
+      if(!__shopTry)fitNote("店员指了指里头：「衣服在衣架上，试衣镜在最里头；理发在南边两把椅子那儿。点一件先穿上身照镜子，买下再来我这儿结账。」");
+    }}];
+  var best=null,bd=1e9;
+  zones.forEach(function(zn){
+    var dd=Math.hypot(p.x-zn.x,p.z-zn.z);
+    if(dd<zn.r&&dd<bd){bd=dd;best=zn}
+  });
+  return best?{label:best.label,kind:"settle",fn:best.fn}:null;
+}
+
 /* 自创角色: 默认就是用户本人 174cm/65kg 棕发白T黑裤; 同学可捏自己的 */
 var custom={name:"",hair:"short",hairC:0x4a3220,glasses:false,pack:true,h:174,cap:null};
 function lookFrom(c,outfit,id){
@@ -1764,11 +2554,14 @@ function applyAppearance(){
     if(typeof rigRecolor==="function")rigRecolor();   /* A580 换的衣服/发色绑骨跟着变 */
     if(typeof rigSyncAccessories==="function")rigSyncAccessories();   /* A581 眼镜/书包/马尾/丸子头跟着捏人选择 */
     if(rigTrial.on&&typeof __rigShowProcedural==="function")
-      __rigShowProcedural(!!pose);   /* 姿势中程序化人物露面, 同 updateRigTrial */
+      __rigShowProcedural(!!pose||!!window.__mirrorFit);
+      /* 姿势/试衣中程序化人物露面, 真人与镜中人同一套样子 */
   }
   if(window.__clothPeople)
     window.__clothPeople=window.__clothPeople.filter(function(g){return g!==old});
   disposeObjectTree(old,typeof rigTrial!=="undefined"?rigTrial.group:null);
+  if(window.__mirrorFit&&window.__fitAfterAppearance)
+    window.__fitAfterAppearance();   /* A727 镜中人同步换装 */
 }
 document.querySelectorAll("#hairRow button").forEach(function(b){
   b.onclick=function(){custom.hair=b.dataset.h;

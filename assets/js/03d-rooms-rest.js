@@ -304,7 +304,25 @@ function buildDorm(room){
   [[-3.7,-2.2,0],[-3.7,.9,0],[3.9,-2.2,Math.PI],[3.9,.9,Math.PI]].forEach(function(q,i){
     bunk(g,q[0],q[1],q[2],seed+i*2,visit); col(q[0],q[1],1.25,2.3);
   });
-  cabinetRow(g,-.2,d/2-.35,4,Math.PI); col(-.2,d/2-.35,5,.7);
+  cabinetRow(g,-.95,d/2-.35,3,Math.PI); col(-.95,d/2-.35,3.8,.7);
+  /* A727 衣柜东头全身镜柜: 镜面朝屋里, 镜像克隆藏在柜体
+     腔里 (同服装店试衣镜一套), 站镜前换装实时照得见 */
+  (function(){
+    var frameM=mat(0x6d4c2e,.8),cavM=mat(0x3a414c,.95);
+    box(.09,2.14,.95,frameM,1.24,1.07,3.5,g);
+    box(.09,2.14,.95,frameM,2.46,1.07,3.5,g);
+    box(1.31,.09,.95,frameM,1.85,2.16,3.5,g);
+    box(1.31,.09,.95,frameM,1.85,.045,3.5,g);
+    box(1.24,2.1,.08,cavM,1.85,1.07,3.94,g).castShadow=false;
+    box(.06,2.02,.86,cavM,1.31,1.07,3.5,g).castShadow=false;
+    box(.06,2.02,.86,cavM,2.39,1.07,3.5,g).castShadow=false;
+    var strip=new THREE.Mesh(new THREE.BoxGeometry(1.0,.04,.06),
+      new THREE.MeshBasicMaterial({color:0xfff2d8}));
+    strip.position.set(1.85,2.06,3.16); g.add(strip);
+    if(typeof mirrorSurface==="function"&&typeof mirrorById==="function")
+      mirrorSurface(mirrorById("dorm"),g,0,-430);
+    col(1.85,3.5,1.34,.98);
+  })();
   /* 中间是空过道 (8人间照片: 两侧各2组上下铺, 没有长桌) */
   var suit=box(.52,.82,.3,mat(0x22262c,.5),-3.2,.45,d/2-1.15,g); suit.rotation.y=.2;  /* 门口行李箱 */
   col(-3.2,d/2-1.15,.62,.45,.86);   /* 行李箱实体, 跳得上去 (A281) */
@@ -364,6 +382,29 @@ function buildDorm(room){
   }
   actS(-2.6,-2.2,2.1,visit?"看看床铺":"躺下歇一会儿",function(){
     if(visit){toast("床铺","被子叠成豆腐块，床帘拉得严严实实。参观到此为止。");return}
+    /* A727 对照恶霸鲁尼宿舍床: 晚自习后上床睡觉直接过天,
+       不用干等熄灯结算; 白天照旧只是躺一会儿 */
+    if(mode==="gao"&&typeof timeMin!=="undefined"&&timeMin>=1260&&
+       typeof dayOver!=="undefined"&&!dayOver&&
+       typeof finishDay==="function"){
+      showEvent("上床睡觉","熄灯铃快来了。这一天过得怎么样，明天睁眼再算。",
+        [{label:"睡觉 · 过到明天",sub:"睡眠补满 · 今天就此结算",fn:function(){
+            setPose("lie",IN.x-3.7,IN.z-2.2,0);
+            stats.sleep=Math.min(100,stats.sleep+38);
+            stats.fatigue=Math.max(0,stats.fatigue-34);
+            renderStats();
+            setTimeout(function(){finishDay()},650);
+          }},
+         {label:"先躺一会儿",sub:"还不睡，躺着歇歇",fn:function(){
+            setPose("lie",IN.x-3.7,IN.z-2.2,0);
+            var _g2=smallGain("bed@"+room.n);
+            if(_g2){stats.sleep=Math.min(100,stats.sleep+12);
+              stats.fatigue=Math.max(0,stats.fatigue-8);}
+            renderStats();
+            toast("躺下了","床板有点硬，可这是全校最踏实的地方。挪动摇杆起来。");
+          }}]);
+      return;
+    }
     setPose("lie",IN.x-3.7,IN.z-2.2,0);
     var _g=smallGain("bed@"+room.n);
     if(_g){stats.sleep=Math.min(100,stats.sleep+12);
@@ -418,8 +459,8 @@ function buildDorm(room){
      女生回自己宿舍能换, 走读生没宿舍衣柜 (回家换) */
   if(!teacher&&typeof wardrobeOk==="function"&&indoor.b&&
      wardrobeOk(identity,indoor.b.id))
-    actS(-.2,d/2-1.35,1.9,"衣柜 · 换衣服照镜子",function(){
-      if(typeof openWardrobe==="function")openWardrobe("dorm");
+    actS(1.85,d/2-1.85,2.0,"衣柜镜 · 站镜子前换装",function(){
+      if(typeof openFit==="function")openFit("dorm","outfit","dorm");
     });
   actS(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
     var _g=smallGain("balcony@"+room.n);

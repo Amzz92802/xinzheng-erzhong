@@ -4518,6 +4518,7 @@ $("btnNightEv").onclick=function(){   /* A486/A496 随机事件测试入口, 全
   }else toast("随机事件","已经在进行中，或主菜单/赏景模式里不能触发——进漫游/高三、关掉赏景再试。");
 };
 function goMenu(){
+  if(window.__closeFit)window.__closeFit();   /* A727 试衣面板不带回菜单 */
   if(window.__clearActPose)window.__clearActPose();   /* A263 动作姿势不带回菜单 */
   window.__skipAutoContinue=true;   /* 主动回菜单, 本次不再自动续玩 */
   if(window.__autoSave)window.__autoSave();
@@ -5134,6 +5135,8 @@ function miniRewardApply(study,mood){
   if(close)close.addEventListener("click",function(){
     $("miniOverlay").classList.add("hidden");body.innerHTML="";
     if(typeof closeOverlays==="function")closeOverlays();});
+  /* A727 教室座位上课入口与暂停菜单同一套闸门 */
+  window.__openMini=function(){if(open)open.click()};
 })();
 /* 趣味随机小事件: 每分钟左右一件小事, 只报不催 */
 var __funT=35;
@@ -5267,7 +5270,7 @@ window.__miniWin=function(win){
       "<b>手势</b>：按钮那半屏快速下滑蹲下、上滑起身，车在身边上滑直接上车（电脑 C 蹲）。<br>"+
       "<b>手柄</b>：左摇杆移动、右摇杆视角，X 攻击、Y 互动、B 躲闪、LT 格挡、RT 重推；十字键上开轮盘、下做 LB/RB 选的动作、左右近身夸/挑衅（麻烦值时抓握/嘲讽），左摇杆按下蹲、右摇杆按下望远镜（举镜 LB/RB 调倍率）；菜单面板十字键选、A 确认、B 返回，滑杆左右调、LB/RB 跳八项。<br>"+
       "<b>换装</b>：回自己宿舍衣柜换衣服（走读生出校门回家换），买过的都在衣柜里，风格对的圈子好感涨一点，一天记一次；衣柜边镜子还能换发型发色、戴摘帽子眼镜、背放书包。<br>"+
-      "<b>买衣服理发</b>：学校里没有超市，出东校门逛街买——16 身衣服整套卖、10 款发型、4 种发色、3 顶帽子，全都先试穿试戴、买下进衣柜，解锁后镜子前随便换；没买穿回学校会自动脱下。钱是零花钱，跑腿能攒。<br>"+
+      "<b>买衣服理发</b>：学校里没有超市，出东校门过凤台路往南，对面有一间「服装 · 理发」真店——推门进去，16 身衣服挂在衣架上，站试衣镜前点一件就穿上身、镜子里同步变、能转身看；理发椅在店里南边，10 款发型、4 种发色、3 顶帽子都先试再买，买下进衣柜、穿回学校一直穿着（学校没校服），回宿舍衣柜镜前随便换；没付钱的试穿出店门就换回原来的。钱是零花钱，跑腿能攒。<br>"+
       "<b>小地图</b>点开大地图；按钮大小、透明度、左手模式、灵敏度、布局拖动都在暂停菜单调。存档有三个本机槽，在存档面板里。",
       [{label:"知道了",fn:function(){}}]);
   });

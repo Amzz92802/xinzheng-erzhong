@@ -566,7 +566,7 @@ function tick(dt){
   updateWind(dt);   /* 全校一个风 (A36): 树冠/国旗/云/落叶/雨雪同强度同风向 */
   updateTreeSeason(dt);   /* 四季树冠渐变 (A37) */
   updateClothSeason(dt);   /* 四季穿衣 (A39): 季节变了全员换装 */
-  if(typeof shopTryWatch==="function")shopTryWatch(dt);   /* A725 试穿穿回学校自动脱下 */
+  if(typeof shopTryWatch==="function")shopTryWatch(dt);   /* A728 没买的试穿出店门换回; 买下的穿进学校一直穿着 */
   var wind=window.__windNow||.3;
   /* flag wave: 风大旗面抖得快、甩得开; 没风时垂着慢慢晃。
      A153: 镜头离旗台太远时波浪看不见, 跳过逐顶点算+整表上传
@@ -794,6 +794,10 @@ function tick(dt){
   if(keys[_mv.right]||keys["arrowright"])ix+=1;
   ix+=joyVec.x; iz+=joyVec.y;
   var len=Math.hypot(ix,iz); if(len>1){ix/=len;iz/=len;len=1}
+  /* A727 试衣镜前: 左右转身、前后靠近退后, 不走开 */
+  if(window.__mirrorFit&&window.__fitInput){
+    window.__fitInput(ix,iz,dt); ix=0; iz=0; len=0;
+  }
   var running=keys["shift"]||runToggle||len>.92; /* A521 摇杆推满=跑, 无单独疾跑键 */
   if(len>.08&&pose){pose=null; if(player.position.y<groundY())player.position.y=groundY();
     player.userData.hips.rotation.x=0; player.userData.head.rotation.x=0;
@@ -946,6 +950,9 @@ function tick(dt){
   if(typeof rideUpdate==="function")rideUpdate(dt);   /* A516 骑行姿势/车轮/老师反应 */
   updateFootsteps(_animSpd);   /* 脚步声跟步态相位走, 脚落地才响 */
   applyPose();
+  /* A727 镜子镜像跟最终姿势走; 店员待机/店内灯按距离 */
+  if(window.__mirrorTick)window.__mirrorTick(dt);
+  if(window.__shopTick)window.__shopTick(dt);
   if(_gta&&!pose){   /* 起步前倾/刹车后仰+转弯侧倾, 只叠在第三人称的主角身上 */
     var _pu=player.userData;
     if(_pu.torso){_pu.torso.rotation.z+=turnLeanS; _pu.torso.rotation.x+=accelLeanS}
@@ -3151,6 +3158,28 @@ function drawMinimap(){
     ctx.fillStyle="#141a26";
     ctx.beginPath(); ctx.arc(qx,qz,1.8,0,7); ctx.fill();
   }
+  /* A727 对照恶霸鲁尼小地图: 麻烦值>0 时老师是红点 (躲着走);
+     服装店在范围内标「衣」字找得着 */
+  if(typeof __trouble!=="undefined"&&__trouble.v>0&&
+     typeof npcs!=="undefined"&&!(typeof indoor!=="undefined"&&indoor)){
+    npcs.forEach(function(n){
+      if(!n.teacher||!n.g.visible)return;
+      var x=X(n.g.position.x),z=Z(n.g.position.z);
+      if(x<6||z<6||x>W-6||z>W-6)return;
+      ctx.fillStyle="#ff4a3a";
+      ctx.beginPath();ctx.arc(x,z,4.4,0,7);ctx.fill();
+      ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.arc(x,z,4.4,0,7);ctx.stroke();
+    });
+  }
+  (function(){
+    var x=X(177.5),z=Z(36.5);
+    if(x<12||z<12||x>W-12||z>W-12)return;
+    ctx.fillStyle="#ffd76a";
+    ctx.beginPath();ctx.arc(x,z,8,0,7);ctx.fill();
+    ctx.fillStyle="#14403a";ctx.font="900 10px sans-serif";
+    ctx.textAlign="center";ctx.fillText("衣",x,z+3.5);
+  })();
   /* 玩家箭头 */
   ctx.translate(C,C); ctx.rotate(Math.PI-player.rotation.y);
   ctx.fillStyle="#fff";
@@ -4375,7 +4404,7 @@ var CHAPTERS=[
  {n:"第一章 · 空降",intro:"高三开学，你睁开眼，谁都不认识。先在校园里露个脸——恶霸鲁尼的第一课：先让人知道你是谁。",
   steps:[
    {t:"和一位名册同学认真说一次话",hint:"走近头顶有名牌的同学点互动",done:function(){return Object.keys(Q.talks).length>=1}},
-   {t:"上课小游戏过关一科",hint:"暂停菜单「课程与课间小游戏」",done:function(){return anySubjLv()>=1}},
+   {t:"上课小游戏过关一科",hint:"上课时回自己座位认真听课，或暂停菜单练习",done:function(){return anySubjLv()>=1}},
    {t:"收下 1 枚校园纪念章",hint:"金色光圈散在校园各处，地图上能看",done:function(){return typeof medalCount==="function"&&medalCount()>=1}}],
   outro:"有人开始记得你的名字了。赵天骄在人群边看了你一眼，什么都没说。"},
  {n:"第二章 · 分立",intro:"学霸、体育生、艺术生、班干部、普通同学，各有各的地盘和规矩。帮谁，都会得罪谁。",
