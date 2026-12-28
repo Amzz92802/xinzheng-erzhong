@@ -81,6 +81,9 @@ function person(opt){
       c.fillStyle="#f2f2f2"; c.fillRect(0,0,W,H);
       for(var y=0;y<H;y+=3){c.fillStyle=y%6?"rgba(120,120,120,.16)":"rgba(255,255,255,.20)";c.fillRect(0,y,W,1)}
       for(var x=0;x<W;x+=3){c.fillStyle=x%6?"rgba(110,110,110,.10)":"rgba(255,255,255,.12)";c.fillRect(x,0,1,H)}
+      /* A726 衣服纹理小做: 缝线虚线行, 近看衣物有针脚不是整片平色 */
+      c.fillStyle="rgba(90,90,90,.35)";
+      for(var sy=32;sy<H;sy+=64)for(var sx=0;sx<W;sx+=10)c.fillRect(sx,sy,5,1.6);
       var sd=917; function R(){sd=(sd*16807)%2147483647;return sd/2147483647}
       for(var i=0;i<26;i++){ /* 布料自然褶皱: 弯曲的暗线+旁边高光 */
         var x0=R()*W,y0=R()*H,len=40+R()*90,a=R()*6.28;
@@ -168,6 +171,12 @@ function person(opt){
       var pk=box(.012,.11,.02,pantsD,sd*.145,.02,.082,hips); pk.rotation.z=sd*.5; pk.castShadow=false;
       box(.02,.055,.012,pantsD,sd*.09,.085,.1,hips).castShadow=false;
     });
+    [-1,1].forEach(function(sd){ /* A726 腰侧衣褶阴影: 斜薄片贴腰腹两侧 */
+      var wr=box(.01,.2,.05,jacketD,sd*.158,.22,.045,torso);
+      wr.rotation.z=sd*.28; wr.castShadow=false;
+      var wr2=box(.01,.14,.04,jacketD,sd*.165,.34,-.03,torso);
+      wr2.rotation.z=-sd*.2; wr2.castShadow=false;
+    });
     box(.055,.04,.014,mat(0x8a8f96,.35),0,.085,.104,hips).castShadow=false;  /* 皮带扣 */
     box(.014,.09,.01,pantsD,0,-.01,.102,hips).castShadow=false;             /* 门襟线 */
   }
@@ -213,6 +222,10 @@ function person(opt){
     ball(packG,packM,0,-.205,-.178,.152,.222,.082);
     ball(packG,packM,0,-.295,-.248,.102,.125,.042);
     box(.19,.018,.012,strapM,0,-.165,-.288,packG).castShadow=false;  /* 前兜拉链 */
+    /* A726 书包细节: 侧兜 (放水杯)+底部加固带+前兜竖拉链 */
+    ball(packG,packM,.155,-.30,-.19,.045,.09,.07);
+    box(.26,.05,.15,strapM,0,-.415,-.185,packG).castShadow=false;
+    box(.014,.17,.012,strapM,.07,-.29,-.29,packG).castShadow=false;
     if(opt.charm){   /* 拉链小挂件 (A395): 约半数同学包上挂一个, 走跑时荡 */
       packCharm=new THREE.Group();
       packCharm.position.set(.085,-.165,-.292); packG.add(packCharm);
@@ -244,8 +257,16 @@ function person(opt){
       m.userData.baseScale=m.scale.clone()});
     sweatPatch={mat:pm,meshes:flat};
   })();
+  /* A726 体型差异: opt.build -1 瘦/0 匀称/1 壮, 躯干骨盆横向
+     缩放 ±7%, NPC 不再一个模子; 主角默认匀称 (65kg) */
+  var _build=opt.build||0;
+  if(_build){torso.scale.set(1+.07*_build,1,1+.05*_build);
+    hips.scale.set(1+.06*_build,1,1+.05*_build)}
   /* 头: 颅骨+下颌+鼻+耳, 脸曲面贴合 */
   var head=new THREE.Group(); head.position.y=.60; torso.add(head);
+  /* A726 脸型差异: 0 匀称/1 圆脸/2 长脸, 整头缩放五官头发同走 */
+  if(opt.faceShape===1)head.scale.set(1.07,.97,.99);
+  else if(opt.faceShape===2)head.scale.set(.94,1.05,.97);
   ball(head,skin,0,.105,0,.082,.112,.094);
   ball(head,skin,0,.032,.014,.06,.054,.068);                         /* 下颌/下巴 */
   ball(head,skin,0,.082,.093,.015,.027,.02,.25);                     /* 鼻子 */
@@ -282,56 +303,69 @@ function person(opt){
       b.castShadow=false; b.visible=false; return b});
     faceSweat={mat:sweatM,meshes:beads};
   })();
-  var _fv=opt.face!=null?opt.face:Math.floor(Math.random()*3);
-  window.__faces=window.__faces||[0,1,2].map(function(v){return canvasTex(256,288,function(c,W,H){
+  var _fv=opt.face!=null?opt.face%6:Math.floor(Math.random()*6);
+  /* A726 脸型六变体 (卡通精细): 眉粗细高低/眼宽眼高/单双眼皮/
+     虹膜深浅/鼻翼宽/嘴宽笑意逐变体不同, 中国高中生样; 纯贴图
+     零新增 draw, 全校共用六份 */
+  var FACE_V=[
+    {brow:2.6,browY:0,eyeW:21,eyeH:13,lid:1,iris:"#4a3220",nose:13,mouth:26,smile:3,lip:"#a95f52"},
+    {brow:2.1,browY:-3,eyeW:22,eyeH:15,lid:1,iris:"#3a2818",nose:11,mouth:28,smile:7,lip:"#b96a5e"},
+    {brow:3.1,browY:3,eyeW:20,eyeH:11,lid:0,iris:"#2c1e12",nose:15,mouth:24,smile:0,lip:"#9e584a"},
+    {brow:2.4,browY:-1,eyeW:19,eyeH:12,lid:1,iris:"#54382a",nose:12,mouth:23,smile:5,lip:"#b06a58"},
+    {brow:3.4,browY:2,eyeW:21,eyeH:10,lid:0,iris:"#241812",nose:14,mouth:27,smile:1,lip:"#a25a4c"},
+    {brow:1.9,browY:-4,eyeW:23,eyeH:16,lid:1,iris:"#46301e",nose:10,mouth:25,smile:8,lip:"#c07364"}];
+  window.__faces=window.__faces||[0,1,2,3,4,5].map(function(v){
+    var F=FACE_V[v];
+    return canvasTex(256,288,function(c,W,H){
     c.clearRect(0,0,W,H); c.lineCap="round";
-    /* 眼窝/鼻侧/下巴的柔和阴影, 让脸有体积 */
     [74,182].forEach(function(x){
       var gr=c.createRadialGradient(x,112,4,x,112,34);
       gr.addColorStop(0,"rgba(150,100,70,.20)"); gr.addColorStop(1,"rgba(150,100,70,0)");
       c.fillStyle=gr; c.beginPath(); c.arc(x,112,34,0,7); c.fill();
     });
-    [74,182].forEach(function(x,ei){
-      /* 眉毛: 一根根短线, 内高外低 */
-      c.strokeStyle="rgba(52,40,32,.88)";
-      for(var i=0;i<16;i++){var t=i/15,bx=x-26+t*52,by=82-Math.sin(t*Math.PI)*7+(v===2?3:0);
-        c.lineWidth=2.6-t*1.1; c.beginPath(); c.moveTo(bx,by+3);
+    [74,182].forEach(function(x){
+      c.strokeStyle="rgba(40,30,24,.9)";
+      for(var i=0;i<16;i++){var t=i/15,bx=x-26+t*52,
+        by=82+F.browY-Math.sin(t*Math.PI)*7;
+        c.lineWidth=F.brow-t*1.1; c.beginPath(); c.moveTo(bx,by+3);
         c.lineTo(bx+5,by-2-Math.sin(t*Math.PI)*2); c.stroke()}
-      /* 眼睛: 杏仁眼白+棕虹膜+瞳孔+高光+上眼睑线+双眼皮褶 */
+      var ew=F.eyeW,eh=F.eyeH;
       c.fillStyle="#f4efe8"; c.beginPath();
-      c.moveTo(x-21,116); c.quadraticCurveTo(x,103,x+21,116);
-      c.quadraticCurveTo(x,126,x-21,116); c.fill();
+      c.moveTo(x-ew,116); c.quadraticCurveTo(x,116-eh,x+ew,116);
+      c.quadraticCurveTo(x,116+eh*.72,x-ew,116); c.fill();
       c.save(); c.beginPath();
-      c.moveTo(x-21,116); c.quadraticCurveTo(x,103,x+21,116);
-      c.quadraticCurveTo(x,126,x-21,116); c.clip();
-      c.fillStyle="#4a3220"; c.beginPath(); c.arc(x,115,9.5,0,7); c.fill();
+      c.moveTo(x-ew,116); c.quadraticCurveTo(x,116-eh,x+ew,116);
+      c.quadraticCurveTo(x,116+eh*.72,x-ew,116); c.clip();
+      c.fillStyle=F.iris; c.beginPath(); c.arc(x,115,9.5,0,7); c.fill();
       c.fillStyle="#17100b"; c.beginPath(); c.arc(x,115,4.6,0,7); c.fill();
       c.fillStyle="rgba(255,255,255,.95)"; c.beginPath(); c.arc(x+3,111,2.2,0,7); c.fill();
       c.restore();
       c.strokeStyle="rgba(38,28,22,.92)"; c.lineWidth=3.2;
-      c.beginPath(); c.moveTo(x-21,116); c.quadraticCurveTo(x,102,x+21,116); c.stroke();
-      c.strokeStyle="rgba(120,84,60,.55)"; c.lineWidth=2;
-      c.beginPath(); c.moveTo(x-17,106); c.quadraticCurveTo(x,95,x+17,106); c.stroke(); /* 双眼皮 */
+      c.beginPath(); c.moveTo(x-ew,116);
+      c.quadraticCurveTo(x,115-eh,x+ew,116); c.stroke();
+      if(F.lid){c.strokeStyle="rgba(120,84,60,.55)"; c.lineWidth=2;
+        c.beginPath(); c.moveTo(x-ew+4,106);
+        c.quadraticCurveTo(x,95,x+ew-4,106); c.stroke()}
       c.strokeStyle="rgba(120,84,60,.4)"; c.lineWidth=1.8;
-      c.beginPath(); c.moveTo(x-15,124); c.quadraticCurveTo(x,130,x+15,124); c.stroke(); /* 卧蚕 */
+      c.beginPath(); c.moveTo(x-15,124); c.quadraticCurveTo(x,130,x+15,124); c.stroke();
     });
-    /* 鼻侧阴影 + 鼻孔 (3D 鼻梁在中间) */
     c.strokeStyle="rgba(150,102,72,.5)"; c.lineWidth=3;
-    [-13,13].forEach(function(dx){c.beginPath();c.moveTo(128+dx*.55,124);
+    [-F.nose,F.nose].forEach(function(dx){c.beginPath();c.moveTo(128+dx*.55,124);
       c.quadraticCurveTo(128+dx,150,128+dx,164);c.stroke()});
     c.fillStyle="rgba(110,70,50,.65)";
     [-8,8].forEach(function(dx){c.beginPath();c.ellipse(128+dx,170,3.4,2.4,0,0,7);c.fill()});
-    /* 嘴唇: 上下唇分色, 嘴角微收 */
-    var my=v===2?208:204, smile=v===1?7:v===0?3:0;
-    c.fillStyle=v===1?"#b96a5e":"#a95f52";
-    c.beginPath(); c.moveTo(102,my);
-    c.quadraticCurveTo(118,my-7,128,my-3); c.quadraticCurveTo(138,my-7,154,my);
-    c.quadraticCurveTo(140,my+11+smile,128,my+11+smile);
-    c.quadraticCurveTo(116,my+11+smile,102,my); c.fill();
+    var my=204+(v%3)*2, mw=F.mouth;
+    c.fillStyle=F.lip;
+    c.beginPath(); c.moveTo(128-mw,my);
+    c.quadraticCurveTo(128-mw*.38,my-7,128,my-3);
+    c.quadraticCurveTo(128+mw*.38,my-7,128+mw,my);
+    c.quadraticCurveTo(128+mw*.46,my+11+F.smile,128,my+11+F.smile);
+    c.quadraticCurveTo(128-mw*.46,my+11+F.smile,128-mw,my); c.fill();
     c.strokeStyle="rgba(110,52,44,.8)"; c.lineWidth=2.4;
-    c.beginPath(); c.moveTo(102,my); c.quadraticCurveTo(128,my+3+smile*.5,154,my); c.stroke();
+    c.beginPath(); c.moveTo(128-mw,my);
+    c.quadraticCurveTo(128,my+3+F.smile*.5,128+mw,my); c.stroke();
     c.fillStyle="rgba(255,255,255,.28)";
-    c.beginPath(); c.ellipse(128,my+7,13,3.4,0,0,7); c.fill();      /* 下唇高光 */
+    c.beginPath(); c.ellipse(128,my+7,13,3.4,0,0,7); c.fill();
   })});
   var faceM=new THREE.Mesh(new THREE.CylinderGeometry(.0945,.0905,.165,IS_PHONE?14:20,1,true,-.60,1.20),
     __stdMat({map:window.__faces[_fv],transparent:true,roughness:.65}));
@@ -578,6 +612,7 @@ function person(opt){
       box(.104,.016,.24,mat(0xd8d2c4,.6),0,-.062,.036,shoe).castShadow=false; /* 中底条 */
     }
     box(.012,.026,.13,mat(0x22262c,.7),sd*.05,-.032,.03,shoe).castShadow=false; /* 侧条纹 */
+    box(.07,.05,.014,mat(0x22262c,.7),0,-.028,-.112,shoe).castShadow=false; /* A726 鞋跟贴片 */
     return {hip:hip,knee:knee,ankle:shoe};
   }
   var aL=arm(-1), aR=arm(1), lL=leg(-1), lR=leg(1);
@@ -2858,19 +2893,21 @@ var npcRoutes=[
  [[28,-58],[60,-58],[60,-36],[8,-36],[8,-58]]
 ];
 var npcNames=["同学A","同学B","值日生","校队队员","课代表","同学C","住校生","同学D","同学E","体育委员","同学F","班长"];
+/* A726 NPC 差异拉满: 脸六变体/圆长脸/瘦壮体型/发型层次/黑发深棕/
+   黄皮肤深浅/鞋色逐人不同, 便装无校服, 不再一个模子换色 */
 var npcLooks=[
- {kind:"tee",jacket:0xf2f0ea,print:0x2c3138,pants:0x1d2026,packC:0x22262c},
- {kind:"tee",jacket:0xe8d8e2,print:0xc96a8a,pants:0x4a5a72,pony:true,packC:0xc96a8a,glasses:true,charm:0xe88ab0},
- {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026},
- {kind:"tee",jacket:0xa03424,print:0xf2f0ea,pack:false,pants:0x22262c,shoe:0xd86a2a},
- {kind:"hoodie",jacket:0xd8d2c4,pants:0x2c3138,pony:true,packC:0x3c5a3c,charm:0xf2c94c},
- {kind:"jacket",jacket:0x35424e,inner:0xf2f0ea,pants:0x1d2026,packC:0xe8a13a,glasses:true},
- {kind:"tee",jacket:0x9ec0d8,print:0xf2f0ea,pants:0xe2ded2,pony:true,packC:0x5a3c6e,charm:0x9ec0d8},
- {kind:"tee",jacket:0xf2f0ea,print:0xa03424,pants:0x5a6a82,packC:0x24365a},
- {kind:"hoodie",jacket:0x5a6e4c,pants:0x2c2c30,packC:0xa03424,glasses:true,charm:0x5a8a4c},
- {kind:"tee",jacket:0x1e4a3c,print:0xf2c94c,pack:false,pants:0x1d2026,shoe:0xf2c94c},
- {kind:"jacket",jacket:0xc4b49a,inner:0x2c3138,pants:0x3a3430,pony:true,packC:0x2b5f9e,charm:0xe8a13a},
- {kind:"tee",jacket:0x2c2c30,print:0xe8e2d2,pants:0x4a4a52,packC:0x8a4a38,glasses:true,charm:0xc96a2e}
+ {kind:"tee",jacket:0xf2f0ea,print:0x2c3138,pants:0x1d2026,packC:0x22262c,face:0,hairStyle:"crop",hair:0x1c1611,build:0,shoe:0xf0ece0},
+ {kind:"tee",jacket:0xe8d8e2,print:0xc96a8a,pants:0x4a5a72,pony:true,packC:0xc96a8a,glasses:true,charm:0xe88ab0,face:5,faceShape:1,hair:0x241c18,skin:0xf0c8a4,build:-1,shoe:0xf6f2ea},
+ {kind:"hoodie",jacket:0x2c3138,pants:0x3a4048,packC:0x1d2026,face:2,faceShape:2,hairStyle:"buzz",hair:0x14100c,skin:0xdfae82,build:1,shoe:0x2c3138},
+ {kind:"tee",jacket:0xa03424,print:0xf2f0ea,pack:false,pants:0x22262c,shoe:0xd86a2a,face:4,hairStyle:"quiff",hair:0x1c1611,build:1},
+ {kind:"hoodie",jacket:0xd8d2c4,pants:0x2c3138,packC:0x3c5a3c,charm:0xf2c94c,face:1,hairStyle:"halfup",h:1.66,hair:0x2e2018,build:0,shoe:0xe8e2d2},
+ {kind:"jacket",jacket:0x35424e,inner:0xf2f0ea,pants:0x1d2026,packC:0xe8a13a,glasses:true,face:3,faceShape:2,hairStyle:"middle",hair:0x241c18,skin:0xf0c8a4,build:-1,shoe:0x3a4048},
+ {kind:"tee",jacket:0x9ec0d8,print:0xf2f0ea,pants:0xe2ded2,packC:0x5a3c6e,charm:0x9ec0d8,face:1,faceShape:1,hairStyle:"twintail",h:1.64,hair:0x1c1611,build:-1,shoe:0xf6f2ea},
+ {kind:"tee",jacket:0xf2f0ea,print:0xa03424,pants:0x5a6a82,packC:0x24365a,face:3,hairStyle:"sweep",hair:0x2e2018,skin:0xd8a276,build:0,shoe:0xa03424},
+ {kind:"hoodie",jacket:0x5a6e4c,pants:0x2c2c30,packC:0xa03424,glasses:true,charm:0x5a8a4c,face:2,hairStyle:"curly",hair:0x14100c,build:1,shoe:0xe8e2d2},
+ {kind:"tee",jacket:0x1e4a3c,print:0xf2c94c,pack:false,pants:0x1d2026,shoe:0xf2c94c,face:4,faceShape:1,hairStyle:"wolf",hair:0x241c18,skin:0xdfae82,build:0},
+ {kind:"jacket",jacket:0xc4b49a,inner:0x2c3138,pants:0x3a3430,packC:0x2b5f9e,charm:0xe8a13a,face:5,hairStyle:"bob",h:1.68,hair:0x2e2018,build:0,shoe:0x8a5a3c},
+ {kind:"tee",jacket:0x2c2c30,print:0xe8e2d2,pants:0x4a4a52,packC:0x8a4a38,glasses:true,charm:0xc96a2e,face:0,faceShape:2,hairStyle:"crop",hair:0x1c1611,skin:0xd8a276,build:-1,shoe:0x22262c}
 ];
 var npcs=[];
 npcNames.forEach(function(name,i){

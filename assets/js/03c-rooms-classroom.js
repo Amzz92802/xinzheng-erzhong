@@ -540,6 +540,10 @@ function buildClassroom(room,empty){
      =单层约958㎡, 每层6间+走廊楼梯反推开间, 与照片数窗8.4-9.6m交叉验证,
      取开间 (东西) 9.6m x 进深 (南北) 10.2m。 */
   var w=9.6,d=10.2,g=interiorG;
+  /* A726 精细度样板教室: 只立德楼高三1班 + 自己的班 (用户看行
+     再全校铺), 杂物层见课桌椅后; 教室无窗帘是照片确证, 不加 */
+  var fineClass=!empty&&indoor.b.id==="lide"&&
+    (room.n==="高三1班"||isMyClass(room.n));
   /* 窗按用户真实教室照片 (photos6 教室全景 + wechat-1911 窗下柜全景):
      南墙走廊侧前后门之间两扇大窗; 北墙两组大窗 (西组宽四扇/东组三扇,
      中间墙垛挂白板), 窗下整排储物柜; 黑色窗框, 上大下小两排玻璃, 无窗帘。
@@ -594,6 +598,20 @@ function buildClassroom(room,empty){
       c.fillText("黑板 · 地面",762,102); c.fillText("走廊 · 倒垃圾",762,144);
       c.strokeStyle="rgba(240,246,240,.6)";c.lineWidth=2.5;
       c.beginPath();c.ellipse(930,196,52,30,-.2,0,7);c.stroke();
+    }
+    if(fineClass){   /* A726 样板: 粉笔书写痕迹 (通用笔画/下划线/擦痕, 不编具体内容) */
+      c.strokeStyle="rgba(240,246,240,.5)";c.lineWidth=2;
+      for(var _cl=0;_cl<5;_cl++){
+        var _cy=96+_cl*26,_cx=40+(_cl%2)*18;
+        c.beginPath();c.moveTo(_cx,_cy);
+        for(var _cs=0;_cs<7;_cs++)
+          c.lineTo(_cx+22+_cs*30,_cy+((_cs*37+_cl*13)%9)-4);
+        c.stroke();
+      }
+      c.strokeStyle="rgba(255,226,150,.65)";c.lineWidth=3;
+      c.beginPath();c.moveTo(44,178);c.lineTo(210,178);c.stroke();
+      for(var _ce=0;_ce<8;_ce++){c.fillStyle="rgba(220,235,225,.16)";
+        c.beginPath();c.ellipse(760+(_ce*53)%220,150+(_ce*29)%70,42,9,(_ce%4)*.3,0,7);c.fill()}
     }
     if(boardState[key]){
       c.fillStyle="#ffe2a0";c.font="900 34px 'Kaiti SC','KaiTi','Songti SC',serif";
@@ -976,6 +994,86 @@ function buildClassroom(room,empty){
       if(!empty)seats.push([x,z]);
     }
   });
+  if(fineClass){
+    /* A726 精细样板杂物层: 书包挂椅背/放脚边、水杯、笔袋、卷子、
+       墙面通用纸张 (只有红头条+灰线, 不编文字)、粉笔槽粉笔灰+
+       板擦、窗台杂物、门口地面磨痕。全部收进两份实例化网格
+       (盒子+圆柱, instanceColor 上色), 整间教室只多 2 个 draw;
+       位置按座位种子固定, 每次进同一间摆法一致。 */
+    var _fb=[], _fc=[];
+    function fb(x,y,z,sx,sy,sz,col,ry,rz){
+      _fb.push([x,y,z,sx,sy,sz,col,ry||0,rz||0])}
+    var packCols=[0x2c3138,0xa03424,0x2c4a72,0x3c6b4c,0xc96a8a,0xe8a13a,0x5a3c6e];
+    seats.forEach(function(st,si){
+      var x=st[0],z=st[1],sd=si*7+3;
+      if(sd%5<2){   /* 书包挂椅背西侧 */
+        var pc=packCols[sd%7];
+        fb(x-.82,.56,z+(sd%3-1)*.08,.2,.44,.34,pc);
+        fb(x-.94,.5,z+(sd%3-1)*.08,.06,.27,.24,pc);
+        fb(x-.82,.81,z+(sd%3-1)*.08,.05,.07,.17,0x22262c);
+      }else if(sd%5===2){   /* 书包放脚边地上 */
+        var pc2=packCols[(sd+3)%7];
+        fb(x-.3,.23,z+.52,.34,.46,.22,pc2,(sd%4)*.3);
+        fb(x-.3,.2,z+.65,.24,.3,.05,pc2,(sd%4)*.3);
+      }
+      if(sd%3===0)_fc.push([x+.22,.9,z-.3,packCols[(sd+1)%7]]);  /* 水杯 */
+      if(sd%3===1)fb(x+.18,.83,z+.26,.2,.06,.09,packCols[(sd+2)%7],.3); /* 笔袋 */
+      if(sd%4===1)fb(x-.05,.815,z+.18,.3,.025,.22,0xf2eee2,-.22);       /* 散卷子 */
+      if(sd%6===3)fb(x+.26,.82,z+.05,.05,.03,.05,0xf4f4f0);             /* 橡皮 */
+    });
+    /* 墙面通用纸张: 南墙窗间墙垛+北墙墙垛, 红头条+灰线不编字 */
+    [[-.2,d/2-.14,Math.PI],[.35,d/2-.14,Math.PI],
+     [-4.35,-d/2+.14,0],[4.35,-d/2+.14,0]].forEach(function(pp,pi){
+      fb(pp[0],2.05,pp[1],.42,.58,.015,0xf6f2e6,pp[2],pi%2?.03:-.03);
+      fb(pp[0],2.28,pp[1]+(pp[2]?-.012:.012),.42,.09,.017,0xa03424,pp[2],pi%2?.03:-.03);
+      for(var ln=0;ln<4;ln++)
+        fb(pp[0],2.08-ln*.11,pp[1]+(pp[2]?-.012:.012),.32,.025,.017,0x9aa2ac,pp[2],pi%2?.03:-.03);
+    });
+    /* 粉笔槽: 粉笔灰带+板擦+粉笔头 */
+    fb(w/2-.3,1.135,0,.16,.012,6.6,0xdfe6da);
+    fb(w/2-.3,1.17,-1.4,.09,.05,.3,0x6d543c);
+    fb(w/2-.3,1.2,-1.4,.07,.03,.26,0x3c4a42);
+    [-.6,.9,2.2].forEach(function(cz){fb(w/2-.3,1.15,cz,.03,.03,.11,0xf4f4f0)});
+    /* 讲台: 红笔+卷子+水杯 */
+    fb(w/2-1.0,1.21,.18,.18,.025,.03,0xc0271c,.4);
+    fb(w/2-.95,1.16,-.05,.34,.04,.26,0xf2eee2,-.15);
+    _fc.push([w/2-1.15,1.24,.62,0x2c4a72]);
+    /* 南窗台杂物 + 饮水机边水杯摞/水渍 */
+    fb(-1.9,1.0,d/2-.1,.36,.09,.26,0xf2eee2,.12);
+    _fc.push([1.95,1.02,d/2-.08,0xc96a8a]);
+    _fc.push([3.28,.62,-d/2+.66,0xe8e2d2]);
+    fb(3.55,.012,-d/2+.78,.5,.012,.34,0x8a949c);
+    /* 前后门口地面磨痕 */
+    [3.9,-3.9].forEach(function(dx){
+      fb(dx,.008,d/2-.7,1.3,.01,1.1,0xb9b2a2);
+      fb(dx+.2,.012,d/2-.5,.7,.01,.5,0xa8a294);
+    });
+    var _unit=new THREE.BoxGeometry(1,1,1);
+    var _im=new THREE.InstancedMesh(_unit,
+      __stdMat({color:0xffffff,roughness:.85}),_fb.length);
+    var _M=new THREE.Matrix4(),_Q=new THREE.Quaternion(),
+        _E=new THREE.Euler(),_V=new THREE.Vector3(),_S=new THREE.Vector3();
+    _fb.forEach(function(a,i){
+      _E.set(0,a[7],a[8]); _Q.setFromEuler(_E);
+      _M.compose(_V.set(a[0],a[1],a[2]),_Q,_S.set(a[3],a[4],a[5]));
+      _im.setMatrixAt(i,_M); _im.setColorAt(i,new THREE.Color(a[6]));
+    });
+    _im.instanceMatrix.needsUpdate=true;
+    if(_im.instanceColor)_im.instanceColor.needsUpdate=true;
+    _im.castShadow=false; _im.receiveShadow=true; g.add(_im);
+    var _cm=new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(.052,.047,.19,10),
+      __stdMat({color:0xffffff,roughness:.4}),_fc.length);
+    _fc.forEach(function(a,i){
+      _M.compose(_V.set(a[0],a[1],a[2]),
+        _Q.identity(),_S.set(1,1,1));
+      _cm.setMatrixAt(i,_M); _cm.setColorAt(i,new THREE.Color(a[3]));
+    });
+    _cm.instanceMatrix.needsUpdate=true;
+    if(_cm.instanceColor)_cm.instanceColor.needsUpdate=true;
+    _cm.castShadow=false; g.add(_cm);
+    window.__fineClassCount=_fb.length+_fc.length;
+  }
   if(empty){
     box(.7,.9,1.6,mat(0x8a7a62,.9),-4.25,.45,-4.2,g);            /* 旧纸箱靠西墙 */
     box(.6,.7,1.2,mat(0x9a8a6e,.9),-4.25,1.25,-4.2,g);

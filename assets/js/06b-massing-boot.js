@@ -3174,13 +3174,27 @@ function updateActAnim(dt){
   else if(a.id==="point"){u.armR.rotation.x=-1.5*k;u.elbowR.rotation.x=-.1*k}
   else if(a.id==="grab"){u.armR.rotation.x=-1.3*k;u.elbowR.rotation.x=-.55*k;
     u.armL.rotation.x=.35*k;u.torso.rotation.x=.16*k}
-  else if(a.id==="heart"){u.armL.rotation.x=-2.4*k;u.armR.rotation.x=-2.4*k;
-    u.elbowL.rotation.x=-1.9*k;u.elbowR.rotation.x=-1.9*k}
+  else if(a.id==="heart"){
+    /* A726 比心重做 (用户真机截图: 双臂前举再肘部后折, 手落头
+       两侧一高一低像投降): 大心在正面平面里围——双臂侧举过头
+       (肩 z 轴外展 2.71rad, 上臂与竖直成 25°), 肘同向弯 1.42
+       前臂斜向内上, 按肩宽 .205/上臂 .30/指尖 .40 实测指尖在
+       头顶上方约 .18m 处相接 (x≈0, y≈1.93), 肘在头两侧同高
+       (±.33,1.71) 不穿头; 肩 x 轴 +.16 把整颗心微微前倾出
+       头顶平面。从当前姿势按包络 k 插值: 待机左右微晃随 k 增大
+       消失, 保持段 k=1 左右严格镜像, 收招平滑回待机。 */
+    var _hl=function(o,ax,tg){o.rotation[ax]+=(tg-o.rotation[ax])*k};
+    _hl(u.armL,"z",-2.71); _hl(u.armR,"z",2.71);
+    _hl(u.armL,"x",.16); _hl(u.armR,"x",.16);
+    _hl(u.elbowL,"z",-1.42); _hl(u.elbowR,"z",1.42);
+    _hl(u.elbowL,"x",0); _hl(u.elbowR,"x",0);
+    if(u.head)_hl(u.head,"x",-.18);   /* 抬头看手比的心 */
+  }
   else if(a.id==="thumb"){u.armR.rotation.x=-.9*k;u.elbowR.rotation.x=-1.8*k}
   else if(a.id==="stretch"){u.armL.rotation.x=-3*k;u.armR.rotation.x=-3*k;
     u.torso.rotation.x=-.22*k}
-  else if(a.id==="yawn"){u.armR.rotation.x=-1.9*k;u.elbowR.rotation.x=-2.2*k;
-    u.head.rotation.x=-.25*k}
+  else if(a.id==="yawn"){u.armR.rotation.x=-.85*k;u.elbowR.rotation.x=-2.5*k;
+    u.head.rotation.x=.1*k}   /* A726 上臂前下+肘深弯, 手掌落嘴前 (旧版手到头顶后) */
   else if(a.id==="crouch"||a.id==="sit"){u.hips.position.y-=.42*k;
     u.kneeL.rotation.x+=1.5*k;u.kneeR.rotation.x+=1.5*k}
   else if(a.id==="lie"){u.hips.rotation.x=-1.35*k;u.hips.position.y-=.55*k}

@@ -2818,6 +2818,7 @@ function procFindBones(){
   var want={hips:/Hips$/,spine:/Spine$/,spine1:/Spine1$/,spine2:/Spine2$/,
     neck:/Neck$/,head:/Head$/,
     lArm:/LeftArm$/,lFore:/LeftForeArm$/,rArm:/RightArm$/,rFore:/RightForeArm$/,
+    lHand:/LeftHand$/,rHand:/RightHand$/,   /* A726 比心前臂瞄准用腕骨 */
     lUp:/LeftUpLeg$/,lLeg:/LeftLeg$/,
     lFoot:/LeftFoot$/,rUp:/RightUpLeg$/,rLeg:/RightLeg$/,rFoot:/RightFoot$/};
   var found={};
@@ -3089,20 +3090,23 @@ function rigLifeOverlay(dt,spd,air){
   if(actId==="shake")headYaw+=Math.sin(act.t*9)*.45*ak;
   if(actId==="phone"||actId==="drink")headPitch-=.34*ak;
   if(actId==="yawn")headPitch+=.2*ak;
+  if(actId==="heart")headPitch+=.16*ak;   /* A726 抬头看头顶的大心 */
   rot(bones.head,right,headPitch); rot(bones.head,up,headYaw);
   rot(bones.head,fwd,Math.sin(t*.47)*.03*idleW);
   /* ---- 手臂 (A264): 待机/走/跑/跳一律零叠加, 胳膊完全归整套
      骨骼动画; 只有轮盘动作 (ak>0) 和骑行扶把才接管, 动作一结束
      目标角归零、快速收回 clip 姿势, 不斜举残留。 ---- */
-  var aLp=0,aRp=0,aLab=0,aRab=0,eLp=0,eRp=0;
+  var aLp=0,aRp=0,aLab=0,aRab=0,eLp=0,eRp=0,eLab=0,eRab=0;
   if(ak>0){
-    if(actId==="wave"){aRp+=2.45*ak;eRp+=(.25+Math.sin(act.t*14)*.4)*ak;aRab-=.25*ak}
-    else if(actId==="heart"){aLp+=2.2*ak;aRp+=2.2*ak;eLp+=1.7*ak;eRp+=1.7*ak}
+    /* A726 挥手摆动改绕 fwd 轴左右摆 (同程序化肘 z 轴), 旧版绕
+       right 轴前后扇像招手叫人; 比心不在这里叠角, 见下方瞄准 */
+    if(actId==="wave"){aRp+=2.45*ak;eRp+=.18*ak;
+      eRab+=Math.sin(act.t*14)*.45*ak;aRab-=.25*ak}
     else if(actId==="stretch"){aLp+=2.9*ak;aRp+=2.9*ak;aLab+=.3*ak;aRab-=.3*ak}
     else if(actId==="point"){aRp+=1.45*ak}
     else if(actId==="grab"){aRp+=1.25*ak;eRp+=.55*ak;aLp-=.35*ak}
     else if(actId==="thumb"){aRp+=.85*ak;eRp+=1.6*ak}
-    else if(actId==="yawn"){aRp+=1.7*ak;eRp+=2.0*ak}
+    else if(actId==="yawn"){aRp+=.85*ak;eRp+=2.35*ak}   /* A726 手掌回嘴前, 不上头顶 */
     else if(actId==="phone"||actId==="drink"){aRp+=1.05*ak;eRp+=1.35*ak}
     else if(actId==="selfie"){aRp+=1.55*ak;eRp+=.3*ak}
     else if(actId==="push"){aLp+=1.55*_pk;aRp+=1.55*_pk;eLp+=.15*_pk;eRp+=.15*_pk}
@@ -3135,16 +3139,52 @@ function rigLifeOverlay(dt,spd,air){
   }
   /* 六个手臂角统一低通: 动作到位约 .1 秒跟上不拖泥, 待机/走路
      的小抖动被吃掉, 胳膊不再一帧一跳 */
-  var _sm=rigTrial._armSm||(rigTrial._armSm={aLp:0,aRp:0,aLab:0,aRab:0,eLp:0,eRp:0});
+  var _sm=rigTrial._armSm||(rigTrial._armSm={aLp:0,aRp:0,aLab:0,aRab:0,eLp:0,eRp:0,eLab:0,eRab:0});
+  if(_sm.eLab==null){_sm.eLab=0;_sm.eRab=0}   /* A726 旧平滑器补肘外展通道 */
   /* A263 动作结束胳膊快速收回骨骼动画并吸附归零: 旧版慢衰减,
      挥手/指方向后右臂斜举着好一会儿才放下, 看着像卡住 */
   var _sk=1-Math.exp(-dt*((ak>0||_riding)?14:22));
   _sm.aLp+=(aLp-_sm.aLp)*_sk; _sm.aRp+=(aRp-_sm.aRp)*_sk;
   _sm.aLab+=(aLab-_sm.aLab)*_sk; _sm.aRab+=(aRab-_sm.aRab)*_sk;
   _sm.eLp+=(eLp-_sm.eLp)*_sk; _sm.eRp+=(eRp-_sm.eRp)*_sk;
+  _sm.eLab+=(eLab-_sm.eLab)*_sk; _sm.eRab+=(eRab-_sm.eRab)*_sk;
   if(!(ak>0)&&!_riding)for(var _ak2 in _sm)if(Math.abs(_sm[_ak2])<.012)_sm[_ak2]=0;
-  rot(bones.lArm,right,_sm.aLp); rot(bones.lArm,fwd,_sm.aLab); rot(bones.lFore,right,_sm.eLp);
-  rot(bones.rArm,right,_sm.aRp); rot(bones.rArm,fwd,_sm.aRab); rot(bones.rFore,right,_sm.eRp);
+  rot(bones.lArm,right,_sm.aLp); rot(bones.lArm,fwd,_sm.aLab);
+  rot(bones.lFore,right,_sm.eLp); rot(bones.lFore,fwd,_sm.eLab);
+  rot(bones.rArm,right,_sm.aRp); rot(bones.rArm,fwd,_sm.aRab);
+  rot(bones.rFore,right,_sm.eRp); rot(bones.rFore,fwd,_sm.eRab);
+  /* A726 绑骨比心: 不叠角度 (clip 待机双臂本就不完全对称, 叠同角
+     还是「一高一低」, 用户真机截图), 改世界坐标瞄准——双肘目标
+     按身体中线镜像同高 (肩宽外 1.62 倍、肩上 .27m), 双手共同瞄
+     头顶上方中线一点 (肩上 .50m、微前 .09m), 前臂瞄该点腕部
+     自然短一截、指尖正好相接。按包络 ak 从 clip 姿势 slerp:
+     保持段 ak=1 严格镜像, 收招 blend 回 clip。尺寸按实测肩宽
+     缩放, 捏身高大小都成立。 */
+  if(actId==="heart"&&ak>0&&bones.lFore&&bones.rFore&&
+     bones.lHand&&bones.rHand&&typeof procAimBone==="function"){
+    rigTrial.model.updateMatrixWorld(true);
+    var _sL=bones.lArm.getWorldPosition(new THREE.Vector3());
+    var _sR=bones.rArm.getWorldPosition(new THREE.Vector3());
+    var _C=_sL.clone().add(_sR).multiplyScalar(.5);
+    var _halfW=Math.max(.13,_sL.distanceTo(_sR)/2), _hsc=_halfW/.205;
+    var _meet=_C.clone().addScaledVector(up,.5*_hsc)
+      .addScaledVector(fwd,.09*_hsc);
+    var _aim=function(bone,from,to,child){
+      var q0=bone.quaternion.clone();
+      procAimBone(bone,from,to,child.getWorldPosition(new THREE.Vector3()));
+      var q1=bone.quaternion.clone();
+      bone.quaternion.copy(q0).slerp(q1,ak);
+      bone.updateMatrixWorld(true);
+    };
+    [[bones.lArm,bones.lFore,bones.lHand,_sL],
+     [bones.rArm,bones.rFore,bones.rHand,_sR]].forEach(function(sd){
+      var sgn=(sd[3].clone().sub(_C).dot(right)>=0)?1:-1;
+      var elbow=_C.clone().addScaledVector(right,sgn*1.62*_halfW)
+        .addScaledVector(up,.27*_hsc).addScaledVector(fwd,.04*_hsc);
+      _aim(sd[0],sd[3],elbow,sd[1]);
+      _aim(sd[1],sd[1].getWorldPosition(new THREE.Vector3()),_meet,sd[2]);
+    });
+  }
   /* ---- 腿: 只在原地跳/落地/蹲坐时叠, 走跑交回 clip 与楼梯 IK ---- */
   var legFree=!(typeof procLoco!=="undefined"&&procLoco.weight>.5&&!air);
   if(false&&legFree&&air&&standJump){
@@ -3236,7 +3276,8 @@ if($("btnProc"))$("btnProc").onclick=function(){
    同机位开/关对比, 量化看行内副标题(实例/三角/draw/P50)。 */
 /* __lideStart */
 function buildLideSample(){
-  var B={white:[],cream:[],dark:[],red:[],grey:[],curtain:[],green:[],pale:[]};
+  var B={white:[],cream:[],dark:[],red:[],grey:[],curtain:[],green:[],pale:[],
+         stain:[]};   /* A726 立德楼精细样板水痕/污渍色 */
   function put(k,x,y,z,sx,sy,sz){B[k].push([x,y,z,sx,sy,sz])}
   var FH=3.7, units=[4,13.6,23.2,32.8,42.4,52];
   var cols=[-3.75]; for(var cx=-0.8;cx<=56.81;cx+=4.8)cols.push(Math.round(cx*10)/10);
@@ -3687,6 +3728,140 @@ function buildLideSample(){
       put("dark",cx+u+.75,fj*FH+.5,zS+.5,.7,.4,.04);
     }
   });
+  /* ===== A726 精细度样板: 只立德楼一栋 (用户拍板先样板后全校) =====
+     深度层全校铺过后近看还是平面: 墙面整片平色、窗框只有一圈、
+     屋顶边沿一刀切。样板只在立德楼 (z=-72) 再叠一层, 用户看行
+     再推广: ①北墙砖纹分格板 (照片纹理 brick-pink/cream/block-
+     grey 按楼层分色同既有分色带, 窗间墙+窗下/窗上墙分块贴,
+     合并几何三份材质, 砖缝按真实米数) ②窗框外压条+窗台盖板
+     端头 (南北两面) ③墙面分缝 (横向窗台线/窗顶线+竖向开间缝)
+     ④女儿墙压顶分段+接缝+四角压顶石, 东山墙补腰线与檐口
+     ⑤入口石材台面+防滑条+两侧矮墙+门洞收边 (教学楼敞开走廊
+     直接进是照片确证, 不编雨棚门廊与抬高台阶) ⑥窗台下水痕+
+     墙脚溅水污渍带。颜色全取既有色板/分色带, 不编新立面色;
+     构件进同一批实例分块 (同格子零新增 draw), 砖纹板合并成
+     3 个网格带包围球剔除。 */
+  var fineMeshes=[], fineCount=0;
+  (function lideFine(){
+    var wallZ=-65.18, nz=-78.82;
+    function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
+    for(var fi=0;fi<5;fi++){
+      var Y=fi*FH;
+      /* 墙面横向分缝: 窗台线/窗顶线南北通长 */
+      [Y+.62,Y+3.08].forEach(function(gy){
+        fp("dark",28,gy,wallZ+.1,64,.045,.03);
+        fp("dark",28,gy,-78.855,64,.045,.03);
+      });
+      /* 墙脚溅水污渍带 (只一楼) */
+      if(fi===0){
+        fp("stain",28,.22,wallZ+.1,64,.44,.025);
+        fp("stain",28,.22,-78.85,64,.44,.025);
+      }
+      units.forEach(function(ux){
+        /* 竖向开间分缝 (窗与门之间/北墙窗间) */
+        [-2.95,2.95].forEach(function(off)
+          {fp("dark",ux+off,Y+FH/2,wallZ+.1,.04,FH,.03)});
+        fp("dark",ux-4.8,Y+FH/2,-78.855,.05,FH,.03);
+        if(fi===0){
+          [-1.7,1.7].forEach(function(off){   /* 一楼小窗压条+窗台盖 */
+            var wx=ux+off, wy=Y+1.78;
+            fp("green",wx,wy+.78,wallZ+.25,1.39,.07,.06);
+            fp("green",wx,wy-.78,wallZ+.25,1.39,.07,.06);
+            fp("green",wx-.66,wy,wallZ+.25,.07,1.5,.06);
+            fp("green",wx+.66,wy,wallZ+.25,.07,1.5,.06);
+            fp("cream",wx,wy-.86,wallZ+.16,1.55,.05,.42);
+          });
+        }else{
+          var wy2=Y+1.88;
+          /* 南窗框外压条 + 窗台盖板/端头 + 窗台下水痕 */
+          fp("green",ux,wy2+1.06,wallZ+.25,4.78,.07,.06);
+          fp("green",ux,wy2-1.06,wallZ+.25,4.78,.07,.06);
+          fp("green",ux-2.36,wy2,wallZ+.25,.07,2.06,.06);
+          fp("green",ux+2.36,wy2,wallZ+.25,.07,2.06,.06);
+          fp("cream",ux,Y+.92,wallZ+.16,4.9,.05,.42);
+          fp("grey",ux-2.48,Y+.85,wallZ+.15,.12,.12,.4);
+          fp("grey",ux+2.48,Y+.85,wallZ+.15,.12,.12,.4);
+          [-1.25,1.25].forEach(function(off)
+            {fp("stain",ux+off,Y+.42,wallZ+.1,.2,.8,.02)});
+        }
+        /* 北窗压条+窗台盖+水痕 (全楼层同窗型) */
+        var ny=Y+1.88;
+        fp("green",ux,ny+1.06,nz-.16,4.98,.07,.06);
+        fp("green",ux,ny-1.06,nz-.16,4.98,.07,.06);
+        fp("green",ux-2.46,ny,nz-.16,.07,2.06,.06);
+        fp("green",ux+2.46,ny,nz-.16,.07,2.06,.06);
+        fp("cream",ux,Y+.92,nz-.06,5.1,.05,.42);
+        [-1.3,1.3].forEach(function(off)
+          {fp("stain",ux+off,Y+.42,-78.865,.22,.8,.02)});
+        /* 门洞收边: 门楣压条+门槛防滑条 */
+        [-3.55,3.55].forEach(function(off){
+          fp("cream",ux+off,Y+2.3,wallZ+.22,1.34,.08,.08);
+          fp("dark",ux+off,Y+.085,wallZ+.42,1.2,.03,.1);
+        });
+      });
+      /* 东山墙腰线+分缝 (西山墙/南北第三批已有, 东面补齐同型) */
+      if(fi<4)fp("white",60.05,Y+3.58,-72,.18,.3,13.9);
+      [-3.4,3.4].forEach(function(off)
+        {fp("dark",60.06,Y+FH/2,-72+off,.03,FH,.05)});
+    }
+    fp("white",60.35,18.78,-72,.55,.6,14.7);        /* 东檐口同西面 */
+    /* 女儿墙压顶分段+接缝: 南北通长, 东西山墙, 四角压顶石 */
+    [-64.95,-79.05].forEach(function(cz){
+      for(var cx=-3.2;cx<=59.3;cx+=1.6){
+        fp("cream",cx,19.14,cz,1.5,.12,.62);
+        fp("dark",cx+.8,19.14,cz,.05,.13,.64);
+      }
+      for(var sx2=-2;sx2<=58;sx2+=8)   /* 压顶下水痕, 隔跨一道 */
+        fp("stain",sx2,18.32,cz+(cz<-72?-.28:.28),.3,.8,.02);
+    });
+    [-4.35,60.35].forEach(function(cx){
+      for(var cz2=-78.4;cz2<=-65.7;cz2+=1.6){
+        fp("cream",cx,19.14,cz2,.62,.12,1.5);
+        fp("dark",cx,19.14,cz2+.8,.64,.13,.05);
+      }
+    });
+    [[-4.35,-64.95],[60.35,-64.95],[-4.35,-79.05],[60.35,-79.05]]
+      .forEach(function(c){fp("grey",c[0],19.17,c[1],.78,.18,.78)});
+    /* 入口石材台面 (entX=26): 台面+防滑条+两侧矮墙+门洞两侧收边,
+       台面高 .07 登记碰撞脚踏面, 走上去不穿模 */
+    fp("grey",26,.035,-61.85,5.8,.07,1.9);
+    [-.6,0,.6].forEach(function(off)
+      {fp("dark",26,.075,-61.85+off,5.5,.015,.07)});
+    [23.05,28.95].forEach(function(cx){
+      fp("cream",cx,.24,-61.95,.28,.48,1.7);
+      fp("grey",cx,.52,-61.95,.36,.08,1.8);
+      colliders.push({x1:cx-.18,x2:cx+.18,z1:-62.85,z2:-61.05,h:.56});
+    });
+    colliders.push({x1:23.1,x2:28.9,z1:-62.8,z2:-60.9,h:.07});
+    /* 北墙砖纹分格板: 窗间墙+窗下/窗上墙, 按楼层分色合并几何 */
+    var panelMats=[photoMat("block-grey",1.9,0xbfc2c4),
+                   photoMat("brick-pink",1.35),
+                   photoMat("brick-cream",1.5)];
+    var panelGeos=[[],[],[]];
+    function panel(mi,x,y,w,h){
+      var geo=boxPhotoGeo(w,h,.06,panelMats[mi].userData.texScale).clone();
+      geo.translate(x,y,-78.8);
+      panelGeos[mi].push(geo); fineCount++;
+    }
+    for(var fj=0;fj<5;fj++){
+      var Y2=fj*FH, mi=fj===0?0:(fj===4?2:1);
+      units.forEach(function(ux){
+        panel(mi,ux,Y2+.41,4.86,.82);          /* 窗下墙 */
+        panel(mi,ux,Y2+3.335,4.86,.73);        /* 窗上墙 */
+        if(ux<52)panel(mi,ux+4.8,Y2+FH/2,4.74,FH);   /* 窗间墙 */
+      });
+      panel(mi,-1.22,Y2+FH/2,5.57,FH);         /* 西端墙垛 */
+      panel(mi,57.22,Y2+FH/2,5.57,FH);         /* 东端墙垛 */
+    }
+    panelGeos.forEach(function(list,mi){
+      if(!list.length)return;
+      var mesh=new THREE.Mesh(
+        THREE.BufferGeometryUtils.mergeGeometries(list),panelMats[mi]);
+      mesh.castShadow=false; mesh.receiveShadow=true;
+      mesh.geometry.computeBoundingSphere();
+      __freeze(mesh); fineMeshes.push(mesh);
+    });
+  })();
   /* 分块剔除 (2026-12-23 A24): 七种颜色全是平面色, 合成一份材质 +
      instanceColor (乘白色材质, 与旧版逐色材质同色); 实例按 32m 网格
      分块, 每块一个 InstancedMesh 带自己的包围球, 视锥外的块整块不画。
@@ -3696,7 +3871,8 @@ function buildLideSample(){
      campus.glb 不做同样分块: 81 个几何/材质组乘格子会让 draw 爆炸
      (大门机位 216 vs 现 81), 省的三角不抵 CPU 开销, 实测后放弃。 */
   var palette={white:0xf2ecdd,cream:0xe2d2ae,dark:0x2e3238,red:0x8f4636,
-            grey:0x8a8d90,curtain:0xd8cfb8,green:0x2c4638,pale:0xd9d5c9};
+            grey:0x8a8d90,curtain:0xd8cfb8,green:0x2c4638,pale:0xd9d5c9,
+            stain:0x8a7a68};
   var grp=new THREE.Group(), total=0, chunks={};
   Object.keys(B).forEach(function(k){
     var col=new THREE.Color(palette[k]);
@@ -3735,8 +3911,10 @@ function buildLideSample(){
     chunkMeshes.push(im);
     grp.add(im);
   });
+  fineMeshes.forEach(function(m){grp.add(m)});   /* A726 立德楼砖纹板 */
   return {group:grp,instances:total,triangles:total*12,
-          draws:Object.keys(chunks).length,chunks:chunkMeshes};
+          draws:Object.keys(chunks).length+fineMeshes.length,
+          chunks:chunkMeshes,fine:fineCount,fineDraws:fineMeshes.length};
 }
 /* __lideEnd */
 var lideSample={level:1,base:null,clones:[]};   /* 默认开: 样板已推广三栋 */
@@ -3768,13 +3946,13 @@ function setLideSample(level,silent){
   var b=lideSample.base;
   var txt=level===0?"已关: 回到 GLB 原样, 同机位对比平面感; 再点进压力档":
     names[level]+" · 实例 "+(b.instances*mult)+" · 三角 +"+Math.round(b.triangles*mult/1000)+
-    "k · 分块 "+(b.draws*mult)+"（视野外不画）· "+__lidePerfText();
+    "k · 分块 "+(b.draws*mult)+"（视野外不画）· 立德楼精细样板 +"+(b.fine||0)+"构件 · "+__lidePerfText();
   if(sub)sub.textContent=txt;
   if(!silent)toast("建筑深度层",txt+"。验收机位按钮逐个机位看斜45°深度。");
   if(level>0)setTimeout(function(){                 /* P50 窗口 2.5s 后刷新量化 */
     if(lideSample.level===level&&sub)
       sub.textContent=names[level]+" · 实例 "+(b.instances*mult)+" · 三角 +"+
-        Math.round(b.triangles*mult/1000)+"k · 分块 "+(b.draws*mult)+"（视野外不画）· "+__lidePerfText();
+        Math.round(b.triangles*mult/1000)+"k · 分块 "+(b.draws*mult)+"（视野外不画）· 立德楼精细样板 +"+(b.fine||0)+"构件 · "+__lidePerfText();
   },3200);
 }
 if($("btnLide"))$("btnLide").onclick=function(){
