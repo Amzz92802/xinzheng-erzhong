@@ -358,6 +358,17 @@ function skipToNext(){
   if(window.__ctxRestamp)window.__ctxRestamp(hudTapIds());
 }
 $("spSkip").onclick=skipToNext;
+/* A733 状态面板撤下常驻后, 时间速度/快进搬进暂停菜单, 入口不丢 */
+(function(){
+  var bs=$("btnSpeedPause"),bk=$("btnSkipPause");
+  function lab(){var e=$("speedPauseSt");
+    if(e)e.textContent=timePaused?"暂停中":"×"+speeds[speedIdx]}
+  if(bs)bs.onclick=function(){
+    speedIdx=(speedIdx+1)%speeds.length; timePaused=false;
+    lab(); if(typeof renderStats==="function")renderStats()};
+  if(bk)bk.onclick=function(){closeOverlays();skipToNext()};
+  window.__syncSpeedPause=lab; lab();
+})();
 
 /* ============ sky / day-night ============ */
 /* 渐变天空穹顶: 黄昏粉紫 (照片里球场上空的颜色) */
@@ -1102,7 +1113,7 @@ function closeTapArmDue(lastHostId,hostId,ageMs){
 function ctxButtonsFor(cls){
   if(cls==="socialctx")return ["btnSocialGood","btnSocialBad"];
   if(cls==="fightctx")return ["btnGrab","btnTaunt","btnDodge"];
-  if(cls==="riding")return ["btnRun","thrSlider","btnAct","btnJump"];
+  if(cls==="riding")return ["btnAct","btnJump"];   /* A733 骑车只留铃铛/下车 */
   if(cls==="flying")return ["btnUp","btnDown"];
   return []}
 function ctxStampIds(cls,turnedOn,socialOn){
@@ -1642,7 +1653,7 @@ function albumGridRestamp(){
        A674 相册缩略图不是按钮, 同样认 id, 双击下载的
        第二下与滑到删图键的第二下都不算数 */
     var ctxId=btn?btn.id:
-      (e.target.id==="thrSlider"||e.target.id==="minimap"||
+      (e.target.id==="minimap"||
        sliderTapIds().indexOf(e.target.id)>=0||
        inputTapIds().indexOf(e.target.id)>=0||
        albumTapIds().indexOf(e.target.id)>=0 ?
@@ -4183,7 +4194,6 @@ function miniDeadlineDue(start,limit,clockNow){
 /*__miniClosePureEnd*/
 function __miniBlockingOpen(){
   return !$("eventOverlay").classList.contains("hidden")||
-    !$("snackOverlay").classList.contains("hidden")||
     !$("endOverlay").classList.contains("hidden")}
 var __miniHeldTotal=0,__miniHeldSince=null;
 function __miniClockSync(){
@@ -4235,7 +4245,6 @@ function escapeOverlay(){
      列表, 事件/结算叠在存档/留言上时 Esc 先把底下那层关掉并
      放行世界, 上面那层还盖着。 */
   var blocking=!$("eventOverlay").classList.contains("hidden")||
-     !$("snackOverlay").classList.contains("hidden")||
      !$("endOverlay").classList.contains("hidden");
   if(blocking)return;
   var top=[["classOverlay","btnClassOk"],["saveOverlay","btnSaveClose"],
@@ -4265,6 +4274,7 @@ $("btnPause").onclick=function(){
   if(typeof syncWeatherRow==="function"&&typeof weather!=="undefined")
     syncWeatherRow(weather);
   $("snowSt").textContent=snow?"开":"关";
+  if(window.__syncSpeedPause)window.__syncSpeedPause();   /* A733 */
   $("pauseOverlay").classList.remove("hidden");
 };
 $("btnView").onclick=toggleView;
@@ -4747,41 +4757,30 @@ function snackEvent(){
      来回走赌零食能把心情和饱腹刷满。查过一次, 今天大叔就认你了。 */
   if(!smallGain("snack"))return;
   snackArmed=false;
-  if(Math.random()<.5){paused=true; __snackShownAt=performance.now();
-    $("snackOverlay").classList.remove("hidden"); chime([392,392]);}
+  if(Math.random()<.5){__snackShownAt=performance.now(); chime([392,392]);
+    /* A732 保安摸兜改当面字幕对话, 不再整屏大面板选数值 */
+    showEvent("保安大叔",
+      "大叔一抬手：「<b>走读生进大门，先摸兜！</b>」亭子旁边的零食已经堆得跟个小山一样——辣条、薯片、干脆面，全是今天的战利品。你兜里还揣着一包。",
+      [{label:"老实交出来",fn:function(){
+          stats.mood=Math.max(0,stats.mood-5);
+          for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,90+i);
+          toast("零食归小山了","保安大叔点点头：「这就对了。放学再来拿。」小山又高了一点。");}},
+       {label:"藏好，赌一把",fn:function(){
+          if(Math.random()<.5){
+            stats.mood=Math.min(100,stats.mood+7);
+            stats.hunger=Math.max(0,stats.hunger-8);
+            chime([784,988]);
+            toast("蒙混过关！","兜摸了个寂寞。零食贴身藏着，心跳得比早读还响。");
+          }else{
+            stats.mood=Math.max(0,stats.mood-8);
+            for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,95+i);
+            toast("被摸出来了","「兜里鼓鼓囊囊的，还想藏？」零食进了小山，山顶就是你的那包。");
+          }}}]);}
   else{
     stats.mood=Math.min(100,stats.mood+4); renderStats();
     toast("今天运气好，保安没查你","大叔正低头登记，你揣着零食大摇大摆进了门。零食小山今天没长高。");
   }
 }
-
-function snackClose(){ $("snackOverlay").classList.add("hidden"); syncPausedAfterClose(); renderStats(); }
-/* 摸兜只结算一次 (A230): 面板是走着走着自己弹的, 正点互动的手指
-   可能误触; 点完按钮还留着焦点, 按住回车能反复交零食/赌一把,
-   心情和饥饿刷来刷去。藏起来或刚弹出 300ms 内的指针点击不算。 */
-function snackChoiceBlocked(e){
-  return $("snackOverlay").classList.contains("hidden")||
-    panelClickTooSoon(__snackShownAt,performance.now(),e&&e.detail);
-}
-$("btnSnackGive").onclick=function(e){
-  if(snackChoiceBlocked(e))return;
-  stats.mood=Math.max(0,stats.mood-5);
-  for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,90+i);
-  snackClose(); toast("零食归小山了","保安大叔点点头：「这就对了。放学再来拿。」小山又高了一点。");
-};
-$("btnSnackHide").onclick=function(e){
-  if(snackChoiceBlocked(e))return;
-  if(Math.random()<.5){
-    stats.mood=Math.min(100,stats.mood+7); stats.hunger=Math.max(0,stats.hunger-8);
-    snackClose(); chime([784,988]); toast("蒙混过关！","兜摸了个寂寞。零食贴身藏着，心跳得比早读还响。");
-  }else{
-    stats.mood=Math.max(0,stats.mood-8);
-    for(var i=0;i<3;i++)addSnack((i-1)*.3,2.35+i*.12,(i%2)*.2,95+i);
-    snackClose(); toast("被摸出来了","「兜里鼓鼓囊囊的，还想藏？」零食进了小山，山顶就是你的那包。");
-  }
-};
-
-
 
 /* A519 HUD 布局可调 + 小地图点开大地图 (圣安地列斯手机版) */
 var __hudSizeI=1,__hudAlphaI=1;
@@ -4809,21 +4808,11 @@ var __hudSizeI=1,__hudAlphaI=1;
       else{var b=$("btnMap");if(b)b.click();}});}
 })();
 
-/* 油门滑条认收尾 (A636): 旧版只认滑条自己的 pointerup/cancel
-   回零——按住油门另一只手开暂停/地图、被逮人弹窗盖住、切
-   后台再松手, pointerup 落在面板上滑条收不到, 关面板车自己
-   窜出去; 下车时油门还留着, 再上车没碰滑条先冲一截。瞬时
-   输入收尾 A115 清了跳/望远/飞行/攻击, 唯独漏油门。现在与
-   它们同一把尺: 被盖住/切后台/不在车上, 油门当场回零,
-   回来重新推 (同跳/望远不续接)。 */
-/*__thrPureStart*/
-function throttleResetDue(blocked,hidden,riding,value){
-  return !!value&&(!!blocked||!!hidden||!riding)}
-/*__thrPureEnd*/
+/* A734 油门滑条已删 (A733 摇杆推量控速), 其收尾纯函数 throttleResetDue 一并清掉, 不留死代码。 */
 /* A520 攻击键常驻右侧 (校园版 GTA): 点按出拳、连按连招、长按蓄力推人;
    躲闪键打架情境浮现; 油门滑条骑车时出现。打架后果见 fightAct。 */
 (function(){
-  var atk=$("btnAtk"),dodge=$("btnDodge"),thr=$("thrSlider");
+  var atk=$("btnAtk"),dodge=$("btnDodge");
   function inputBlocked(){
     return mode==="menu"||paused||__anyOverlayOpen()||
       document.body.classList.contains("photo")||
@@ -4870,17 +4859,9 @@ function throttleResetDue(blocked,hidden,riding,value){
     if(inputBlocked())return;
     if(typeof doWheelAct==="function")doWheelAct("dodge");
     if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
-  if(thr){window.__thrSlider=0;
-    thr.addEventListener("input",function(){window.__thrSlider=thr.value/100});
-    var reset=function(){thr.value=0;window.__thrSlider=0};
-    thr.addEventListener("pointerup",reset);thr.addEventListener("pointercancel",reset);
-    /* A636 收尾口: resetTransientInput (失焦/切后台/Esc/回菜单/
-       进游戏) 与 160ms 看门狗 (面板盖住松手/下车) 共用 */
-    window.__resetThrottle=reset;
-    window.__thrWatchdog=function(){
-      if(throttleResetDue(inputBlocked(),document.hidden,
-           document.body.classList.contains("riding"),
-           window.__thrSlider))reset()};}
+  /* A733 油门滑杆已删 (摇杆推量控速), 收尾钩子留空壳认旧调用 */
+  window.__resetThrottle=function(){};
+  window.__thrWatchdog=function(){};
 })();
 
 /* A521 左手模式/灵敏度 + A522 麻烦值 (恶霸鲁尼手法中国高中化) */
@@ -5408,7 +5389,7 @@ window.__miniWin=function(win){
     if(typeof showEvent==="function")showEvent("操作速览",
       "<b>步行</b>：左下摇杆推多少走多快、推满自动跑；右半屏滑动转视角。<br>"+
       "<b>攻击</b>：右侧大键按下立刻出拳、连按连招、按住松手补一记重推；同学近身浮现躲闪键。打架涨麻烦值，老师近身会逮你去办公室抄课文，躲开老师过一会儿自己消。<br>"+
-      "<b>骑车</b>：靠近自行车/电动车点「骑车」，摇杆上下油门刹车、左右转向，右侧竖条也能推油门，跳键变铃铛，互动键下车。<br>"+
+      "<b>骑车</b>：靠近自行车/电动车点「骑车」，摇杆推多少走多快、左右转向，跳键变铃铛，互动键下车。<br>"+
       "<b>动作</b>：点「动作」开轮盘，挥手比心蹲坐躺、掰手腕五子棋、贴纸条整蛊都在里面；长按滑动松手即选。<br>"+
       "<b>社交</b>：走近同学浮现「夸一句/挑衅」两键（电脑 R/T），夸人涨人缘、挑衅连着来会被反推；打架三连收尾能把人推倒，他爬起来可能反击，格挡架着胳膊只能慢慢挪、躲闪是侧后闪一步，时机对了才挡得住。<br>"+
       "<b>手势</b>：按钮那半屏快速下滑蹲下、上滑起身，车在身边上滑直接上车（电脑 C 蹲）。<br>"+
@@ -5898,7 +5879,7 @@ window.__miniWin=function(win){
       pullLayoutButtons(true);
       $("pauseOverlay").classList.add("hidden");
       if(typeof closeOverlays==="function")closeOverlays();
-      if(typeof toast==="function")toast("拖动布局","按住按钮拖到顺手位置，松手定住；双点按钮回原位。飞行时的上升/下降键、骑车时的油门滑条也能摆，望远变焦键开拖动就露出来摆。摆好回暂停菜单关掉锁定。");}
+      if(typeof toast==="function")toast("拖动布局","按住按钮拖到顺手位置，松手定住；双点按钮回原位。飞行时的上升/下降键也能摆，望远变焦键开拖动就露出来摆。摆好回暂停菜单关掉锁定。");}
     else if(dragBtn)settleLayoutDrag(true);   /* A680 另一只手还按着按钮拖时锁定, 当场收尾 */
   });
   function dragTargetBtn(e){

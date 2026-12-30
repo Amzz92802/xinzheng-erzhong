@@ -4,7 +4,7 @@
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* 版本号单源 (A124): 主菜单页脚 + 留言附带, 同学报问题能对上是哪一版; 与 index.html 的 ?v= 同步 bump */
-var GAME_VERSION="2026.12.29 · a454";
+var GAME_VERSION="2026.12.30 · a456";
 /*__groundPureStart*/
 /* 人在天上/楼顶不算到场 (A233): 摸橘猫/保洁大爷/翻围栏早有
    y>3 守卫, 其余室外判定只看平面距离——站立德楼楼顶能把课
@@ -415,11 +415,13 @@ function particleCountFor(isPhone,desktopCount){
 var renderer;
 /* alpha/stencil 关掉 (A150): 场景和白模都有不透明背景、不用模板,
    手机少一块绘图缓冲带宽和显存。 */
-try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU,alpha:false,stencil:false,powerPreference:"high-performance"})}
+/* A731 手机关 MSAA: A148 注释写了关抗锯齿, 代码却一直 !LOWGPU 全开,
+   手机每帧多付一遍 4x 采样缓冲带宽, 是真机卡的固定一笔。桌面保留。 */
+try{renderer=new THREE.WebGLRenderer({antialias:!LOWGPU&&!IS_PHONE,alpha:false,stencil:false,powerPreference:"high-performance"})}
 catch(e){window.__loadFailed=true;var _lt=$("loadTx");
   if(_lt)_lt.textContent="这个浏览器没打开三维画面（WebGL）。换个浏览器，或关掉省电/无痕模式再试。";
   if(typeof __loadRetry==="function")__loadRetry(); throw e}
-renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_PHONE?1.25:IS_TOUCH?1.5:2));   /* A505 清晰优先 */
+renderer.setPixelRatio(LOWGPU?.3:Math.min(devicePixelRatio||1,IS_PHONE?1.0:IS_TOUCH?1.5:2));   /* A731 流畅优先: 手机起步 1.0, 帧稳自动升, 精细档手动 1.5 */
 renderer.setSize(VW(),VH());
 renderer.shadowMap.enabled=!LOWGPU;
 renderer.shadowMap.type=IS_PHONE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;

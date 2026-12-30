@@ -520,7 +520,7 @@ function updateNPCs(dt){
        步态速度不变。近处同学照旧每帧, 避让和待机动作不受影响。
        手机 (A148) 46m 外隔帧、90m 外四帧算一次, 关节计算大头先砍。 */
     var _dist=Math.hypot(n.g.position.x-_focus.x,n.g.position.z-_focus.z);
-    var _div=_dist>(IS_PHONE?90:1e9)?4:(_dist>(IS_PHONE?46:82)?2:1);
+    var _div=_dist>(IS_PHONE?55:1e9)?4:(_dist>(IS_PHONE?30:82)?2:1);   /* A731 手机动画降频线收近: 30m 外隔帧、55m 外四帧一算 */
     var _animDt=dt*_div;
     /* 大事件集合原地待命 (A488): 以前集合的人还沿漫游路线/
        高三作息往外走, 操场点名点着点着人就散了, updateNightEvent
@@ -720,7 +720,7 @@ window.__npcEmotion=npcEmotion;
 var __emoTick=0,__greetCd={};
 function npcEmotionTick(dt){
   __emoTick-=dt; if(__emoTick>0)return;
-  __emoTick=.6;
+  __emoTick=1.0;   /* A731 情绪判定 0.6s→1s, 招呼延迟看不出 */
   if(typeof mode==="undefined"||mode==="menu"||paused)return;
   if(typeof indoor!=="undefined"&&indoor)return;
   var now=performance.now()/1000;
@@ -765,7 +765,7 @@ function npcEmotionTick(dt){
 var __hangTick=0;
 function territoryHangTick(dt){
   __hangTick-=dt; if(__hangTick>0)return;
-  __hangTick=4;
+  __hangTick=6;   /* A731 领地聚集判定 4s→6s */
   if(typeof mode==="undefined"||mode==="menu"||paused)return;
   if(typeof indoor!=="undefined"&&indoor)return;
   var free=mode!=="gao"||
@@ -774,10 +774,10 @@ function territoryHangTick(dt){
   if(!free)return;
   var now=performance.now()/1000;
   Object.keys(TERRITORY).forEach(function(circle){
-    var members=npcs.filter(function(n){
+    var members=npcs.filter(function(n,ni){
       return n.circle===circle&&!n.teacher&&n.present!==false&&
-        !n.__hit&&!(window.__evHold&&window.__evHold[npcs.indexOf(n)]);
-    });
+        !n.__hit&&!(window.__evHold&&window.__evHold[ni]);
+    });   /* A731 filter 内 indexOf 是 O(n²), 用下标 */
     members.slice(0,2).forEach(function(n,i){
       if(n.__hang&&now<n.__hang.until)return;
       if(n.__hangCd&&now<n.__hangCd)return;

@@ -10,41 +10,21 @@
    或复读(带着学力重开一年)/先打工/摆摊创业。 */
 var CAMPAIGN_DAYS=[
  {left:280,label:"高三开学日",exam:null,intro:{title:"高三开学日",
-   tx:"一睁眼，又是高三。倒计时牌上写着 <b style='color:#f2c94c'>280 天</b>，立德楼走廊里全是搬书的人。<br><br>这一年怎么过，从今天算起——上课、吃饭、睡觉、交朋友，每一样都会算进最后的分数和结局里。",
-   choices:[
-     {label:"立个 flag：这一年拼了",sub:"学力 +2 · 心情 -2",fx:{study:2,mood:-2}},
-     {label:"先认路，把同学认全",sub:"圈子好感 +6 · 心情 +4",fx:{social:6,mood:4}},
-     {label:"跟着老师的节奏走",sub:"学力 +1 · 心情 +2",fx:{study:1,mood:2}}]}},
+   tx:"一睁眼，又是高三。倒计时牌上写着 <b style='color:#f2c94c'>280 天</b>，立德楼走廊里全是搬书的人。<br><br>这一年怎么过，从今天算起——上课、吃饭、睡觉、交朋友，每一样都会算进最后的分数和结局里。"}},
  {left:240,label:"倒计时240天 · 第一次月考",exam:{t:920,name:"第一次月考"}},
  {left:200,label:"倒计时200天 · 期中考试",exam:{t:580,name:"期中考试"}},
  {left:160,label:"倒计时160天 · 期末考试",exam:{t:920,name:"期末考试"}},
  {left:110,label:"倒计时110天 · 一模",exam:{t:580,name:"一模"}},
  {left:100,label:"百日誓师",exam:null,intro:{title:"百日誓师",
-   tx:"操场上红旗一片，口号喊得嗓子发哑。倒计时牌翻到 <b style='color:#f2c94c'>100</b> 的那一刻，全年级安静了两秒。<br><br>剩下的一百天，拼的不是谁更苦，是谁不崩。",
-   choices:[
-     {label:"跟着喊，喊到嗓子哑",sub:"心情 +6 · 圈子好感 +4",fx:{mood:6,social:4}},
-     {label:"默默把目标写在错题本扉页",sub:"学力 +2",fx:{study:2}},
-     {label:"把压力写下来，贴在桌角",sub:"学力 +1 · 心情 +3",fx:{study:1,mood:3}}]}},
+   tx:"操场上红旗一片，口号喊得嗓子发哑。倒计时牌翻到 <b style='color:#f2c94c'>100</b> 的那一刻，全年级安静了两秒。<br><br>剩下的一百天，拼的不是谁更苦，是谁不崩。"}},
  {left:60, label:"倒计时60天 · 二模",exam:{t:920,name:"二模"}},
  {left:30, label:"倒计时30天 · 三模",exam:{t:580,name:"三模"}},
  {left:7,  label:"倒计时7天 · 考前一周",exam:null,intro:{title:"考前一周",
-   tx:"教室后墙的倒计时只剩个位数。老师说：这一周不学新东西了，把会的守住。<br><br>怎么安排这七天，直接影响高考那天的状态。",
-   choices:[
-     {label:"回归课本和错题",sub:"学力 +2 · 睡眠 +2",fx:{study:2,sleep:2}},
-     {label:"狂刷套卷保持手感",sub:"学力 +3 · 睡眠 -4 · 疲劳 +6",fx:{study:3,sleep:-4,fatigue:6}},
-     {label:"调整作息，先睡饱",sub:"睡眠 +8 · 心情 +4",fx:{sleep:8,mood:4}}]}},
+   tx:"教室后墙的倒计时只剩个位数。老师说：这一周不学新东西了，把会的守住。<br><br>怎么安排这七天，直接影响高考那天的状态。"}},
  {left:1,  label:"高考前一天",exam:null,intro:{title:"高考前一天",
-   tx:"看完考场回来，教室里空了一半，桌子都搬走了。准考证、身份证、2B铅笔，一样样装进透明文件袋。<br><br>今晚怎么过？",
-   choices:[
-     {label:"早点睡，什么都不想",sub:"睡眠 +10 · 心情 +3",fx:{sleep:10,mood:3}},
-     {label:"再翻一遍错题本",sub:"学力 +1 · 睡眠 -3",fx:{study:1,sleep:-3}},
-     {label:"和同学在操场散步",sub:"圈子好感 +5 · 心情 +6",fx:{social:5,mood:6}}]}},
+   tx:"看完考场回来，教室里空了一半，桌子都搬走了。准考证、身份证、2B铅笔，一样样装进透明文件袋。<br><br>今晚怎么过？"}},
  {left:0,  label:"高考日",exam:{t:580,name:"高考"},intro:{title:"高考日 · 早上",
-   tx:"闹钟还没响你就醒了。窗外天刚亮，宿舍走廊里有人小声背古诗文。<br><br>上午第三节，实验楼，最后一张卷子。",
-   choices:[
-     {label:"吃顿热乎的早饭",sub:"饥饿 -20 · 心情 +3",fx:{hunger:-20,mood:3}},
-     {label:"证件文具再检查三遍",sub:"心情 +2",fx:{mood:2}},
-     {label:"深呼吸，告诉自己：稳住",sub:"心情 +5",fx:{mood:5}}]}}
+   tx:"闹钟还没响你就醒了。窗外天刚亮，宿舍走廊里有人小声背古诗文。<br><br>上午第三节，实验楼，最后一张卷子。"}}
 ];
 var campaign=null;
 function newCampaign(){return {day:0,study:38,exams:[],missedExams:0,missedNames:[],
@@ -331,98 +311,11 @@ function onExamMissed(node){
   toast("缺考了 · "+node.exam,"实验楼的灯亮了一节课，你没去。这场按缺考记，高考结算时每缺一场扣15分。"+
     (_d>0?"心情 -8。":"这一场缺考今天已经记过了，心情不重复扣。"));
 }
-/* ---- 每日随机校园事件: 吃饭/午休/晚饭后可能撞上, 一天最多2件 ----
-   都是高三日常里真会发生的小事, 选择影响状态/人缘/零花钱, 不编造校园设施。 */
-var dayEventCount=0, dayWarned={}, dayMissed={};
-var DAY_EVENTS=[
- {t:"同桌的错题本",tx:"同桌把错题本推过来：「这道数学大题你会吗？我卡了两节晚自习。」",ch:[
-   {label:"讲给他听，讲到他点头",fx:{study:1,social:3,mood:3}},
-   {label:"把自己的解法借他抄",fx:{social:2,mood:1}},
-   {label:"我也不会，一起去问老师",fx:{study:2,social:2,fatigue:2}}]},
- {t:"食堂鸡腿限量",tx:"食堂窗口贴了张纸：今日鸡腿限量。队伍已经排到门口，你前面还有十几个人。",ch:[
-   {label:"排队等鸡腿",fx:{mood:6,hunger:-8,fatigue:2}},
-   {label:"随便吃点，回班写题",fx:{study:1,mood:-2}},
-   {label:"帮同桌也带一份",fx:{social:4,money:-12,mood:3}}]},
- {t:"课间接水",tx:"走廊里全是接水的人，桶装水只剩小半桶。后面的人催：「快点快点，要上课了。」",ch:[
-   {label:"接满一大杯，慢慢喝",fx:{mood:3,fatigue:-2}},
-   {label:"让后面的人先接",fx:{social:3,mood:2}},
-   {label:"不接了，回座位眯一会儿",fx:{sleep:4,mood:1}}]},
- {t:"班主任找谈话",tx:"班主任在走廊叫住你，翻开成绩单：「最近状态怎么样？别光熬夜，效率比时长重要。」",ch:[
-   {label:"实话实说，请他帮着分析",fx:{study:2,mood:4}},
-   {label:"「挺好的」，糊弄过去",fx:{mood:-2}},
-   {label:"顺便问了道压轴题",fx:{study:3,fatigue:2}}]},
- {t:"宿舍卧谈会",tx:"熄灯后卧谈会又开始了，从高考聊到以后想去哪座城市，宿管的手电在走廊那头晃。",ch:[
-   {label:"聊到尽兴再睡",fx:{social:5,mood:6,sleep:-5}},
-   {label:"听一会儿就睡",fx:{social:2,mood:3,sleep:2}},
-   {label:"戴耳塞，默背古诗文",fx:{study:1,sleep:3,social:-1}}]},
- {t:"操场散步",tx:"晚饭后操场上全是散步的人，红跑道一圈又一圈，有人边走边背单词。",ch:[
-   {label:"走两圈，放空脑子",fx:{mood:6,fatigue:-3,sleep:2}},
-   {label:"边走边背英语作文",fx:{study:2,mood:2}},
-   {label:"去篮球场投几个篮",fx:{mood:7,fatigue:5,social:3}}]},
- {t:"试卷发下来了",tx:"上次小测的卷子发下来，分数比预想的低。同桌探头看了一眼，又默默把自己的卷子翻了过去。",ch:[
-   {label:"把错题一道道订正",fx:{study:3,mood:-2,fatigue:3}},
-   {label:"塞进桌洞，眼不见心不烦",fx:{mood:2,study:-1}},
-   {label:"去找老师问错在哪",fx:{study:2,mood:3,social:1}}]},
- {t:"家里打来电话",tx:"课间，家里打来电话：「吃得怎么样？别太累，考成什么样都是咱家孩子。」",ch:[
-   {label:"多聊几句，报喜不报忧",fx:{mood:7,social:2}},
-   {label:"「挺好的」，挂了回去写题",fx:{study:1,mood:2}},
-   {label:"说想吃家里的饭了",fx:{mood:5,hunger:4}}]},
- {t:"连廊里撞见岳主任",tx:"去连廊厕所的路上，岳主任夹着本子迎面走来，眼睛扫过每一个人。",ch:[
-   {label:"主动打招呼：「主任好」",fx:{mood:2,social:2}},
-   {label:"低头快走，假装赶时间",fx:{mood:-1}},
-   {label:"绕去另一栋的厕所",fx:{fatigue:3,mood:1}}]},
- {t:"海棠花开了",season:"spring",tx:"立德楼前那棵海棠开了，白粉一片。路过的人都慢了两步，有人掏出手机偷偷拍了一张。",ch:[
-   {label:"站着看一会儿",fx:{mood:6,sleep:1}},
-   {label:"在心里许个愿：考上想去的学校",fx:{mood:4,study:1}},
-   {label:"看一眼就走，卷子还没写完",fx:{study:1,mood:-1}}]}];
-var SEASON_EVENTS=[
- {g:"autumn",t:"落叶扫不完",tx:"院落里的落叶扫了又落，值日生抱着扫帚叹气。风一吹，金黄一片全往走廊里钻。",ch:[
-   {label:"帮着扫一会儿",fx:{social:3,mood:3,fatigue:2}},
-   {label:"踩着落叶去接水",fx:{mood:4}},
-   {label:"捡一片最完整的夹进书里",fx:{mood:5,study:1}}]},
- {g:"winter",t:"热水袋争夺战",tx:"天冷了，课间接热水的人排到走廊那头。桶装水边上全是抱着杯子哈气的人。",ch:[
-   {label:"排队接满一杯热水",fx:{mood:4,fatigue:-2}},
-   {label:"让冻得发抖的同学先接",fx:{social:4,mood:3}},
-   {label:"回座位把手揣兜里背单词",fx:{study:2,mood:1}}]},
- {g:"winter",t:"雪地里写字",tx:"走廊栏板上的雪没人动过，白白一层。有人用手指在上面写了个「考」字，又赶紧抹掉。",ch:[
-   {label:"在旁边写上自己的目标分",fx:{mood:5,study:1}},
-   {label:"团个雪球，假装要扔同桌",fx:{mood:6,social:3,fatigue:2}},
-   {label:"看一眼就走，教室里暖和",fx:{mood:2}}]},
- {g:"spring",t:"风把卷子吹跑了",tx:"春天的风说来就来，桌上的卷子哗啦啦飞出去两张，追到走廊那头才踩住。",ch:[
-   {label:"追回来，顺便帮同桌也捡了",fx:{social:3,mood:3,fatigue:2}},
-   {label:"拿书压住剩下的，继续写",fx:{study:2,mood:1}},
-   {label:"站在走廊里吹会儿风",fx:{mood:5,sleep:1}}]},
- {g:"summer",t:"风扇底下的位置",tx:"天热起来了，教室风扇底下那几个位置成了香饽饽。午休趴桌，后背全是汗。",ch:[
-   {label:"去接杯凉水，洗把脸",fx:{mood:4,fatigue:-3}},
-   {label:"把风扇调到摇头，大家轮着吹",fx:{social:4,mood:3}},
-   {label:"心静自然凉，继续刷题",fx:{study:2,fatigue:2}}]},
- {g:"summer",t:"蝉叫得人心慌",tx:"窗外蝉叫成一片，越听越热。老师把窗户关上：「听不见就不热了，继续继续。」",ch:[
-   {label:"跟着老师的节奏走",fx:{study:2,mood:2}},
-   {label:"在草稿纸上画只蝉",fx:{mood:4}},
-   {label:"默背一首古诗压压心慌",fx:{study:2,mood:3}}]}];
-function maybeDayEvent(node){
-  if(mode!=="gao"||dayEventCount>=2)return false;
-  if(!/早饭间|午饭间|午休|晚饭/.test(node.n))return false;
-  if(Math.random()>.55)return false;
-  dayEventCount++; syncDayState();   /* 重过同一天不重刷随机事件 (A232) */
-  var se=currentSeason();
-  var pool=DAY_EVENTS.filter(function(e){return !e.season||(se&&e.season===se.g)})
-    .concat(se?SEASON_EVENTS.filter(function(e){return e.g===se.g}):[]);
-  var ev=pool[Math.floor(Math.random()*pool.length)];
-  showEvent(ev.t,ev.tx+"<br><br><span style='color:#93a0ba'>"+fmt(timeMin)+" · "+campaignDay().label+"</span>",
-    ev.ch.map(function(c){
-      var short=fxMoneyShort(stats.money,c.fx);
-      return {label:c.label,
-        sub:short?fxText(c.fx)+" · 钱不够，还差 ¥"+short:fxText(c.fx),
-        fn:function(){
-          /* 点的时候再查一遍: 排队等面板期间钱可能已经花掉 */
-          var s2=fxMoneyShort(stats.money,c.fx);
-          if(s2){toast(ev.t,"摸了摸兜，手里只剩 ¥"+
-            Math.round(stats.money||0)+"，还差 ¥"+s2+"。这份先不带了，下次家里给了生活费再说。");return}
-          applyFx(c.fx); toast(ev.t,fxText(c.fx));
-        }};}));
-  return true;
-}
+/* A732 每日随机三选一数值卡已删 (用户真机拍板「把这些东西删了
+   做成恶霸鲁尼那样」): 原作没有走着走着弹大面板选 A/B/C 换数值,
+   日常后果由去地点找人说话做事自然产生。maybeDayEvent 保留空壳
+   认旧调用点, 永不弹窗。 */
+function maybeDayEvent(node){return false}
 function stateWarn(){
   var w=null;
   if(stats.sleep<25&&!dayWarned.sleep){dayWarned.sleep=1;w=["困得睁不开眼了","睡眠只剩 "+Math.round(stats.sleep)+"。上课效率已经打折，午休和熄灯别再熬了。"]}

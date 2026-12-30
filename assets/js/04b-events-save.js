@@ -38,6 +38,9 @@ function showEvent(title,html,choices,fromQueue){
     return;
   }
   paused=true;
+  /* A732 对话改恶霸鲁尼式底部字幕条: 不再整屏大面板挡住游戏,
+     说话人+一句台词+回话选项贴底, 校园照常看得见; 数值副标题
+     (学力+2/心情-2 这类) 一律剥掉, 数值后台算不摆脸上选 */
   $("evTitle").textContent=title; $("evTx").innerHTML=html;
   var box=$("evChoices"); box.innerHTML="";
   /* 选择只结算一次 (A229): 旧版按钮点完不失效, 按住回车连发
@@ -50,7 +53,8 @@ function showEvent(title,html,choices,fromQueue){
   (choices||[{label:"知道了",fn:function(){}}]).forEach(function(ch){
     var b=document.createElement("button"); b.className="rowbtn";
     if(ch.id)b.id=ch.id;   /* A673 选项带 id 给连点守卫认邻键 */
-    b.innerHTML="<span>"+ch.label+(ch.sub?"<br><small>"+ch.sub+"</small>":"")+"</span><span class='st'>→</span>";
+    var _sub=ch.sub&&!/心情|学力|睡眠|疲劳|饥饿|圈子好感|人缘|熟悉度|掌握度/.test(ch.sub)?ch.sub:"";
+    b.innerHTML="<span>"+ch.label+(_sub?"<br><small>"+_sub+"</small>":"")+"</span><span class='st'>→</span>";
     b.onclick=function(e){
       if(chosen||$("eventOverlay").classList.contains("hidden"))return;
       if(panelClickTooSoon(shownAt,performance.now(),e&&e.detail))return;
@@ -4377,7 +4381,7 @@ function applyQualityMode(name){
     window.__gfxScale=1.25; window.__gfxFar=1.15;
     $("qSt").textContent="精细";
   }else{                       /* 回自动: 动态分辨率按帧 P50/P95 自己调 */
-    __qManual=false; __qLevel=0; __prCur=__prCap;
+    __qManual=false; __qLevel=0; __prCur=IS_PHONE?1.0:__prCap;   /* A731 回自动从 1.0 起步, 不跳回上限 */
     window.__gfxScale=1; window.__gfxFar=1;
     $("qSt").textContent="自动";
   }

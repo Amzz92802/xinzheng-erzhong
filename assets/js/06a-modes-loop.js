@@ -222,11 +222,9 @@ function startGao(){
         if(typeof __anyOverlayOpen==="function"&&__anyOverlayOpen()&&
            ++_introTries<=20){_showIntro();return}
         campaign.introDay=_introDay;
-        showEvent(_intro.title,_intro.tx,_intro.choices.map(function(c){
-          return {label:c.label,sub:c.sub,fn:function(){
-            applyFx(c.fx); toast(c.label,fxText(c.fx));
-          }};
-        }));
+        /* A732 开局/关键日不再弹抉择大面板选数值 (用户真机拍板删):
+           一句字幕带过, 直接自由行动, 后果由上课吃饭睡觉交朋友自然产生 */
+        toast(_intro.title,_intro.tx.replace(/<[^>]+>/g,""));
       },700);
     })();
   }
@@ -2737,7 +2735,8 @@ function updateRigTrial(dt,spd,air){
      起身自动换回绑骨, 不然人坐着绑骨还站着穿桌子 */
   /* A727 试衣镜前也切程序化人物: 真人与镜中克隆同一套
      衣服发型帽子, 绑骨发型/帽子附件对不上镜子 */
-  var posed=(typeof pose!=="undefined"&&!!pose)||!!window.__mirrorFit;
+  var posed=(typeof pose!=="undefined"&&!!pose)||!!window.__mirrorFit||
+    (typeof __ride!=="undefined"&&!!__ride.bike);   /* A733 骑行切程序化人物: 绑骨叠加层扶把踩踏对不准车座脚踏, 人车分离像躺地上 */
   if(posed!==rigTrial._posed){
     rigTrial._posed=posed;
     rigTrial.group.visible=!posed;
@@ -4018,7 +4017,7 @@ function buildLideSample(){
   Object.keys(B).forEach(function(k){
     var col=new THREE.Color(palette[k]);
     B[k].forEach(function(a){
-      var key=Math.floor(a[0]/32)+","+Math.floor(a[2]/32);
+      var key=Math.floor(a[0]/24)+","+Math.floor(a[2]/24);   /* A731 分块 32m→24m: 视锥/距离剔除更细, 同机位少画约三成实例 */
       (chunks[key]=chunks[key]||[]).push([a,col]); total++;
     });
   });
@@ -4055,7 +4054,7 @@ function buildLideSample(){
   fineMeshes.forEach(function(m){grp.add(m)});   /* A726 立德楼砖纹板 */
   return {group:grp,instances:total,triangles:total*12,
           draws:Object.keys(chunks).length+fineMeshes.length,
-          chunks:chunkMeshes,fine:fineCount,fineDraws:fineMeshes.length};
+          chunks:chunkMeshes,fineMeshes:fineMeshes,fine:fineCount,fineDraws:fineMeshes.length};
 }
 /* __lideEnd */
 var lideSample={level:1,base:null,clones:[]};   /* 默认开: 样板已推广三栋 */
@@ -4339,8 +4338,8 @@ var __prChangeAt=0,__shChangeAt=0;   /* 档位变更冷却 (A149): 改像素比�
    硬封顶 1.5 (用户同意 Feed 条目)——自动档不往 1.5 抬免得更烫, 只有
    手动切「精细」才许到 1.5, __applyPR 按硬封顶钳, 降档逻辑不受影响。 */
 var __phonePrHardCap=1.5;
-var __prCap=LOWGPU?.3:(IS_PHONE?Math.min(__phonePrHardCap,1.4):IS_TOUCH?1.5:2),
-    __prCur=IS_PHONE&&!LOWGPU?1.25:__prCap;   /* A505 清晰优先: 起步1.25, 帧稳升到1.4 */
+var __prCap=LOWGPU?.3:(IS_PHONE?Math.min(__phonePrHardCap,1.15):IS_TOUCH?1.5:2),
+    __prCur=IS_PHONE&&!LOWGPU?1.0:__prCap;   /* A731 流畅优先: 起步1.0, 帧稳才升到1.15, 精细手动1.5 */
 var __perfBuf=[],__perfAt=0,__perfFrames=0,__perfBase=null;
 window.__perf={p50:0,p95:0,fps:0,frames:0,baseline:null,pr:__prCur,level:0};
 function __resetPerfWindow(){
@@ -4402,21 +4401,21 @@ function __adaptQuality(now){
      降档线 19ms 又太敏感 (稳 50 帧也一路降到 0.5 糊掉)。新线: P50
      >24ms (约 42 帧以下) 才降, 越卡降得越狠; 回到接近满帧 (<17.5ms)
      连续四轮才小步升。两次改像素比至少隔 1.5 秒。桌面保持原细档。 */
-  var _prFloor=IS_PHONE?.85:.8;   /* A505 降档下限, 不许糊成一团 */
-  var _drop=IS_PHONE?(p50>42?.16:(p50>32?.10:(p50>26?.05:0))):(p50>20?.12:0);
+  var _prFloor=IS_PHONE?.7:.8;   /* A731 降档下限 .7, 先保流畅 */
+  var _drop=IS_PHONE?(p50>34?.14:(p50>26?.09:(p50>21?.05:0))):(p50>20?.12:0);   /* A731 降档线提前: 21ms 就开始降, 不等卡透 */
   /* A256 看P95治顿挫(GTA动态分辨率同思路): P50看着还行但每20帧来一记大卡,
      只看中位数永远不降档。P95>55ms且P50已过20, 至少降一档细档。 */
   if(p95>55&&p50>20)_drop=Math.max(_drop,IS_PHONE?.08:.07);
-  if(_drop>0&&__prCur>_prFloor&&now-__prChangeAt>1500){
+  if(_drop>0&&__prCur>_prFloor&&now-__prChangeAt>900){   /* A731 冷却 1.5s→.9s, 卡时自救更快 */
     __prCur=Math.max(_prFloor,__prCur-_drop); __applyPR(); __qUp=0; __prChangeAt=now;
     if(!__qToasted&&mode!=="menu"){__qToasted=true;
       if(typeof toast==="function")toast("已自动调流畅","帧 P50 "+p50.toFixed(0)+"ms，动态分辨率降了一档，校园和人物都不变。暂停菜单里能调。");}
-  }else if(p50<(IS_PHONE?17.5:17.5)&&__prCur<__prCap){
-    if(++__qUp>=(IS_PHONE?2:2)&&now-__prChangeAt>1500){__qUp=0;__prCur=Math.min(__prCap,__prCur+(IS_PHONE?.08:.07));__applyPR();__prChangeAt=now}
+  }else if(p50<(IS_PHONE?16.8:17.5)&&__prCur<__prCap){
+    if(++__qUp>=(IS_PHONE?3:2)&&now-__prChangeAt>1500){__qUp=0;__prCur=Math.min(__prCap,__prCur+(IS_PHONE?.05:.07));__applyPR();__prChangeAt=now}   /* A731 升档更谨慎, 防升降横跳发热 */
   }else __qUp=0;
   /* 阴影档 (A149 同步校准+冷却): 关阴影要全材质重编译, 阈值抬到真卡
      才关 (P50>38), 档位变更至少隔 4 秒, 升回要接近满帧, 不横跳。 */
-  var shTarget=IS_PHONE?(p50>38?3:(p50>30?2:(p50>24?1:0)))
+  var shTarget=IS_PHONE?(p50>32?3:(p50>25?2:(p50>20?1:0)))   /* A731 阴影档提前降 */
                        :(p50>36?3:(p50>27?2:(p50>21?1:0)));
   if(now-__shChangeAt>4000){
     if(shTarget>__qLevel){__qLevel=shTarget;__applyQuality();__shChangeAt=now}
@@ -4478,14 +4477,16 @@ function cameraFarFor(isPhone,isIndoor,isMassing){
    200m 外宿舍的窗框柱头照样逐实例送 GPU——175m 外 0.3m 的构件
    在手机像素比 1.0 下不到一个像素, 看不见。按块包围球最近点判,
    18m 迟滞防临界闪; 桌面不剔 (验收机位/压力档照旧全画)。 */
-function depthChunkVisible(dist,radius,wasVisible){
-  return dist-radius<(wasVisible?193:175);
+function depthChunkVisible(dist,radius,wasVisible,limit){
+  var lim=limit||175;
+  return dist-radius<(wasVisible?lim+18:lim);
 }
 /* 同学小件 LOD (A163): 30m 外收掉耳朵手指鞋带等小件 (person 打标),
    回到 24m 内再放出来, 6m 迟滞临界不闪。桌面同样生效——draw 贵
    不分平台, 30m 外小件在桌面也看不清。 */
-function smallPartsVisible(dist,wasVisible){
-  return dist<(wasVisible?30:24);
+function smallPartsVisible(dist,wasVisible,limit){
+  var lim=limit||24;
+  return dist<(wasVisible?lim+6:lim);
 }
 /* 远景替身卡 (A533, GTA LOD 同思路): 整人剔除线外不再整人消失,
    一张按本人穿搭着色的剪影卡接管到远线, 校园远处仍有人气;
@@ -4548,7 +4549,7 @@ function __zoneLOD(force){
       pz=_menu?camera.position.z:player.position.z;
   /* 手机剔除距离整体收近 (A148): 远处看不清的东西不画、不投阴影 */
   var _gs=window.__gfxScale||1;   /* A256 设置三档: 同学密度/视距一起缩放 */
-  var _dLab=(IS_PHONE?110:170)*_gs,_dTag=(IS_PHONE?36:48)*_gs,_dNpc=(IS_PHONE?82:125)*_gs,
+  var _dLab=(IS_PHONE?90:170)*_gs,_dTag=(IS_PHONE?30:48)*_gs,_dNpc=(IS_PHONE?58:125)*_gs,   /* A731 手机真人 82m→58m, 远处替身卡接管 */
       _dCast=(IS_PHONE?34:55)*_gs,_dMedal=(IS_PHONE?90:140)*_gs,_dLamp=(IS_PHONE?58:95)*_gs,
       _dTree=(IS_PHONE?68:115)*_gs,_dImpostor=(IS_PHONE?240:330)*_gs;
   if(!_menu&&typeof labelsOn!=="undefined")
@@ -4586,7 +4587,7 @@ function __zoneLOD(force){
        阴影图不因此重绘——小件影子在下一次合并重绘时自然跟上。 */
     if(!n._smallMeshes){n._smallMeshes=[];n.g.traverse(function(m){
       if(m.isMesh&&m.userData.small)n._smallMeshes.push(m)})}
-    var _wantSmall=smallPartsVisible(_nd,n._smallOn!==false);
+    var _wantSmall=smallPartsVisible(_nd,n._smallOn!==false,IS_PHONE?18:24);   /* A731 手机小件 18m 外收 */
     if(n._smallOn!==_wantSmall){n._smallOn=_wantSmall;
       for(var _smi=0;_smi<n._smallMeshes.length;_smi++)n._smallMeshes[_smi].visible=_wantSmall}
   }
@@ -4605,10 +4606,18 @@ function __zoneLOD(force){
   if(IS_PHONE&&typeof lideSample!=="undefined"&&lideSample.base&&lideSample.base.chunks){
     var _dcx=camera.position.x,_dcz=camera.position.z;
     var _chunks=lideSample.base.chunks;
+    /* A731 深度层距离线 175m→112m: 112m 外 5cm 分缝/压条不到一个像素,
+       楼体本身照常画, 近了精细层整块回来, 内容不删只远处不画 */
     for(var _chi=0;_chi<_chunks.length;_chi++){var im=_chunks[_chi];
       var s=im.boundingSphere; if(!s)continue;
       im.visible=depthChunkVisible(
-        Math.hypot(s.center.x-_dcx,s.center.z-_dcz),s.radius,im.visible);
+        Math.hypot(s.center.x-_dcx,s.center.z-_dcz),s.radius,im.visible,112);
+    }
+    var _fms=lideSample.base.fineMeshes||[];
+    for(var _fmi=0;_fmi<_fms.length;_fmi++){var fm=_fms[_fmi];
+      var fs=fm.geometry&&fm.geometry.boundingSphere; if(!fs)continue;
+      fm.visible=depthChunkVisible(
+        Math.hypot(fs.center.x-_dcx,fs.center.z-_dcz),fs.radius,fm.visible,112);
     }
   }
   if(!_menu&&typeof __treeCrowns!=="undefined"){

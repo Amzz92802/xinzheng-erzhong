@@ -536,6 +536,19 @@ function __fxFar(x,z,lim){
   return farFxSkip(IS_PHONE,mode,
     Math.hypot(player.position.x-x,player.position.z-z),lim);
 }
+/* A733 作息条不常驻: 任务变化时顶部一行短暂出现, 4.5 秒淡出。
+   距离/计数数字变化不算任务变化, 不反复顶出来挡屏。 */
+var _taskBarBase="",_taskBarTimer=null;
+function taskBarPulse(){
+  var t=$("task"); if(!t)return;
+  var base=(($("taskTitle")||{}).textContent||"")+"|"+
+    ((($("taskSub")||{}).textContent||"").replace(/[0-9]+/g,"N"));
+  if(base===_taskBarBase)return;
+  _taskBarBase=base;
+  t.classList.add("show");
+  clearTimeout(_taskBarTimer);
+  _taskBarTimer=setTimeout(function(){t.classList.remove("show")},4500);
+}
 function tick(dt){
   __fxFrame++;
   /* A256 一帧锁存消费(触控清单): 两帧之间按下又抬起的短按在这里补触发一次,
@@ -1379,7 +1392,7 @@ function tick(dt){
     document.body.classList.toggle("fightctx",_fightCtx&&typeof __trouble!=="undefined"&&__trouble.v>0);
     document.body.classList.toggle("riding",_riding);
     var _rb=$("btnRun"),_jb=$("btnJump");
-    if(_rb&&_rb.textContent!==(_riding?"加速":"奔跑"))_rb.textContent=_riding?"加速":"奔跑";
+    if(_rb&&_rb.textContent!=="奔跑")_rb.textContent="奔跑";   /* A733 骑车删加速键, 摇杆推量控速 */
     if(_jb&&_jb.textContent!==(_riding?"铃铛":"跳"))_jb.textContent=_riding?"铃铛":"跳";
     if(typeof drawMinimap==="function")drawMinimap();
     if(window.__renderQuestHud)window.__renderQuestHud(); /* A267 距离跟手更新 */
@@ -1460,6 +1473,7 @@ function tick(dt){
         " · <span class=\"dist\">"+Math.round(nd)+" 米</span> · M 看地图"):
         "十四枚纪念章都集齐了，校园随你逛。");
     }
+    taskBarPulse();   /* A733 */
   }
 }
 addEventListener("resize",layoutViewport);
@@ -2846,9 +2860,7 @@ function mountBike(b){
   chime([659,880]);
   if(navigator.vibrate)try{navigator.vibrate(12)}catch(_e){}
   toast(b.ebike?"骑上老师的电动车了":"骑上自行车了",
-    (b.ebike?"拧把加速比自行车快。被老师发现骑老师的车会被叫住批评，没被发现就没事。":
-     "摇杆上下踩/刹、左右转向，奔跑键加速，跳键按铃铛，互动键下车。")+
-    "停放点位置待确认，先停中性区域。不能骑进教学楼走廊。");
+    b.ebike?"摇杆推量控速，别被老师看见。":"摇杆推量控速，左右转向。");   /* A733 教学一行小字, 不弹大窗 */
 }
 function dismountBike(){
   var b=__ride.bike; if(!b)return;
@@ -2920,13 +2932,15 @@ function rideBell(){
 function rideMove(dt,ix,iz,running){
   var b=__ride.bike; if(!b)return;
   var preX=player.position.x, preZ=player.position.z;
-  var throttle=-iz;              /* 摇杆上推=油门, 下拉=刹车/倒车 */
-  if(window.__thrSlider&&Math.abs(window.__thrSlider)>.05)throttle=window.__thrSlider; /* A520 竖向油门滑条优先 */
+  var throttle=-iz;              /* A733 删油门滑杆: 摇杆推多少走多快, 和步行一致 */
   var steerIn=ix;
   var maxSpd=b.ebike?(running?12.5:10.5):(running?8.2:6.4);
   var accel=b.ebike?5.2:3.4;
   if(throttle>.08){
-    __ride.speed+=accel*throttle*dt*(1-Math.max(0,__ride.speed)/maxSpd*.75);
+    var _want=maxSpd*Math.min(1,throttle*1.2);
+    if(__ride.speed<_want)
+      __ride.speed=Math.min(_want,__ride.speed+accel*dt);
+    else __ride.speed=Math.max(_want,__ride.speed-6*dt);
   }else if(throttle<-.08){
     if(__ride.speed>.3)__ride.speed-=9*dt;          /* 刹车 */
     else __ride.speed=Math.max(-1.3,__ride.speed-2.2*dt);
@@ -2953,23 +2967,51 @@ function rideMove(dt,ix,iz,running){
   if(mode==="gao"&&!b.ebike&&__ride.speed>2)
     stats.fatigue=Math.min(100,stats.fatigue+dt*.25);
 }
-function ridePosePerson(u,pedal,ebike){
-  /* 程序化人物骑行姿势: 手扶把、腿踩踏、躯干微前倾 */
-  var s=Math.sin(pedal), c=Math.cos(pedal);
-  u.armL.rotation.x=-.82; u.armR.rotation.x=-.82;
-  u.armL.rotation.z=-.30; u.armR.rotation.z=.30;
-  u.elbowL.rotation.x=-.38; u.elbowR.rotation.x=-.38;
-  if(ebike){
-    u.legL.rotation.x=-.62; u.legR.rotation.x=-.62;
-    u.kneeL.rotation.x=.78; u.kneeR.rotation.x=.78;
-  }else{
-    u.legL.rotation.x=-.58-s*.34; u.legR.rotation.x=-.58+s*.34;
-    u.kneeL.rotation.x=.72+c*.34; u.kneeR.rotation.x=.72-c*.34;
+function ridePosePerson(u,pedal,ebike,lean){
+  /* A733 骑行姿势按车座/车把/脚踏真实位置摆 (恶霸鲁尼式人车一体):
+     髋部坐在车座上 (自行车座 y.96 z-.26 / 电动车座 y.86 z-.28),
+     双手扶把, 双脚踩脚踏圆 (曲柄 y.34 z-.06 半径.15) 随速度蹬踏,
+     腿部双骨 IK 解膝盖; 电动车脚放踏板。lean 是转弯侧倾, 人车同倾。
+     人物原点与车原点重合, 不再抬高 .5 米悬空分离。 */
+  var seatY=ebike?.94:1.02, seatZ=ebike?-.24:-.22;
+  u.hips.position.set(0,seatY,seatZ);
+  u.hips.rotation.set(0,0,lean||0);
+  if(u.torso){u.torso.rotation.x=ebike?.26:.38;u.torso.rotation.z=(lean||0)*.7;
+    u.torso.rotation.y=0}
+  u.head.rotation.x=ebike?-.22:-.34; u.head.rotation.y=0; u.head.rotation.z=0;
+  /* 扶把 (按骨骼实测: 肩 (±.205,髋上.515), 上臂.30 前臂.305;
+     自行车把 (±.27,1.01,.30), 电动车把 (±.30,1.04,.32),
+     角度解到手掌落在把上, 肘微弯) */
+  u.armL.rotation.set(ebike?-1.02:-.88,0,ebike?-.16:-.12);
+  u.armR.rotation.set(ebike?-1.02:-.88,0,ebike?.16:.12);
+  u.elbowL.rotation.set(ebike?-.12:-.22,0,0);
+  u.elbowR.rotation.set(ebike?-.12:-.22,0,0);
+  /* 腿 IK: 髋关节 (±.095, seatY-.02, seatZ), 大腿 .42 小腿 .42 */
+  var L1=.42,L2=.42;
+  function leg(legObj,kneeObj,ankObj,footY,footZ){
+    var dy=footY-(seatY-.02), dz=footZ-seatZ;
+    var d=Math.min(L1+L2-.02,Math.hypot(dy,dz));
+    var footAng=Math.atan2(dz,-dy);            /* 髋->脚 相对竖直的前倾角 */
+    var cosA=(L1*L1+d*d-L2*L2)/(2*L1*d);
+    var A=Math.acos(Math.max(-1,Math.min(1,cosA)));
+    var thighAng=footAng+A;                    /* 膝盖朝前上方 */
+    var kneeY=(seatY-.02)-L1*Math.cos(thighAng);
+    var kneeZ=seatZ+L1*Math.sin(thighAng);
+    var shinAng=Math.atan2(footZ-kneeZ,-(footY-kneeY));
+    legObj.rotation.x=-thighAng;
+    kneeObj.rotation.x=thighAng-shinAng;
+    if(ankObj)ankObj.rotation.x=shinAng-.05;   /* 脚掌大致水平踩踏 */
   }
-  if(u.ankleL){u.ankleL.rotation.x=-.15;u.ankleR.rotation.x=-.15}
-  if(u.torso)u.torso.rotation.x=.20;
-  u.hips.position.y=.94;
-  u.head.rotation.x=-.08;
+  if(ebike){
+    leg(u.legL,u.kneeL,u.ankleL,.37,.14);      /* 踏板 y.30, 脚踝在其上 */
+    leg(u.legR,u.kneeR,u.ankleR,.37,.14);
+  }else{
+    /* 脚踏圆: 右脚相位 pedal, 左脚反相; 与曲柄 rotation.x 同步,
+       脚踝在脚踏上方 .07 (鞋底压踏) */
+    leg(u.legR,u.kneeR,u.ankleR,.41+.15*Math.cos(pedal),-.08+.15*Math.sin(pedal));
+    leg(u.legL,u.kneeL,u.ankleL,.41-.15*Math.cos(pedal),-.08-.15*Math.sin(pedal));
+  }
+  u.legL.rotation.z=-.06; u.legR.rotation.z=.06;
 }
 function rideUpdate(dt){
   __ride.caughtCd=Math.max(0,__ride.caughtCd-dt);
@@ -2994,8 +3036,8 @@ function rideUpdate(dt){
       tr.g.rotation.z=0;
       var spin=tr.pause>0?0:dt*5.5/.3;
       tr.g.userData.wf.rotation.x+=spin; tr.g.userData.wr.rotation.x+=spin;
-      tr.rider.position.set(x,.5,z); tr.rider.rotation.y=heading;
-      ridePosePerson(tr.rider.userData,0,true);
+      tr.rider.position.set(x,0,z); tr.rider.rotation.y=heading;
+      ridePosePerson(tr.rider.userData,0,true,0);   /* A733 老师也坐车座上 */
     }
   }
   var b=__ride.bike;
@@ -3005,16 +3047,15 @@ function rideUpdate(dt){
   /* 车跟人走, 转弯侧倾, 车轮/脚踏转 */
   b.g.position.set(player.position.x,groundY(),player.position.z);
   b.g.rotation.y=player.rotation.y;
-  b.g.rotation.z=-__ride.steer*Math.min(1,Math.abs(__ride.speed)/7)*.22;
+  var _lean=-__ride.steer*Math.min(1,Math.abs(__ride.speed)/7)*.22;
+  b.g.rotation.z=_lean;
   var wspin=dt*__ride.speed/b.g.userData.wheelR;
   b.g.userData.wf.rotation.x+=wspin;
   b.g.userData.wr.rotation.x+=wspin;
   b.g.userData.crank.rotation.x=b.ebike?0:__ride.pedal;
-  player.position.y=groundY()+(b.ebike?.46:.5);
-  /* 程序化人物姿势 (绑骨时由 rigLifeOverlay 同步叠) */
-  if(!(typeof rigTrial!=="undefined"&&rigTrial.on&&rigTrial.group&&
-       rigTrial.group.visible)){
-    ridePosePerson(player.userData,__ride.pedal,b.ebike);
+  player.position.y=groundY();   /* A733 人车同原点, 髋部坐车座, 不悬空 */
+  {
+    ridePosePerson(player.userData,__ride.pedal,b.ebike,_lean);
     /* A552 骑行单手动作真露出来: 程序化人物右手离把挥手/
        指路/点赞, 左手照旧扶把 (绑骨版在 06a 叠加层同规矩) */
     if(__actAnim&&rideActAllowed(__actAnim.id)&&__actAnim.id!=="nod"){
@@ -4725,7 +4766,7 @@ function nearestMedal(){
     if(d<bd){bd=d;best=m} });
   return best?{name:best.def.n,dist:Math.round(bd)}:null;
 }
-var _questHudHtml="";
+var _questHudHtml="",_questHudBase="",_questHudTimer=null;
 /* A569 跑腿目标名认当前名字: 接单后给对方改名, 任务条旧版
    还报接单时的旧名, 和头顶名牌对不上。按 toId 现取。 */
 function errandToName(){
@@ -4737,8 +4778,7 @@ function renderQuestHud(){
   if(!hud)return;
   /* A265 主线任务条只在高三模式出现: 漫游是自由逛校园,
      左上再挂六章进度只会挡画面。 */
-  hud.style.display=(typeof mode!=="undefined"&&mode==="gao")?"":"none";
-  if(hud.style.display==="none")return;
+  if(typeof mode==="undefined"||mode!=="gao"){hud.style.display="none";return}
   var html;
   if(questDone()){
     html="<b>毕业季 · 自由漫游</b><small>完成度 "+completion().pct+"% · 点开看收集清单</small>";
@@ -4764,6 +4804,15 @@ function renderQuestHud(){
       extra+"</small>";
   }
   if(html!==_questHudHtml){_questHudHtml=html;hud.innerHTML=html}
+  /* A733 章节卡不常驻: 任务变化时顶部一行短暂出现, 5 秒淡出;
+     距离米数变化不算任务变化, 不反复顶出来 */
+  var _base=html.replace(/约 \d+ 米/g,"约N米");
+  if(_base!==_questHudBase){
+    _questHudBase=_base;
+    hud.style.display=""; hud.classList.add("show");
+    clearTimeout(_questHudTimer);
+    _questHudTimer=setTimeout(function(){hud.classList.remove("show")},5000);
+  }
 }
 window.__renderQuestHud=renderQuestHud;
 /* A266 目标指引: 跑腿目标优先(紫点), 其次主线找人(红点)/集章(金点)。

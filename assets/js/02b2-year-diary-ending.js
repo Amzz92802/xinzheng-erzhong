@@ -457,43 +457,17 @@ $("btnLifeClose").onclick=function(){
   syncPausedAfterClose();   /* A199: 结算/事件叠在上面时不放行 */
 };
 
-/* 关键日之间的几周日常: 玩家选怎么过, 学力/状态/人缘随之变 */
+/* A732 关键日之间的几周日常不再弹「这几天怎么过」抉择面板选数值
+   (用户真机拍板删): 日子照常过, 生活费照常给, 学力按跟着老师
+   节奏的基线在后台算, 一句字幕带过直接进下一关键日。玩家真
+   正在做的事 (上课/活动/交朋友) 已经在日常里结算过了。 */
 function stageChoice(next,doneFn){
   var gap=Math.max(1,campaignDay().left-next.left);
-  var hard=Math.max(.5,Math.min(3,Math.round(gap/16))), mid=Math.round(gap/14)/2;
-  var opts=[
-    {label:"埋头刷题，错题不过夜",fx:{study:hard,mood:-4,sleep:-4,social:-2},
-     tx:"这"+gap+"天，卷子摞得比人高。学力涨得最快，人也最累。"},
-    {label:"跟着老师的节奏，一步不落",fx:{study:mid,mood:2},
-     tx:"这"+gap+"天不熬夜、不贪多，跟着一轮二轮的节奏走，稳扎稳打。"},
-    {label:"劳逸结合，打球交朋友",fx:{study:.5,mood:7,sleep:5,social:6},
-     tx:"这"+gap+"天课照上，球照打，晚饭后操场散步。学力涨得慢，但状态和人缘都好。"}];
-  ensureLife();
-  var weak=weakestSubj();
-  opts.push({label:"专攻短板：把"+weak.n+"补上来",
-    fx:{study:mid,mood:-2,fatigue:3},subj:weak.n,
-    tx:"这"+gap+"天，别的先放一放，"+weak.n+"错题一页页啃。短板补一寸，总分涨一截。"});
-  if(friendCount()>=2||stats.social>=65)
-    opts.push({label:"和朋友互相监督，一起订正",fx:{study:mid+.5,mood:4,social:4,sleep:-2},
-      tx:"这"+gap+"天，错题有人陪着订正，困了有人推你一把。一个人熬是苦，一群人熬就成了日子。"});
-  else if(life.totalActs>=4)
-    opts.push({label:"把运动排进作息，先把身体守住",fx:{study:1,mood:6,sleep:6,fatigue:-6},
-      tx:"这"+gap+"天，操场和球场没白去。身体稳住了，晚自习的效率反而更高。"});
-  var seNow=seasonForDay(campaign.day), seNext=seasonForDay(campaign.day+1);
-  showEvent("这 "+gap+" 天，怎么过",
-    "日子一天天撕过去，从<b style='color:#a8c8e8'>"+seNow.name+"</b>走到<b style='color:#a8c8e8'>"+seNext.name+
-    "</b>，下一站是 <b style='color:#f2c94c'>"+next.label+"</b>（"+seNext.wxName+"）。<br><br>"+
-    "中间这段日常，才是真正决定分数的地方，家里还会给 ¥"+Math.round(gap*1.5)+" 生活费——你打算怎么过？",
-    opts.map(function(o){return {label:o.label,sub:fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 +4":""),fn:function(){
-      var allow=Math.round(gap*1.5);
-      ensureLife(); life.allowance=(life.allowance||0)+allow;
-      applyFx(o.fx); applyFx({money:allow});
-      if(o.subj){subjGain(o.subj,4);
-        if(life.wrong[o.subj]>0)life.wrong[o.subj]=Math.max(0,life.wrong[o.subj]-3);}
-      toast(o.label,o.tx+"（"+fxText(o.fx)+(o.subj?" · "+o.subj+"掌握度 "+Math.round(subjMastery(o.subj)):"")+
-        " · 家里给了生活费 ¥"+allow+"，手里 ¥"+Math.round(stats.money||0)+"）");
-      doneFn();
-    }}}));
+  var allow=Math.round(gap*1.5);
+  ensureLife(); life.allowance=(life.allowance||0)+allow;
+  applyFx({study:Math.round(gap/14)/2,mood:2,money:allow});
+  toast("这 "+gap+" 天","日子一天天撕过去，下一站是 "+next.label+"。家里给了生活费 ¥"+allow+"。");
+  doneFn();
 }
 /* ---- 高考后: 开放结局 ---- */
 function endingSummary(extra){
