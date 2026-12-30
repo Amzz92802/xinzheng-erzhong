@@ -139,21 +139,21 @@ function startGao(){
   timeMin=345; pitch=.32;   /* 5:45睁眼: 到6:20早读有159真实秒, 从大门慢慢走到教室都够 */
   var home={boy:{x:92,z:104,p:"男生宿舍",sx:92,sz:101,ry:Math.PI},
             girl:{x:26,z:68,p:"女生宿舍",sx:26,sz:66,ry:Math.PI},
-            commuter:{x:126,z:8,p:"东校门",sx:144,sz:8,ry:-Math.PI/2}}[identity];
+            commuter:{x:174,z:60,p:"家",sx:179.6,sz:54.6,ry:-Math.PI/2}}[identity];
   /* 作息的家随身份变 */
   schedule.forEach(function(x){
     if(x.t===785)x.alt=identity==="commuter"?null:{x:home.x,z:home.z,p:home.p};
     if(x.t===1320){
-      x.n=identity==="commuter"?"放学出校门":"回寝洗漱";
+      x.n=identity==="commuter"?"放学回家":"回寝洗漱";
       x.p=home.p; x.x=home.x; x.z=home.z; x.alt=null;
-      x.say=identity==="commuter"?"伸缩门开了，凤台路的路灯一排排亮着。明天 6:20 见。":
+      x.say=identity==="commuter"?"出校门过凤台路，往南走几十米到家。妈妈留了饭，书桌台灯还亮着。":
         "路灯下的人流，聊的全是今天的题。二十分钟洗漱完。";
     }
     if(x.t===1340){
       x.n=identity==="commuter"?"到家熄灯":"熄灯";
-      x.p=identity==="commuter"?"校门外凤台路":home.p;
-      x.x=identity==="commuter"?127:home.x; x.z=identity==="commuter"?8:home.z; x.alt=null;
-      x.say=identity==="commuter"?"22:20，宿舍熄灯了，你也到家了。书包一扔，明天继续。":
+      x.p=home.p;
+      x.x=home.x; x.z=home.z; x.alt=null;
+      x.say=identity==="commuter"?"22:20，宿舍熄灯了，你也洗漱完躺下了。明天 6:20 见。":
         "22:20，灯一灭，卧谈会才刚刚开始。夜巡的手电在走廊那头晃。";
     }
   });
@@ -163,6 +163,11 @@ function startGao(){
   player.position.set(home.sx,0,home.sz); player.rotation.y=home.ry;
   yaw=home.ry-Math.PI; camDist=9.5; snackArmed=false;
   camera.position.set(home.sx+9,3.8,home.sz);
+  if(identity==="commuter"){
+    /* A730 走读生在自己卧室床边睁眼, 镜头退在屋里往床边看 */
+    yaw=0; pitch=.18; camDist=3.6;
+    camera.position.set(176.4,2.1,56.8);
+  }
   if(identity!=="commuter"&&typeof enterBuildingWalk==="function"){
     var _db=BUILDINGS.filter(function(q){
       return q.id===(identity==="girl"?"girl1":"boy1")})[0];
@@ -3745,28 +3750,31 @@ function buildLideSample(){
      构件进同一批实例分块 (同格子零新增 draw), 砖纹板合并成
      3 个网格带包围球剔除。 */
   var fineMeshes=[], fineCount=0;
-  (function lideFine(){
-    var wallZ=-65.18, nz=-78.82;
+  /* A730 精细度全校铺开 (用户拍板不用管帧率全部做完): 样板
+     立德楼那套 (窗框压条/窗台盖/墙面分缝/女儿墙压顶分段/
+     入口台面/水痕污渍/北墙砖纹板) 参数化推广三栋教学楼,
+     实验楼同型, 宿舍/行政/两馆/食堂补分缝压顶水痕入口台面,
+     地面铺装砖缝。颜色全取既有色板, 不编新立面, 未确证的
+     浴室/附楼照旧不碰。 */
+  function teachFine(dz,entX){
+    var wallZ=-65.18+dz, nz=-78.82+dz, czC=-72+dz;
     function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
     for(var fi=0;fi<5;fi++){
       var Y=fi*FH;
-      /* 墙面横向分缝: 窗台线/窗顶线南北通长 */
       [Y+.62,Y+3.08].forEach(function(gy){
         fp("dark",28,gy,wallZ+.1,64,.045,.03);
-        fp("dark",28,gy,-78.855,64,.045,.03);
+        fp("dark",28,gy,nz-.035,64,.045,.03);
       });
-      /* 墙脚溅水污渍带 (只一楼) */
       if(fi===0){
         fp("stain",28,.22,wallZ+.1,64,.44,.025);
-        fp("stain",28,.22,-78.85,64,.44,.025);
+        fp("stain",28,.22,nz-.03,64,.44,.025);
       }
       units.forEach(function(ux){
-        /* 竖向开间分缝 (窗与门之间/北墙窗间) */
         [-2.95,2.95].forEach(function(off)
           {fp("dark",ux+off,Y+FH/2,wallZ+.1,.04,FH,.03)});
-        fp("dark",ux-4.8,Y+FH/2,-78.855,.05,FH,.03);
+        fp("dark",ux-4.8,Y+FH/2,nz-.035,.05,FH,.03);
         if(fi===0){
-          [-1.7,1.7].forEach(function(off){   /* 一楼小窗压条+窗台盖 */
+          [-1.7,1.7].forEach(function(off){
             var wx=ux+off, wy=Y+1.78;
             fp("green",wx,wy+.78,wallZ+.25,1.39,.07,.06);
             fp("green",wx,wy-.78,wallZ+.25,1.39,.07,.06);
@@ -3776,7 +3784,6 @@ function buildLideSample(){
           });
         }else{
           var wy2=Y+1.88;
-          /* 南窗框外压条 + 窗台盖板/端头 + 窗台下水痕 */
           fp("green",ux,wy2+1.06,wallZ+.25,4.78,.07,.06);
           fp("green",ux,wy2-1.06,wallZ+.25,4.78,.07,.06);
           fp("green",ux-2.36,wy2,wallZ+.25,.07,2.06,.06);
@@ -3787,7 +3794,6 @@ function buildLideSample(){
           [-1.25,1.25].forEach(function(off)
             {fp("stain",ux+off,Y+.42,wallZ+.1,.2,.8,.02)});
         }
-        /* 北窗压条+窗台盖+水痕 (全楼层同窗型) */
         var ny=Y+1.88;
         fp("green",ux,ny+1.06,nz-.16,4.98,.07,.06);
         fp("green",ux,ny-1.06,nz-.16,4.98,.07,.06);
@@ -3795,66 +3801,65 @@ function buildLideSample(){
         fp("green",ux+2.46,ny,nz-.16,.07,2.06,.06);
         fp("cream",ux,Y+.92,nz-.06,5.1,.05,.42);
         [-1.3,1.3].forEach(function(off)
-          {fp("stain",ux+off,Y+.42,-78.865,.22,.8,.02)});
-        /* 门洞收边: 门楣压条+门槛防滑条 */
+          {fp("stain",ux+off,Y+.42,nz-.045,.22,.8,.02)});
         [-3.55,3.55].forEach(function(off){
           fp("cream",ux+off,Y+2.3,wallZ+.22,1.34,.08,.08);
           fp("dark",ux+off,Y+.085,wallZ+.42,1.2,.03,.1);
         });
       });
-      /* 东山墙腰线+分缝 (西山墙/南北第三批已有, 东面补齐同型) */
-      if(fi<4)fp("white",60.05,Y+3.58,-72,.18,.3,13.9);
+      if(fi<4)fp("white",60.05,Y+3.58,czC,.18,.3,13.9);
       [-3.4,3.4].forEach(function(off)
-        {fp("dark",60.06,Y+FH/2,-72+off,.03,FH,.05)});
+        {fp("dark",60.06,Y+FH/2,czC+off,.03,FH,.05)});
     }
-    fp("white",60.35,18.78,-72,.55,.6,14.7);        /* 东檐口同西面 */
-    /* 女儿墙压顶分段+接缝: 南北通长, 东西山墙, 四角压顶石 */
-    [-64.95,-79.05].forEach(function(cz){
+    fp("white",60.35,18.78,czC,.55,.6,14.7);
+    [-64.95+dz,-79.05+dz].forEach(function(cz){
       for(var cx=-3.2;cx<=59.3;cx+=1.6){
         fp("cream",cx,19.14,cz,1.5,.12,.62);
         fp("dark",cx+.8,19.14,cz,.05,.13,.64);
       }
-      for(var sx2=-2;sx2<=58;sx2+=8)   /* 压顶下水痕, 隔跨一道 */
-        fp("stain",sx2,18.32,cz+(cz<-72?-.28:.28),.3,.8,.02);
+      for(var sx2=-2;sx2<=58;sx2+=8)
+        fp("stain",sx2,18.32,cz+(cz<czC?-.28:.28),.3,.8,.02);
     });
     [-4.35,60.35].forEach(function(cx){
-      for(var cz2=-78.4;cz2<=-65.7;cz2+=1.6){
+      for(var cz2=czC-6.4;cz2<=czC+6.3;cz2+=1.6){
         fp("cream",cx,19.14,cz2,.62,.12,1.5);
         fp("dark",cx,19.14,cz2+.8,.64,.13,.05);
       }
     });
-    [[-4.35,-64.95],[60.35,-64.95],[-4.35,-79.05],[60.35,-79.05]]
-      .forEach(function(c){fp("grey",c[0],19.17,c[1],.78,.18,.78)});
-    /* 入口石材台面 (entX=26): 台面+防滑条+两侧矮墙+门洞两侧收边,
-       台面高 .07 登记碰撞脚踏面, 走上去不穿模 */
-    fp("grey",26,.035,-61.85,5.8,.07,1.9);
+    [[-4.35,-64.95+dz],[60.35,-64.95+dz],[-4.35,-79.05+dz],
+     [60.35,-79.05+dz]].forEach(function(c)
+      {fp("grey",c[0],19.17,c[1],.78,.18,.78)});
+    /* 入口石材台面 (entX 逐栋不同) */
+    fp("grey",entX,.035,-61.85+dz,5.8,.07,1.9);
     [-.6,0,.6].forEach(function(off)
-      {fp("dark",26,.075,-61.85+off,5.5,.015,.07)});
-    [23.05,28.95].forEach(function(cx){
-      fp("cream",cx,.24,-61.95,.28,.48,1.7);
-      fp("grey",cx,.52,-61.95,.36,.08,1.8);
-      colliders.push({x1:cx-.18,x2:cx+.18,z1:-62.85,z2:-61.05,h:.56});
+      {fp("dark",entX,.075,-61.85+dz+off,5.5,.015,.07)});
+    [entX-2.95,entX+2.95].forEach(function(cx){
+      fp("cream",cx,.24,-61.95+dz,.28,.48,1.7);
+      fp("grey",cx,.52,-61.95+dz,.36,.08,1.8);
+      colliders.push({x1:cx-.18,x2:cx+.18,
+        z1:-62.85+dz,z2:-61.05+dz,h:.56});
     });
-    colliders.push({x1:23.1,x2:28.9,z1:-62.8,z2:-60.9,h:.07});
-    /* 北墙砖纹分格板: 窗间墙+窗下/窗上墙, 按楼层分色合并几何 */
+    colliders.push({x1:entX-2.9,x2:entX+2.9,
+      z1:-62.8+dz,z2:-60.9+dz,h:.07});
+    /* 北墙砖纹分格板 */
     var panelMats=[photoMat("block-grey",1.9,0xbfc2c4),
                    photoMat("brick-pink",1.35),
                    photoMat("brick-cream",1.5)];
     var panelGeos=[[],[],[]];
     function panel(mi,x,y,w,h){
       var geo=boxPhotoGeo(w,h,.06,panelMats[mi].userData.texScale).clone();
-      geo.translate(x,y,-78.8);
+      geo.translate(x,y,nz+.02);
       panelGeos[mi].push(geo); fineCount++;
     }
     for(var fj=0;fj<5;fj++){
       var Y2=fj*FH, mi=fj===0?0:(fj===4?2:1);
       units.forEach(function(ux){
-        panel(mi,ux,Y2+.41,4.86,.82);          /* 窗下墙 */
-        panel(mi,ux,Y2+3.335,4.86,.73);        /* 窗上墙 */
-        if(ux<52)panel(mi,ux+4.8,Y2+FH/2,4.74,FH);   /* 窗间墙 */
+        panel(mi,ux,Y2+.41,4.86,.82);
+        panel(mi,ux,Y2+3.335,4.86,.73);
+        if(ux<52)panel(mi,ux+4.8,Y2+FH/2,4.74,FH);
       });
-      panel(mi,-1.22,Y2+FH/2,5.57,FH);         /* 西端墙垛 */
-      panel(mi,57.22,Y2+FH/2,5.57,FH);         /* 东端墙垛 */
+      panel(mi,-1.22,Y2+FH/2,5.57,FH);
+      panel(mi,57.22,Y2+FH/2,5.57,FH);
     }
     panelGeos.forEach(function(list,mi){
       if(!list.length)return;
@@ -3864,6 +3869,139 @@ function buildLideSample(){
       mesh.geometry.computeBoundingSphere();
       __freeze(mesh); fineMeshes.push(mesh);
     });
+  }
+  teachFine(0,26); teachFine(-32,28); teachFine(-64,28);
+  /* 实验楼同型精细 (南北两栋 + 东翼) */
+  function labFine(cx,cz){
+    function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
+    var wallS=cz+6.5, wallN=cz-6.5;
+    for(var fi=0;fi<5;fi++){
+      var Y=fi*3.7;
+      [Y+.62,Y+3.08].forEach(function(gy){
+        fp("dark",cx,gy,wallS+.1,46,.045,.03);
+        fp("dark",cx,gy,wallN-.1,46,.045,.03);
+      });
+      if(fi===0){
+        fp("stain",cx,.22,wallS+.1,46,.44,.025);
+        fp("stain",cx,.22,wallN-.1,46,.44,.025);
+      }
+      [-14.4,-4.8,4.8,14.4].forEach(function(ru){
+        var ux=cx+ru;
+        fp("dark",ux-4.8,Y+1.85,wallS+.1,.04,3.7,.03);
+        if(fi>0){
+          fp("green",ux,Y+2.94,wallS+.25,4.58,.07,.06);
+          fp("green",ux,Y+.82,wallS+.25,4.58,.07,.06);
+          fp("cream",ux,Y+.76,wallS+.16,4.7,.05,.42);
+          [-1.2,1.2].forEach(function(off)
+            {fp("stain",ux+off,Y+.38,wallS+.1,.2,.72,.02)});
+        }
+        [-2.35,2.35].forEach(function(off){
+          fp("cream",ux+off,Y+.8,wallN-.16,3.8,.05,.42);
+          fp("stain",ux+off,Y+.4,wallN-.1,.24,.76,.02);
+        });
+      });
+    }
+    [cz+7.05,cz-7.05].forEach(function(pz){
+      for(var px=cx-22.4;px<=cx+22.4;px+=1.6){
+        fp("cream",px,19.14,pz,1.5,.12,.62);
+        fp("dark",px+.8,19.14,pz,.05,.13,.64);
+      }
+    });
+    fp("grey",cx,.035,cz+9.6,5.8,.07,1.9);
+    colliders.push({x1:cx-2.9,x2:cx+2.9,z1:cz+8.65,z2:cz+10.55,h:.07});
+  }
+  labFine(94,-136); labFine(94,-104);
+  (function(){ /* 实验楼东翼东面 */
+    function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
+    for(var fi=0;fi<5;fi++){
+      var Y=fi*3.7;
+      fp("dark",117.1,Y+.62,-120,.03,.045,45);
+      fp("dark",117.1,Y+3.08,-120,.03,.045,45);
+      [-18,-12,-6,0,6,12,18].forEach(function(u){
+        fp("cream",117.16,Y+.82,-120+u,.42,.05,3.6);
+        fp("stain",117.1,Y+.4,-120+u,.02,.76,.24);
+      });
+    }
+    for(var pz=-141.6;pz<=-98.4;pz+=1.6){
+      fp("cream",117.35,19.14,pz,.62,.12,1.5);
+      fp("dark",117.35,19.14,pz+.8,.64,.13,.05);
+    }
+  })();
+  /* 宿舍五栋精细: 分缝/窗台盖/压顶/入口台面/水痕 */
+  function dormFine(cx,cz,w){
+    function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
+    var FHd=3.3,n=Math.round(w/3.73),bw=w/n,zN=cz-7.25,zS=cz+7.25;
+    for(var fi=0;fi<6;fi++){
+      var Y=fi*FHd;
+      fp("dark",cx,Y+.5,zN-.08,w,.04,.03);
+      fp("dark",cx,Y+.5,zS+.08,w,.04,.03);
+      if(fi===0){
+        fp("stain",cx,.2,zN-.08,w,.4,.025);
+        fp("stain",cx,.2,zS+.08,w,.4,.025);
+      }
+      for(var c=0;c<n;c++){
+        var u=-w/2+c*bw+bw/2;
+        fp("cream",cx+u+1.12,Y+.78,zN-.2,1.45,.05,.4);
+        fp("cream",cx+u,Y+.78,zS+.2,1.45,.05,.4);
+        if(c%3===0)fp("stain",cx+u,Y+.38,zS+.08,.18,.7,.02);
+      }
+    }
+    [zN-.5,zS+.5].forEach(function(pz){
+      for(var px=cx-w/2+.8;px<=cx+w/2-.8;px+=1.6){
+        fp("cream",px,20.02,pz,1.5,.12,.6);
+        fp("dark",px+.8,20.02,pz,.05,.13,.62);
+      }
+    });
+    fp("grey",cx,.035,zN-1.6,5.2,.07,1.8);
+    colliders.push({x1:cx-2.6,x2:cx+2.6,z1:zN-2.5,z2:zN-.7,h:.07});
+  }
+  dormFine(26,82,56); dormFine(26,118,56); dormFine(92,118,50);
+  dormFine(92,152,56); dormFine(-36,118,52);
+  /* 行政/两馆/食堂通用精细: 层间分缝/竖缝/压顶分段/水痕 */
+  function facadeFine(cx,cz,w,d,floors,fh,topY){
+    function fp(k,x,y,z,sx,sy,sz){put(k,x,y,z,sx,sy,sz);fineCount++}
+    [["s",w],["n",w],["e",d],["w",d]].forEach(function(fd){
+      var F=FP(cx,cz,w,d,fd[0]),len=fd[1];
+      for(var fi=1;fi<floors;fi++)
+        F("dark",0,fi*fh-.32,.09,len,.045,.03),fineCount++;
+      for(var u=-len/2+3.85;u<len/2-1;u+=3.85)
+        F("dark",u,floors*fh/2,.09,.04,floors*fh-.6,.03),fineCount++;
+      for(var pu=-len/2+.8;pu<=len/2-.8;pu+=1.6){
+        F("cream",pu,topY,.18,1.5,.12,.6); fineCount++;
+        F("dark",pu+.8,topY,.18,.05,.13,.62); fineCount++;
+      }
+      for(var su=-len/2+4;su<len/2;su+=8){
+        F("stain",su,topY-.85,.1,.3,.85,.02); fineCount++;
+      }
+      F("stain",0,.2,.09,len,.4,.025); fineCount++;
+    });
+  }
+  facadeFine(50,8,18,30,9,3.9,35.35);
+  facadeFine(54,-16,24,15,7,3.9,27.55);
+  facadeFine(54,32,24,15,7,3.9,27.55);
+  facadeFine(98,-70,46,34,3,4.0,12.35);
+  facadeFine(98,78,44,32,3,4.0,12.35);
+  facadeFine(-81,80,36,36,3,4.4,13.55);
+  /* 地面铺装砖缝: 广场/校门轴线/教学楼院落/食堂前/宿舍前 */
+  (function groundFine(){
+    function seams(x1,x2,z1,z2,step){
+      for(var x=x1;x<=x2;x+=step){
+        put("dark",x,.021,(z1+z2)/2,.05,.012,z2-z1); fineCount++;
+      }
+      for(var z=z1;z<=z2;z+=step){
+        put("dark",(x1+x2)/2,.021,z,x2-x1,.012,.05); fineCount++;
+      }
+      put("grey",(x1+x2)/2,.03,z1,x2-x1,.06,.18); fineCount++;
+      put("grey",(x1+x2)/2,.03,z2,x2-x1,.06,.18); fineCount++;
+    }
+    seams(62,124,-14,30,4.4);          /* 行政广场+校门轴线 */
+    seams(-2,58,-60,-46,4.2);          /* 立德楼院落 */
+    seams(-2,58,-92,-78,4.2);          /* 第二栋院落 */
+    seams(-2,58,-124,-110,4.2);        /* 第三栋院落 */
+    seams(-62,-44,64,96,4.0);          /* 食堂前 */
+    seams(0,52,66,74,4.0);             /* 女生宿舍前 */
+    seams(66,118,96,106,4.0);          /* 男生宿舍前 */
+    seams(128,170,2,14,4.2);           /* 校门外凤台路边人行道 */
   })();
   /* 分块剔除 (2026-12-23 A24): 七种颜色全是平面色, 合成一份材质 +
      instanceColor (乘白色材质, 与旧版逐色材质同色); 实例按 32m 网格
@@ -3949,13 +4087,13 @@ function setLideSample(level,silent){
   var b=lideSample.base;
   var txt=level===0?"已关: 回到 GLB 原样, 同机位对比平面感; 再点进压力档":
     names[level]+" · 实例 "+(b.instances*mult)+" · 三角 +"+Math.round(b.triangles*mult/1000)+
-    "k · 分块 "+(b.draws*mult)+"（视野外不画）· 立德楼精细样板 +"+(b.fine||0)+"构件 · "+__lidePerfText();
+    "k · 分块 "+(b.draws*mult)+"（视野外不画）· 全校精细层 +"+(b.fine||0)+"构件 · "+__lidePerfText();
   if(sub)sub.textContent=txt;
   if(!silent)toast("建筑深度层",txt+"。验收机位按钮逐个机位看斜45°深度。");
   if(level>0)setTimeout(function(){                 /* P50 窗口 2.5s 后刷新量化 */
     if(lideSample.level===level&&sub)
       sub.textContent=names[level]+" · 实例 "+(b.instances*mult)+" · 三角 +"+
-        Math.round(b.triangles*mult/1000)+"k · 分块 "+(b.draws*mult)+"（视野外不画）· 立德楼精细样板 +"+(b.fine||0)+"构件 · "+__lidePerfText();
+        Math.round(b.triangles*mult/1000)+"k · 分块 "+(b.draws*mult)+"（视野外不画）· 全校精细层 +"+(b.fine||0)+"构件 · "+__lidePerfText();
   },3200);
 }
 if($("btnLide"))$("btnLide").onclick=function(){

@@ -1008,6 +1008,9 @@ function currentAct(){
   if(typeof shopActAt==="function"){
     var sa=shopActAt(); if(sa)return sa;
   }
+  if(typeof homeActAt==="function"){
+    var ha=homeActAt(); if(ha)return ha;
+  }
   var bb=null,be=5.0;
   BUILDINGS.forEach(function(b){
     var d=Math.hypot(player.position.x-b.x,player.position.z-b.z);
@@ -1027,9 +1030,9 @@ function currentAct(){
             " 还没付，没买的不能穿走。过凤台路回对面服装店，镜子前或收银台买下，买下的穿进学校一直穿着。",true)}};
     if(identity==="commuter")
       return {label:"回家 / 去对面服装店",kind:"settle",fn:function(){
-        showEvent("校门外","放学了。先回家换身衣服，还是过凤台路去对面服装店逛逛？",
-          [{label:"回家换身衣服",sub:"衣柜和镜子都在家里",
-            fn:function(){openWardrobe("home")}},
+        showEvent("校门外","放学了。家在凤台路东边、服装店南边那栋，推门就进；服装店在北边。先回家，还是去店里逛逛？",
+          [{label:"回家",sub:"过凤台路往南走几十米，路东写着「家」那栋",
+            fn:function(){toast("回家","过凤台路往南，服装店南边路东那栋就是家。推门进去，床、书桌、衣柜镜都在里头，爸妈晚上在家。",true)}},
            {label:"去对面服装店 · 理发",sub:"过凤台路往南走，门头写着「服装 · 理发」",
             fn:function(){toast("对面服装店",
               "过凤台路往南走几十米，路东边门头写着「服装 · 理发」那间就是。推门进去，衣架上挑、镜子前试、理发椅在南边。",true)}},
@@ -1375,9 +1378,10 @@ function wearOutfitNow(i,fromOverride){
 }
 function openWardrobe(where){
   if(mode==="menu"||paused)return;
-  /* A727 宿舍衣柜走真镜子试衣; 走读生家还没建真房间,
-     暂时保留面板 (台账 A727 差距清单明说) */
+  /* A727 宿舍衣柜走真镜子试衣; A730 走读生家建成真房间,
+     家里衣柜同一套真镜子, 不再面板凑数 */
   if(where==="dorm"){openFit("dorm","outfit","dorm");return}
+  if(where==="home"){openFit("home","outfit","home");return}
   ensureShop();
   /* A725 试穿没付钱不许穿进衣柜: 先脱下换回原来的,
      不然衣柜里换了衣服, 回店里定夺又被试穿还原盖掉 */
@@ -1775,7 +1779,10 @@ var MIRRORS=[
   title:"理发镜"},
  {id:"dorm",ctx:"dorm",mx:1.85,mz:433.05,nx:0,nz:-1,w:1.15,h:1.95,y0:.08,
   spot:[1.85,432.25],face:0,camYaw:2.78,camPitch:.15,camDist:2.9,maxD:.85,
-  title:"宿舍衣柜镜"}];
+  title:"宿舍衣柜镜"},
+ {id:"home",ctx:"home",mx:182.28,mz:57,nx:-1,nz:0,w:1.15,h:1.95,y0:.08,
+  spot:[180.95,57],face:Math.PI/2,camYaw:-2.03,camPitch:.15,camDist:3.4,maxD:.95,
+  title:"家里衣柜镜"}];
 function mirrorById(id){
   for(var i=0;i<MIRRORS.length;i++)if(MIRRORS[i].id===id)return MIRRORS[i];
   return MIRRORS[0];
@@ -1883,15 +1890,15 @@ window.__closeFit=function(){closeFit(true)};
 var __fitTurn=0,__fitMsg="";
 window.__mirrorFit=null;
 function fitCats(ctx){
-  return ctx==="dorm"
+  return (ctx==="dorm"||ctx==="home")
     ?[["outfit","衣柜"],["mirror","镜子"]]
     :[["outfit","衣服"],["hair","发型"],["dye","发色"],["cap","帽子"]];
 }
 function openFit(ctx,cat,mirrorId){
   if(mode==="menu"||paused)return;
   ensureShop(); ensureStats();
-  if(ctx==="dorm"&&__shopTry)shopRestoreTry();
-  var m=mirrorById(mirrorId||(ctx==="dorm"?"dorm":"fit"));
+  if((ctx==="dorm"||ctx==="home")&&__shopTry)shopRestoreTry();
+  var m=mirrorById(mirrorId||(ctx==="dorm"?"dorm":ctx==="home"?"home":"fit"));
   if(pose){pose=null;player.userData.hips.rotation.x=0;
     player.userData.head.rotation.x=0}
   var prev=window.__mirrorFit;
@@ -1912,7 +1919,7 @@ function openFit(ctx,cat,mirrorId){
   if(typeof rigTrial!=="undefined"&&rigTrial.on&&
      typeof __rigShowProcedural==="function")__rigShowProcedural(true);
   ensureMirrorClone(); syncMirrorClone(m);
-  __fitMsg=ctx==="dorm"
+  __fitMsg=(ctx==="dorm"||ctx==="home")
     ?"站在衣柜镜前，点哪件穿哪件，镜子里同步变。"
     :"站在镜子前，点一件就穿上身，镜子里同步变。买下才进衣柜。";
   renderFit();
@@ -1983,7 +1990,7 @@ function renderFit(){
   function shortTx(price){return money<price?"还差 ¥"+(price-money):""}
   if(fit.cat==="outfit"){
     var idx=OUTFIT_META.map(function(m,i){return i}).filter(function(i){
-      return fit.ctx==="dorm"?outfitOwnedIdx(i,shopState):true});
+      return fit.ctx!=="store"?outfitOwnedIdx(i,shopState):true});
     idx.sort(function(a,b){
       var ao=outfitOwnedIdx(a,shopState)?0:1,
           bo=outfitOwnedIdx(b,shopState)?0:1;
@@ -2073,7 +2080,7 @@ function renderFit(){
     row(custom.glasses?"摘下眼镜":"戴上眼镜",
       custom.glasses?"摘下来揉揉眼睛":"戴上，看得清了","","",
       function(){fitMirrorAction("glasses")});
-    row(custom.pack===false?"背上书包":"书包放宿舍",
+    row(custom.pack===false?"背上书包":(fit.ctx==="home"?"书包放家里":"书包放宿舍"),
       custom.pack===false?"背上出门":"放下，轻装出门","","",
       function(){fitMirrorAction("pack")});
   }
@@ -2509,6 +2516,349 @@ function shopActAt(){
         (__shopTry.kind==="outfit"?"outfit":__shopTry.kind):"outfit","fit");
       if(!__shopTry)fitNote("店员指了指里头：「衣服在衣架上，试衣镜在最里头；理发在南边两把椅子那儿。点一件先穿上身照镜子，买下再来我这儿结账。」");
     }}];
+  var best=null,bd=1e9;
+  zones.forEach(function(zn){
+    var dd=Math.hypot(p.x-zn.x,p.z-zn.z);
+    if(dd<zn.r&&dd<bd){bd=dd;best=zn}
+  });
+  return best?{label:best.label,kind:"settle",fn:best.fn}:null;
+}
+
+/* ============ A730 走读生家真房间 (对照恶霸鲁尼宿舍/家) ============
+   旧版走读生出生在校门外、回家换装走面板。用户拍板全部做完:
+   凤台路东侧、服装店南边一栋真房子 (不编小区名门牌), 推门
+   进去: 北边卧室 (床/书桌/衣柜全身镜), 南边客厅厨房 (沙发/
+   电视/餐桌/灶台冰箱), 爸妈早上晚上在家、白天上班不在。
+   床晚上睡觉过天、书桌存档写题、衣柜镜实时换装同宿舍那套,
+   出生点在卧室床边。走读生身份专属日常, 住校生也能推门参观
+   (现实里串门), 但睡觉/衣柜只认自己家。 */
+var HOME_RECT={x1:172.5,x2:182.5,z1:52,z2:68,doorZ:60};
+var __homeNPCs=[],__homeLight=null;
+function buildCommuterHome(){
+  var g=new THREE.Group(); scene.add(g);
+  var B=geoBatch(g);
+  var wallOut=mat(0xb08a6a,.95),wallIn=mat(0xf2ead8,.96),
+      dark=mat(0x2c3138,.8),wood=mat(0x9a7448,.85),
+      woodD=mat(0x6d4c2e,.85),metal=mat(0x9aa0a6,.35),
+      white=mat(0xf4f1e8,.6),fabric=mat(0x5a6a82,.98);
+  function bx(m,w,h,d,x,y,z,rz,ry){B.box(m,w,h,d,x,y,z,rz||0,ry||0)}
+  /* 地面: 木地板 + 门前铺装 + 入户垫 */
+  bx(mat(0xb89468,.9),10,.12,16,177.5,-.06,60);
+  for(var fx=173;fx<182.4;fx+=.62)
+    bx(mat(0xa07c50,.9),.03,.012,15.8,fx,.006,60);
+  bx(mat(0x8f9296,.95),1.7,.08,16,171.65,-.04,60);
+  bx(mat(0x7a3a34,.98),1.5,.025,1.0,173.4,.013,60);
+  /* 北/南墙, 东墙给衣柜镜留腔体口 (镜面 z57) */
+  bx(wallOut,10.3,3.4,.3,177.5,1.7,51.85);
+  bx(wallIn,10,3.4,.08,177.5,1.7,52.04);
+  bx(wallOut,10.3,3.4,.3,177.5,1.7,68.15);
+  bx(wallIn,10,3.4,.08,177.5,1.7,67.96);
+  [[52,56.35],[57.65,68]].forEach(function(s){
+    bx(wallOut,.3,3.4,s[1]-s[0],182.5,1.7,(s[0]+s[1])/2);
+    bx(wallIn,.08,3.4,s[1]-s[0],182.31,1.7,(s[0]+s[1])/2);
+  });
+  bx(wallIn,.08,1.3,1.3,182.31,2.75,57);
+  (function(){ /* 镜子腔体同服装店 */
+    var back=mat(0x3a414c,.95);
+    bx(back,.1,2.4,1.6,183.98,1.1,57);
+    bx(back,1.75,2.4,.08,183.12,1.1,56.28);
+    bx(back,1.75,2.4,.08,183.12,1.1,57.72);
+    bx(back,1.75,.08,1.6,183.12,2.32,57);
+    bx(back,1.75,.06,1.6,183.12,.02,57);
+    var strip=new THREE.Mesh(new THREE.BoxGeometry(.07,.045,1.05),
+      new THREE.MeshBasicMaterial({color:0xfff2d8}));
+    strip.position.set(182.62,2.06,57); g.add(strip);
+  })();
+  /* 西立面: 窗 + 门洞 + 门牌「家」+ 雨棚 */
+  bx(wallOut,.3,3.4,16.3,172.5,1.7,60);
+  /* 门洞盖板手法: 西墙整面, 门洞处贴深色门扇半开, 碰撞留口 */
+  var glassM=__stdMat({color:0xa8c8d8,transparent:true,opacity:.4,
+    roughness:.12,metalness:.25,side:THREE.DoubleSide});
+  [55,65].forEach(function(z){
+    bx(dark,.1,1.5,2.2,172.36,1.85,z);
+    var pane=new THREE.Mesh(new THREE.PlaneGeometry(2.0,1.3),glassM);
+    pane.position.set(172.3,1.85,z); pane.rotation.y=-Math.PI/2; g.add(pane);
+    bx(white,.08,.08,2.3,172.34,2.64,z);
+    bx(white,.14,.07,2.3,172.3,1.06,z);
+    bx(mat(0xc9b896,.95),.06,1.34,.5,172.42,1.85,z-1.28);
+    bx(mat(0xc9b896,.95),.06,1.34,.5,172.42,1.85,z+1.28);
+  });
+  bx(mat(0x5a3c28,.7),.1,2.3,1.14,172.42,1.15,60);
+  var doorLeaf=new THREE.Mesh(new THREE.BoxGeometry(.06,2.24,1.04),
+    mat(0x6d4c2e,.65));
+  doorLeaf.position.set(172.95,1.12,60.62); doorLeaf.rotation.y=.5; g.add(doorLeaf);
+  bx(metal,.05,.42,.05,173.28,1.05,60.28);
+  bx(mat(0x8a2a24,.7),.08,.52,1.5,172.3,2.72,60);
+  var sign=new THREE.Mesh(new THREE.PlaneGeometry(1.5,.52),
+    new THREE.MeshBasicMaterial({map:canvasTex(384,128,function(c,W,H){
+      c.fillStyle="#8a2a24";c.fillRect(0,0,W,H);
+      c.fillStyle="#f6e3b0";c.textAlign="center";
+      c.font="900 64px 'PingFang SC','Microsoft YaHei',sans-serif";
+      c.fillText("家",W/2,86);
+    })}));
+  sign.position.set(172.24,2.72,60); sign.rotation.y=-Math.PI/2; g.add(sign);
+  bx(mat(0x7a4a3a,.8),1.4,.06,2.6,171.9,2.5,60,.24);
+  /* 屋顶/天花/灯 */
+  bx(mat(0x6d4c3a,.95),10.7,.28,16.7,177.5,3.54,60);
+  bx(mat(0x8a5a44,.95),10.7,.3,.24,177.5,3.74,51.85);
+  bx(mat(0x8a5a44,.95),10.7,.3,.24,177.5,3.74,68.15);
+  var ceil=new THREE.Mesh(new THREE.BoxGeometry(10,.1,16),mat(0xf6f1e4,.96));
+  ceil.position.set(177.5,3.36,60); ceil.castShadow=false; g.add(ceil);
+  [[177.5,56],[177.5,64]].forEach(function(p){
+    var lp=new THREE.Mesh(new THREE.CylinderGeometry(.42,.5,.14,16),
+      new THREE.MeshBasicMaterial({color:0xfff6e0}));
+    lp.position.set(p[0],3.24,p[1]); g.add(lp);
+  });
+  __homeLight=new THREE.PointLight(0xffe8c8,50,22,1.7);
+  __homeLight.position.set(177.5,2.9,60); g.add(__homeLight);
+  /* 卧室隔断 (北边, 留门洞 z59.4-60.6 通客厅) */
+  bx(wallIn,6.2,3.4,.1,175.6,1.7,59.6);
+  bx(wallIn,1.6,3.4,.1,181.7,1.7,59.6);
+  bx(wallIn,2.0,1.1,.1,179.9,2.85,59.6);
+  /* 床 (东墙北头): 床架/床垫/被子/枕头/床头柜台灯 */
+  bx(woodD,1.5,.32,2.2,181.4,.24,53.6);
+  bx(white,1.42,.22,2.12,181.4,.5,53.6);
+  bx(mat(0x7a9ab8,.98),1.44,.14,1.5,181.4,.62,54.0);
+  bx(mat(0xf4f0e6,.98),.78,.14,.44,181.4,.66,52.85);
+  bx(woodD,1.5,.85,.1,181.4,.72,52.52);
+  bx(wood,.5,.55,.42,180.35,.28,52.8);
+  bx(dark,.06,.34,.06,180.35,.72,52.8);
+  var shade=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,.2,12),
+    new THREE.MeshBasicMaterial({color:0xffe2b0}));
+  shade.position.set(180.35,.96,52.8); g.add(shade);
+  /* 书桌 (北墙) + 椅子 + 台灯 + 卷子书本 + 存档本 */
+  bx(wood,2.0,.07,.85,176.2,.76,52.75);
+  [[175.35,52.45],[177.05,52.45],[175.35,53.05],[177.05,53.05]].forEach(
+    function(p){bx(woodD,.07,.74,.07,p[0],.37,p[1])});
+  bx(dark,.5,.06,.48,176.2,.48,53.62);
+  bx(dark,.5,.55,.06,176.2,.82,53.86);
+  bx(mat(0xf8f4ea,.95),.52,.025,.38,176.0,.81,52.72);
+  bx(mat(0x2c4a72,.85),.3,.09,.42,176.85,.84,52.7);
+  bx(mat(0xa03424,.85),.28,.07,.4,176.85,.92,52.7);
+  bx(mat(0x5a3c28,.7),.24,.05,.34,175.55,.82,52.85);
+  bx(dark,.05,.4,.05,175.45,.98,52.55);
+  var dl=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,.16,12),
+    new THREE.MeshBasicMaterial({color:0xfff2d8}));
+  dl.position.set(175.45,1.22,52.55); g.add(dl);
+  /* 衣柜 (东墙镜子两侧柜体) + 镜面 */
+  bx(woodD,.62,2.2,1.1,182.05,1.1,55.55);
+  bx(woodD,.62,2.2,1.1,182.05,1.1,58.45);
+  bx(wood,.05,1.9,.04,181.72,1.1,55.55);
+  bx(wood,.05,1.9,.04,181.72,1.1,58.45);
+  var hm=mirrorById("home");
+  mirrorSurface(hm,g);
+  bx(woodD,.07,2.11,.09,hm.mx+.02,1.06,hm.mz-.63);
+  bx(woodD,.07,2.11,.09,hm.mx+.02,1.06,hm.mz+.63);
+  bx(woodD,.07,.09,1.35,hm.mx+.02,2.08,hm.mz);
+  bx(woodD,.07,.09,1.35,hm.mx+.02,.04,hm.mz);
+  /* 卧室杂物: 书包/鞋/墙上倒计时纸 (通用格线不编字) */
+  bx(mat(0x22262c,.9),.4,.52,.24,174.6,.27,53.1);
+  bx(mat(0xf0ece0,.8),.11,.09,.28,174.25,.05,54.2);
+  bx(mat(0x22262c,.8),.11,.09,.28,174.55,.05,54.2);
+  var cal=new THREE.Mesh(new THREE.PlaneGeometry(.72,.95),
+    new THREE.MeshBasicMaterial({map:canvasTex(220,290,function(c,W,H){
+      c.fillStyle="#f6f1e2";c.fillRect(0,0,W,H);
+      c.fillStyle="#9e1f14";c.fillRect(0,0,W,54);
+      c.strokeStyle="rgba(60,60,70,.55)";c.lineWidth=2;
+      for(var r=0;r<5;r++)for(var q=0;q<7;q++)
+        c.strokeRect(12+q*28,68+r*40,25,36);
+    })}));
+  cal.position.set(178.6,1.95,52.12); g.add(cal);
+  /* 客厅: 沙发/茶几/电视柜电视 (东墙) */
+  bx(fabric,.95,.5,2.6,174.2,.36,63.5);
+  bx(fabric,.24,.85,2.6,173.85,.72,63.5);
+  bx(fabric,.95,.62,.26,174.2,.62,62.05);
+  bx(fabric,.95,.62,.26,174.2,.62,64.95);
+  bx(mat(0xe8c07a,.98),.5,.12,.5,174.3,.68,62.8);
+  bx(wood,1.1,.06,1.7,175.9,.4,63.5);
+  [[175.45,62.8],[176.35,62.8],[175.45,64.2],[176.35,64.2]].forEach(
+    function(p){bx(woodD,.06,.38,.06,p[0],.19,p[1])});
+  bx(woodD,.5,.55,2.4,181.9,.28,63.5);
+  bx(dark,.08,1.05,1.9,181.78,1.35,63.5);
+  var tv=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.98),
+    new THREE.MeshBasicMaterial({color:0x2a3a4c}));
+  tv.position.set(181.72,1.35,63.5); tv.rotation.y=-Math.PI/2; g.add(tv);
+  /* 餐桌椅 (南边) */
+  bx(wood,1.7,.07,1.05,176.4,.76,66.6);
+  [[175.7,66.2],[177.1,66.2],[175.7,67.0],[177.1,67.0]].forEach(
+    function(p){bx(woodD,.07,.74,.07,p[0],.37,p[1])});
+  [[175.9,65.75],[176.9,65.75],[175.9,67.45],[176.9,67.45]].forEach(
+    function(p){bx(dark,.46,.06,.44,p[0],.48,p[1]);
+      bx(dark,.46,.5,.05,p[0],.78,p[1]+(p[1]<66.6?-.24:.24))});
+  bx(white,.34,.05,.34,176.1,.82,66.5);
+  bx(white,.34,.05,.34,176.8,.82,66.7);
+  /* 厨房: 灶台水槽吊柜冰箱 (南墙东段) */
+  bx(mat(0xd8dce0,.5),3.6,.9,.65,179.9,.45,67.55);
+  bx(mat(0x8d9299,.35),3.7,.06,.72,179.9,.93,67.55);
+  bx(dark,.62,.04,.5,179.0,.97,67.55);
+  bx(metal,.5,.16,.4,180.4,.9,67.55);
+  bx(wood,.9,.75,.4,178.6,2.35,67.7);
+  bx(wood,.9,.75,.4,179.6,2.35,67.7);
+  bx(wood,.9,.75,.4,180.6,2.35,67.7);
+  bx(mat(0xe8eaec,.4),.85,1.85,.75,181.95,.93,66.9);
+  bx(metal,.04,.6,.04,181.5,1.25,66.62);
+  var pot=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.18,14),metal);
+  pot.position.set(179.0,1.08,67.55); g.add(pot);
+  /* 玄关鞋柜 + 挂衣钩 */
+  bx(wood,1.3,.95,.38,173.4,.48,58.3);
+  [57.95,58.3,58.65].forEach(function(z){
+    bx(mat(0x2c4a72,.95),.3,.62,.09,172.85,1.55,z)});
+  B.flush();
+  /* 爸妈: 早晚在家 (tick 认时间), 白天上班不在 */
+  function homePerson(opt,x,z,ry){
+    var p=person(opt); p.position.set(x,0,z); p.rotation.y=ry;
+    hideCoatForFit(p); __homeNPCs.push(p); return p;
+  }
+  homePerson({kind:"jacket",jacket:0x7a4a52,inner:0xf2e8e0,
+    pants:0x3a3438,pack:false,hairStyle:"bun",hair:0x241c18,h:1.64},
+    180.2,66.7,Math.PI);                       /* 妈妈在厨房 */
+  var dad=homePerson({kind:"jacket",jacket:0x33424e,inner:0xf0ece6,
+    pants:0x2c2c30,pack:false,hairStyle:"crop",hair:0x1e1a18,h:1.74},
+    174.35,64.15,Math.PI/2);                   /* 爸爸在沙发 */
+  dad.userData.hips.position.y=.52;
+  dad.userData.legL.rotation.x=-1.35; dad.userData.legR.rotation.x=-1.35;
+  /* 碰撞: 墙 (西墙留门洞 z59.4-60.6)/隔断/家具 */
+  shopCol(172.3,182.7,51.7,52.15); shopCol(172.3,182.7,67.85,68.3);
+  shopCol(182.22,182.78,51.9,68.1);
+  shopCol(172.3,172.72,51.9,59.35); shopCol(172.3,172.72,60.65,68.1);
+  shopCol(172.55,173.35,58.95,59.4,2.3); shopCol(172.55,173.35,60.6,61.05,2.3);
+  shopCol(172.45,178.75,59.45,59.75,3.2);
+  shopCol(180.85,182.55,59.45,59.75,3.2);
+  shopCol(180.6,182.2,52.45,54.75,1.0);        /* 床 */
+  shopCol(175.1,177.3,52.3,53.25,1.0);         /* 书桌 */
+  shopCol(181.65,182.45,54.9,59.1,2.3);        /* 衣柜镜 */
+  shopCol(173.6,174.85,62.0,65.0,1.0);         /* 沙发 */
+  shopCol(175.3,176.5,62.6,64.4,.55);          /* 茶几 */
+  shopCol(181.55,182.3,62.2,64.8,1.9);         /* 电视柜 */
+  shopCol(175.45,177.35,65.95,67.25,1.0);      /* 餐桌 */
+  shopCol(177.95,182.45,67.1,68.0,1.1);        /* 灶台 */
+  shopCol(181.45,182.45,66.45,67.35,1.9);      /* 冰箱 */
+  shopCol(172.7,174.1,57.85,58.75,1.1);        /* 鞋柜 */
+  mapRects.push({x:177.5,z:60,w:10,d:16,c:"#8a5a44",
+    name:"家（走读生）",h:3.7});
+  addShelter(172.4,182.6,51.9,68.1,3.7);
+  var lab=nameSprite("家",9,"#ffe2a0");
+  lab.position.set(174.5,5.6,60); scene.add(lab); labelSprites.push(lab);
+}
+buildCommuterHome();
+function homeParentsHome(){
+  var t=(typeof timeMin!=="undefined")?timeMin:720;
+  return t<430||t>=1080;   /* 早上出门前/晚上下班后在家 */
+}
+function homeTick(dt){
+  if(typeof player==="undefined")return;
+  var d=Math.hypot(player.position.x-177.5,player.position.z-60);
+  if(__homeLight)__homeLight.visible=d<70;
+  var home=homeParentsHome();
+  __homeNPCs.forEach(function(p,i){
+    p.visible=home;
+    if(home&&d<26&&mode!=="menu"&&!paused&&i===0)
+      animatePerson(p,0,dt);   /* 妈妈站着动一动, 爸爸坐沙发不动 */
+  });
+}
+window.__homeTick=homeTick;
+/* 家里互动点 (currentAct 调用) */
+function homeActAt(){
+  var p=player.position;
+  if(p.x<171.8||p.x>183||p.z<51.2||p.z>68.8||p.y>2.4)return null;
+  var mine=identity==="commuter";
+  var zones=[
+   {x:180.2,z:53.6,r:2.2,label:mine?"自己的床 · 躺下":"床铺 · 看看",
+    fn:function(){
+      if(!mine){toast("床","被子叠得整整齐齐。串门归串门，床不能乱躺。");return}
+      if(mode==="gao"&&typeof timeMin!=="undefined"&&timeMin>=1260&&
+         typeof dayOver!=="undefined"&&!dayOver&&
+         typeof finishDay==="function"){
+        showEvent("上床睡觉","台灯关了，客厅电视声也小了。这一天过得怎么样，明天睁眼再算。",
+          [{label:"睡觉 · 过到明天",sub:"睡眠补满 · 今天就此结算",fn:function(){
+              setPose("lie",181.4,53.6,0);
+              stats.sleep=Math.min(100,stats.sleep+40);
+              stats.fatigue=Math.max(0,stats.fatigue-36);
+              renderStats();
+              setTimeout(function(){finishDay()},650);
+            }},
+           {label:"先躺一会儿",sub:"还不睡，躺着歇歇",fn:function(){
+              setPose("lie",181.4,53.6,0);
+              if(smallGain("homebed")){stats.sleep=Math.min(100,stats.sleep+12);
+                stats.fatigue=Math.max(0,stats.fatigue-8);}
+              renderStats();
+              toast("躺下了","自己的床，枕头边是明天的卷子。挪动摇杆起来。");
+            }}]);
+        return;
+      }
+      setPose("lie",181.4,53.6,0);
+      if(smallGain("homebed")){stats.sleep=Math.min(100,stats.sleep+12);
+        stats.fatigue=Math.max(0,stats.fatigue-8);}
+      renderStats();
+      toast("躺下了","自己的床最踏实。挪动摇杆起来。"+(smallDone("homebed")?smallNote():""));
+    }},
+   {x:176.2,z:53.9,r:2.0,label:mine?"书桌 · 写题 / 存档本":"书桌 · 看看",
+    fn:function(){
+      if(!mine){toast("书桌","卷子摞得整整齐齐，台灯还热着。");return}
+      showEvent("书桌","台灯下摊着卷子，边上是这一世的存档本——恶霸鲁尼宿舍存档本的家里版，记下来才算数。",
+        [{label:"在存档本上记一笔（存档）",sub:"存档码/槽位都在里面",fn:function(){
+            if(typeof openSave==="function")openSave();}},
+         {label:"坐下写一会儿题",sub:smallSub("homedesk","学力 +2 · 疲劳 +3"),fn:function(){
+            setPose("sit",176.2,53.62,Math.PI);
+            if(smallGain("homedesk")){
+              stats.study=Math.min(100,stats.study+2);
+              stats.fatigue=Math.min(100,stats.fatigue+3);}
+            renderStats();
+            toast("书桌前","家里写题没人催，效率反而高。");}},
+         {label:"先不",sub:"",fn:function(){}}]);
+    }},
+   {x:180.6,z:57,r:2.1,label:mine?"衣柜镜 · 站镜子前换装":"衣柜镜",
+    fn:function(){
+      if(!mine){toast("衣柜镜","别人家的衣柜，照照镜子可以，翻东西不行。");return}
+      openFit("home","outfit","home");
+    }},
+   {x:180.6,z:66.2,r:2.3,label:"厨房 · 冰箱里有吃的",
+    fn:function(){
+      var home=homeParentsHome();
+      showEvent("厨房",home?"妈妈在灶台边忙活，锅里咕嘟咕嘟。冰箱里有剩菜和牛奶。"
+          :"爸妈上班去了，冰箱里留了菜，热一下就能吃。",
+        [{label:"吃一顿热乎的",sub:smallSub("homeeat","饥饿 -30 · 心情 +6"),fn:function(){
+            if(smallGain("homeeat")){
+              stats.hunger=Math.max(0,stats.hunger-30);
+              stats.mood=Math.min(100,stats.mood+6);}
+            renderStats();
+            toast("吃饱了","家里的饭，食堂鸡腿比不了。");}},
+         {label:"拿盒牛奶",sub:smallSub("homemilk","饥饿 -8"),fn:function(){
+            if(smallGain("homemilk"))
+              stats.hunger=Math.max(0,stats.hunger-8);
+            renderStats(); toast("牛奶","冰的，喝完把盒子扔垃圾桶。");}},
+         {label:"先不吃",sub:"",fn:function(){}}]);
+    }},
+   {x:175.6,z:63.5,r:2.4,label:"沙发 · 坐一会儿看电视",
+    fn:function(){
+      setPose("sit",174.35,63.5,Math.PI/2);
+      if(smallGain("homesofa"))stats.mood=Math.min(100,stats.mood+5);
+      renderStats();
+      toast("沙发","电视里放着新闻，茶几上有切好的水果。歇十分钟再写题。");
+    }}];
+  if(homeParentsHome()){
+    zones.push({x:180.2,z:65.6,r:2.0,label:"和妈妈说说话",fn:function(){
+      showEvent("妈妈","「回来了？洗手吃饭。今天卷子难不难？别熬太晚，眼睛要紧。」",
+        [{label:"聊聊今天的考试",sub:smallSub("mom","心情 +6"),fn:function(){
+            if(smallGain("mom"))stats.mood=Math.min(100,stats.mood+6);
+            renderStats();
+            toast("妈妈","「考成啥样都先吃饭。吃饱了脑子才转得动。」");}},
+         {label:"问问零花钱",sub:"",fn:function(){
+            toast("妈妈","「跑腿挣的自己留着。真不够了再跟家里说，别乱花。」");}},
+         {label:"先回屋写题",sub:"",fn:function(){}}]);
+    }});
+    zones.push({x:175.4,z:64.15,r:2.0,label:"和爸爸说说话",fn:function(){
+      showEvent("爸爸","他把电视声音调小：「高三这一年，拼的是谁稳得住。别跟人比进度，比昨天的自己就行。」",
+        [{label:"聊聊志愿",sub:smallSub("dad","心情 +5"),fn:function(){
+            if(smallGain("dad"))stats.mood=Math.min(100,stats.mood+5);
+            renderStats();
+            toast("爸爸","「想去哪儿都行，先把分考出来。家里供得起，你只管往前走。」");}},
+         {label:"陪他看会儿电视",sub:"",fn:function(){
+            setPose("sit",174.35,63.1,Math.PI/2);
+            toast("客厅","父子俩并排坐着，新闻播完又播天气预报。");}},
+         {label:"先回屋",sub:"",fn:function(){}}]);
+    }});
+  }
   var best=null,bd=1e9;
   zones.forEach(function(zn){
     var dd=Math.hypot(p.x-zn.x,p.z-zn.z);
@@ -3150,6 +3500,7 @@ function sanitizeSaveData(d,goalIds){
     /* A255 主线/跑腿/课程防刷/完成度进存档白名单 */
     questCh:__svInt(bl.questCh,0,0,6),questStep:__svInt(bl.questStep,0,0,3),
     errands:__svInt(bl.errands,0,0,9999),questTalks:__svFlags(bl.questTalks),
+    questScenes:__svFlags(bl.questScenes),
     compMile:__svFlags(bl.compMile),
     subjDayKey:__svStr(bl.subjDayKey,24),subjDay:__svMap(bl.subjDay,0,99),
     subjDayBy:__svSubjDayBy(bl.subjDayBy),
@@ -3159,8 +3510,14 @@ function sanitizeSaveData(d,goalIds){
     errand:(function(){var e=__svObj(bl.errand);
       if(typeof e.toId!=="string"||!e.toId)return null;
       return {toId:__svStr(e.toId,12),
-        item:__svStr(e.item,12).replace(/[<>&"']/g,"")||"东西",
+        item:__svStr(e.item,24).replace(/[<>&"']/g,"")||"东西",
         pay:__svInt(e.pay,15,0,999),
+        kind:["send","message","return","fetch"].indexOf(e.kind)>=0?
+          e.kind:"send",
+        stage:e.stage===1?1:0,
+        fromId:typeof e.fromId==="string"?__svStr(e.fromId,12):null,
+        spotN:typeof e.spotN==="string"?__svStr(e.spotN,12):null,
+        spotX:__svInt(e.spotX,0,-400,400),spotZ:__svInt(e.spotZ,0,-400,400),
         fromCircle:typeof e.fromCircle==="string"?
           __svStr(e.fromCircle,8):null};})(),
     roster:(Array.isArray(bl.roster)?bl.roster:[])

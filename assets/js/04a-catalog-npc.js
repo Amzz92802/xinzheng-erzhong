@@ -505,6 +505,8 @@ function npcReact(g,dt,sp,noArms){
 var __npcFrame=0;
 function updateNPCs(dt){
   __npcFrame++;
+  if(typeof npcEmotionTick==="function")npcEmotionTick(dt);
+  if(typeof territoryHangTick==="function")territoryHangTick(dt);
   _playerVel(dt);
   if(mode==="gao")assignNPCPhases(false);
   /* 每帧闭包清零 (A174): 以前 24 名同学每人每帧建一个 anim 闭包、
@@ -559,6 +561,37 @@ function updateNPCs(dt){
     /* 情侣/对象陪走只归 updateCouples 驱动 (A563): 同同行
        一把尺, 作息路线不跟陪走抢人; 时间戳过期自动交回。 */
     if(n.__driveUntil&&performance.now()<n.__driveUntil)continue;
+    /* A730 领地聚集: 聚到自己地盘站着聊, 到点散开回作息/路线 */
+    if(n.__hang){
+      if(performance.now()/1000>=n.__hang.until||
+         (mode==="gao"&&typeof isClassTime==="function"&&isClassTime())){
+        n.__hang=null;
+      }else{
+        var _hdx=n.__hang.x-n.g.position.x,_hdz=n.__hang.z-n.g.position.z;
+        var _hd=Math.hypot(_hdx,_hdz);
+        if(_hd>1.2){
+          npcWalkStep(n.g,_hdx,_hdz,2.1,dt);
+          var _ht=Math.atan2(_hdx,_hdz),
+              _hdf=((_ht-n.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+          n.g.rotation.y+=_hdf*Math.min(1,dt*7);
+          if(!_skipAnim){animatePerson(n.g,2.1,_animDt);
+            npcReact(n.g,_animDt,2.1)}
+        }else{
+          var _fdf=((n.__hang.face-n.g.rotation.y+Math.PI*3)%
+            (Math.PI*2))-Math.PI;
+          n.g.rotation.y+=_fdf*Math.min(1,dt*5);
+          if(!_skipAnim){animatePerson(n.g,0,_animDt);
+            npcReact(n.g,_animDt,0);
+            /* 聊天手势: 情绪高时比划更欢 */
+            var _u=n.g.userData;
+            if(_u.armR)_u.armR.rotation.x+=
+              Math.sin(performance.now()/420+ni)*.22*
+              (n.emo==="happy"?1.6:.8);
+          }
+        }
+        continue;
+      }
+    }
     /* A727 对照恶霸鲁尼: 麻烦值≥2 老师真追过来抓, 不是只
        警告等你走近。20 米内同层老师快步追 (麻烦越大追越快,
        步行甩不掉、跑起来能拉开, 进楼躲藏照旧消值); 抓到
@@ -632,6 +665,132 @@ function updateNPCs(dt){
     wetStepNPC(n.g,_spd,dt);                   /* 鞋底带水进棚 (A336) */
     if(!_skipAnim){animatePerson(n.g,_spd,_animDt);npcReact(n.g,_animDt,_spd)}
   }
+}
+/* ============ A730 NPC 领地与情绪 (对照恶霸鲁尼派系地盘+情绪) ============
+   五圈子各有地盘: 学霸连廊背书角/立德楼院落, 体育生篮球场,
+   艺术生艺术馆前, 班干部行政广场, 普通同学食堂前。课间/漫游
+   时圈子成员会聚到自己地盘站着聊天; 玩家进地盘, 关系好主动
+   打招呼, 关系差在自己地盘会迎上来警告, 在对家地盘冷淡绕开。
+   情绪状态机: 挨打->生气/害怕, 被夸/聊好->高兴, 麻烦值高->
+   警惕, 关系差->冷淡; 情绪影响姿势、移动和对话选项。河南
+   高三不做围殴: 警告只动嘴, 不围攻。 */
+/*__emoPureStart*/
+var TERRITORY={
+ "学霸":{x:-2,z:-62,r:24,n:"连廊背书角",spots:[[-6,-64],[2,-58],[10,-64],[18,-58]]},
+ "体育生":{x:-83,z:16,r:26,n:"篮球场",spots:[[-88,12],[-80,12],[-84,20],[-76,18]]},
+ "艺术生":{x:78,z:-68,r:20,n:"艺术馆前",spots:[[76,-72],[80,-66],[74,-64],[82,-72]]},
+ "班干部":{x:84,z:8,r:20,n:"行政广场",spots:[[80,4],[86,10],[82,14],[88,2]]},
+ "普通同学":{x:-54,z:74,r:22,n:"食堂前",spots:[[-58,72],[-50,72],[-54,78],[-48,78]]}};
+var TERR_RIVAL={"学霸":"体育生","体育生":"学霸","艺术生":"班干部",
+  "班干部":"艺术生","普通同学":null};
+function territoryAt(x,z){
+  var best=null,bd=1e9;
+  Object.keys(TERRITORY).forEach(function(k){
+    var t=TERRITORY[k],d=Math.hypot(x-t.x,z-t.z);
+    if(d<t.r&&d<bd){bd=d;best=k}
+  });
+  return best;
+}
+/* 情绪判定纯函数: favor 圈子好感, zone 玩家所在领地与本人关系,
+   hitAgo 最近挨打秒数内, trouble 麻烦值, praisedAgo 最近被夸 */
+function npcEmotion(favor,inOwn,inRival,hitAgo,trouble,praisedAgo){
+  if(hitAgo!=null&&hitAgo<25)return favor<35?"angry":"scared";
+  if(trouble>=3)return "wary";
+  if(praisedAgo!=null&&praisedAgo<40)return "happy";
+  if(inOwn&&favor<35)return "guard";
+  if(inRival&&favor<40)return "cold";
+  if(favor>=70)return "happy";
+  if(favor<30)return "cold";
+  return "calm";
+}
+var EMO_LABEL={happy:"心情不错",calm:"平常",cold:"冷淡",guard:"护地盘",
+  angry:"正生气",scared:"有点怕你",wary:"警惕地看着你"};
+function emoLine(emo,name){
+  if(emo==="happy")return "「哎，你来了！」"+name+"冲你招手。";
+  if(emo==="guard")return name+"迎上来：「这片是我们圈子的地盘。没事别在这儿晃。」";
+  if(emo==="angry")return name+"瞪着你：「刚才那一下，我记着呢。」";
+  if(emo==="scared")return name+"往后退了半步，不敢跟你对视。";
+  if(emo==="wary")return name+"压低声音：「老师正找你呢，别往我这边凑。」";
+  if(emo==="cold")return name+"看了你一眼，扭头跟别人说话去了。";
+  return "";
+}
+/*__emoPureEnd*/
+window.__territoryAt=territoryAt;
+window.__npcEmotion=npcEmotion;
+var __emoTick=0,__greetCd={};
+function npcEmotionTick(dt){
+  __emoTick-=dt; if(__emoTick>0)return;
+  __emoTick=.6;
+  if(typeof mode==="undefined"||mode==="menu"||paused)return;
+  if(typeof indoor!=="undefined"&&indoor)return;
+  var now=performance.now()/1000;
+  var pZone=territoryAt(player.position.x,player.position.z);
+  var favor=window.__circles||{};
+  var trouble=(typeof __trouble!=="undefined")?__trouble.v:0;
+  npcs.forEach(function(n){
+    if(n.teacher||!n.circle||n.present===false||!n.g.visible)return;
+    var d=Math.hypot(n.g.position.x-player.position.x,
+      n.g.position.z-player.position.z);
+    var hitAgo=n.__hitAt?now-n.__hitAt:null;
+    var praisedAgo=n.__praisedAt?now-n.__praisedAt:null;
+    n.emo=npcEmotion(favor[n.circle]!=null?favor[n.circle]:50,
+      pZone===n.circle,pZone===TERR_RIVAL[n.circle],
+      hitAgo,trouble,praisedAgo);
+    if(d>11||d<.8)return;
+    var key=n.name+"|"+n.emo;
+    if((n.emo==="happy"||n.emo==="guard"||n.emo==="wary")&&
+       (!__greetCd[key]||now-__greetCd[key]>75)){
+      __greetCd[key]=now;
+      if(typeof landmarkCaption==="function")
+        landmarkCaption("",emoLine(n.emo,n.name));
+      if(n.emo==="happy"&&n.g.userData.armR)
+        n.g.userData.armR.rotation.x=-2.4;   /* 招手, 下一帧动画接管 */
+    }
+    /* 护地盘: 关系差时在自己地盘迎上来两步 (只动嘴不围殴) */
+    if(n.emo==="guard"&&d>2.2&&d<8&&!n.__hang){
+      var dx=player.position.x-n.g.position.x,
+          dz=player.position.z-n.g.position.z;
+      npcWalkStep(n.g,dx,dz,1.5,.6);
+      n.g.rotation.y=Math.atan2(dx,dz);
+    }
+    /* 冷淡/害怕: 绕开走 */
+    if((n.emo==="cold"||n.emo==="scared")&&d<4.5&&!n.__hang){
+      var ax=n.g.position.x-player.position.x,
+          az=n.g.position.z-player.position.z;
+      npcWalkStep(n.g,ax,az,1.7,.6);
+    }
+  });
+}
+/* 领地聚集: 漫游全天/高三课间, 每圈 2 人聚到地盘站着聊 */
+var __hangTick=0;
+function territoryHangTick(dt){
+  __hangTick-=dt; if(__hangTick>0)return;
+  __hangTick=4;
+  if(typeof mode==="undefined"||mode==="menu"||paused)return;
+  if(typeof indoor!=="undefined"&&indoor)return;
+  var free=mode!=="gao"||
+    (typeof isClassTime==="function"&&!isClassTime()&&
+     timeMin>380&&timeMin<1320);
+  if(!free)return;
+  var now=performance.now()/1000;
+  Object.keys(TERRITORY).forEach(function(circle){
+    var members=npcs.filter(function(n){
+      return n.circle===circle&&!n.teacher&&n.present!==false&&
+        !n.__hit&&!(window.__evHold&&window.__evHold[npcs.indexOf(n)]);
+    });
+    members.slice(0,2).forEach(function(n,i){
+      if(n.__hang&&now<n.__hang.until)return;
+      if(n.__hangCd&&now<n.__hangCd)return;
+      var spot=TERRITORY[circle].spots[i%TERRITORY[circle].spots.length];
+      /* 太远不横穿校园赶场: 90 米内才聚, 免得课间全校大迁徙 */
+      if(Math.hypot(n.g.position.x-spot[0],n.g.position.z-spot[1])>90)
+        return;
+      n.__hang={x:spot[0],z:spot[1],until:now+50+Math.random()*40,
+        face:Math.atan2(TERRITORY[circle].x-spot[0],
+          TERRITORY[circle].z-spot[1])};
+      n.__hangCd=now+150+Math.random()*90;
+    });
+  });
 }
 /* NPC 对话 (原创台词) */
 var NPC_LINES={

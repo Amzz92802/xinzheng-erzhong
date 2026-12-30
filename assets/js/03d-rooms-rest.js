@@ -61,6 +61,18 @@ function buildOffice(room){
     var t=inPerson(teacherLooks[(seed+i)%4],q[0],q[1],q[2],i===0?(special?"值班老师":"学科老师"):null);
     sitPose(t); t.userData.hips.rotation.x=.3;
   });
+  /* A730 办公室精细: 桌上水杯/红笔/卷子/墙面通用纸张 */
+  [-3.2,-.4,2.4].forEach(function(x,i){
+    var cup=new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.18,10),
+      mat([0x2c4a72,0xa03424,0x3c6b4c][i%3],.4));
+    cup.position.set(x+.55,.88,-1.95); g.add(cup);
+    box(.34,.03,.26,mat(0xf2eee2,.95),x-.3,.8,-1.55,g).rotation.y=.15;
+    box(.18,.025,.03,mat(0xc0271c,.6),x+.1,.8,-1.4,g).rotation.y=.4;
+  });
+  [[-4.6,-d/2+.14],[4.6,-d/2+.14]].forEach(function(pp){
+    box(.42,.58,.015,mat(0xf6f2e6,.95),pp[0],2.1,pp[1],g).castShadow=false;
+    box(.42,.09,.017,mat(0xa03424,.9),pp[0],2.33,pp[1]+.012,g).castShadow=false;
+  });
   act(-2.6,d/2-1.7,1.9,"在沙发上坐一会儿",function(){
     setPose("sit",IN.x-2.6,IN.z+d/2-.8,Math.PI);
     toast("办公室的沙发","来这儿坐着的，不是被谈话就是等签字。今天你是自愿的。")});
@@ -192,6 +204,15 @@ function buildLab(room){
     var t2=inPerson(teacherLooks[2],4.6,4.0,Math.PI+.2,null);
     toast("考试进行中","平时安安静静的实验楼，今天灯全亮着。翻卷子的声音此起彼伏。");
   }else toast("实验楼考场","单人单桌、座位号还贴在桌角。平时没人，考试才来。");
+  /* A730 考场精细: 监考桌水杯/墙面通用纸张/门口磨痕 */
+  var _lc=new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.18,10),
+    mat(0x2c4a72,.4));
+  _lc.position.set(-.15,.92,-d/2+1.2); g.add(_lc);
+  [[-4.5,-d/2+.14],[3.5,-d/2+.14]].forEach(function(pp){
+    box(.42,.58,.015,mat(0xf6f2e6,.95),pp[0],2.1,pp[1],g).castShadow=false;
+    box(.42,.09,.017,mat(0xa03424,.9),pp[0],2.33,pp[1]+.012,g).castShadow=false;
+  });
+  box(1.3,.01,1.1,mat(0xb9b2a2,.98),-w/2+1.5,.008,d/2-.7,g).castShadow=false;
   actS(-1.2,1.2,2.0,"在考场座位坐一会儿",function(){
     /* 认现在 (A560): exam 是进门那一刻冻住的——开考前进来等,
        铃响了还说「空考场」; 考完待着不走还「开始答题」,
@@ -462,6 +483,38 @@ function buildDorm(room){
     actS(1.85,d/2-1.85,2.0,"衣柜镜 · 站镜子前换装",function(){
       if(typeof openFit==="function")openFit("dorm","outfit","dorm");
     });
+  /* A730 宿舍精细杂物 (全宿舍铺): 床边水杯/卷子/拖鞋/衣物/
+     墙面通用纸张/柜顶行李, 位置按房间种子固定 */
+  if(!teacher){
+    var _dc=[0x2c4a72,0xa03424,0x3c6b4c,0xc96a8a,0xe8a13a];
+    [[-3.7,-2.2],[-3.7,.9],[3.9,-2.2],[3.9,.9]].forEach(function(q,qi){
+      var sd2=seed+qi*3;
+      var cup=new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.18,10),
+        mat(_dc[sd2%5],.4));
+      cup.position.set(q[0]+(q[0]<0?.78:-.78),.72,q[1]-.7); g.add(cup);
+      box(.3,.025,.22,mat(0xf2eee2,.95),q[0],.68,q[1]+.55,g).rotation.y=.2;
+      box(.11,.05,.28,mat(_dc[(sd2+1)%5],.9),
+        q[0]+(q[0]<0?.85:-.85),.03,q[1]+.35,g);
+      box(.11,.05,.28,mat(_dc[(sd2+1)%5],.9),
+        q[0]+(q[0]<0?.85:-.85),.03,q[1]+.68,g);
+      box(.42,.16,.3,mat(_dc[(sd2+2)%5],.98),q[0],1.98,q[1]-.6,g);
+    });
+    [[-2.9,-d/2+.14],[2.9,-d/2+.14]].forEach(function(pp,pi){
+      box(.42,.58,.015,mat(0xf6f2e6,.95),pp[0],2.1,pp[1],g).castShadow=false;
+      box(.42,.09,.017,mat(0xa03424,.9),pp[0],2.33,pp[1]+.012,g).castShadow=false;
+      for(var ln=0;ln<4;ln++)
+        box(.32,.025,.017,mat(0x9aa2ac,.9),pp[0],2.13-ln*.11,pp[1]+.012,g)
+          .castShadow=false;
+    });
+    box(.62,.4,.42,mat(0x5a3c6e,.8),-.95,2.32,d/2-.35,g);
+    box(.52,.34,.38,mat(0x2c4a72,.8),.15,2.29,d/2-.35,g);
+    /* 宿舍存档本 (对照恶霸鲁尼宿舍存档本): 柜子边真存档点 */
+    box(.24,.05,.34,mat(0x5a3c28,.7),1.85,.62,d/2-1.02,g);
+    if(!visit)actS(1.85,d/2-1.85,1.9,"存档本 · 记一笔",function(){
+      toast("存档本","这一天记下来了。存档码和槽位都在里面，换手机也能找回。");
+      if(typeof openSave==="function")openSave();
+    });
+  }
   actS(.6,-d/2+1.2,1.9,"去阳台透透气",function(){
     var _g=smallGain("balcony@"+room.n);
     if(_g)stats.mood=Math.min(100,stats.mood+4);
@@ -741,6 +794,14 @@ function buildCanteen(room){
     box(.06,.06,.3,steel,-w/2+1.0+t*.85,1.24,d/2-.78,g)}
   box(2.6,1.0,.9,steel,w/2-1.8,.5,d/2-.75,g);
   col(-w/2+2.2,d/2-.7,3.5,.8); col(w/2-1.8,d/2-.75,2.7,1.0);   /* 洗手池/回收台实体 (A281) */
+  /* A730 食堂精细: 回收台边剩饭桶/洗手池水痕/地面磨痕 */
+  var _bin=new THREE.Mesh(new THREE.CylinderGeometry(.34,.28,.72,14),
+    mat(0x4a5560,.6));
+  _bin.position.set(w/2-3.7,.36,d/2-.75); g.add(_bin);
+  box(2.6,.012,.5,mat(0x8a949c,.98),-w/2+2.2,.012,d/2-1.45,g).castShadow=false;
+  [-6,0,6].forEach(function(x){
+    box(1.4,.01,1.1,mat(0xb9b2a2,.98),x,.008,-d/2+1.8,g).castShadow=false;
+  });
   var rec=plateMesh("餐具回收",false); rec.position.set(w/2-1.8,.66,d/2-1.22); rec.rotation.y=Math.PI; g.add(rec);   /* 贴回收台正面 */
   /* 饭点人潮: 学生吃饭只在一二层学生食堂排队; 三层教师食堂是老师 */
   /* 饭点跟真实作息 (早饭7:10/午饭12:00/晚饭17:40 前后排队窗):

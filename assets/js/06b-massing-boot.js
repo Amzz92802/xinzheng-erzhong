@@ -953,6 +953,7 @@ function tick(dt){
   /* A727 镜子镜像跟最终姿势走; 店员待机/店内灯按距离 */
   if(window.__mirrorTick)window.__mirrorTick(dt);
   if(window.__shopTick)window.__shopTick(dt);
+  if(window.__homeTick)window.__homeTick(dt);
   if(_gta&&!pose){   /* 起步前倾/刹车后仰+转弯侧倾, 只叠在第三人称的主角身上 */
     var _pu=player.userData;
     if(_pu.torso){_pu.torso.rotation.z+=turnLeanS; _pu.torso.rotation.x+=accelLeanS}
@@ -2673,6 +2674,7 @@ function fightAct(kind){
         landmarkCaption("",(best.name||"同学")+"往旁边一闪，这一拳落空了");
       return;
     }
+    best.__hitAt=performance.now()/1000;   /* A730 情绪: 挨打记账 */
     best.__hit={t:0,dur:knock?2.1:.6,kind:knock?"down":"stagger",
       fx:fx,fz:fz,baseQ:best.g.quaternion.clone(),pushed:false,
       counter:knock&&Math.random()<.55};
@@ -3179,6 +3181,14 @@ function drawMinimap(){
     ctx.beginPath();ctx.arc(x,z,8,0,7);ctx.fill();
     ctx.fillStyle="#14403a";ctx.font="900 10px sans-serif";
     ctx.textAlign="center";ctx.fillText("衣",x,z+3.5);
+  })();
+  if(typeof identity!=="undefined"&&identity==="commuter")(function(){
+    var x=X(177.5),z=Z(60);
+    if(x<12||z<12||x>W-12||z>W-12)return;
+    ctx.fillStyle="#ffb08a";
+    ctx.beginPath();ctx.arc(x,z,8,0,7);ctx.fill();
+    ctx.fillStyle="#5a2418";ctx.font="900 10px sans-serif";
+    ctx.textAlign="center";ctx.fillText("家",x,z+3.5);
   })();
   /* 玩家箭头 */
   ctx.translate(C,C); ctx.rotate(Math.PI-player.rotation.y);
@@ -4395,7 +4405,7 @@ function attitudeLine(npc){
 }
 
 /* ---------- 3. 主线任务链: 六章 x 三步, 每步真判定真奖励 ---------- */
-var Q={ch:0,step:0,errands:0,talks:{},compMile:{}};
+var Q={ch:0,step:0,errands:0,talks:{},compMile:{},scenes:{}};
 window.__quest=Q;
 function anySubjLv(){var l=subjLv();return Math.max.apply(null,Object.keys(l).map(function(k){return l[k]}).concat([0]))}
 function sumSubjLv(){var l=subjLv();return Object.keys(l).reduce(function(a,k){return a+l[k]},0)}
@@ -4438,6 +4448,199 @@ var CHAPTERS=[
    {t:"集齐 10 枚校园纪念章",hint:"毕业前，把校园再走一遍",done:function(){return typeof medalCount==="function"&&medalCount()>=10}}],
   outro:"话说开了。赵天骄低着头：「……我就是看不惯你一来就混得开。」高考在前头，这一世，还在继续。"}
 ];
+/* A730 章节分段演出 (对照恶霸鲁尼: 主线是分段任务有地点有人物
+   有冲突, 不是数值门槛攒满自动结算)。每一步先去真地点找真人
+   当面演一段 (演员真走到场、面对面、对话推进、选择有后果),
+   演完再做这一步的任务; 数值先攒满了也得把这段演完才结算。
+   台词原创, 河南高三日常, 不照搬原作剧情人物。 */
+var CHAPTER_SCENES=[
+ [{who:"putong1",place:"立德楼院落",x:28,z:-56,lines:[
+    ["王小满","新来的？你书包带子都快拖地了。坐我旁边吧，课间趴桌我罩你。"],
+    ["你","这一世，我想先把人认全。"],
+    ["王小满","那简单。学霸在连廊背书，体育生在球场，艺术生在艺术馆，班干部在广场整队。先跟谁说话，看你自己。"]],
+   choice:{label:"分他半包辣条",circle:"普通同学",amt:3,reply:"王小满眼睛亮了：「够意思。保安亭那小山上，没你这包。」"}},
+  {who:"xueba2",place:"立德楼走廊口",x:20,z:-59,lines:[
+    ["顾子昂","上课别硬撑。先保会做的分，难题放最后——这是规矩。"],
+    ["你","回自己座位认真听一节，试试。"],
+    ["顾子昂","听完来找我对答案。错题本借你看一页，就一页。"]],
+   choice:{label:"记下他的规矩",circle:"学霸",amt:3,reply:"顾子昂点头：「记住就行。考试那天你会谢我。」"}},
+  {who:"yishu2",place:"海棠树下",x:44,z:-50,lines:[
+    ["陆星野","别动——就这个光。校园里金色的纪念章散在各处，集齐了能拼出这一年。"],
+    ["你","第一枚在哪儿？"],
+    ["陆星野","地图上金点就是。走过去，站到光圈里。毕业前集满，算你没白来。"]],
+   choice:{label:"让他拍一张",circle:"艺术生",amt:3,reply:"快门一响。陆星野：「这张留着，毕业相册第一页。」"}}],
+ [{who:"xueba1",place:"西侧连廊背书角",x:-6,z:-66,lines:[
+    ["沈一诺","连廊这头是学霸的背书角。体育生总来这儿练嗓子，吵。"],
+    ["你","我来背书，不吵。"],
+    ["沈一诺","那行。语文数学英语化学，课上过关，错题本分你一半。帮我们，就别帮体育生抢地盘。"]],
+   choice:{label:"帮她占个背书位",circle:"学霸",amt:3,reply:"沈一诺把错题本推过来：「自己人了。」"}},
+  {who:"tiyu1",place:"篮球场边",x:-83,z:14,lines:[
+    ["高天宇","学霸说我们吵？跑操领队、球场救场，哪样不是我们扛？"],
+    ["你","投篮、起跑，我都试试。"],
+    ["高天宇","行。体育课过关，或者帮我们跑腿。站我们这边，就别去连廊告状。"]],
+   choice:{label:"陪他投三个篮",circle:"体育生",amt:3,reply:"高天宇拍拍你肩：「手感不错。以后球场有你一个位。」"}},
+  {who:"bangan2",place:"食堂门口",x:-52,z:72,lines:[
+    ["何俊杰","作业收齐了，还差跑腿的。同学之间送东西、传话、还笔记，都算差事。"],
+    ["你","接一单试试。"],
+    ["何俊杰","跟同学说话时接，送到指定的人手里。挣零花钱，也挣人情——帮一圈，得罪一圈，自己掂量。"]],
+   choice:{label:"接下第一单的规矩",circle:"班干部",amt:3,reply:"何俊杰在名单上勾了一笔：「靠谱。」"}}],
+ [{who:"yishu1",place:"艺术馆门前",x:76,z:-70,lines:[
+    ["苏晚晴","晚会节目被临时换下，板报也没人帮。艺术生这边，缺个救场的。"],
+    ["你","音乐美术，我练。"],
+    ["苏晚晴","过关了来帮我涂板报。艺术馆这片，是我们的地盘——来了就是自己人。"]],
+   choice:{label:"帮她搬颜料",circle:"艺术生",amt:3,reply:"苏晚晴笑：「手稳。板报有你一笔了。」"}},
+  {who:"bangan1",place:"行政楼广场",x:84,z:8,lines:[
+    ["程雨桐","查寝记录闹了误会，普通同学说我们针对人。班干部这边，得有人把话说清。"],
+    ["你","地理课、道歉、跑腿，我一样样来。"],
+    ["程雨桐","广场整队、早读点名，都是规矩。守规矩的人，我们护着。"]],
+   choice:{label:"帮她整一次队",circle:"班干部",amt:3,reply:"程雨桐：「队伍齐了。以后点名，我先喊你。」"}},
+  {who:"xueba1",place:"立德楼院落",x:34,z:-54,lines:[
+    ["沈一诺","一科练到 Lv2，才算真本事。英语能道歉脱身，地理能标纪念章，各有各的用。"],
+    ["你","选一科，练到底。"],
+    ["沈一诺","偏科也别偏太狠。高考看总分，不看单科英雄。"]],
+   choice:{label:"请她划重点",circle:"学霸",amt:3,reply:"沈一诺划了三页：「就这些，背下来。」"}}],
+ [{who:"tiaobo",place:"操场边",x:-46,z:-62,lines:[
+    ["赵天骄","假考试范围、排名谣言、没收的零食……都算你头上了？啧。"],
+    ["你","话是从哪儿传出来的，你清楚。"],
+    ["赵天骄","我可什么都没说。想洗清，自己去问人——普通同学信你，谣言就散一半。"]],
+   choice:{label:"不当场翻脸",circle:"普通同学",amt:2,reply:"赵天骄愣了一下，耸耸肩走开。围观的人散了。"}},
+  {who:"putong2",place:"宿舍楼下",x:92,z:100,lines:[
+    ["刘子涵","查寝那事跟班干部闹的误会，还没说开。普通同学这边，就看你站不站我们。"],
+    ["你","跑腿、帮忙，我都做。"],
+    ["刘子涵","熄灯后卧谈会给你留个位置。自己人，不说虚的。"]],
+   choice:{label:"约熄灯后卧谈",circle:"普通同学",amt:3,reply:"刘子涵：「今晚你先开个头。」"}},
+  {who:"tiyu2",place:"操场中圈",x:-83,z:-80,lines:[
+    ["马小跳","有人说我兄弟坏话，我差点动手。后来想想，可能是被人当枪使了。"],
+    ["你","跑腿把名声挣回来，比动手强。"],
+    ["马小跳","三单。送完我请你吃鸡腿。谁再传闲话，我当面问他。"]],
+   choice:{label:"拍拍他肩膀",circle:"体育生",amt:3,reply:"马小跳咧嘴笑：「够兄弟。」"}}],
+ [{who:"bangan1",place:"行政楼广场",x:80,z:2,lines:[
+    ["程雨桐","百日之后，全校都安静了。五大圈子再闹，高考可不等人。"],
+    ["你","哪圈低，我补哪圈。"],
+    ["程雨桐","运动会、模考、晚会——这一章没有敌人，只有倒计时。"]],
+   choice:{label:"和她对一遍名单",circle:"班干部",amt:3,reply:"程雨桐把名单收好：「齐了。这一年，值了。」"}},
+  {who:"yishu2",place:"操场看台边",x:-118,z:-80,lines:[
+    ["陆星野","纪念章集到七枚，半个校园就走完了。剩下的一半，藏在日常里。"],
+    ["你","毕业前走完它。"],
+    ["陆星野","地理练好了，任务面板会标最近一枚。别靠蛮力，靠脑子。"]],
+   choice:{label:"陪他等晚霞",circle:"艺术生",amt:3,reply:"晚霞落下来，陆星野按下快门：「这张，送你。」"}},
+  {who:"xueba2",place:"实验楼门前",x:94,z:-92,lines:[
+    ["顾子昂","课程总和到十，说明你没偏科。实验楼平时空着，考试那天灯全亮。"],
+    ["你","十科各练一点。"],
+    ["顾子昂","模考在前头。稳住，会做的分一分不丢。"]],
+   choice:{label:"和他对模考计划",circle:"学霸",amt:3,reply:"顾子昂：「计划有了，剩下的就是执行。」"}}],
+ [{who:"tiaobo",place:"东校门内",x:122,z:8,lines:[
+    ["赵天骄","……你把五大圈子都叫齐了？行，我认。话是我传的。"],
+    ["你","为什么？"],
+    ["赵天骄","我就是看不惯你一来就混得开。……对不起。这句，我欠大家的。"]],
+   choice:{label:"让他当面跟大家说",circle:"普通同学",amt:4,reply:"赵天骄低着头，把话一句句说清。没人起哄。"}},
+  {who:"putong1",place:"食堂门口",x:-56,z:74,lines:[
+    ["王小满","话说开了，关系还得一圈圈修。鸡腿分你一半，算和好饭。"],
+    ["你","五圈都修到亲近。"],
+    ["王小满","高考前最后一顿抢饭，咱俩还得冲在最前头。"]],
+   choice:{label:"分他半个鸡腿",circle:"普通同学",amt:3,reply:"王小满：「这一世，没白同桌。」"}},
+  {who:"yishu1",place:"艺术馆门前",x:78,z:-64,lines:[
+    ["苏晚晴","十枚纪念章，毕业相册就满了。最后一页，留给全班。"],
+    ["你","把校园再走一遍。"],
+    ["苏晚晴","走完回来，板报最后一笔你来写。"]],
+   choice:{label:"约好毕业合影",circle:"艺术生",amt:3,reply:"苏晚晴：「说定了。谁都不许缺席。」"}}]
+];
+function curScene(){
+  if(questDone())return null;
+  var row=CHAPTER_SCENES[Q.ch];
+  return row?row[Q.step]||null:null;
+}
+function sceneKey(){return Q.ch+"-"+Q.step}
+function scenePending(){
+  var sc=curScene();
+  return !!(sc&&!(Q.scenes&&Q.scenes[sceneKey()]));
+}
+var __scenePlaying=false;
+function playChapterScene(){
+  var sc=curScene();
+  if(!sc||__scenePlaying||scenePending()===false)return false;
+  if(typeof mode==="undefined"||mode!=="gao"||paused)return false;
+  if(typeof indoor!=="undefined"&&indoor)return false;
+  if(typeof __anyOverlayOpen==="function"&&__anyOverlayOpen())return false;
+  if(typeof __questSceneGateNow==="function"&&__questSceneGateNow())
+    return false;
+  var actor=embodied[sc.who];
+  __scenePlaying=true;
+  var ch=CHAPTERS[Q.ch];
+  if(actor){
+    actor.g.position.set(sc.x+1.6,0,sc.z);
+    actor.present=true; actor.g.visible=true;
+    actor.path=[]; actor.__hang=null; actor.wait=0;
+    actor.g.rotation.y=Math.atan2(player.position.x-actor.g.position.x,
+      player.position.z-actor.g.position.z);
+  }
+  player.rotation.y=Math.atan2(sc.x+1.6-player.position.x,
+    sc.z-player.position.z);
+  if(typeof landmarkCaption==="function")
+    landmarkCaption(ch.n,sc.place+" · "+(actor?actor.name:"")+"在等你");
+  if(typeof chime==="function")chime([523,659]);
+  var idx=0;
+  function showLine(){
+    var line=sc.lines[idx];
+    var last=idx>=sc.lines.length-1;
+    var opts=[];
+    if(!last)opts.push({label:"继续听",fn:function(){idx++;showLine()}});
+    else{
+      opts.push({label:sc.choice.label,
+        sub:sc.choice.circle+"圈子 +"+sc.choice.amt,fn:function(){
+          finish(true)}});
+      opts.push({label:"点点头，先记下",sub:"",fn:function(){
+        finish(false)}});
+    }
+    showEvent(ch.n+" · "+sc.place,
+      "<b>"+esc(line[0])+"</b>：「"+esc(line[1])+"」"+
+      "<br><small style='color:#93a0ba'>（"+(idx+1)+"/"+sc.lines.length+
+      "）这一步："+esc(ch.steps[Q.step].t)+"</small>",opts);
+  }
+  function finish(chose){
+    __scenePlaying=false;
+    if(!Q.scenes)Q.scenes={};
+    Q.scenes[sceneKey()]=true;
+    if(sc.who==="tiaobo"){
+      Q.talks["tiaobo"]=true;
+      if(Q.ch===3)Q.talks["tiaobo4"]=true;
+      if(Q.ch===5)Q.talks["tiaobo6"]=true;
+    }
+    if(chose&&window.__circleAdd)
+      window.__circleAdd(sc.choice.circle,sc.choice.amt);
+    if(typeof toast==="function")toast(sc.place,
+      chose?sc.choice.reply:"话记下了。下一步："+ch.steps[Q.step].t+
+        "（"+ch.steps[Q.step].hint+"）",true);
+    if(window.__autoSave)window.__autoSave();
+    renderQuestHud(); checkQuest();
+  }
+  showLine();
+  return true;
+}
+/* 走到演出地点自动开演 (checkQuest 定时器同节奏查) */
+setInterval(function(){
+  if(!scenePending()||__scenePlaying)return;
+  if(typeof mode==="undefined"||mode!=="gao"||
+     typeof player==="undefined")return;
+  var sc=curScene(); if(!sc)return;
+  if(Math.hypot(player.position.x-sc.x,player.position.z-sc.z)<4.2)
+    playChapterScene();
+},900);
+/* A730 取东西: 走到取货点自动取上, 紫点换送货对象 */
+setInterval(function(){
+  try{
+    if(activeErrand&&activeErrand.kind==="fetch"&&!activeErrand.stage&&
+       typeof mode!=="undefined"&&mode==="gao"&&!paused&&
+       typeof player!=="undefined"&&
+       Math.hypot(player.position.x-activeErrand.spotX,
+         player.position.z-activeErrand.spotZ)<2.6){
+      activeErrand.stage=1;
+      toast("取到了",activeErrand.item+"到手,送给"+errandToName()+
+        "。紫点换人了。",true);
+      renderQuestHud();
+    }
+  }catch(e){}
+},900);
 function questDone(){return Q.ch>=CHAPTERS.length}
 function curStep(){return questDone()?null:CHAPTERS[Q.ch].steps[Q.step]}
 window.__chapterNow=function(){
@@ -4470,7 +4673,10 @@ function checkQuest(){
      1.2 秒定时器处理完现场自动补结 (questSceneGate) */
   if(typeof __questSceneGateNow==="function"&&
      __questSceneGateNow())return;
-  var s=curStep(); if(!s||!s.done())return;
+  var s=curStep(); if(!s)return;
+  /* A730 分段演出先演: 数值攒满也得去地点当面演完才结算 */
+  if(scenePending())return;
+  if(!s.done())return;
   questChecking=true;
   var ch=CHAPTERS[Q.ch];
   Q.step++;
@@ -4554,7 +4760,8 @@ function renderQuestHud(){
         "约 "+qd+" 米（小地图"+qt.dot+"点）";
     }
     html="<b>"+esc(c.n)+" "+(Q.step+1)+"/"+c.steps.length+"</b><small>"+
-      esc(s.t)+extra+"</small>";
+      esc(scenePending()?("去"+curScene().place+"当面说一段，再"+s.t):s.t)+
+      extra+"</small>";
   }
   if(html!==_questHudHtml){_questHudHtml=html;hud.innerHTML=html}
 }
@@ -4564,11 +4771,22 @@ window.__renderQuestHud=renderQuestHud;
 window.__questTarget=function(){
   if(typeof mode==="undefined"||mode!=="gao"||typeof player==="undefined")return null;
   if(activeErrand){
-    var en=embodied[activeErrand.toId];
+    /* A730 跑腿种类: 取东西先指取货点, 还东西第二段指回派单人 */
+    if(activeErrand.kind==="fetch"&&!activeErrand.stage)
+      return {x:activeErrand.spotX,z:activeErrand.spotZ,kind:"errand",
+        name:activeErrand.spotN+"取"+activeErrand.item,dot:"紫",inside:false};
+    var _tid=(activeErrand.kind==="return"&&activeErrand.stage===1)?
+      activeErrand.fromId:activeErrand.toId;
+    var en=embodied[_tid];
     if(en)return {x:en.g.position.x,z:en.g.position.z,kind:"errand",
-      name:errandToName(),dot:"紫",inside:en.present===false};
+      name:en.name||errandToName(),dot:"紫",inside:en.present===false};
   }
   if(questDone())return null;
+  if(scenePending()){
+    var _sc=curScene(), _an=embodied[_sc.who];
+    return {x:_sc.x,z:_sc.z,kind:"story",
+      name:_sc.place+"找"+(_an?_an.name:"同学"),dot:"红",inside:false};
+  }
   if((Q.ch===3||Q.ch===5)&&Q.step===0){
     var tn=embodied["tiaobo"];
     if(tn)return {x:tn.g.position.x,z:tn.g.position.z,kind:"story",
@@ -4602,7 +4820,9 @@ function openQuestPanel(){
     var mark=i<Q.ch?"<b style='color:#7ee2a0'>✓</b>":i===Q.ch?"<b style='color:#ffd76a'>▶</b>":"<span style='color:#93a0ba'>○</span>";
     var steps=c.steps.map(function(s,j){
       var done=i<Q.ch||(i===Q.ch&&j<Q.step);
-      return (done?"<span style='color:#7ee2a0'>✓</span> ":"<span style='color:#93a0ba'>○</span> ")+esc(s.t);
+      var _scp=CHAPTER_SCENES[i]&&CHAPTER_SCENES[i][j];
+      return (done?"<span style='color:#7ee2a0'>✓</span> ":"<span style='color:#93a0ba'>○</span> ")+
+        esc(s.t)+(_scp?"<small style='color:#93a0ba'>（先去"+esc(_scp.place)+"当面说）</small>":"");
     }).join("<br>");
     return mark+" <b>"+esc(c.n)+"</b><br><small>"+steps+"</small>";
   }).join("<br><br>");
@@ -4665,6 +4885,26 @@ function errandPay(dist,rand01){
 /*__errandPureEnd*/
 var activeErrand=null;
 var ERRAND_ITEMS=["错题本","红笔","一摞卷子","水杯","借的笔记","校牌","一包纸巾","练习册"];
+/* A730 跑腿四种 (对照原作 errands 多样性): 送东西/传话/
+   还东西(送到再回去交差)/取东西(先去地点取再送人) */
+var ERRAND_MSGS=["晚自习前把卷子交了","明天早读抽背第三单元",
+  "放学别走,操场边集合","借你的笔记明天还你","食堂二楼靠窗,老地方"];
+var ERRAND_SPOTS=[{n:"食堂门口",x:-52,z:72},{n:"连廊背书角",x:-6,z:-64},
+  {n:"篮球场边",x:-83,z:14},{n:"行政广场",x:84,z:8},
+  {n:"艺术馆门前",x:78,z:-64},{n:"东校门内",x:122,z:8}];
+function errandKindOf(r){
+  return r<.4?"send":r<.6?"message":r<.8?"return":"fetch";
+}
+function errandDesc(e,toName){
+  if(e.kind==="message")return "给"+toName+"传句话：「"+e.item+"」";
+  if(e.kind==="return")return e.stage===1?
+    "回去交差,告诉派单的同学东西还到了":
+    "把"+e.item+"还给"+toName+",再回去交差";
+  if(e.kind==="fetch")return e.stage===1?
+    "把取到的"+e.item+"送给"+toName:
+    "先去"+e.spotN+"取"+e.item+",再送给"+toName;
+  return "把"+e.item+"送给"+toName;
+}
 var errandDay={key:"",n:0},errandDayBy={};   /* A562 双本账 */
 function syncErrandDay(){
   if(errandDay.key&&!errandDayBy[errandDay.key])
@@ -4694,25 +4934,55 @@ function offerErrand(fromNpc){
       return;
     }
     var to=pool[Math.floor(Math.random()*pool.length)];
-    var item=ERRAND_ITEMS[Math.floor(Math.random()*ERRAND_ITEMS.length)];
+    var kind=errandKindOf(Math.random());
+    var item=kind==="message"?
+      ERRAND_MSGS[Math.floor(Math.random()*ERRAND_MSGS.length)]:
+      ERRAND_ITEMS[Math.floor(Math.random()*ERRAND_ITEMS.length)];
+    var spot=kind==="fetch"?
+      ERRAND_SPOTS[Math.floor(Math.random()*ERRAND_SPOTS.length)]:null;
     var tn=embodied[to.id];
     var dist=(tn&&typeof player!=="undefined")?
       Math.hypot(tn.g.position.x-player.position.x,
                  tn.g.position.z-player.position.z):0;
-    var pay=errandPay(dist,Math.random());
+    var pay=errandPay(dist,Math.random())+
+      ((kind==="return"||kind==="fetch")?6:0);
     activeErrand={toId:to.id,toName:to.name,item:item,pay:pay,
+      kind:kind,stage:0,fromId:fromNpc?fromNpc.rosterId:null,
+      spotN:spot?spot.n:null,spotX:spot?spot.x:0,spotZ:spot?spot.z:0,
       fromCircle:fromNpc?fromNpc.circle:null};
     errandDay.n++;
     if(typeof toast==="function")toast("跑腿接单",
-      "把"+item+"送给"+to.name+"（"+to.circle+"圈子，约 "+Math.round(dist)+
-      " 米），送到给 ¥"+pay+"。小地图紫点就是他，任务条报距离。",true);
+      errandDesc(activeErrand,to.name)+"（"+to.circle+"圈子），办完给 ¥"+
+      pay+"。小地图紫点指路，任务条报距离。",true);
     renderQuestHud();
   }};
 }
 function deliverErrand(npc){
-  if(!activeErrand||npc.rosterId!==activeErrand.toId)return null;
+  if(!activeErrand)return null;
   var e=activeErrand;
-  return {label:"把"+e.item+"交给他",sub:"跑腿交差 · ¥"+e.pay,fn:function(){
+  /* 还东西第二段: 回派单人处交差才结钱 */
+  if(e.kind==="return"&&e.stage===1){
+    if(npc.rosterId!==e.fromId)return null;
+    return {label:"回来交差",sub:"东西还到了 · ¥"+e.pay,fn:function(){
+      finishErrand(npc,e);
+    }};
+  }
+  if(npc.rosterId!==e.toId)return null;
+  if(e.kind==="fetch"&&!e.stage)return null;   /* 先取货 */
+  if(e.kind==="return"&&!e.stage){
+    return {label:"把"+e.item+"还给他",sub:"还完再回去交差",fn:function(){
+      e.stage=1;
+      if(typeof toast==="function")toast("东西还到了",
+        npc.name+"：「谢了。」再回去跟派单的同学说一声，钱在那边结。",true);
+      renderQuestHud();
+    }};
+  }
+  return {label:e.kind==="message"?"把话传给他":"把"+e.item+"交给他",
+    sub:"跑腿交差 · ¥"+e.pay,fn:function(){
+    finishErrand(npc,e);
+  }};
+}
+function finishErrand(npc,e){
     activeErrand=null; Q.errands++;
     if(typeof stats!=="undefined"){stats.money=(stats.money||0)+e.pay;
       stats.mood=clamp((stats.mood||50)+3,0,100);
@@ -4726,7 +4996,6 @@ function deliverErrand(npc){
       (rival?"，"+rival+"圈子 -2（帮谁都会得罪谁）":"")+"。累计跑腿 "+Q.errands+" 单。",true);
     if(typeof chime==="function")chime([784,988]);
     renderQuestHud(); checkQuest();
-  }};
 }
 
 /* ---------- 5. 对话接通: 名册台词/态度/跑腿/赔不是/道歉, 其余走原对话 ---------- */
@@ -4766,7 +5035,7 @@ function talkRoster(npc){
      同一个人面前连点赔不是, 一分钟把整个圈子刷回 100,
      主线五圈 65 的门槛形同虚设; 借笔记心情 +6 同样连点。
      现在三选一占当天这一份, 明天再来。 */
-  if(circles()[npc.circle]>=65)
+  if(circles()[npc.circle]>=65||npc.emo==="happy")
     opts.push({label:"借笔记 / 一起冲食堂",
       sub:canGain?"圈子亲近才有的待遇 · 心情 +6":"今天已经认真聊过 · 明天再涨",
       fn:function(){
@@ -4780,7 +5049,7 @@ function talkRoster(npc){
           if(typeof renderStats==="function")renderStats();}
         if(typeof toast==="function")toast(npc.name,"笔记推过来，鸡腿也分你一半。自己人，不用客气。");
       }});
-  if(circles()[npc.circle]<40)
+  if(circles()[npc.circle]<40||npc.emo==="angry"||npc.emo==="guard")
     opts.push({label:"当面赔个不是",
       sub:canGain?"修关系 · "+npc.circle+"圈子 +6":"今天已经赔过一次 · 明天再来",
       fn:function(){
@@ -4807,9 +5076,14 @@ function talkRoster(npc){
       "恩怨："+r.grudge+"。"+(s?"你现在的主线是「"+s.t+"」——"+s.hint+"。":"主线走完了，剩下的日子自己安排。"));
   }});
   opts.push({label:"赶时间，先走了",sub:"",fn:function(){checkQuest()}});
+  var _zone=(typeof territoryAt==="function")?
+    territoryAt(player.position.x,player.position.z):null;
   if(typeof showEvent==="function")showEvent(
     npc.name+" · "+npc.circle+" · "+r.role+"（熟悉度 "+rel.pts+"）",
     "「"+esc(r.line)+"」<br>"+esc(attitudeLine(npc))+
+    (npc.emo&&npc.emo!=="calm"?"<br>"+esc(emoLine(npc.emo,npc.name)):"")+
+    (_zone?"<br><small style='color:#93a0ba'>这里是"+esc(_zone)+
+      "的地盘"+(_zone===npc.circle?"，他说话都硬气些。":"。")+"</small>":"")+
     "<br><small style='color:#93a0ba'>"+esc(r.trait)+" · 日程："+esc(r.day)+"</small>",opts);
   return true;
 }
@@ -5007,6 +5281,31 @@ setInterval(function(){
 },2000);
 /* 被抓后果: 没收手里道具 + 信任掉 + 抄课文/道歉二选一 (上课时段押去上课) */
 window.__onCaught=function(teacher){
+  /* A730 老师抓人动画 (对照原作拎人): 伸手拽住胳膊, 把人
+     拉到跟前站好再说话, 不是隔空弹窗 */
+  try{
+    if(teacher&&teacher.g&&typeof player!=="undefined"){
+      landmarkCaption("","老师一把拽住你的胳膊：「站住！」");
+      var tx=teacher.g.position.x,tz=teacher.g.position.z;
+      var dx=player.position.x-tx,dz=player.position.z-tz;
+      var dd=Math.hypot(dx,dz)||1;
+      var gx=tx+dx/dd*1.05,gz=tz+dz/dd*1.05;
+      var sx=player.position.x,sz=player.position.z,t0=performance.now();
+      (function pull(){
+        var k=Math.min(1,(performance.now()-t0)/550);
+        var e=1-Math.pow(1-k,2);
+        if(typeof mode!=="undefined"&&mode!=="menu"&&!paused){
+          player.position.x=sx+(gx-sx)*e;
+          player.position.z=sz+(gz-sz)*e;
+          player.rotation.y=Math.atan2(tx-player.position.x,
+            tz-player.position.z);
+          if(teacher.g.userData.armR)
+            teacher.g.userData.armR.rotation.x=-1.25;
+        }
+        if(k<1)requestAnimationFrame(pull);
+      })();
+    }
+  }catch(_e){}
   window.__trust=clamp((window.__trust||60)-8,0,100);
   var confiscated=window.__propConfiscate?window.__propConfiscate():
     (window.__holdingProp||null);
@@ -5160,7 +5459,7 @@ if(window.__bullyState){
   window.__bullyState=function(){
     var s=_bullyState()||{};
     s.questCh=Q.ch; s.questStep=Q.step; s.errands=Q.errands;
-    s.questTalks=Q.talks; s.compMile=Q.compMile;
+    s.questTalks=Q.talks; s.compMile=Q.compMile; s.questScenes=Q.scenes;
     if(subjDay.key)subjDayBy[subjDay.key]=subjDay;
     if(errandDay.key)errandDayBy[errandDay.key]=errandDay;
     s.subjDayKey=subjDay.key; s.subjDay=subjDay.counts;
@@ -5170,7 +5469,10 @@ if(window.__bullyState){
     /* A266 进行中的跑腿单进存档: 此前只活内存, 接了单关页面
        单没了、今日次数还占着, 任务条也不再提醒送给谁。 */
     s.errand=activeErrand?{toId:activeErrand.toId,item:activeErrand.item,
-      pay:activeErrand.pay,fromCircle:activeErrand.fromCircle}:null;
+      pay:activeErrand.pay,fromCircle:activeErrand.fromCircle,
+      kind:activeErrand.kind||"send",stage:activeErrand.stage||0,
+      fromId:activeErrand.fromId||null,spotN:activeErrand.spotN||null,
+      spotX:activeErrand.spotX||0,spotZ:activeErrand.spotZ||0}:null;
     return s;
   };
 }
@@ -5183,6 +5485,7 @@ if(window.__bullyRestore){
     if(isFinite(+b.questStep))Q.step=clamp(b.questStep|0,0,2);
     if(isFinite(+b.errands))Q.errands=Math.max(0,b.errands|0);
     if(b.questTalks&&typeof b.questTalks==="object")Q.talks=b.questTalks;
+    if(b.questScenes&&typeof b.questScenes==="object")Q.scenes=b.questScenes;
     /* 完成度里程碑跨周目保留 (A549): 读旧码空表不清空,
        与新游戏保留同一规矩, 防读档后重刷奖励钱 */
     Q.compMile=(typeof flagUnion==="function")
@@ -5208,8 +5511,14 @@ if(window.__bullyRestore){
       var er=window.__roster.filter(function(r){
         return r.id===b.errand.toId&&r.circle!=="老师"})[0];
       if(er&&embodied[er.id])activeErrand={toId:er.id,toName:er.name,
-        item:String(b.errand.item||"东西").slice(0,12),
+        item:String(b.errand.item||"东西").slice(0,24),
         pay:clamp(b.errand.pay|0,0,999),
+        kind:["send","message","return","fetch"].indexOf(b.errand.kind)>=0?
+          b.errand.kind:"send",
+        stage:b.errand.stage===1?1:0,
+        fromId:typeof b.errand.fromId==="string"?b.errand.fromId:null,
+        spotN:typeof b.errand.spotN==="string"?b.errand.spotN.slice(0,12):null,
+        spotX:+b.errand.spotX||0,spotZ:+b.errand.spotZ||0,
         fromCircle:typeof b.errand.fromCircle==="string"?
           b.errand.fromCircle.slice(0,8):null};
     }
@@ -5262,7 +5571,7 @@ window.__resetNewRun=function(){
     __trouble.v=0; __trouble.cool=0;
     var tag=$("troubleTag"); if(tag)tag.classList.add("hidden");
   }
-  Q.ch=0; Q.step=0; Q.errands=0; Q.talks={};
+  Q.ch=0; Q.step=0; Q.errands=0; Q.talks={}; Q.scenes={};
   /* Q.compMile 完成度里程碑跨周目保留, 防重开刷奖励钱 */
   activeErrand=null;
   errandDay={key:"",n:0}; errandDayBy={};
@@ -6499,6 +6808,7 @@ function socialAct(good){
     if(actCooldownLeft(__socialCd[key],now,25000)>0){
       landmarkCaption("",(n.name||"同学")+"笑了笑:「行了行了,快上课了。」");return}
     __socialCd[key]=now;
+    n.__praisedAt=performance.now()/1000;   /* A730 情绪: 被夸记账 */
     landmarkCaption("",SOCIAL_GOOD[Math.floor(Math.random()*SOCIAL_GOOD.length)]+
       " "+(n.name||"同学")+"有点不好意思地笑了。");
     stats.mood=Math.min(100,stats.mood+2); renderStats();
@@ -6513,6 +6823,7 @@ function socialAct(good){
     if(actCooldownLeft(__socialCd[_badKey],now,8000)>0){
       landmarkCaption("",(n.name||"同学")+"瞪着你：「你有完没完？」");return}
     __socialCd[_badKey]=now;
+    n.__hitAt=performance.now()/1000;   /* A730 挑衅也记情绪账 */
     __actAnim={id:"point",t:0,dur:1.2};
     __tauntN[key]=(__tauntN[key]||0)+1;
     landmarkCaption("",SOCIAL_BAD[Math.floor(Math.random()*SOCIAL_BAD.length)]+
