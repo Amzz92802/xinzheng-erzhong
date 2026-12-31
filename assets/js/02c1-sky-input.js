@@ -2587,7 +2587,6 @@ function resetTransientInput(soft){
   __runPointerId=null; __runAt=0;
   joyVec.x=joyVec.y=0;
   if(__resetJoystick)__resetJoystick(!!soft);
-  if(window.__resetThrottle)window.__resetThrottle();   /* 油门滑条同收尾 (A636) */
   if(typeof jumpAnim!=="undefined"&&jumpAnim&&jumpAnim.held)jumpRelease();
   window.flyUp=false; window.flyDown=false;
   if(__resetFlyButtons)__resetFlyButtons();
@@ -2804,7 +2803,6 @@ setInterval(function(){
   if(typeof binoFxUpdate==="function")binoFxUpdate();   /* 面板弹出/暂停时遮罩立刻收掉, 不糊在选项上 */
   __toastPump();   /* 面板关掉后播排队的提示、恢复被盖住冻结的那条 (A194/A195) */
   __lockToastPump();   /* A628 锁鼠提示被盖住冻结、关面板接着播 */
-  if(window.__thrWatchdog)window.__thrWatchdog();   /* A636 油门被面板盖住松手不粘住 */
 },160);
 /* 面板一开立刻放鼠标 (A147): 不等看门狗那 160ms, 事件/地图/暂停
    弹出来光标马上能点选项; 关掉面板后点画面重新锁定。 */
@@ -4859,9 +4857,6 @@ var __hudSizeI=1,__hudAlphaI=1;
     if(inputBlocked())return;
     if(typeof doWheelAct==="function")doWheelAct("dodge");
     if(navigator.vibrate)try{navigator.vibrate(8)}catch(_e){}});
-  /* A733 油门滑杆已删 (摇杆推量控速), 收尾钩子留空壳认旧调用 */
-  window.__resetThrottle=function(){};
-  window.__thrWatchdog=function(){};
 })();
 
 /* A521 左手模式/灵敏度 + A522 麻烦值 (恶霸鲁尼手法中国高中化) */

@@ -531,7 +531,6 @@ body.riding #btnAtk,body.riding #btnDodge{display:none!important}
   flex-direction:column;align-items:center;gap:4px;z-index:6;
   color:#f4efe4;font-size:11px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
 body.riding #thrWrap{display:flex}
-#thrSlider{writing-mode:vertical-lr;direction:rtl;width:34px;height:150px;accent-color:#ffd76a}
 body:not(.touch) #thrWrap{display:none!important}
 
 /* A521 定版布局: 右下弧形四键攻击最大, 步行藏疾跑/望远, 左手镜像, 情境淡入 */
