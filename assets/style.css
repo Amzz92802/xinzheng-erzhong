@@ -526,12 +526,6 @@ body.fightctx #btnDodge{display:flex!important}
 body.fightctx #btnBino{display:none!important}
 body.riding #btnAtk,body.riding #btnDodge{display:none!important}
 .tbtn.atk{border-color:rgba(255,150,120,.65);color:#ffd9c9}
-#thrWrap{display:none;position:absolute;right:calc(96px + var(--sa-r));
-  bottom:calc(96px + var(--sa-b));
-  flex-direction:column;align-items:center;gap:4px;z-index:6;
-  color:#f4efe4;font-size:11px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
-body.riding #thrWrap{display:flex}
-body:not(.touch) #thrWrap{display:none!important}
 
 /* A521 定版布局: 右下弧形四键攻击最大, 步行藏疾跑/望远, 左手镜像, 情境淡入 */
 .tbtn.atk{width:74px;height:74px;font-size:16px}
@@ -542,14 +536,13 @@ body:not(.fightctx):not(.riding) #btnBino{opacity:.45}
 body.lefthand #joy{left:auto;right:14px}
 body.lefthand #touchBtns{right:auto;left:12px;transform-origin:bottom left}
 body.lefthand #minimap{left:auto;right:12px}
-body.lefthand #thrWrap{right:auto;left:calc(96px + var(--sa-l))}
 #troubleTag{position:absolute;left:12px;top:calc(172px + var(--sa-t));
   z-index:5;background:rgba(60,24,20,.72);border:1px solid rgba(255,150,120,.55);
   color:#ffd9c9;font-size:11px;padding:3px 10px;border-radius:999px;backdrop-filter:blur(8px)}
 body.land #troubleTag{top:calc(156px + var(--sa-t))}
 
 /* A525 布局拖动模式: 按钮描边提示可拖 */
-body.layoutdrag #touchBtns .tbtn,body.layoutdrag #flyBtns .tbtn,body.layoutdrag #thrWrap,body.layoutdrag #binoZoom button{outline:2px dashed rgba(255,215,106,.8);outline-offset:3px;touch-action:none} /* A688/A689/A692 飞行键、油门滑条、望远变焦同描边 */
+body.layoutdrag #touchBtns .tbtn,body.layoutdrag #flyBtns .tbtn,body.layoutdrag #binoZoom button{outline:2px dashed rgba(255,215,106,.8);outline-offset:3px;touch-action:none} /* A688/A689/A692 飞行键、油门滑条、望远变焦同描边 */
 
 /* A526 恶霸鲁尼手机版融合: 敌人血条/任务计数/指北针/打架情境键 */
 #foeBar{position:absolute;left:50%;top:calc(64px + var(--sa-t));transform:translateX(-50%);
@@ -910,9 +903,6 @@ body.lefthand #binoZoom{right:auto;left:calc(18px + var(--sa-l))}
 /* A688 飞行键跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算, 不缩放就对不上), 左手模式镜像到左边不压摇杆 */
 #flyBtns{transform:scale(var(--hudScale));transform-origin:bottom right;opacity:var(--hudAlpha)}
 body.lefthand #flyBtns{right:auto;left:calc(16px + var(--sa-l));transform-origin:bottom left}
-/* A689 油门滑条跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算), 左手模式缩放原点跟着镜像 */
-#thrWrap{transform:scale(var(--hudScale));transform-origin:bottom right;opacity:var(--hudAlpha)}
-body.lefthand #thrWrap{transform-origin:bottom left}
 /* A692 望远变焦跟按钮簇同一把尺: 大小/透明度一起调 (拖动跟手与钳位按 hudScale 算), 纵向居中 translateY 不丢, 左手模式缩放原点跟着镜像 */
 #binoZoom{transform:translateY(-50%) scale(var(--hudScale));transform-origin:center right;opacity:var(--hudAlpha)}
 body.lefthand #binoZoom{transform-origin:center left}
@@ -1542,7 +1532,7 @@ body.land #stats button,body.fakeLand #stats button{
  button:focus-visible,input:focus-visible,textarea:focus-visible,
  .overlay .padFocus{outline-color:Highlight}
  body.layoutdrag #touchBtns .tbtn,body.layoutdrag #flyBtns .tbtn,
- body.layoutdrag #thrWrap,body.layoutdrag #binoZoom button{
+ body.layoutdrag #binoZoom button{
   outline-color:Highlight}
  .timingTrack,.choice .sw{forced-color-adjust:none}
 }
@@ -1653,7 +1643,7 @@ body.land #stats button,body.fakeLand #stats button{
  #joy{background:rgba(13,20,36,.86)}
  #joy.on{background:rgba(13,20,36,.94)}
  #knob{background:#fff}
- #touchBtns,#joy,#flyBtns,#thrWrap,#binoZoom{
+ #touchBtns,#joy,#flyBtns,#binoZoom{
   opacity:max(var(--hudAlpha),.82)}
  body:not(.fightctx):not(.riding) #btnBino{opacity:.75}
  #toast,#prompt,#lockToast,#lockHint,#rotateHint,#photoExit,
@@ -1755,7 +1745,7 @@ body.land #stats button,body.fakeLand #stats button{
 .fit-hint{font-size:11.5px;color:#93a0ba;margin-top:7px;line-height:1.5}
 /* 试衣时收起打架键/提示条, 摇杆留着转身 */
 body.fitting #touchBtns,body.fitting #keys,body.fitting #prompt,
-body.fitting #lockHint,body.fitting #thrWrap,body.fitting #flyBtns{
+body.fitting #lockHint,body.fitting #flyBtns{
  display:none!important}
 @media (max-aspect-ratio:1/1){
  #fitPanel{left:calc(8px + var(--sa-l));right:calc(8px + var(--sa-r));

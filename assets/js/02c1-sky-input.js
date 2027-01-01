@@ -5658,7 +5658,6 @@ window.__miniWin=function(win){
      基准反推/钳位共用; 滑条本体大小确实被缩放,
      半径仍按 hudScale 算 (A683 不动)。 */
   function layoutOffsetScale(id,hudScale){
-    if(id==="thrWrap")return 1;
     var s=+hudScale;
     return isFinite(s)&&s>0?s:1}
   /* A688 十三颗可拖键一张名单: 右侧十一颗+飞行升降两颗,
@@ -5672,17 +5671,19 @@ window.__miniWin=function(win){
      切左手不镜像偏移、跑出画面没人拉回 (举镜才露面,
      露面时补一扫, 见 binoFxUpdate)。抓取截断后摆位置
      不顺手改倍率, 按住连调的 pointerdown 在捕获阶段
-     就被拖动截走。 */
+     就被拖动截走。
+     A735 油门滑条元素已删 (A733 摇杆控速), thrWrap 的
+     名单/选择器/存档白名单/CSS 残留一并清掉, 旧存档里
+     它的布局偏移读档时被白名单丢弃, 不影响其余按钮。 */
   var LAYOUT_BTN_IDS=["btnBino","btnRun","btnJump","btnWheel",
     "btnDodge","btnSocialGood","btnSocialBad","btnGrab",
-    "btnTaunt","btnAtk","btnAct","btnDown","btnUp","thrWrap",
+    "btnTaunt","btnAtk","btnAct","btnDown","btnUp",
     "binoIn","binoOut"];
-  var LAYOUT_BTN_SEL="#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button";
+  var LAYOUT_BTN_SEL="#touchBtns .tbtn,#flyBtns .tbtn,#binoZoom button";
   /* A689 回原位报名字: 油门滑条的 textContent 是「油门刹车」,
      报出来像两颗键; A692 变焦键面只有＋/－, 报符号听不懂;
      其余键面文字即名字 */
   function layoutBtnName(id,text){
-    if(id==="thrWrap")return "油门滑条";
     if(id==="binoIn")return "望远放大";
     if(id==="binoOut")return "望远缩小";
     return (text||"").trim()||"按钮"}
@@ -6913,7 +6914,7 @@ window.__bullyRestore=function(b){
 window.__uiPrefsState=function(){
   var layout={};
   document.querySelectorAll(window.__layoutBtnSel||
-    "#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button").forEach(function(b){
+    "#touchBtns .tbtn,#flyBtns .tbtn,#binoZoom button").forEach(function(b){
     /* A685 与读/清洗同一把宽界尺, 拖远的偏移原样进码 */
     var dx=__layoutOffsetSave(b.dataset.dx||0),
         dy=__layoutOffsetSave(b.dataset.dy||0);
@@ -6977,7 +6978,7 @@ window.__uiPrefsRestore=function(u,boot){
     applyQualityMode(u.quality);
   if(u.layout&&typeof u.layout==="object")
     document.querySelectorAll(window.__layoutBtnSel||
-      "#touchBtns .tbtn,#flyBtns .tbtn,#thrWrap,#binoZoom button").forEach(function(b){
+      "#touchBtns .tbtn,#flyBtns .tbtn,#binoZoom button").forEach(function(b){
       var o=u.layout[b.id];
       if(Array.isArray(o)&&isFinite(+o[0])&&isFinite(+o[1])){
         /* A685 不再截 ±240: 拖到画面另一边的偏移原样恢复,

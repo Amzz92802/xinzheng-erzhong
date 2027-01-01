@@ -3549,7 +3549,7 @@ function sanitizeSaveData(d,goalIds){
       Array.isArray(__layoutBtnIds))?__layoutBtnIds:
       ["btnBino","btnRun","btnJump","btnWheel","btnDodge",
        "btnSocialGood","btnSocialBad","btnGrab","btnTaunt",
-       "btnAtk","btnAct","btnDown","btnUp","thrWrap",
+       "btnAtk","btnAct","btnDown","btnUp",
        "binoIn","binoOut"];
   var laySrc=__svObj(ui.layout);
   var layOff=(typeof __layoutOffsetSave==="function")?
